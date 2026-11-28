@@ -5,6 +5,7 @@ import {isConfiguredHost} from './hostPolicy.mjs';
 import {qualificationState,kitState,approvedGuidance} from './readiness.mjs';
 import {managedTypes,adminPayload} from './adminPolicy.mjs';
 import {applyStockUsage} from './stockPolicy.mjs';
+import {delegatedSafetyActor} from './delegatedPolicy.mjs';
 import {handleSubmission} from './submission.mjs';
 const writesEnabled=()=>Deno.env.get('SAFETY_WRITES_ENABLED')==='true';
 const fail=(error:string,status=400)=>Response.json({error},{status});
@@ -27,12 +28,13 @@ Deno.serve(async req=>{
  const sessions=await e.TournivalSession.filter({tournament_id:event.id,tenant_id:event.tenant_id},'-created_at',5);
  if(sessions?.length!==1||sessions[0].rehearsal)return fail('Live session unavailable',409);
  if(['reserve','submit'].includes(body.action)){
- if(!writesEnabled()||!user)return fail('Signed-in safety host required',403);
+ if(!writesEnabled())return fail('Safety writes disabled',409);
  const scope={tenant_id:event.tenant_id,club_id:event.host_club_id};
- if(!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Safety administrator required',403);
- try{return Response.json(await handleSubmission(e.SafetyIncident,scope,{id:sessions[0].id,venue_id:event.venue_id},user.id,body));}catch(err){return fail(err.message,409);}
+ const actor=delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin?user.id:null);
+ if(!actor)return fail('Safety host permission required',403);
+ try{return Response.json(await handleSubmission(e.SafetyIncident,scope,{id:sessions[0].id,venue_id:event.venue_id},actor,body));}catch(err){return fail(err.message,409);}
  }
- if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:!!user&&writesEnabled()});}
+ if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!(delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,event.tenant_id,event.host_club_id)).admin))});}
  return fail('Action unavailable pending security acceptance',409);
  }
  if(body.action==='admin_list'){
