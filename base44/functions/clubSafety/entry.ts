@@ -44,7 +44,7 @@ Deno.serve(async req=>{
  const rows=await e[body.entity].filter(scope,'-created_date',100);
  return Response.json({success:true,rows,possiblyTruncated:rows.length===100});
  }
- if(['admin_validate','admin_save','admin_stock','admin_close_followup','admin_grant_host'].includes(body.action)){
+ if(['admin_validate','admin_save','admin_edit','admin_stock','admin_close_followup','admin_grant_host'].includes(body.action)){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
  if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
  try{
@@ -73,6 +73,22 @@ Deno.serve(async req=>{
  if(body.entity==='SafetyFollowUp'&&payload.assigned_to!==user.id){
  const grants=await e.ClubUserAccess.filter({...scope,user_id:payload.assigned_to,status:'active',permission_bundle:'club_admin'});
  if(!grants.some(g=>(!g.starts_at||Date.parse(g.starts_at)<=Date.now())&&(!g.ends_at||Date.parse(g.ends_at)>Date.now())))return fail('Active club administrator required',403);
+ }
+ if(body.action==='admin_edit'){
+ if(!['SafetyVenueProfile','SafetyFirstAider','SafetyKitItem'].includes(body.entity))return fail('Record requires dedicated workflow',409);
+ const rows=await e[body.entity].filter({...scope,id:body.id});
+ if(rows.length!==1)return fail('Record unavailable',404);
+ const old=rows[0];
+ if(body.entity==='SafetyKitItem'){
+ if(payload.quantity!==old.quantity||payload.kit_id!==old.kit_id)return fail('Use stock movement controls',409);
+ delete payload.quantity;
+ const result=await e.SafetyKitItem.updateMany({...scope,id:old.id,revision:old.revision},{$set:{...payload,revision:old.revision+1}});
+ return Response.json({success:result.updated===1,id:result.updated===1?old.id:null});
+ }
+ if(body.entity==='SafetyVenueProfile'){if(payload.venue_id!==old.venue_id)return fail('Venue cannot change',409);Object.assign(payload,{verified_at:'',verified_by:''});}
+ if(body.entity==='SafetyFirstAider'){if(payload.person_id!==old.person_id)return fail('Person cannot change',409);Object.assign(payload,{verified_by:''});}
+ const result=await e[body.entity].updateMany({...scope,id:old.id,updated_date:old.updated_date},{$set:payload});
+ return Response.json({success:result.updated===1,id:result.updated===1?old.id:null});
  }
  const record=await e[body.entity].create({...payload,...scope,...(body.entity==='SafetyKitItem'?{revision:1,applied_movements:[]}: {})});
  if(!record?.id)return fail('Save not confirmed',409);
