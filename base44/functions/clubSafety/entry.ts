@@ -48,14 +48,15 @@ Deno.serve(async req=>{
  try{
  if(body.action==='admin_stock'){
  if(!writesEnabled())return fail('Safety writes disabled',409);
- return Response.json({success:true,...await applyStockUsage(e.SafetyKitItem,scope,body.itemId,body.movementId,body.quantity)});
+ return Response.json({success:true,...await applyStockUsage(e.SafetyKitItem,scope,body.itemId,body.movementId,body.quantity,body.direction)});
  }
  const payload=adminPayload(body.entity,body.record);
  if(body.action==='admin_validate')return Response.json({success:true,payload,saveEnabled:writesEnabled()});
  if(!writesEnabled())return fail('Safety writes disabled',409);
  if(body.entity==='SafetyVenueProfile'&&!(await e.Venue.filter({...scope,id:payload.venue_id})).length)return fail('Venue unavailable',404);
  if(body.entity==='SafetyFollowUp'&&!(await e.SafetyIncident.filter({...scope,id:payload.incident_id,status:'submitted'})).length)return fail('Incident unavailable',404);
- if(body.entity==='SafetyFirstAider'||body.entity==='SafetyFollowUp')return fail('Person assignment verification required',409);
+ if(body.entity==='SafetyFirstAider'&&!(await e.ClubMembership.filter({...scope,person_id:payload.person_id,membership_status:'paid_active'})).length)return fail('Active member required',404);
+ if(body.entity==='SafetyFollowUp'&&payload.assigned_to!==user.id)return fail('Only self-assignment supported pending assignee verification',409);
  const record=await e[body.entity].create({...payload,...scope,...(body.entity==='SafetyKitItem'?{revision:1,applied_movements:[]}: {})});
  if(!record?.id)return fail('Save not confirmed',409);
  return Response.json({success:true,id:record.id});
