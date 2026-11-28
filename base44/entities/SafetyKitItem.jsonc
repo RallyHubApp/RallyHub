@@ -22,6 +22,17 @@
     },
     "expiry": {
       "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "default": 1
+    },
+    "applied_movements": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "default": []
     }
   },
   "required": [
