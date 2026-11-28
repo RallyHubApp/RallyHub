@@ -44,10 +44,22 @@ Deno.serve(async req=>{
  const rows=await e[body.entity].filter(scope,'-created_date',100);
  return Response.json({success:true,rows,possiblyTruncated:rows.length===100});
  }
- if(['admin_validate','admin_save','admin_stock'].includes(body.action)){
+ if(['admin_validate','admin_save','admin_stock','admin_close_followup','admin_grant_host'].includes(body.action)){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
  if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
  try{
+ if(body.action==='admin_grant_host'){
+ if(!writesEnabled()||typeof body.enabled!=='boolean')return fail('Grant unavailable',409);
+ const rows=await e.TournivalAccessToken.filter({...scope,id:body.linkId,token_type:'host'});
+ if(rows.length!==1||rows[0].revoked_at||!(Date.parse(rows[0].expires_at)>Date.now()))return fail('Host link unavailable',404);
+ const result=await e.TournivalAccessToken.updateMany({...scope,id:body.linkId,token_type:'host'},{$set:{safety_reporting_enabled:body.enabled}});
+ return Response.json({success:result.updated===1});
+ }
+ if(body.action==='admin_close_followup'){
+ if(!writesEnabled())return fail('Safety writes disabled',409);
+ const result=await e.SafetyFollowUp.updateMany({...scope,id:body.id,status:'open'},{$set:{status:'closed'}});
+ return Response.json({success:result.updated===1});
+ }
  if(body.action==='admin_stock'){
  if(!writesEnabled())return fail('Safety writes disabled',409);
  return Response.json({success:true,...await applyStockUsage(e.SafetyKitItem,scope,body.itemId,body.movementId,body.quantity,body.direction)});
@@ -58,7 +70,10 @@ Deno.serve(async req=>{
  if(body.entity==='SafetyVenueProfile'&&!(await e.Venue.filter({...scope,id:payload.venue_id})).length)return fail('Venue unavailable',404);
  if(body.entity==='SafetyFollowUp'&&!(await e.SafetyIncident.filter({...scope,id:payload.incident_id,status:'submitted'})).length)return fail('Incident unavailable',404);
  if(body.entity==='SafetyFirstAider'&&!(await e.ClubMembership.filter({...scope,person_id:payload.person_id,membership_status:'paid_active'})).length)return fail('Active member required',404);
- if(body.entity==='SafetyFollowUp'&&payload.assigned_to!==user.id)return fail('Only self-assignment supported pending assignee verification',409);
+ if(body.entity==='SafetyFollowUp'&&payload.assigned_to!==user.id){
+ const grants=await e.ClubUserAccess.filter({...scope,user_id:payload.assigned_to,status:'active',permission_bundle:'club_admin'});
+ if(!grants.some(g=>(!g.starts_at||Date.parse(g.starts_at)<=Date.now())&&(!g.ends_at||Date.parse(g.ends_at)>Date.now())))return fail('Active club administrator required',403);
+ }
  const record=await e[body.entity].create({...payload,...scope,...(body.entity==='SafetyKitItem'?{revision:1,applied_movements:[]}: {})});
  if(!record?.id)return fail('Save not confirmed',409);
  return Response.json({success:true,id:record.id});
