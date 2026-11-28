@@ -3,6 +3,7 @@ import {activeHost,validateReport} from './policy.mjs';
 import {readCccAccess} from './accessGate.mjs';
 import {isConfiguredHost} from './hostPolicy.mjs';
 import {qualificationState,kitState,approvedGuidance} from './readiness.mjs';
+import {managedTypes,adminPayload} from './adminPolicy.mjs';
 const fail=(error:string,status=400)=>Response.json({error},{status});
 Deno.serve(async req=>{
  if(req.method!=='POST')return fail('POST required',405);
@@ -24,6 +25,18 @@ Deno.serve(async req=>{
  if(sessions?.length!==1||sessions[0].rehearsal)return fail('Live session unavailable',409);
  if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:false});}
  return fail('Action unavailable pending security acceptance',409);
+ }
+ if(body.action==='admin_list'){
+ const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
+ if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
+ if(!managedTypes.includes(body.entity)&&body.entity!=='SafetyIncident')return fail('Unsupported record type');
+ const rows=await e[body.entity].filter(scope,'-created_date',100);
+ return Response.json({success:true,rows,possiblyTruncated:rows.length===100});
+ }
+ if(body.action==='admin_validate'){
+ const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
+ if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
+ try{const payload=adminPayload(body.entity,body.record);return Response.json({success:true,payload,saveEnabled:false});}catch(err){return fail(err.message);}
  }
  if(body.action==='admin_summary'){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
