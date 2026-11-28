@@ -4,6 +4,7 @@ import {readCccAccess} from './accessGate.mjs';
 import {isConfiguredHost} from './hostPolicy.mjs';
 import {qualificationState,kitState,approvedGuidance} from './readiness.mjs';
 import {managedTypes,adminPayload} from './adminPolicy.mjs';
+import {applyStockUsage} from './stockPolicy.mjs';
 import {handleSubmission} from './submission.mjs';
 const writesEnabled=()=>Deno.env.get('SAFETY_WRITES_ENABLED')==='true';
 const fail=(error:string,status=400)=>Response.json({error},{status});
@@ -25,7 +26,13 @@ Deno.serve(async req=>{
  if(!event||String(event.format).toLowerCase()!=='tournival'||!event.host_club_id)return fail('Tournival unavailable',404);
  const sessions=await e.TournivalSession.filter({tournament_id:event.id,tenant_id:event.tenant_id},'-created_at',5);
  if(sessions?.length!==1||sessions[0].rehearsal)return fail('Live session unavailable',409);
- if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:false});}
+ if(['reserve','submit'].includes(body.action)){
+ if(!writesEnabled()||!user)return fail('Signed-in safety host required',403);
+ const scope={tenant_id:event.tenant_id,club_id:event.host_club_id};
+ if(!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Safety administrator required',403);
+ try{return Response.json(await handleSubmission(e.SafetyIncident,scope,{id:sessions[0].id,venue_id:event.venue_id},user.id,body));}catch(err){return fail(err.message,409);}
+ }
+ if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:!!user&&writesEnabled()});}
  return fail('Action unavailable pending security acceptance',409);
  }
  if(body.action==='admin_list'){
@@ -35,10 +42,24 @@ Deno.serve(async req=>{
  const rows=await e[body.entity].filter(scope,'-created_date',100);
  return Response.json({success:true,rows,possiblyTruncated:rows.length===100});
  }
- if(body.action==='admin_validate'){
+ if(['admin_validate','admin_save','admin_stock'].includes(body.action)){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
  if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
- try{const payload=adminPayload(body.entity,body.record);return Response.json({success:true,payload,saveEnabled:false});}catch(err){return fail(err.message);}
+ try{
+ if(body.action==='admin_stock'){
+ if(!writesEnabled())return fail('Safety writes disabled',409);
+ return Response.json({success:true,...await applyStockUsage(e.SafetyKitItem,scope,body.itemId,body.movementId,body.quantity)});
+ }
+ const payload=adminPayload(body.entity,body.record);
+ if(body.action==='admin_validate')return Response.json({success:true,payload,saveEnabled:writesEnabled()});
+ if(!writesEnabled())return fail('Safety writes disabled',409);
+ if(body.entity==='SafetyVenueProfile'&&!(await e.Venue.filter({...scope,id:payload.venue_id})).length)return fail('Venue unavailable',404);
+ if(body.entity==='SafetyFollowUp'&&!(await e.SafetyIncident.filter({...scope,id:payload.incident_id,status:'submitted'})).length)return fail('Incident unavailable',404);
+ if(body.entity==='SafetyFirstAider'||body.entity==='SafetyFollowUp')return fail('Person assignment verification required',409);
+ const record=await e[body.entity].create({...payload,...scope,...(body.entity==='SafetyKitItem'?{revision:1,applied_movements:[]}: {})});
+ if(!record?.id)return fail('Save not confirmed',409);
+ return Response.json({success:true,id:record.id});
+ }catch(err){return fail(err.message);}
  }
  if(body.action==='admin_summary'){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
