@@ -4,6 +4,7 @@ import {readCccAccess} from './accessGate.mjs';
 import {isConfiguredHost} from './hostPolicy.mjs';
 import {qualificationState,kitState,approvedGuidance} from './readiness.mjs';
 import {managedTypes,adminPayload} from './adminPolicy.mjs';
+import {reconcileIncidentStock} from './incidentStock.mjs';
 import {applyStockUsage} from './stockPolicy.mjs';
 import {delegatedSafetyActor} from './delegatedPolicy.mjs';
 import {handleSubmission} from './submission.mjs';
@@ -44,7 +45,7 @@ Deno.serve(async req=>{
  const rows=await e[body.entity].filter(scope,'-created_date',100);
  return Response.json({success:true,rows,possiblyTruncated:rows.length===100});
  }
- if(['admin_validate','admin_save','admin_edit','admin_stock','admin_close_followup','admin_grant_host'].includes(body.action)){
+ if(['admin_validate','admin_save','admin_edit','admin_incident_stock','admin_stock','admin_close_followup','admin_grant_host'].includes(body.action)){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
  if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
  try{
@@ -59,6 +60,12 @@ Deno.serve(async req=>{
  if(!writesEnabled())return fail('Safety writes disabled',409);
  const result=await e.SafetyFollowUp.updateMany({...scope,id:body.id,status:'open'},{$set:{status:'closed'}});
  return Response.json({success:result.updated===1});
+ }
+ if(body.action==='admin_incident_stock'){
+ if(!writesEnabled())return fail('Safety writes disabled',409);
+ const reports=await e.SafetyIncident.filter({...scope,id:body.id,status:'submitted'});
+ if(reports.length!==1)return fail('Report unavailable',404);
+ return Response.json({success:true,movements:await reconcileIncidentStock(e.SafetyKitItem,scope,reports[0],body.items)});
  }
  if(body.action==='admin_stock'){
  if(!writesEnabled())return fail('Safety writes disabled',409);
