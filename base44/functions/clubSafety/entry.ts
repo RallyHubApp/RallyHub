@@ -4,6 +4,8 @@ import {readCccAccess} from './accessGate.mjs';
 import {isConfiguredHost} from './hostPolicy.mjs';
 import {qualificationState,kitState,approvedGuidance} from './readiness.mjs';
 import {managedTypes,adminPayload} from './adminPolicy.mjs';
+import {handleSubmission} from './submission.mjs';
+const writesEnabled=()=>Deno.env.get('SAFETY_WRITES_ENABLED')==='true';
 const fail=(error:string,status=400)=>Response.json({error},{status});
 Deno.serve(async req=>{
  if(req.method!=='POST')return fail('POST required',405);
@@ -65,11 +67,11 @@ Deno.serve(async req=>{
  const profile=venue?(await e.SafetyVenueProfile.filter({...scope,venue_id:venue.id}))?.[0]:null;
  return Response.json({success:true,venue:venue?{id:venue.id,name:venue.name,address:venue.address}:null,profile:profile?.verified_at?{eircode:profile.eircode,aed_location:profile.aed_location,ambulance_access:profile.ambulance_access,kit_location:profile.kit_location,verified_at:profile.verified_at}:null});
  }
- // Submission remains disabled until isolated persistence and concurrency are verified.
+ if(['reserve','submit'].includes(body.action)){if(!writesEnabled())return fail('Safety writes disabled',409);try{return Response.json(await handleSubmission(e.SafetyIncident,scope,session,user.id,body));}catch(err){return fail(err.message,409);}}
  if(body.action==='validate'){
  const errors=validateReport(body);
  if(!session.venue_id)errors.push('Verified venue reference required');
- return Response.json({success:errors.length===0,errors,submissionEnabled:false});
+ return Response.json({success:errors.length===0,errors,submissionEnabled:writesEnabled()});
  }
  return fail('Action unavailable pending security acceptance',409);
  }catch{return fail('Safety service unavailable',500);}
