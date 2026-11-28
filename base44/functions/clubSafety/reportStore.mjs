@@ -1,6 +1,6 @@
 // Storage adapter requires an atomic insert-if-absent implementation. Never substitute a read/create pair.
 export function reportPayload(body,scope,session,actor){
- return {...scope,session_id:session.id,venue_id:session.venue_id,source:body.source,reporter_id:actor,operation_id:body.operationId,incident_at:new Date(body.incidentAt).toISOString(),type:body.type,description:body.description.trim(),people:body.people.map(p=>({name:p.name.trim(),type:p.type})),actions:body.actions,outcome:body.outcome,witnesses:body.witnesses,supplies:body.supplies,status:'submitted'};
+ return {...scope,session_id:session.id,venue_id:session.venue_id,source:body.source,reporter_id:actor,operation_id:body.operationId,incident_at:new Date(body.incidentAt).toISOString(),type:body.type,description:body.description.trim(),people:body.people.map(p=>({name:p.name.trim(),type:p.type})),actions:body.actions,outcome:body.outcome,witnesses:body.witnesses,supplies:body.supplies,stock_items:(body.stockItems??[]).map(i=>({itemId:i.itemId,quantity:i.quantity})),status:'submitted'};
 }
 export async function persistReport(store,payload){
  if(typeof store?.insertIfAbsent!=='function')throw Error('Atomic storage unavailable');

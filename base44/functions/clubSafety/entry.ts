@@ -33,7 +33,7 @@ Deno.serve(async req=>{
  const scope={tenant_id:event.tenant_id,club_id:event.host_club_id};
  const actor=delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin?user.id:null);
  if(!actor)return fail('Safety host permission required',403);
- try{return Response.json(await handleSubmission(e.SafetyIncident,scope,{id:sessions[0].id,venue_id:event.venue_id},actor,body));}catch(err){return fail(err.message,409);}
+ try{return Response.json(await handleSubmission(e.SafetyIncident,scope,{id:sessions[0].id,venue_id:event.venue_id},actor,body,e.SafetyKitItem));}catch(err){return fail(err.message,409);}
  }
  if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!(delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,event.tenant_id,event.host_club_id)).admin))});}
  return fail('Action unavailable pending security acceptance',409);
@@ -129,7 +129,7 @@ Deno.serve(async req=>{
  const profile=venue?(await e.SafetyVenueProfile.filter({...scope,venue_id:venue.id}))?.[0]:null;
  return Response.json({success:true,venue:venue?{id:venue.id,name:venue.name,address:venue.address}:null,profile:profile?.verified_at?{eircode:profile.eircode,aed_location:profile.aed_location,ambulance_access:profile.ambulance_access,kit_location:profile.kit_location,verified_at:profile.verified_at}:null});
  }
- if(['reserve','submit'].includes(body.action)){if(!writesEnabled())return fail('Safety writes disabled',409);try{return Response.json(await handleSubmission(e.SafetyIncident,scope,session,user.id,body));}catch(err){return fail(err.message,409);}}
+ if(['reserve','submit'].includes(body.action)){if(!writesEnabled())return fail('Safety writes disabled',409);try{return Response.json(await handleSubmission(e.SafetyIncident,scope,session,user.id,body,e.SafetyKitItem));}catch(err){return fail(err.message,409);}}
  if(body.action==='validate'){
  const errors=validateReport(body);
  if(!session.venue_id)errors.push('Verified venue reference required');

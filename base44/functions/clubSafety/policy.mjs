@@ -9,5 +9,7 @@ export function validateReport(body){
  if(typeof body.incidentAt!=='string'||!Number.isFinite(Date.parse(body.incidentAt))||Date.parse(body.incidentAt)>Date.now()+60000)errors.push('Invalid incident time');
  if(!Array.isArray(body.people)||body.people.length>30||body.people.some(p=>!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>150||!['member','guest','other'].includes(p.type)))errors.push('Invalid people');
  for(const key of ['actions','outcome','witnesses','supplies'])if(typeof body[key]!=='string'||body[key].length>4000)errors.push('Invalid '+key);
+ const items=body.stockItems??[];
+ if(!Array.isArray(items)||items.length>30||items.some(i=>!i||typeof i.itemId!=='string'||!i.itemId||!Number.isInteger(i.quantity)||i.quantity<1)||new Set(items.map(i=>i.itemId)).size!==items.length)errors.push('Invalid stock items');
  return errors;
 }

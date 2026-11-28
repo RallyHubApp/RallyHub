@@ -1,7 +1,8 @@
+import {reconcileIncidentStock} from './incidentStock.mjs';
 import {validateReport} from './policy.mjs';
 import {reportPayload} from './reportStore.mjs';
 import {submitReserved} from './conditionalStore.mjs';
-export async function handleSubmission(entity,scope,session,actor,body){
+export async function handleSubmission(entity,scope,session,actor,body,stockEntity){
  if(!session.venue_id)throw Error('Venue reference required');
  if(typeof body.operationId!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(body.operationId))throw Error('Invalid operation identifier');
  if(body.action==='reserve'){
@@ -11,5 +12,8 @@ export async function handleSubmission(entity,scope,session,actor,body){
  }
  const errors=validateReport(body);if(errors.length)throw Error(errors.join('; '));
  if(typeof body.slotId!=='string'||!body.slotId)throw Error('Reservation required');
- return {success:true,...await submitReserved(entity,scope,body.slotId,reportPayload(body,scope,session,actor))};
+ const payload=reportPayload(body,scope,session,actor);
+ const receipt=await submitReserved(entity,scope,body.slotId,payload);
+ const movements=payload.stock_items.length?await reconcileIncidentStock(stockEntity,scope,{id:receipt.id,status:'submitted'},payload.stock_items):[];
+ return {success:true,...receipt,movements};
 }

@@ -11,5 +11,6 @@ export async function submitReserved(entity,scope,slotId,payload){
  for(const key of ['type','description','actions','outcome','witnesses','supplies'])if(record[key]!==patch[key])throw Error('Existing report differs; amendment required');
  if(Date.parse(record.incident_at)!==Date.parse(patch.incident_at))throw Error('Existing report differs; amendment required');
  if(JSON.stringify(record.people)!==JSON.stringify(patch.people))throw Error('Existing report differs; amendment required');
+ if(JSON.stringify(record.stock_items??[])!==JSON.stringify(patch.stock_items??[]))throw Error('Existing stock selection differs');
  return {id:record.id,duplicate:result.updated===0};
 }

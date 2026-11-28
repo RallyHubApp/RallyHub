@@ -52,6 +52,12 @@
     },
     "status": {
       "type": "string"
+    },
+    "stock_items": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
     }
   },
   "required": [
