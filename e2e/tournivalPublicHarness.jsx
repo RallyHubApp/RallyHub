@@ -1,4 +1,5 @@
 import React from 'react';
+import {AppearanceProvider} from '../src/lib/AppearanceContext.jsx';
 import {createRoot} from 'react-dom/client';
 import {MemoryRouter,Routes,Route} from 'react-router-dom';
 import {base44} from '../src/api/base44Client.js';
@@ -49,11 +50,11 @@ base44.functions.invoke=async(name,body)=>{
 };
 const kind=new URLSearchParams(location.search).get('kind')||'register';
 const initial=kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
-createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries={[initial]}>
+createRoot(document.getElementById('root')).render(<AppearanceProvider><MemoryRouter initialEntries={[initial]}>
  <Routes>
   <Route path="/tournival/register/:token" element={<PublicTournivalRegistration/>}/>
   <Route path="/tournival/player/:token" element={<PublicTournivalPlayer/>}/>
   <Route path="/tournival/live/:id" element={<PublicTournivalHall/>}/>
   <Route path="/tournival/host/:token" element={<PublicTournivalHost/>}/>
  </Routes>
- </MemoryRouter>);
+ </MemoryRouter></AppearanceProvider>);
