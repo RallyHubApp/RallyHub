@@ -39,11 +39,17 @@ Deno.serve(async req=>{
  if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!(delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,event.tenant_id,event.host_club_id)).admin))});}
  return fail('Action unavailable pending security acceptance',409);
  }
+ if(body.action==='my_followups'){
+ const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
+ if(!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
+ const rows=await e.SafetyFollowUp.filter({...scope,assigned_to:user.id,status:'open'},'due_at',100);
+ return Response.json({success:true,items:rows.map(r=>({id:r.id,due_at:r.due_at,kind:r.kind})),possiblyTruncated:rows.length===100});
+ }
  if(body.action==='admin_list'){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
  if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
  if(!managedTypes.includes(body.entity)&&body.entity!=='SafetyIncident')return fail('Unsupported record type');
- const rows=await e[body.entity].filter(scope,'-created_date',100);
+ const rows=await e[body.entity].filter(body.entity==='SafetyIncident'?{...scope,status:'submitted'}:scope,'-created_date',100);
  return Response.json({success:true,rows,possiblyTruncated:rows.length===100});
  }
  if(['admin_validate','admin_save','admin_edit','admin_incident_stock','admin_stock','admin_close_followup','admin_grant_host'].includes(body.action)){
