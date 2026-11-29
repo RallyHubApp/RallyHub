@@ -12,23 +12,34 @@
 # Error details
 
 ```
-Error: browserType.launch: Target page, context or browser has been closed
-Browser logs:
+Error: expect(locator).toBeVisible() failed
 
-<launching> /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-j94wO3 --remote-debugging-pipe --no-startup-window
-<launched> pid=1555
-[pid=1555][err] /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell: error while loading shared libraries: libglib-2.0.so.0: cannot open shared object file: No such file or directory
+Locator: getByText('Payment: paid')
+Expected: visible
+Timeout: 6000ms
+Error: element(s) not found
+
 Call log:
-  - <launching> /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,Translate,AutoDeElevate,OptimizationHints,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/tmp/playwright_chromiumdev_profile-j94wO3 --remote-debugging-pipe --no-startup-window
-  - <launched> pid=1555
-  - [pid=1555][err] /root/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell: error while loading shared libraries: libglib-2.0.so.0: cannot open shared object file: No such file or directory
-  - [pid=1555] <gracefully close start>
-  - [pid=1555] <kill>
-  - [pid=1555] <will force kill>
-  - [pid=1555] exception while trying to kill process: Error: kill ESRCH
-  - [pid=1555] <process did exit: exitCode=127, signal=null>
-  - [pid=1555] starting temporary directories cleanup
-  - [pid=1555] finished temporary directories cleanup
-  - [pid=1555] <gracefully close end>
+  - Expect "toBeVisible" getByText('Payment: paid') with timeout 6000ms
+  - waiting for getByText('Payment: paid')
 
+```
+
+# Test source
+
+```ts
+  1  | import {test,expect} from '@playwright/test';
+  2  | for(const width of [390,1280]) test('player information '+width,async({page})=>{
+  3  |  await page.setViewportSize({width,height:844});
+  4  |  await page.goto('/e2e/tournivalPublicHarness.html?kind=player');
+> 5  |  await expect(page.getByText('Payment: paid')).toBeVisible();
+     |                                                ^ Error: expect(locator).toBeVisible() failed
+  6  |  await page.getByRole('button',{name:'Event Info',exact:true}).click();
+  7  |  await expect(page.getByText('No ball is worth a fall.',{exact:true})).toBeVisible();
+  8  |  await page.getByRole('button',{name:'Venue & Contact',exact:true}).click();
+  9  |  await expect(page.getByText('Simulation Hall',{exact:true})).toBeVisible();
+  10 |  await page.getByRole('button',{name:'Fixtures',exact:true}).click();
+  11 |  await expect(page.getByText('8–5')).toBeVisible();
+  12 | });
+  13 | 
 ```
