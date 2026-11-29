@@ -1,7 +1,7 @@
-import {reconcileIncidentStock} from './incidentStock.mjs';
-import {validateReport} from './policy.mjs';
-import {reportPayload} from './reportStore.mjs';
-import {submitReserved} from './conditionalStore.mjs';
+import {reconcileIncidentStock} from './incidentStock.js';
+import {validateReport} from './policy.js';
+import {reportPayload} from './reportStore.js';
+import {submitReserved} from './conditionalStore.js';
 export async function handleSubmission(entity,scope,session,actor,body,stockEntity){
  if(!session.venue_id)throw Error('Venue reference required');
  if(typeof body.operationId!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(body.operationId))throw Error('Invalid operation identifier');

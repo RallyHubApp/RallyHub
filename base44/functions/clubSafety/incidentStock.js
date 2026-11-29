@@ -1,4 +1,4 @@
-import {applyStockUsage} from './stockPolicy.mjs';
+import {applyStockUsage} from './stockPolicy.js';
 export async function reconcileIncidentStock(entity,scope,report,items){
  if(report.status!=='submitted')throw Error('Submitted report required');
  if(!Array.isArray(items)||items.length>30)throw Error('Invalid supplies');

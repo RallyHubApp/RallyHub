@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {submitReserved} from '../../base44/functions/clubSafety/conditionalStore.mjs';
+import {submitReserved} from '../../base44/functions/clubSafety/conditionalStore.js';
 const scope={tenant_id:'t',club_id:'c'};
 const payload={...scope,reporter_id:'h',session_id:'s',source:'kotc',operation_id:'op',type:'injury',description:'Fictional',people:[],incident_at:'2026-01-01',actions:'',outcome:'',witnesses:'',supplies:''};
 function fixture(){let row={...payload,id:'slot',status:'reserved'};const matches=q=>Object.entries(q).every(([k,v])=>row[k]===v);return {async updateMany(q,ops){if(!matches(q))return {success:true,updated:0,has_more:false};row={...row,...ops.$set};return {success:true,updated:1,has_more:false}},async filter(q){return matches(q)?[row]:[]}}}

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {delegatedSafetyActor} from '../../base44/functions/clubSafety/delegatedPolicy.mjs';
+import {delegatedSafetyActor} from '../../base44/functions/clubSafety/delegatedPolicy.js';
 const event={id:'e',tenant_id:'t',host_club_id:'c'},session={};
 const link={id:'l',token_type:'host',tenant_id:'t',club_id:'c',tournament_id:'e',expires_at:'2030-01-01',safety_reporting_enabled:true};
 test('explicit delegated safety grant is scoped and revocable',()=>{

@@ -1,13 +1,13 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.48';
-import {activeHost,validateReport} from './policy.mjs';
-import {readCccAccess} from './accessGate.mjs';
-import {isConfiguredHost} from './hostPolicy.mjs';
-import {qualificationState,kitState,approvedGuidance} from './readiness.mjs';
-import {managedTypes,adminPayload} from './adminPolicy.mjs';
-import {reconcileIncidentStock} from './incidentStock.mjs';
-import {applyStockUsage} from './stockPolicy.mjs';
-import {delegatedSafetyActor} from './delegatedPolicy.mjs';
-import {handleSubmission} from './submission.mjs';
+import {activeHost,validateReport} from './policy.js';
+import {readCccAccess} from './accessGate.js';
+import {isConfiguredHost} from './hostPolicy.js';
+import {qualificationState,kitState,approvedGuidance} from './readiness.js';
+import {managedTypes,adminPayload} from './adminPolicy.js';
+import {reconcileIncidentStock} from './incidentStock.js';
+import {applyStockUsage} from './stockPolicy.js';
+import {delegatedSafetyActor} from './delegatedPolicy.js';
+import {handleSubmission} from './submission.js';
 const writesEnabled=()=>Deno.env.get('SAFETY_WRITES_ENABLED')==='true';
 const fail=(error:string,status=400)=>Response.json({error},{status});
 Deno.serve(async req=>{
@@ -38,6 +38,12 @@ Deno.serve(async req=>{
  if(body.action==='stock_options'){const scope={tenant_id:event.tenant_id,club_id:event.host_club_id};if(!delegatedSafetyActor(link,event,sessions[0])&&!(user&&(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin))return fail('Safety host permission required',403);return Response.json({success:true,items:(await e.SafetyKitItem.filter(scope,'item_name',100)).map(i=>({id:i.id,name:i.item_name,kit:i.kit_id,quantity:i.quantity}))});}
  if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!(delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,event.tenant_id,event.host_club_id)).admin))});}
  return fail('Action unavailable pending security acceptance',409);
+ }
+ if(body.action==='admin_host_links'){
+ const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
+ if(!scope.tenant_id||!scope.club_id||!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Club administrator required',403);
+ const links=await e.TournivalAccessToken.filter({...scope,token_type:'host'},'-created_date',100);
+ return Response.json({success:true,items:links.filter(l=>!l.revoked_at&&Date.parse(l.expires_at)>Date.now()).map(l=>({id:l.id,eventId:l.tournament_id,expires:l.expires_at,enabled:l.safety_reporting_enabled===true}))});
  }
  if(body.action==='my_followups'){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};

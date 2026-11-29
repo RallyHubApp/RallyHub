@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {activeHost,validateReport} from '../../base44/functions/clubSafety/policy.mjs';
+import {activeHost,validateReport} from '../../base44/functions/clubSafety/policy.js';
 test('viewer, revoked and expired host denied',()=>{for(const g of [{status:'active',role:'viewer'},{status:'revoked',role:'session_host'},{status:'active',role:'session_host',ends_at:'2020-01-01'}])assert.equal(activeHost(g),false);assert.equal(activeHost({status:'active',role:'assistant_host'}),true)});
 const report={type:'injury',description:'Fictional fall',operationId:'fictional-operation-001',incidentAt:'2026-01-01T00:00:00Z',people:[{name:'Fictional guest',type:'guest'}],actions:'',outcome:'',witnesses:'',supplies:''};
 test('valid fictional report',()=>assert.deepEqual(validateReport(report),[]));
