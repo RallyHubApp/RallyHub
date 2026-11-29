@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {useParams} from 'react-router-dom';
 import {Button} from '@/components/ui/button';
 import {base44} from '@/api/base44Client';
+import TournamentEtiquette from '@/components/sporting/TournamentEtiquette';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import {CalendarDays,Clock3,MapPin,Phone,Info,Trophy} from 'lucide-react';
 export default function PublicTournivalPlayer({previewData=null}){
@@ -31,7 +32,7 @@ export default function PublicTournivalPlayer({previewData=null}){
  const player=data?.player,upcoming=data?.matches?.find(m=>['waiting','playing','scheduled'].includes(m.status));
  const stageIndex=['registration','fixtures','live','knockout','results'].indexOf(data?.stage||'registration');
  const available=['registration','fixtures','live','knockout','results'];
- const effectiveTab=activeTab==='venue'||available.indexOf(activeTab)<=Math.max(0,stageIndex)?activeTab:'registration';
+ const effectiveTab=['venue','info'].includes(activeTab)||(available.includes(activeTab)&&available.indexOf(activeTab)<=Math.max(0,stageIndex))?activeTab:'registration';
  const mapLink=data?.event?.mapUrl||'';
  const rawPhone=data?.event?.contactPhone||'';
  const tel=rawPhone.replace(/[^+0-9]/g,'');
@@ -63,18 +64,20 @@ export default function PublicTournivalPlayer({previewData=null}){
     {stageIndex>=2&&<p className="text-sm">Check-in: {player.checkedIn?'Checked in':'Awaiting check-in'}</p>}
    </section>}
    {effectiveTab==="venue"&&<section className="glass rounded-xl p-5 space-y-3">
-    <h2 className="flex items-center gap-2 font-bold"><MapPin className="h-4 w-4"/> Venue & Directions</h2>
+    <h2 className="flex items-center gap-2 font-bold"><MapPin className="h-4 w-4"/> Venue & Contact</h2>
     <p className="text-sm">{data.event.venue||'Venue to be confirmed by the organiser'}</p>
     {mapLink&&<a href={mapLink} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">Open directions in Google Maps</a>}
     {data.event.venue&&/st\.?\s*joseph|doora\s*barefield/i.test(data.event.venue)&&<img
       src="https://base44.app/api/apps/6a01dc00702b7dd2a2978c28/files/mp/public/6a01dc00702b7dd2a2978c28/3e5dfe5f6_StJosephsGAAParkingEntrance.png"
       alt="Parking and sports hall entrance directions at St Joseph’s Doora Barefield GAA"
       loading="lazy" className="w-full rounded-xl border bg-background object-contain"/>}
-    {data.event.arrivalInfo&&<div className="rounded-lg border bg-secondary/30 p-4">
+    {(data.event.arrivalInfo||/st\.?\s*joseph|doora\s*barefield/i.test(data.event.venue||''))&&<div className="rounded-lg border bg-secondary/30 p-4">
      <h3 className="text-sm font-bold">Parking & arrival information</h3>
-     <p className="mt-2 whitespace-pre-line text-sm">{data.event.arrivalInfo}</p>
+     <p className="mt-2 whitespace-pre-line text-sm">{data.event.arrivalInfo||'Use the right-hand lane for the sports hall entrance and follow the parking directions shown above.'}</p>
     </div>}
    </section>}
+   {effectiveTab==="venue"&&<section className="rounded-2xl border bg-card p-5 space-y-3"><h2 className="font-black">Need help?</h2><p>Organised by {data.event.organiser?.name||'the tournament organiser'}.</p><p className="text-sm text-muted-foreground">If you have a question, are having difficulty finding the venue, or are running late, contact the event organiser.</p>{tel&&<div className="flex flex-wrap gap-2"><a className="rounded-md border px-4 py-3 font-bold" href={'tel:'+tel}>Call {rawPhone}</a><a className="rounded-md bg-primary text-primary-foreground px-4 py-3 font-bold" href={'https://wa.me/'+tel.replace(/\D/g,'').replace(/^00/,'').replace(/^0/,'353')} target="_blank" rel="noreferrer">WhatsApp</a></div>}</section>}
+   {effectiveTab==="info"&&<><section className="rounded-2xl border bg-card p-5 space-y-3"><h1 className="text-xl font-black">Event Briefing & Rules</h1><h2 className="font-bold">When & Where</h2><p>{dateText} · {data.event.startTime}–{data.event.endTime}</p><p>{data.event.venue}</p><h2 className="font-bold">Tournament Format</h2><p>Qualification matches with rotating partners, followed by knockout stages as configured by the organiser. Consult the published fixtures and event briefing for scoring, qualification and tie-break rules.</p><h2 className="font-bold">During the Event</h2><ul className="list-disc pl-5 space-y-2"><li>Be ready when your court is called</li><li>Keep to the published schedule</li><li>Change over promptly at the end of each round</li><li>Report scores to the host / desk</li><li>Tell the host immediately if you cannot continue</li></ul></section><TournamentEtiquette/></>}
    {effectiveTab==="registration"&&<section className="glass rounded-xl p-5 space-y-2">
     <h2 className="flex items-center gap-2 font-bold"><Info className="h-4 w-4"/> Event information & contact</h2>
     <p className="text-sm">Organised by {data.event.organiser?.name||'the tournament organiser'}.</p>

@@ -1,3 +1,4 @@
+import TournamentEtiquette from '@/components/sporting/TournamentEtiquette';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
@@ -282,7 +283,7 @@ export default function PublicClubChallengeDisplay(){
       <section className="rounded-2xl border bg-card p-5"><h2 className="text-lg font-black">4. Substitutions / Withdrawals</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm sm:text-base"><li>Tell the host immediately if you cannot continue</li><li>A reserve or approved replacement may be used</li><li>Future fixtures can be adjusted without changing completed results</li></ul></section>
       <section className="rounded-2xl border bg-card p-5 md:col-span-2"><h2 className="text-lg font-black">5. Showcase Final (if included)</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm sm:text-base"><li>Each team selects two players of its choice to represent the team</li><li>Host chooses 11 or 15, win by 1 or 2</li><li>Any two eligible players from each club may be selected</li><li>An exhibition Showcase does not change the Interclub result</li></ul></section>
     </div>
-    <section className="mt-5 rounded-2xl border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Interclub Etiquette</h2><ul className="mt-4 list-disc space-y-2.5 pl-5 text-sm sm:text-base"><li><b>Greet all participants</b> and show courtesy and respect throughout the event</li><li><b>No ball is worth a fall.</b> Call <b>“Ball!”</b> clearly if your ball goes onto another court</li><li>When you hear <b>“Ball!”</b>, stop play immediately and return the ball safely. Please do not hit or roll it back through a court while a game is in progress</li><li><b>Server:</b> announce the score clearly before every serve</li><li>Make <b>fair, clear and prompt line calls</b>. If in doubt, <b>it’s in</b></li><li><b>Respect the call.</b> Fair play and sportsmanship are at the heart of the game</li><li><b>No replays</b> unless a stray ball comes onto your court and interrupts play</li><li>Handle disagreements calmly. If assistance is needed, <b>raise your hand and call an official</b></li><li>The <b>winning team should report the result promptly</b> to the Tournament Desk</li><li>Treat the <b>venue, courts and equipment</b> with respect</li><li><b>Have fun and enjoy the competition. May the best team win!</b></li></ul></section>
+    <TournamentEtiquette title="Interclub Etiquette"/>
     <PoweredByRallyHub />
   </div></div>;
 
