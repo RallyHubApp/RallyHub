@@ -35,6 +35,7 @@ Deno.serve(async req=>{
  if(!actor)return fail('Safety host permission required',403);
  try{return Response.json(await handleSubmission(e.SafetyIncident,scope,{id:sessions[0].id,venue_id:event.venue_id},actor,body,e.SafetyKitItem));}catch(err){return fail(err.message,409);}
  }
+ if(body.action==='stock_options'){const scope={tenant_id:event.tenant_id,club_id:event.host_club_id};if(!delegatedSafetyActor(link,event,sessions[0])&&!(user&&(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin))return fail('Safety host permission required',403);return Response.json({success:true,items:(await e.SafetyKitItem.filter(scope,'item_name',100)).map(i=>({id:i.id,name:i.item_name,kit:i.kit_id,quantity:i.quantity}))});}
  if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!(delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,event.tenant_id,event.host_club_id)).admin))});}
  return fail('Action unavailable pending security acceptance',409);
  }
@@ -124,6 +125,7 @@ Deno.serve(async req=>{
  if(!session||!session.tenant_id||!session.club_id)return fail('Session unavailable',404);
  const scope={tenant_id:session.tenant_id,club_id:session.club_id};
  if(!allowed&&!(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin)return fail('Host access required',403);
+ if(body.action==='stock_options')return Response.json({success:true,items:(await e.SafetyKitItem.filter(scope,'item_name',100)).map(i=>({id:i.id,name:i.item_name,kit:i.kit_id,quantity:i.quantity}))});
  if(body.action==='context'){
  const venue=session.venue_id?(await e.Venue.filter({...scope,id:session.venue_id}))?.[0]:null;
  const profile=venue?(await e.SafetyVenueProfile.filter({...scope,venue_id:venue.id}))?.[0]:null;
