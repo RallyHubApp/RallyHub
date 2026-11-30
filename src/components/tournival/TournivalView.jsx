@@ -1,3 +1,4 @@
+import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
@@ -211,11 +212,14 @@ function RosterRehearsal({snapshot,onExit,...props}){
       </div>)}
       <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={()=>setStarted(true)}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',status:'Draft',tournival_state:null,kotc_state:null}} players={players} rehearsal/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',status:'Draft',tournival_state:null,kotc_state:null}} players={players} rehearsalRoster={rows} rehearsal/>}
   </div>;
 }
-function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,onRehearse,rosterBusy,rosterError }) {
+function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError }) {
   const [localState,setLocalState]=useState(null);
+  const [outgoing,setOutgoing]=useState('');
+  const [incoming,setIncoming]=useState('');
+  const [replacementError,setReplacementError]=useState('');
   const [activeTab, setActiveTab] = useState('setup');
   const [xlsxOpen, setXlsxOpen] = useState(false);
   const [hostControlsOpen, setHostControlsOpen] = useState(true);
@@ -243,7 +247,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     setActiveTab('scores');
   }, [hasFixtures, groupStageComplete, hasKnockout]);
 
-  const playerMap = Object.fromEntries(players.map(p => [p.id, p.full_name || p.id]));
+  const playerMap = Object.fromEntries([...players.map(p => [p.id, p.full_name || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,r.name])]);
 
   const saveState = async (newState, {correctionReason=''} = {}) => {
     if(rehearsal){setLocalState({...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1});return;}
@@ -343,7 +347,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const handleCreateKnockout = async () => {
     const leaderboard = computeLeaderboard(state.playerIds, state.rounds, state.results, playerMap);
-    const qualified=leaderboard.slice(0,Math.max(4,Number(state.knockoutPairs||8)*2));
+    const qualified=leaderboard.filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id)).slice(0,Math.max(4,Number(state.knockoutPairs||8)*2));
     const pairs = createKnockoutPairs(qualified);
     const bracketMatchups = createKnockoutBracket(pairs);
 
@@ -467,6 +471,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           {rosterError&&<p role="alert">{rosterError}</p>}
         </div>
         {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].filter(item=>!rehearsal||!['registrations','players','announcements','dupr'].includes(item.id)).map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
+      </section>}
+      {rehearsal&&hasFixtures&&!hasKnockout&&<section className="border rounded-lg p-3 space-y-2">
+        <h3 className="font-semibold">Rehearsal roster changes</h3>
+        <p className="text-xs">Replace a withdrawn player with a late arrival or waiting-list player in future fixtures only.</p>
+        <label className="block">Outgoing player <select className="w-full border rounded p-2" value={outgoing} onChange={e=>setOutgoing(e.target.value)}><option value="">Select player</option>{state.playerIds.filter(id=>!(state.withdrawnPlayerIds||[]).includes(id)).map(id=><option key={id} value={id}>{playerMap[id]}</option>)}</select></label>
+        <label className="block">Incoming player <select className="w-full border rounded p-2" value={incoming} onChange={e=>setIncoming(e.target.value)}><option value="">Select player</option>{rehearsalRoster.filter(r=>r.playerId&&!state.playerIds.includes(r.playerId)&&(r.status==='waitlisted'||(r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus)))).map(r=><option key={r.id} value={r.playerId}>{r.name}</option>)}</select></label>
+        <Button disabled={!outgoing||!incoming} onClick={async()=>{try{await saveState(replaceRehearsalPlayer(state,outgoing,incoming));setOutgoing('');setIncoming('');setReplacementError('');}catch(e){setReplacementError(e.message)}}}>Replace in future fixtures</Button>
+        {replacementError&&<p role="alert">{replacementError}</p>}
       </section>}
       {isAdmin&&<SafetyHostPanel rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
       {/* Tab bar */}
