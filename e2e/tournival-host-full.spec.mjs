@@ -37,7 +37,7 @@ test(`Full Tournival host journey ${size.width}px`,async({page})=>{
  }
  await page.getByRole('button',{name:'Scores',exact:true}).click();
  await expect(page.getByText(/Qualification complete/)).toBeVisible();
- await page.getByRole('button',{name:'Standings'}).click();
+ await page.getByTestId('tournival-host-controls').getByRole('button',{name:'Standings',exact:true}).click();
  await expect(page.getByRole('button',{name:/Create Cup|Create Knockout|Generate Cup|Cup Matches/i}).first()).toBeVisible();
  prior=await revision();
  await page.getByRole('button',{name:/Create Cup|Create Knockout|Generate Cup|Cup Matches/i}).first().click();
