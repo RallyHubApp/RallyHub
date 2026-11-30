@@ -27,8 +27,18 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 3);
   const [matchFormat, setMatchFormat] = useState(existingState?.matchFormat || 'first_11_by1');
   const [duprEnabled, setDuprEnabled] = useState(existingState?.duprEnabled===true);
-  const [seedOrder, setSeedOrder] = useState(existingState?.seedOrder || players.map(p => p.id));
-  const [seedConfirmed, setSeedConfirmed] = useState(!!existingState?.seedOrderConfirmed);
+  const draftKey='rallyhub:seed:'+(rehearsal?'rehearsal:'+tournament.rehearsalEventId:'live:'+tournament.id);
+  const [draft] = useState(()=>{
+    if(!isAdmin||locked)return null;
+    try {const d=JSON.parse(localStorage.getItem(draftKey));return Array.isArray(d?.ids)?d:null;} catch{return null;}
+  });
+  const [seedOrder, setSeedOrder] = useState(draft?.ids || existingState?.seedOrder || players.map(p => p.id));
+  const [seedConfirmed, setSeedConfirmed] = useState(draft ? false : !!existingState?.seedOrderConfirmed);
+  const [draftStatus,setDraftStatus]=useState(draft?'Saved ranking restored':'');
+  const saveDraft=ids=>{
+    try{localStorage.setItem(draftKey,JSON.stringify({ids}));setDraftStatus('Ranking saved on this device');}
+    catch{setDraftStatus('Unable to save ranking on this device');}
+  };
   const [saving, setSaving] = useState(false);
   const [entryFee, setEntryFee] = useState(String(tournament.event_fee_amount ?? 0));
   const [feeSaving, setFeeSaving] = useState(false);
@@ -115,11 +125,11 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const handleSeedReorder = (ids) => {
     setSeedOrder(ids);
     setSeedConfirmed(false);
+    saveDraft(ids);
   };
 
   const handleSortByRanking = () => {
-    setSeedOrder([...fullOrderedPlayers].sort((a, b) => (b.skill_rating || 0) - (a.skill_rating || 0)).map(p => p.id));
-    setSeedConfirmed(false);
+    handleSeedReorder([...fullOrderedPlayers].sort((a, b) => (b.skill_rating || 0) - (a.skill_rating || 0)).map(p => p.id));
   };
 
   const handleRandomise = () => {
@@ -128,13 +138,11 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       const j = Math.floor(Math.random() * (i + 1));
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
-    setSeedOrder(shuffled.map(p => p.id));
-    setSeedConfirmed(false);
+    handleSeedReorder(shuffled.map(p => p.id));
   };
 
   const handleReset = () => {
-    setSeedOrder(players.map(p => p.id));
-    setSeedConfirmed(false);
+    handleSeedReorder(players.map(p => p.id));
   };
 
   const handleConfirmSeeds = async () => {
@@ -142,6 +150,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     if (onSaveState) {
       await onSaveState({ ...(existingState || {}), seedOrder: currentSeedIds, seedOrderConfirmed: true, seedOrderLocked: false, playerIds: currentSeedIds, rounds: existingState?.rounds || [], numCourts: Number(numCourts), numRounds: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes, results: existingState?.results || {}, currentRound: existingState?.currentRound || 0 });
     }
+    if(!rehearsal){try{localStorage.removeItem(draftKey)}catch{}}else saveDraft(currentSeedIds);
     toast.success('Seed order confirmed');
   };
 
@@ -324,6 +333,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       </label>}
 
       {/* Seed ordering */}
+      {isAdmin&&draftStatus&&<p role="status" className="text-xs text-muted-foreground">{draftStatus}</p>}
       <TournivalSeedOrder
         orderedPlayers={fullOrderedPlayers}
         locked={seedLocked}

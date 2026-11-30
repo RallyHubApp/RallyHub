@@ -200,7 +200,7 @@ function RosterRehearsal({snapshot,onExit,...props}){
   return <div className="space-y-3">
     <section className="sticky top-0 z-30 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
       <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links.</p>
-      <Button variant="outline" onClick={()=>{setRows(snapshot.map(r=>({...r})));setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
+      <Button variant="outline" onClick={()=>{try{localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id)}catch{};setRows(snapshot.map(r=>({...r})));setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
       <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">
@@ -213,7 +213,7 @@ function RosterRehearsal({snapshot,onExit,...props}){
       </div>)}
       <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={()=>setStarted(true)}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',status:'Draft',tournival_state:null,kotc_state:null}} players={players} rehearsalRoster={rows} rehearsal/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:null,kotc_state:null}} players={players} rehearsalRoster={rows} rehearsal/>}
   </div>;
 }
 function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError }) {

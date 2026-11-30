@@ -24,7 +24,15 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await expect(seeds.locator('select').last()).toHaveAttribute('aria-label',name);
  await seeds.getByRole('button',{name:'Move '+name.replace('Seed position for ','')+' up',exact:true}).click();
  await expect(seeds.getByLabel(name,{exact:true})).toHaveValue('23');
+ await page.reload();
+ await page.getByRole('button',{name:'Rehearse With Roster'}).click();
+ await page.getByRole('button',{name:'Check in all eligible players'}).click();
+ await page.getByRole('button',{name:'Open rehearsal host controls'}).click();
+ await expect(seeds.getByLabel(name,{exact:true})).toHaveValue('23');
  await seeds.getByLabel(name,{exact:true}).selectOption('1');
+ await page.getByRole('combobox').filter({hasText:'4 rounds'}).click();
+ await page.getByRole('option',{name:'2 rounds'}).click();
+ await page.getByText('10-min timed').click();
  await page.getByRole('button',{name:'Confirm seed order',exact:true}).click();
  await page.getByText('Generate Fixtures & Start').click();
  await page.getByRole('button',{name:'Scores',exact:true}).click();
