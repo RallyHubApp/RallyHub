@@ -7,6 +7,11 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await page.getByRole('button',{name:'Check in all eligible players'}).click();
  await expect(page.getByText('Roster check-in · 24 ready')).toBeVisible();
  await page.getByRole('button',{name:'Open rehearsal host controls'}).click();
+ await page.getByRole('button',{name:'Report Hazard',exact:true}).click();
+ await page.getByRole('dialog').locator('textarea').fill('Fictional rehearsal hazard');
+ await page.getByRole('button',{name:'Submit hazard report'}).click();
+ await expect(page.getByText('Simulated report completed. Nothing saved.')).toBeVisible();
+ await page.keyboard.press('Escape');
  await page.getByRole('combobox').filter({hasText:'4 rounds'}).click();
  await page.getByRole('option',{name:'2 rounds'}).click();
  await page.getByText('10-min timed').click();
