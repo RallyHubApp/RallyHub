@@ -23,6 +23,38 @@ function shuffle(arr) {
  */
 export function generateGroupFixtures(playerIds, numCourts, numRounds = 4) {
   const n = playerIds.length;
+  // Christmas format: four distinct cross-half partners per entrant, six
+  // court-capacity batches. Split into three eight-player balanced cohorts.
+  if (n === 24 && Number(numCourts) === 4 && Number(numRounds) === 6) {
+    const rank = new Map(playerIds.map((id,i)=>[id,i+1]));
+    const cohorts = Array.from({length:3},(_,g)=>({
+      strong: Array.from({length:4},(_,i)=>playerIds[g*4+i]),
+      weak: Array.from({length:4},(_,i)=>playerIds[23-g*4-i]),
+    }));
+    const history = new Map();
+    const key=(a,b)=>[a,b].sort().join('|');
+    const rounds=[];
+    for(let r=0;r<6;r++){
+      const courts=[]; const bench=cohorts[r%3];
+      for(let g=0;g<3;g++){
+        if(g===r%3)continue;
+        const c=cohorts[g];
+        const k=rounds.filter((_,i)=>i%3!==g).length;
+        const teams=c.strong.map((id,i)=>[id,c.weak[(i+k)%4]]);
+        const options=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]];
+        const sum=t=>t.reduce((a,id)=>a+rank.get(id),0);
+        const cost=option=>option.reduce((a,[i,j])=>a+100*Math.abs(sum(teams[i])-sum(teams[j]))+teams[i].reduce((v,x)=>v+teams[j].reduce((w,y)=>w+(history.get(key(x,y))||0),0),0),0);
+        options.sort((a,b)=>cost(a)-cost(b));
+        for(const [i,j] of options[0]){
+          const teamA=teams[i],teamB=teams[j];
+          courts.push({courtNumber:courts.length+1,teamA,teamB});
+          for(const a of teamA)for(const b of teamB)history.set(key(a,b),(history.get(key(a,b))||0)+1);
+        }
+      }
+      rounds.push({roundNumber:r+1,courts,bench:[...bench.strong,...bench.weak]});
+    }
+    return rounds;
+  }
   const rounds = [];
   const partnerHistory = {}; // id -> Set of partner ids
   const opponentHistory = {}; // id -> Set of opponent ids
