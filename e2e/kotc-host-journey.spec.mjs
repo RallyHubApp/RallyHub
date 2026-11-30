@@ -678,3 +678,42 @@ test('Preset Finish: host saves two timed layouts, activates preset and preserve
  expect(model.matches.filter(m=>m.round_number===1).map(m=>({id:m.id,a:m.team_a_score,b:m.team_b_score}))).toEqual(before);
 
 });
+
+
+ test('Mixed format: 17 players prepare timed presets before First to 11 and preserve results', async ({page})=>{
+ const model=createModel();await installMockBackend(page,model);page.on('dialog',d=>d.accept());
+ await page.goto('/e2e/kotcHarness.html');
+ await page.getByRole('combobox').first().click();
+ await page.getByRole('option',{name:/First court to 11/}).click();
+ await page.getByRole('button',{name:'Player 17',exact:true}).click();
+ await page.getByTestId('kotc-create-session').click();
+ await expect(page.getByTestId('kotc-round-editor')).toBeVisible();
+ expect(model.session.scoring_mode).toBe('first_court_to_target');
+ await expect(page.getByTestId('kotc-preset-finish-editor')).toBeVisible();
+ await page.getByTestId('kotc-preset-finish-editor').getByRole('button',{name:'Configure'}).click();
+ await expect(page.getByLabel('Preset 1 minutes')).toHaveValue('15');
+ await expect(page.getByLabel('Preset 2 minutes')).toHaveValue('15');
+ await page.getByTestId('kotc-save-preset-finish').click();
+ await expect.poll(()=>model.calls.some(c=>c.name==='saveKotcPresetFinish')).toBe(true);
+ expect(model.session.scoring_mode).toBe('first_court_to_target');
+ await page.getByTestId('kotc-start-round').click();
+ await expect(page.getByText('Round 1 — LIVE')).toBeVisible();
+ for(let c=1;c<=4;c++){
+ await page.getByTestId(`kotc-score-${c}-a`).fill(c===1?'11':'8');
+ await page.getByTestId(`kotc-score-${c}-b`).fill('6');
+ await page.getByTestId(`kotc-complete-${c}`).click();
+ await expect(page.getByTestId(`kotc-score-card-${c}`)).toContainText('Saved');
+ }
+ const before=model.matches.filter(m=>m.round_number===1).map(m=>[m.id,m.team_a_score,m.team_b_score]);
+ for(let i=1;i<=2;i++){
+ await page.getByTestId('kotc-activate-preset-finish').getByRole('button',{name:`Activate Preset ${i}`}).click();
+ await expect(page.getByTestId('kotc-start-round')).toContainText(`START ROUND ${i+1}`);
+ expect(model.session.scoring_mode).toBe('timed');
+ expect(model.session.play_minutes).toBe(15);
+ await page.getByTestId('kotc-start-round').click();
+ await expect(page.getByText(`Round ${i+1} — LIVE`)).toBeVisible();
+ await expect(page.getByTestId('kotc-timer-start')).toBeVisible();
+ await scoreCurrentRound(page);
+ expect(model.matches.filter(m=>m.round_number===1).map(m=>[m.id,m.team_a_score,m.team_b_score])).toEqual(before);
+ }
+ });
