@@ -483,7 +483,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         <Button disabled={!outgoing||!incoming} onClick={async()=>{try{await saveState(replaceRehearsalPlayer(state,outgoing,incoming));setOutgoing('');setIncoming('');setReplacementError('');}catch(e){setReplacementError(e.message)}}}>Replace in future fixtures</Button>
         {replacementError&&<p role="alert">{replacementError}</p>}
       </section>}
-      {isAdmin&&<SafetyHostPanel rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
+      {isAdmin&&rehearsal&&<SafetyHostPanel rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
       {/* Tab bar */}
       <div className="flex overflow-x-auto gap-1 pb-1">
         {/* Players always visible */}
