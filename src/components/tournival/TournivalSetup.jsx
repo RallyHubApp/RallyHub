@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Hash, Play, Zap, Timer, Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { estimateDuration, generateGroupFixtures } from '@/lib/tournivalEngine';
+import { estimateDuration, generateQualificationFixtures } from '@/lib/tournivalEngine';
 import TournivalSeedOrder from './TournivalSeedOrder';
 import TournivalFixtures from './TournivalFixtures';
 import { toast } from 'sonner';
@@ -20,8 +20,8 @@ const MATCH_FORMATS = [
 
 export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false, duprDisabled=false }) {
   const [numCourts, setNumCourts] = useState(existingState?.numCourts || tournament.kotc_num_courts || 4);
-  const [numRounds, setNumRounds] = useState(existingState?.numRounds || 4);
-  const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 4);
+  const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || 4);
+  const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || (players.length>=16?8:4));
   const [venueMinutes, setVenueMinutes] = useState(existingState?.venueMinutes || 120);
   const [matchMinutes, setMatchMinutes] = useState(existingState?.matchMinutes ?? 18);
   const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 3);
@@ -110,7 +110,8 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
 
   const maxKnockoutPairs=8; // Selection is a planning choice; validate actual roster before fixture generation.
   const selectedKnockoutPairs=Math.min(knockoutPairs,maxKnockoutPairs);
-  const duration = estimateDuration({ numPlayers, numCourts, numRounds, matchFormat,
+  const qualificationWaves = Math.ceil(numPlayers*numRounds/4/Math.max(1,Math.min(numCourts,Math.floor(numPlayers/4))));
+  const duration = estimateDuration({ numPlayers, numCourts, numRounds: qualificationWaves, matchFormat,
     knockoutPairs:selectedKnockoutPairs, matchMinutes: matchFormat.startsWith('timed_') ? undefined : matchMinutes, changeoverMinutes, venueMinutes });
   const activePlayers = Math.min(numPlayers, numCourts * 4);
   const benchPlayers = Math.max(0, numPlayers - activePlayers);
@@ -120,7 +121,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     if (numPlayers < selectedKnockoutPairs * 2) { toast.error(`At least ${selectedKnockoutPairs*2} players are required for the selected knockout stage.`); return; }
     if (!seedConfirmed) { toast.error('Confirm seed order before generating fixtures.'); return; }
     setSaving(true);
-    await onStart({ numCourts: Number(numCourts), numRounds: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, seedOrder: currentSeedIds, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes });
+    await onStart({ numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, seedOrder: currentSeedIds, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes });
     setSaving(false);
   };
 
@@ -153,7 +154,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     setConfirmingSeeds(true);setConfirmError('');
     try {
     if (onSaveState) {
-      await onSaveState({ ...(existingState || {}), seedOrder: currentSeedIds, seedOrderConfirmed: true, seedOrderLocked: false, playerIds: currentSeedIds, rounds: existingState?.rounds || [], numCourts: Number(numCourts), numRounds: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes, results: existingState?.results || {}, currentRound: existingState?.currentRound || 0 });
+      await onSaveState({ ...(existingState || {}), seedOrder: currentSeedIds, seedOrderConfirmed: true, seedOrderLocked: false, playerIds: currentSeedIds, rounds: existingState?.rounds || [], numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes, results: existingState?.results || {}, currentRound: existingState?.currentRound || 0 });
     }
     if(!rehearsal){try{localStorage.removeItem(draftKey)}catch{}}else saveDraft(currentSeedIds);
     setSeedConfirmed(true);
@@ -168,7 +169,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     toast.success('Seed order unlocked');
   };
 
-  const previewRounds = seedConfirmed ? generateGroupFixtures(currentSeedIds, Number(numCourts), Number(numRounds)) : [];
+  const previewRounds = seedConfirmed ? generateQualificationFixtures(currentSeedIds, Number(numCourts), Number(numRounds)) : [];
   const previewMap = Object.fromEntries(players.map(p => [p.id, p.full_name || p.id]));
 
   return (
@@ -270,11 +271,11 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
             />
           </div>
           <div>
-            <Label className="text-xs text-muted-foreground">Group Rounds</Label>
+            <Label className="text-xs text-muted-foreground">Qualification matches per player</Label>
             <Select value={String(numRounds)} onValueChange={v => setNumRounds(Number(v))}>
               <SelectTrigger className="mt-1 bg-secondary border-border"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {[2, 3, 4, 5, 6].map(n => <SelectItem key={n} value={String(n)}>{n} rounds</SelectItem>)}
+                {[2, 3, 4, 5, 6].map(n => <SelectItem key={n} value={String(n)}>{n} matches</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -377,7 +378,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Estimated Timeline</p>
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Group stage ({numRounds} rounds)</span>
+            <span className="text-muted-foreground">Group stage ({numRounds} matches each; {qualificationWaves} court waves)</span>
             <span className="text-foreground font-medium">{duration.groupMinutes}min</span>
           </div>
           <div className="flex items-center justify-between text-xs">

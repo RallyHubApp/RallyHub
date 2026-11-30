@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { Zap, Users, UserPlus, X, List, BarChart2, Trophy, ClipboardList, Link2, Check, FileSpreadsheet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  generateGroupFixtures,
+  generateGroupFixtures, generateQualificationFixtures,
   computeLeaderboard,
   createKnockoutPairs,
   createKnockoutBracket,
@@ -285,14 +285,15 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const handleStart = async ({ numCourts, numRounds, matchFormat, duprEnabled, knockoutPairs, seedOrder, venueMinutes, matchMinutes, changeoverMinutes }) => {
     const playerIds = seedOrder?.length ? seedOrder : players.map(p => p.id);
-    const rounds = generateGroupFixtures(playerIds, numCourts, numRounds);
+    const rounds = generateQualificationFixtures(playerIds, numCourts, numRounds);
     const newState = {
       playerIds,
       seedOrder: playerIds,
       seedOrderConfirmed: true,
       seedOrderLocked: true,
       numCourts,
-      numRounds,
+      numRounds: rounds.length,
+      qualificationGames: numRounds,
       matchFormat,
       duprEnabled:duprEnabled===true,
       knockoutPairs,
@@ -312,8 +313,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const handleReshuffle = async () => {
     if (!state) return;
     const seedOrder = state.seedOrder || state.playerIds;
-    const rounds = generateGroupFixtures(seedOrder, state.numCourts, state.numRounds);
-    await saveState({ ...state, playerIds: seedOrder, rounds, results: {}, currentRound: 1, seedOrderLocked: true });
+    const rounds = state.qualificationGames ? generateQualificationFixtures(seedOrder,state.numCourts,state.qualificationGames) : generateGroupFixtures(seedOrder,state.numCourts,state.numRounds);
+    await saveState({ ...state, playerIds: seedOrder, rounds, matches:indexTournivalMatches(rounds), results: {}, currentRound: 1, seedOrderLocked: true });
     toast.success('Fixtures reshuffled!');
   };
 

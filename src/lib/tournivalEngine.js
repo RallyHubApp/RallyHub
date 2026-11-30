@@ -1,3 +1,5 @@
+import {optimiseQualification} from './tournivalOptimiser.js';
+import {validatedDraws} from './tournivalValidatedDraws.js';
 /**
  * Tournival Engine
  * Handles fixture generation, fairness checks, leaderboard, and knockout pairings
@@ -21,6 +23,15 @@ function shuffle(arr) {
  *
  * Returns: rounds = [ { roundNumber, courts: [ { courtNumber, teamA: [id, id], teamB: [id, id] } ], bench: [id] } ]
  */
+export function generateQualificationFixtures(ids,courts,games=4){
+ const template=games===4&&courts===4&&validatedDraws[ids.length];
+ if(!template)return optimiseQualification(ids,courts,games).rounds;
+ return template.map((row,i)=>{
+  const matches=Array.from({length:row.length/4},(_,j)=>({courtNumber:j+1,teamA:row.slice(j*4,j*4+2).map(k=>ids[k]),teamB:row.slice(j*4+2,j*4+4).map(k=>ids[k])}));
+  return {roundNumber:i+1,courts:matches,bench:ids.filter(id=>!row.some(k=>ids[k]===id))};
+ });
+}
+
 export function generateGroupFixtures(playerIds, numCourts, numRounds = 4) {
   const n = playerIds.length;
   // Validated 24-player seeded template: four unique cross-half partners,
