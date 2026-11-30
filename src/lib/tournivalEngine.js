@@ -23,37 +23,15 @@ function shuffle(arr) {
  */
 export function generateGroupFixtures(playerIds, numCourts, numRounds = 4) {
   const n = playerIds.length;
-  // Christmas format: four distinct cross-half partners per entrant, six
-  // court-capacity batches. Split into three eight-player balanced cohorts.
+  // Validated 24-player seeded template: four unique cross-half partners,
+  // balanced opposing seed sums and diverse opponents. Map ranks to roster IDs.
   if (n === 24 && Number(numCourts) === 4 && Number(numRounds) === 6) {
-    const rank = new Map(playerIds.map((id,i)=>[id,i+1]));
-    const cohorts = Array.from({length:3},(_,g)=>({
-      strong: Array.from({length:4},(_,i)=>playerIds[g*4+i]),
-      weak: Array.from({length:4},(_,i)=>playerIds[23-g*4-i]),
-    }));
-    const history = new Map();
-    const key=(a,b)=>[a,b].sort().join('|');
-    const rounds=[];
-    for(let r=0;r<6;r++){
-      const courts=[]; const bench=cohorts[r%3];
-      for(let g=0;g<3;g++){
-        if(g===r%3)continue;
-        const c=cohorts[g];
-        const k=rounds.filter((_,i)=>i%3!==g).length;
-        const teams=c.strong.map((id,i)=>[id,c.weak[(i+k)%4]]);
-        const options=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]];
-        const sum=t=>t.reduce((a,id)=>a+rank.get(id),0);
-        const cost=option=>option.reduce((a,[i,j])=>a+100*Math.abs(sum(teams[i])-sum(teams[j]))+teams[i].reduce((v,x)=>v+teams[j].reduce((w,y)=>w+(history.get(key(x,y))||0),0),0),0);
-        options.sort((a,b)=>cost(a)-cost(b));
-        for(const [i,j] of options[0]){
-          const teamA=teams[i],teamB=teams[j];
-          courts.push({courtNumber:courts.length+1,teamA,teamB});
-          for(const a of teamA)for(const b of teamB)history.set(key(a,b),(history.get(key(a,b))||0)+1);
-        }
-      }
-      rounds.push({roundNumber:r+1,courts,bench:[...bench.strong,...bench.weak]});
-    }
-    return rounds;
+    const template = [[[[1,21],[4,18]],[[5,17],[7,15]],[[3,20],[8,13]],[[10,24],[12,22]]],[[[2,22],[9,15]],[[11,13],[10,14]],[[6,19],[5,20]],[[3,23],[12,16]]],[[[1,23],[6,18]],[[8,16],[11,14]],[[4,21],[2,24]],[[7,19],[9,17]]],[[[1,22],[4,20]],[[8,17],[12,13]],[[10,15],[7,18]],[[5,21],[3,24]]],[[[2,23],[3,22]],[[5,19],[10,13]],[[9,16],[6,20]],[[12,14],[11,15]]],[[[1,24],[7,16]],[[8,19],[6,21]],[[11,17],[9,23]],[[2,18],[4,14]]]];
+    return template.map((matches,i)=>{
+      const courts=matches.map(([a,b],j)=>({courtNumber:j+1,teamA:a.map(k=>playerIds[k-1]),teamB:b.map(k=>playerIds[k-1])}));
+      const active=new Set(courts.flatMap(c=>[...c.teamA,...c.teamB]));
+      return {roundNumber:i+1,courts,bench:playerIds.filter(id=>!active.has(id))};
+    });
   }
   const rounds = [];
   const partnerHistory = {}; // id -> Set of partner ids
