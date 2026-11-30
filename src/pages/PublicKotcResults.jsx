@@ -1,3 +1,4 @@
+import KotcPodium from '@/components/kotc/KotcPodium';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import { useNavigate,useParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
@@ -15,25 +16,6 @@ import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 function message(e){return e?.response?.data?.error||e?.data?.error||e?.message||'Live KOTC view unavailable';}
 function fmt(v){const n=Math.max(0,Number(v||0));return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(Math.floor(n%60)).padStart(2,'0')}`;}
 function hasScore(match){return match.team_a_score!=null&&match.team_b_score!=null;}
-
-function KotcPodium({podium=[],large=false}){
-  const ranked=(podium||[]).slice(0,3).map((player,index)=>({...player,place:index+1}));
-  const sizeClass=index=>large
-    ? (index===0?'min-h-52 sm:min-h-60 px-4 py-6':index===1?'min-h-44 sm:min-h-52 px-4 py-5':'min-h-40 sm:min-h-48 px-4 py-4')
-    : (index===0?'min-h-40 sm:min-h-44 px-3 py-4':index===1?'min-h-36 sm:min-h-40 px-3 py-3.5':'min-h-32 sm:min-h-36 px-3 py-3');
-  const medal=index=>index===0?'🥇':index===1?'🥈':'🥉';
-  const place=index=>index===0?'1st':index===1?'2nd':'3rd';
-  const medalClass=index=>large?(index===0?'text-5xl sm:text-6xl':index===1?'text-4xl sm:text-5xl':'text-3xl sm:text-4xl'):(index===0?'text-4xl sm:text-5xl':index===1?'text-3xl sm:text-4xl':'text-2xl sm:text-3xl');
-  const nameClass=index=>large?(index===0?'text-xl sm:text-2xl':index===1?'text-lg sm:text-xl':'text-base sm:text-lg'):(index===0?'text-base sm:text-lg':index===1?'text-sm sm:text-base':'text-sm');
-  return <div className={`grid grid-cols-3 ${large?'gap-3 sm:gap-5 max-w-5xl':'gap-2 max-w-3xl'} mx-auto items-end`} role="list" aria-label="Final podium">
-    {ranked.map((p,index)=><div key={p.id} role="listitem" aria-label={`${place(index)} place: ${p.name}`} className={`rounded-xl border bg-card text-center flex flex-col justify-center ${sizeClass(index)}`}>
-      <div className={medalClass(index)}>{medal(index)}</div>
-      <p className="mt-1 text-[10px] sm:text-xs font-black uppercase tracking-wider text-muted-foreground">{place(index)}</p>
-      <p title={p.name} className={`mt-1 font-black leading-tight break-words ${nameClass(index)}`}>{p.name}</p>
-      <p className={`${large?'text-xs sm:text-sm':'text-[10px] sm:text-[11px]'} text-muted-foreground mt-2`}>{p.wins}W · {p.losses}L · {p.differential>0?'+':''}{p.differential}</p>
-    </div>)}
-  </div>;
-}
 
 function CourtCard({match,large=false,roundStatus=''}){
   const scored=hasScore(match);
