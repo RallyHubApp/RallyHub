@@ -105,6 +105,8 @@ export default function TournivalKnockout({ knockoutState, isAdmin, onSaveResult
     stageMatches[match.stage].push(match);
   }
 
+  const bronzeMatch = bracket.find(m => m.stage === "3rd" && m.result);
+  const bronze = bronzeMatch && (bronzeMatch.result.winner === "A" ? bronzeMatch.pair1 : bronzeMatch.pair2);
   // Find champion
   const finalMatch = bracket.find(m => m.stage === 'Final' && m.result);
   const champion = finalMatch
@@ -161,6 +163,10 @@ export default function TournivalKnockout({ knockoutState, isAdmin, onSaveResult
         );
       })}
 
+      {champion && bronze && <section data-testid="tournival-podium" className="glass rounded-xl p-4 space-y-2">
+        <h3 className="font-bold">Final medal winners</h3>
+        {[["Gold",champion],["Silver",finalMatch.result.winner==="A"?finalMatch.pair2:finalMatch.pair1],["Bronze",bronze]].map(([label,pair])=><p key={label}><strong>{label}:</strong> {pair.player1.name} &amp; {pair.player2.name}</p>)}
+      </section>}
       {/* Champion banner */}
       {champion && (
         <div className="glass rounded-xl p-6 text-center glow-green">

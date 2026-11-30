@@ -36,6 +36,9 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await card.getByPlaceholder('P2').fill('4');
  await save.click();
  }
+ await expect(page.getByTestId('tournival-podium')).toContainText('Gold:');
+ await expect(page.getByTestId('tournival-podium')).toContainText('Silver:');
+ await expect(page.getByTestId('tournival-podium')).toContainText('Bronze:');
  await expect(page.getByTestId('server-revision')).toHaveText('0');
  await page.getByRole('button',{name:'Reset rehearsal'}).click();
  await expect(page.getByText('Roster check-in · 0 ready')).toBeVisible();
