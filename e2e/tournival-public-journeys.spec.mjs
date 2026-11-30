@@ -3,7 +3,7 @@ for(const viewport of [{width:390,height:844},{width:1280,height:800}]) {
  test(`Tournival public registration consent and checkout preview ${viewport.width}px`,async({page})=>{
   await page.setViewportSize(viewport);
   await page.goto('/e2e/tournivalPublicHarness.html?kind=register');
-  await expect(page.getByText('Tournival Sandbox Event')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Tournival Sandbox Event',exact:true})).toBeVisible();
   await page.getByRole('textbox',{name:'Full name'}).fill('Sandbox Attendee');
   await page.getByRole('textbox',{name:'Email'}).fill('sandbox@example.com');
   await page.getByRole('button',{name:'Register for Tournival'}).click({force:true});

@@ -12,17 +12,13 @@
 # Error details
 
 ```
-Error: expect(locator).toBeVisible() failed
+Test timeout of 45000ms exceeded.
+```
 
-Locator: getByText('Tournival Sandbox Event')
-Expected: visible
-Error: strict mode violation: getByText('Tournival Sandbox Event') resolved to 2 elements:
-    1) <p data-dynamic-content="true" class="text-[11px] sm:text-sm text-muted-foreground leading-snug mt-1" data-source-location="src/components/sporting/BrandedHostFrame.jsx:19:129">Tournival Sandbox Event</p> aka getByTestId('sporting-host-brand-header').getByText('Tournival Sandbox Event')
-    2) <h2 data-dynamic-content="true" data-collection-item-id="test" data-collection-item-field="name" class="text-lg sm:text-xl font-black" data-source-location="src/pages/PublicTournivalRegistration.jsx:63:6">Tournival Sandbox Event</h2> aka getByRole('heading', { name: 'Tournival Sandbox Event' })
-
+```
+Error: locator.click: Test timeout of 45000ms exceeded.
 Call log:
-  - Expect "toBeVisible" getByText('Tournival Sandbox Event') with timeout 3000ms
-  - waiting for getByText('Tournival Sandbox Event')
+  - waiting for getByRole('button', { name: 'Register for Tournival' })
 
 ```
 
@@ -70,10 +66,10 @@ Call log:
           - heading "Join the Christmas Tournival" [level=2] [ref=e87]
           - generic [ref=e88]:
             - text: Full name
-            - textbox "Full name" [ref=e89]
+            - textbox "Full name" [ref=e89]: Sandbox Attendee
           - generic [ref=e90]:
             - text: Email
-            - textbox "Email" [ref=e91]
+            - textbox "Email" [active] [ref=e91]: sandbox@example.com
           - generic [ref=e92]:
             - text: Mobile
             - textbox "Mobile" [ref=e93]
@@ -99,11 +95,11 @@ Call log:
   3  |  test(`Tournival public registration consent and checkout preview ${viewport.width}px`,async({page})=>{
   4  |   await page.setViewportSize(viewport);
   5  |   await page.goto('/e2e/tournivalPublicHarness.html?kind=register');
-> 6  |   await expect(page.getByText('Tournival Sandbox Event')).toBeVisible();
-     |                                                           ^ Error: expect(locator).toBeVisible() failed
+  6  |   await expect(page.getByRole('heading',{name:'Tournival Sandbox Event',exact:true})).toBeVisible();
   7  |   await page.getByRole('textbox',{name:'Full name'}).fill('Sandbox Attendee');
   8  |   await page.getByRole('textbox',{name:'Email'}).fill('sandbox@example.com');
-  9  |   await page.getByRole('button',{name:'Register for Tournival'}).click({force:true});
+> 9  |   await page.getByRole('button',{name:'Register for Tournival'}).click({force:true});
+     |                                                                  ^ Error: locator.click: Test timeout of 45000ms exceeded.
   10 |   await expect(page.getByText('Registration received')).toHaveCount(0);
   11 |   await page.getByRole('checkbox',{name:/I consent to my details/}).check();
   12 |   await page.getByRole('button',{name:'Register for Tournival'}).click();
