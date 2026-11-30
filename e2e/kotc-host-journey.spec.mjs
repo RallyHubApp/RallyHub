@@ -715,8 +715,23 @@ test('Preset Finish: host saves two timed layouts, activates preset and preserve
  expect(model.session.play_minutes).toBe(15);
  await page.getByTestId('kotc-start-round').click();
  await expect(page.getByText(`Round ${i+1} — LIVE`)).toBeVisible();
- await expect(page.getByTestId('kotc-timer-start')).toBeVisible();
+ await expect(page.getByTestId('kotc-timer-pause')).toBeVisible();
+ await page.getByTestId('kotc-timer-pause').click();
+ await page.getByTestId('kotc-timer-reset').click();
+ await expect(page.getByTestId('kotc-timer-value')).toHaveText('15:00');
+ await page.getByTestId('kotc-timer-start').click();
+ await expect(page.getByTestId('kotc-timer-pause')).toBeVisible();
+ await dismissTimerFullscreen(page);
  await scoreCurrentRound(page);
  expect(model.matches.filter(m=>m.round_number===1).map(m=>[m.id,m.team_a_score,m.team_b_score])).toEqual(before);
  }
+ expect(model.matches.filter(m=>m.status==='completed')).toHaveLength(12);
+ const finish=page.getByTestId('kotc-finish-session');
+ if(!(await finish.isVisible()))await page.getByTestId('kotc-session-menu').click();
+ await finish.click();
+ await expect(page.getByTestId('kotc-podium')).toBeVisible();
+ await expect(page.getByText('Session complete')).toBeVisible();
+ await expect(page.getByText('Gold')).toBeVisible();
+ await expect(page.getByText('Silver')).toBeVisible();
+ await expect(page.getByText('Bronze')).toBeVisible();
  });
