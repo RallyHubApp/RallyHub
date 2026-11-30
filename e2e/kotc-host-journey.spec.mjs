@@ -296,6 +296,7 @@ function createModel() {
           const preset=JSON.parse(model.session.preset_finish_json).presets[body.presetIndex-1];
           next.preset_finish_index=body.presetIndex;
           model.session.play_minutes=preset.minutes;
+          model.session.scoring_mode='timed';
           const ss=model.slots.filter(slot=>slot.round_id===next.id).sort((a,b)=>a.ladder_court_rank-b.ladder_court_rank||a.team_side.localeCompare(b.team_side)||a.slot_number-b.slot_number);
           ss.forEach((slot,i)=>{const court=preset.courts[Math.floor(i/4)];slot.participant_id=(i%4<2?court.A:court.B)[i%2];});
           syncMatchesFromSlots(next.id);
@@ -704,6 +705,8 @@ test('Preset Finish: host saves two timed layouts, activates preset and preserve
  await page.getByTestId(`kotc-complete-${c}`).click();
  await expect(page.getByTestId(`kotc-score-card-${c}`)).toContainText('Saved');
  }
+ await page.getByRole('button',{name:'End Round — First Court Reached 11'}).click();
+ await expect(page.getByText(/Whistle called · Collect scores/)).toBeVisible();
  const before=model.matches.filter(m=>m.round_number===1).map(m=>[m.id,m.team_a_score,m.team_b_score]);
  for(let i=1;i<=2;i++){
  await page.getByTestId('kotc-activate-preset-finish').getByRole('button',{name:`Activate Preset ${i}`}).click();
