@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Shuffle, RotateCcw, Check, Lock, Unlock, GripVertical, ArrowDownAZ } from 'lucide-react';
+import { Shuffle, RotateCcw, Check, Lock, Unlock, GripVertical, ArrowDownAZ, ChevronUp, ChevronDown } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { cn } from '@/lib/utils';
 
@@ -17,6 +17,13 @@ export default function TournivalSeedOrder({
   onConfirm,
   onUnlock,
 }) {
+  const movePlayer = (from, to) => {
+    if (locked || !isAdmin || to < 0 || to >= orderedPlayers.length || from === to) return;
+    const next = [...orderedPlayers];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    onReorder(next.map(p => p.id));
+  };
   const handleDragEnd = (result) => {
     if (!result.destination || locked || !isAdmin) return;
     const next = [...orderedPlayers];
@@ -39,7 +46,7 @@ export default function TournivalSeedOrder({
               <Badge variant="outline">Not confirmed</Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mt-1">Drag players into the exact Round 1 seed/ranking order.</p>
+          <p className="text-xs text-muted-foreground mt-1">Rank all {orderedPlayers.length} players. Drag, use the arrows, or choose a position.</p>
         </div>
 
         {isAdmin && !locked && (
@@ -60,7 +67,7 @@ export default function TournivalSeedOrder({
       <DragDropContext onDragEnd={handleDragEnd}>
         <Droppable droppableId="tournival-seeds">
           {(provided) => (
-            <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-2 max-h-80 overflow-auto">
+            <div ref={provided.innerRef} {...provided.droppableProps} data-testid="seed-order-list" className="space-y-1">
               {orderedPlayers.map((player, index) => (
                 <Draggable key={player.id} draggableId={player.id} index={index} isDragDisabled={locked || !isAdmin}>
                   {(dragProvided, snapshot) => (
@@ -68,7 +75,7 @@ export default function TournivalSeedOrder({
                       ref={dragProvided.innerRef}
                       {...dragProvided.draggableProps}
                       className={cn(
-                        'flex items-center gap-3 rounded-lg border border-border bg-secondary/60 p-2.5 transition-all',
+                        'flex items-center gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-1 transition-all',
                         snapshot.isDragging && 'border-primary bg-primary/10 shadow-lg'
                       )}
                     >
@@ -83,6 +90,13 @@ export default function TournivalSeedOrder({
                         <p className="text-sm font-medium text-foreground truncate">{player.full_name}</p>
                         <p className="text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>
                       </div>
+                      {isAdmin && !locked && <div className="flex items-center gap-1 shrink-0">
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
+                        <select className="h-8 w-12 rounded border bg-background text-xs" aria-label={'Seed position for '+player.full_name} value={index+1} onChange={e=>movePlayer(index,Number(e.target.value)-1)}>
+                          {orderedPlayers.map((_,i)=><option key={i} value={i+1}>{i+1}</option>)}
+                        </select>
+                      </div>}
                       <Badge className={player.status === 'Active' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}>
                         {player.status || 'Active'}
                       </Badge>
