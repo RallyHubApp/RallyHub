@@ -42,7 +42,7 @@ Deno.serve(async req=>{try{
  // Preset Finish: optional, host-authored court assignments instead of sporting movement.
  // No change to prior rounds; normal preparation remains the default without presetIndex.
  if(body.presetIndex!==undefined){
-  if(session.scoring_mode!=='timed')return Response.json({error:'Preset Finish requires timed scoring.'},{status:409});
+  if(!['timed','first_court_to_target'].includes(session.scoring_mode))return Response.json({error:'Preset Finish requires timed or First Court to Target scoring.'},{status:409});
   const index=Number(body.presetIndex);if(![1,2].includes(index))return Response.json({error:'Invalid preset number.'},{status:400});
   let configuration:any;try{configuration=JSON.parse(session.preset_finish_json||'{}')}catch{return Response.json({error:'Preset configuration invalid.'},{status:409});}
   const presets=configuration.presets||[],preset=presets[index-1];if(!preset)return Response.json({error:'Preset not saved.'},{status:409});
@@ -64,7 +64,7 @@ Deno.serve(async req=>{try{
   const matchRows=courts.map((court:any,i:number)=>({tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,round_id:round.id,round_number:nextNumber,ladder_court_rank:i+1,team_a_participant_ids:court.A.map(String),team_b_participant_ids:court.B.map(String),status:'scheduled',revision:0,correction_count:0,preset_finish_index:index}));
   const newSlots=await retry('preset slots',()=>base44.asServiceRole.entities.KotcRoundSlot.bulkCreate(slots));const newMatches=await retry('preset matches',()=>base44.asServiceRole.entities.KotcMatch.bulkCreate(matchRows));
   if(currentRound.status!=='completed')await retry('complete previous round',()=>base44.asServiceRole.entities.KotcRound.update(currentRound.id,{status:'completed',completed_at:now}));
-  const updatedSession=await retry('activate preset',()=>base44.asServiceRole.entities.KotcSession.update(session.id,{revision:Number(session.revision||0)+1,last_command_id:commandId,current_round_number:nextNumber,current_round_id:round.id,play_minutes:minutes}));
+  const updatedSession=await retry('activate preset',()=>base44.asServiceRole.entities.KotcSession.update(session.id,{revision:Number(session.revision||0)+1,last_command_id:commandId,current_round_number:nextNumber,current_round_id:round.id,play_minutes:minutes,scoring_mode:'timed',preset_finish_json:JSON.stringify({...configuration,normal_scoring_mode:configuration.normal_scoring_mode||session.scoring_mode})}));
   return Response.json({success:true,session:updatedSession,round,slots:newSlots,matches:newMatches,participants:people,presetFinish:true,runtimeVersion:RUNTIME_VERSION});
  }
  const playable=matches.filter((m:any)=>m.status==='completed');if(!playable.length)return Response.json({error:'No completed sporting results are available.'},{status:409});

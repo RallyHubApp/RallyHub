@@ -14,21 +14,21 @@
 ```
 Error: expect(locator).toBeVisible() failed
 
-Locator: getByTestId('kotc-preset-finish-editor')
+Locator: getByTestId('kotc-timer-start')
 Expected: visible
 Timeout: 3000ms
 Error: element(s) not found
 
 Call log:
-  - Expect "toBeVisible" getByTestId('kotc-preset-finish-editor') with timeout 3000ms
-  - waiting for getByTestId('kotc-preset-finish-editor')
+  - Expect "toBeVisible" getByTestId('kotc-timer-start') with timeout 3000ms
+  - waiting for getByTestId('kotc-timer-start')
 
 ```
 
 ```yaml
 - main:
-  - paragraph: Round 1 — ROUND READY
-  - paragraph: 4 courts · 2 bench
+  - paragraph: Round 2 — LIVE
+  - paragraph: 4 courts · 2 bench · 0/4 scores saved
   - button "Roster":
     - img
     - text: Roster
@@ -42,10 +42,20 @@ Call log:
     - img
     - text: Menu
   - paragraph: What happens next
-  - paragraph: Round 1 ready
-  - paragraph: "Next: check the 4 court assignments and bench, then Start Round 1."
-  - paragraph: ROUND 1 HAS NOT STARTED
-  - paragraph: Call the court assignments below, make any host changes, then press START ROUND. The timer is not running and score entry is hidden until you start.
+  - paragraph: Round 2 live · 0/4 scores saved
+  - paragraph: "Next: collect Court 1, Court 2, Court 3, Court 4 results. You can correct any saved score before advancing."
+  - paragraph: Preset Finish · Optional
+  - paragraph: The same court editor as normal rounds. Save one or two timed layouts; normal King of the Court continues until activated.
+  - button "Close"
+  - paragraph: Player preferences · Optional
+  - paragraph: Never blocks play. Suggestions are editable and are not automatically activated.
+  - button "Review"
+  - paragraph: A preset has been activated. Saved layouts are locked.
+  - button "One preset" [disabled]
+  - button "Two presets" [disabled]
+  - strong: Preset 1
+  - text: Minutes
+  - spinbutton "Preset 1 minutes" [disabled]: "15"
   - paragraph: Bench This Round
   - button "Player 17"
   - button "Player 18"
@@ -58,7 +68,7 @@ Call log:
     - img
     - text: Move court
   - paragraph: Team A
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 01":
@@ -68,7 +78,7 @@ Call log:
     - img
     - text: Player 08
   - paragraph: Team B
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 09":
@@ -82,7 +92,7 @@ Call log:
     - img
     - text: Move court
   - paragraph: Team A
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 02":
@@ -92,7 +102,7 @@ Call log:
     - img
     - text: Player 07
   - paragraph: Team B
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 10":
@@ -106,7 +116,7 @@ Call log:
     - img
     - text: Move court
   - paragraph: Team A
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 03":
@@ -116,7 +126,7 @@ Call log:
     - img
     - text: Player 06
   - paragraph: Team B
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 11":
@@ -130,7 +140,7 @@ Call log:
     - img
     - text: Move court
   - paragraph: Team A
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 04":
@@ -140,7 +150,7 @@ Call log:
     - img
     - text: Player 05
   - paragraph: Team B
-  - button "Lock pair":
+  - button "Lock pair" [disabled]:
     - img
     - text: Lock pair
   - button "Player 12":
@@ -149,29 +159,179 @@ Call log:
   - button "Player 13":
     - img
     - text: Player 13
-  - paragraph: Round setup is saved
-  - paragraph: You can leave this screen and return without losing the court layout.
-  - button "Saved ✓" [disabled]
-  - paragraph: Pre-Round Check
-  - paragraph: Confirm the round time and hall sound before players begin.
-  - button "Timed"
-  - button "First to 11 · All Stop"
-  - paragraph: Audio & announcements check
-  - paragraph: "Current KOTC announcement: “5, 4, 3, 2, 1. Hand in your scores.” No other automatic round warnings."
-  - button "Test Full Announcement":
+  - strong: Preset 2
+  - text: Minutes
+  - spinbutton "Preset 2 minutes" [disabled]: "15"
+  - paragraph: Bench This Round
+  - button "Player 01"
+  - button "Player 08"
+  - paragraph: Tap a court player, then a bench player, to swap them.
+  - heading "Host Round Editor" [level=4]
+  - paragraph: Tap two players to swap them, or drag a whole court by its handle to move that four-player group to another court rank.
+  - img
+  - text: Court 1
+  - button "Move whole Court 1":
     - img
-    - text: Test Full Announcement
-  - button "START ROUND 1":
+    - text: Move court
+  - paragraph: Team A
+  - button "Lock pair" [disabled]:
     - img
-    - text: START ROUND 1
-  - paragraph: Change or redo the opening draw
-  - paragraph: "For one or two changes, swap players in the editor above and save: other courts stay intact. To change the complete Round 1 draw or roster, return to setup; the unplayed draw is discarded but the roster is kept. Create Round 1 again after your changes."
-  - button "Return to Setup / Redo Round 1 Draw":
+    - text: Lock pair
+  - button "Player 09":
     - img
-    - text: Return to Setup / Redo Round 1 Draw
-  - button "Restore Original Draw (undo unsaved edits)":
+    - text: Player 09
+  - button "Player 16":
     - img
-    - text: Restore Original Draw (undo unsaved edits)
+    - text: Player 16
+  - paragraph: Team B
+  - button "Lock pair" [disabled]:
+    - img
+    - text: Lock pair
+  - button "Player 02":
+    - img
+    - text: Player 02
+  - button "Player 07":
+    - img
+    - text: Player 07
+  - text: Court 2
+  - button "Move whole Court 2":
+    - img
+    - text: Move court
+  - paragraph: Team A
+  - button "Lock pair" [disabled]:
+    - img
+    - text: Lock pair
+  - button "Player 10":
+    - img
+    - text: Player 10
+  - button "Player 15":
+    - img
+    - text: Player 15
+  - paragraph: Team B
+  - button "Lock pair" [disabled]:
+    - img
+    - text: Lock pair
+  - button "Player 03":
+    - img
+    - text: Player 03
+  - button "Player 06":
+    - img
+    - text: Player 06
+  - text: Court 3
+  - button "Move whole Court 3":
+    - img
+    - text: Move court
+  - paragraph: Team A
+  - button "Lock pair" [disabled]:
+    - img
+    - text: Lock pair
+  - button "Player 11":
+    - img
+    - text: Player 11
+  - button "Player 14":
+    - img
+    - text: Player 14
+  - paragraph: Team B
+  - button "Lock pair" [disabled]:
+    - img
+    - text: Lock pair
+  - button "Player 04":
+    - img
+    - text: Player 04
+  - button "Player 05":
+    - img
+    - text: Player 05
+  - text: Court 4
+  - button "Move whole Court 4":
+    - img
+    - text: Move court
+  - paragraph: Team A
+  - button "Lock pair" [disabled]:
+    - img
+    - text: Lock pair
+  - button "Player 12":
+    - img
+    - text: Player 12
+  - button "Player 13":
+    - img
+    - text: Player 13
+  - paragraph: Team B
+  - button "Lock pair" [disabled]:
+    - img
+    - text: Lock pair
+  - button "Player 17":
+    - img
+    - text: Player 17
+  - button "Player 18":
+    - img
+    - text: Player 18
+  - paragraph: "Preset 1: 2 players would sit out for 15 minutes (host warning)."
+  - paragraph: "Preset 2: 2 players would sit out for 15 minutes (host warning)."
+  - button "Save Preset Finish" [disabled]
+  - button "Change players / bench · Live round":
+    - img
+    - text: Change players / bench · Live round
+  - paragraph: No need to restart or return to setup. Scored courts remain protected.
+  - paragraph: Play Time
+  - paragraph: 15 min round timer
+  - button "Test speaker and spoken announcement":
+    - img
+  - button "Float and move timer":
+    - img
+  - button "Full screen timer":
+    - img
+  - text: 14:57
+  - paragraph: Cue and announcements play at full RallyHub volume using this device’s default voice. Set the actual hall loudness with the device media-volume buttons before play.
+  - button "Pause Timer":
+    - img
+    - text: Pause Timer
+  - button "Reset":
+    - img
+    - text: Reset
+  - paragraph: Need to finish early? Pause the timer and enter the final scores now — you do not need to wait for 00:00.
+  - button "← Back one step · Round Setup":
+    - img
+    - text: ← Back one step · Round Setup
+  - paragraph: Bench This Round
+  - paragraph: Player 17 · Player 18
+  - img
+  - text: Court 1 LIVE
+  - paragraph: Team A
+  - paragraph: Player 01 & Player 08
+  - textbox
+  - paragraph: Team B
+  - paragraph: Player 09 & Player 16
+  - textbox
+  - button "Complete Match" [disabled]
+  - text: Court 2 LIVE
+  - paragraph: Team A
+  - paragraph: Player 02 & Player 07
+  - textbox
+  - paragraph: Team B
+  - paragraph: Player 10 & Player 15
+  - textbox
+  - button "Complete Match" [disabled]
+  - text: Court 3 LIVE
+  - paragraph: Team A
+  - paragraph: Player 03 & Player 06
+  - textbox
+  - paragraph: Team B
+  - paragraph: Player 11 & Player 14
+  - textbox
+  - button "Complete Match" [disabled]
+  - text: Court 4 LIVE
+  - paragraph: Team A
+  - paragraph: Player 04 & Player 05
+  - textbox
+  - paragraph: Team B
+  - paragraph: Player 12 & Player 13
+  - textbox
+  - button "Complete Match" [disabled]
+  - paragraph: Round 2 · 0/4 scores showing on this device
+  - paragraph: If players used the court scoring link, press the button below. RallyHub will check the latest saved court scores before advancing.
+  - button "Check Scores & Prepare Next Round":
+    - img
+    - text: Check Scores & Prepare Next Round
   - paragraph: Player Device Verification
   - paragraph: Only check pending device requests when needed. Reduces background database traffic.
   - button "Check requests"
@@ -180,31 +340,6 @@ Call log:
 # Test source
 
 ```ts
-  593 | });
-  594 | 
-  595 | 
-  596 | test('First court to 11: whistle, partial scores, serving tie, 18-player bench and round transition',async({page})=>{
-  597 |  const model=createModel();await installMockBackend(page,model);page.on('dialog',d=>d.accept());
-  598 |  await page.goto('/e2e/kotcHarness.html');
-  599 |  await expect(page.getByTestId('kotc-setup')).toBeVisible();
-  600 |  await page.getByRole('combobox').first().click();
-  601 |  await page.getByRole('option',{name:/First court to 11/}).click();
-  602 |  await page.getByRole('button',{name:'Player 17',exact:true}).click();
-  603 |  await page.getByRole('button',{name:'Player 18',exact:true}).click();
-  604 |  await page.getByTestId('kotc-create-session').click();
-  605 |  await expect(page.getByTestId('kotc-round-editor')).toBeVisible();
-  606 |  expect(model.session.scoring_mode).toBe('first_court_to_target');
-  607 |  expect(model.session.score_target).toBe(11);
-  608 |  await expect(page.getByTestId('kotc-bench')).toContainText('Player 17');
-  609 |  await expect(page.getByTestId('kotc-bench')).toContainText('Player 18');
-  610 |  await page.getByTestId('kotc-start-round').click();
-  611 |  await expect(page.getByText('Round 1 — LIVE')).toBeVisible();
-  612 |  const scores=[[11,7],[8,6],[5,5],[9,4]];
-  613 |  for(let c=1;c<=4;c++){
-  614 |   await page.getByTestId(`kotc-score-${c}-a`).fill(String(scores[c-1][0]));
-  615 |   await page.getByTestId(`kotc-score-${c}-b`).fill(String(scores[c-1][1]));
-  616 |   if(c===3){await page.getByTestId('kotc-serving-3-b').click();}
-  617 |   await page.getByTestId(`kotc-complete-${c}`).click();
   618 |   await expect(page.getByTestId(`kotc-score-card-${c}`)).toContainText('Saved');
   619 |  }
   620 |  expect(model.matches.find(m=>m.ladder_court_rank===3).winner_side).toBe('B');
@@ -280,8 +415,7 @@ Call log:
   690 |  await page.getByTestId('kotc-create-session').click();
   691 |  await expect(page.getByTestId('kotc-round-editor')).toBeVisible();
   692 |  expect(model.session.scoring_mode).toBe('first_court_to_target');
-> 693 |  await expect(page.getByTestId('kotc-preset-finish-editor')).toBeVisible();
-      |                                                              ^ Error: expect(locator).toBeVisible() failed
+  693 |  await expect(page.getByTestId('kotc-preset-finish-editor')).toBeVisible();
   694 |  await page.getByTestId('kotc-preset-finish-editor').getByRole('button',{name:'Configure'}).click();
   695 |  await expect(page.getByLabel('Preset 1 minutes')).toHaveValue('15');
   696 |  await expect(page.getByLabel('Preset 2 minutes')).toHaveValue('15');
@@ -306,7 +440,8 @@ Call log:
   715 |  expect(model.session.play_minutes).toBe(15);
   716 |  await page.getByTestId('kotc-start-round').click();
   717 |  await expect(page.getByText(`Round ${i+1} — LIVE`)).toBeVisible();
-  718 |  await expect(page.getByTestId('kotc-timer-start')).toBeVisible();
+> 718 |  await expect(page.getByTestId('kotc-timer-start')).toBeVisible();
+      |                                                     ^ Error: expect(locator).toBeVisible() failed
   719 |  await scoreCurrentRound(page);
   720 |  expect(model.matches.filter(m=>m.round_number===1).map(m=>[m.id,m.team_a_score,m.team_b_score])).toEqual(before);
   721 |  }
