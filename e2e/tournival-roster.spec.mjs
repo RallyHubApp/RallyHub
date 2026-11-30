@@ -26,6 +26,12 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  }
  await page.getByRole('button',{name:'Scores',exact:true}).click();
  await expect(page.getByText(/Qualification complete/)).toBeVisible();
+ await page.getByText('Correct completed scores').click();
+ await page.getByRole('button',{name:/Edit score qualification/}).first().click();
+ await page.getByLabel('Corrected A score').fill('9');
+ page.once('dialog',d=>d.accept('Rehearsal score correction'));
+ await page.getByRole('button',{name:'Confirm correction'}).click();
+ await expect(page.getByText(/· 9–4/).first()).toBeVisible();
  await page.getByRole('button',{name:'Standings',exact:true}).first().click();
  await page.getByRole('button',{name:'Create Cup Matches'}).click();
  await page.getByRole('button',{name:'Cup',exact:true}).click();
