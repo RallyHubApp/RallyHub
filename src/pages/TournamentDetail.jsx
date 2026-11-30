@@ -362,7 +362,7 @@ export default function TournamentDetail() {
               </>
             ))}
 
-            {!isKotc && !isClubChallenge && entryCount >= 2 && matches.length === 0 && (
+            {!isKotc && !isClubChallenge && !isTournival && entryCount >= 2 && matches.length === 0 && (
               <Button
                 size="sm"
                 className="bg-primary text-primary-foreground hover:bg-primary/90"

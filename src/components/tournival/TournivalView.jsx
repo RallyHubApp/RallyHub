@@ -174,6 +174,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
 export default function TournivalView({ tournament, players, allPlayers, queryClient, isAdmin }) {
   const [activeTab, setActiveTab] = useState('setup');
   const [xlsxOpen, setXlsxOpen] = useState(false);
+  const [hostControlsOpen, setHostControlsOpen] = useState(true);
 
   // Parse state from tournament
   const state = useMemo(() => {
@@ -409,6 +410,17 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
 
   return (
     <div className="space-y-4">
+      {isAdmin && <section className="rounded-xl border bg-card p-4 space-y-3" data-testid="tournival-host-controls">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="font-bold text-lg">Tournival Host Control Centre</h2><p className="text-xs text-muted-foreground">{tournament.name} · {tournament.status} · {players.length} players · {state?.numCourts || 'Courts not configured'} courts · {state?.currentRound ? `Round ${state.currentRound}` : 'Not started'}</p></div>
+          <Button variant="outline" onClick={()=>setHostControlsOpen(v=>!v)}>{hostControlsOpen?'Hide controls':'Open Host Controls'}</Button>
+        </div>
+        <div className="grid grid-cols-2 sm:flex flex-wrap gap-2">
+          <Button className="bg-green-700 hover:bg-green-800 text-white" onClick={()=>{setHostControlsOpen(true);setActiveTab('setup')}}>Open Host Controls</Button>
+          <Button className="bg-green-700 hover:bg-green-800 text-white" onClick={()=>{setHostControlsOpen(true);setActiveTab('rehearsal')}}>Open Rehearsal (Synthetic Only)</Button>
+        </div>
+        {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
+      </section>}
       {/* Tab bar */}
       <div className="flex overflow-x-auto gap-1 pb-1">
         {/* Players always visible */}
