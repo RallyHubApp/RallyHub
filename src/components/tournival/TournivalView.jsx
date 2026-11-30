@@ -1,3 +1,4 @@
+import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -467,6 +468,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         </div>
         {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].filter(item=>!rehearsal||!['registrations','players','announcements','dupr'].includes(item.id)).map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
       </section>}
+      {isAdmin&&<SafetyHostPanel rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
       {/* Tab bar */}
       <div className="flex overflow-x-auto gap-1 pb-1">
         {/* Players always visible */}
