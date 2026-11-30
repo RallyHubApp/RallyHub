@@ -9,6 +9,8 @@ export default function TournivalSeedOrder({
   orderedPlayers,
   locked,
   confirmed,
+  confirming=false,
+  confirmError='',
   isAdmin,
   onReorder,
   onSortByRanking,
@@ -18,14 +20,14 @@ export default function TournivalSeedOrder({
   onUnlock,
 }) {
   const movePlayer = (from, to) => {
-    if (locked || !isAdmin || to < 0 || to >= orderedPlayers.length || from === to) return;
+    if (locked || confirming || !isAdmin || to < 0 || to >= orderedPlayers.length || from === to) return;
     const next = [...orderedPlayers];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     onReorder(next.map(p => p.id));
   };
   const handleDragEnd = (result) => {
-    if (!result.destination || locked || !isAdmin) return;
+    if (!result.destination || locked || confirming || !isAdmin) return;
     const next = [...orderedPlayers];
     const [moved] = next.splice(result.source.index, 1);
     next.splice(result.destination.index, 0, moved);
@@ -49,7 +51,7 @@ export default function TournivalSeedOrder({
           <p className="text-xs text-muted-foreground mt-1">Rank all {orderedPlayers.length} players. Drag, use the arrows, or choose a position.</p>
         </div>
 
-        {isAdmin && !locked && (
+        {isAdmin && !locked && !confirming && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" className="text-xs gap-1" onClick={onSortByRanking}>
               <ArrowDownAZ className="w-3 h-3" /> Sort by ranking
@@ -69,7 +71,7 @@ export default function TournivalSeedOrder({
           {(provided) => (
             <div ref={provided.innerRef} {...provided.droppableProps} data-testid="seed-order-list" className="space-y-1">
               {orderedPlayers.map((player, index) => (
-                <Draggable key={player.id} draggableId={player.id} index={index} isDragDisabled={locked || !isAdmin}>
+                <Draggable key={player.id} draggableId={player.id} index={index} isDragDisabled={locked || confirming || !isAdmin}>
                   {(dragProvided, snapshot) => (
                     <div
                       ref={dragProvided.innerRef}
@@ -79,7 +81,7 @@ export default function TournivalSeedOrder({
                         snapshot.isDragging && 'border-primary bg-primary/10 shadow-lg'
                       )}
                     >
-                      <div {...dragProvided.dragHandleProps} className={cn('text-muted-foreground', (locked || !isAdmin) && 'opacity-30')}>
+                      <div {...dragProvided.dragHandleProps} className={cn('text-muted-foreground', (locked || confirming || !isAdmin) && 'opacity-30')}>
                         <GripVertical className="w-4 h-4" />
                       </div>
                       <div className="w-8 text-center text-xs font-bold text-primary">#{index + 1}</div>
@@ -90,7 +92,7 @@ export default function TournivalSeedOrder({
                         <p className="text-sm font-medium text-foreground truncate">{player.full_name}</p>
                         <p className="text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>
                       </div>
-                      {isAdmin && !locked && <div className="flex items-center gap-1 shrink-0">
+                      {isAdmin && !locked && !confirming && <div className="flex items-center gap-1 shrink-0">
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
                         <select className="h-8 w-12 rounded border bg-background text-xs" aria-label={'Seed position for '+player.full_name} value={index+1} onChange={e=>movePlayer(index,Number(e.target.value)-1)}>
@@ -110,6 +112,7 @@ export default function TournivalSeedOrder({
         </Droppable>
       </DragDropContext>
 
+      {confirmError&&<p role="alert" className="text-sm text-destructive">{confirmError}</p>}
       {isAdmin && (
         <div className="flex gap-2">
           {locked ? (
@@ -117,8 +120,8 @@ export default function TournivalSeedOrder({
               <Unlock className="w-4 h-4" /> Unlock seed order
             </Button>
           ) : (
-            <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2" onClick={onConfirm} disabled={orderedPlayers.length < 4}>
-              <Check className="w-4 h-4" /> Confirm seed order
+            <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2" onClick={onConfirm} disabled={confirming || confirmed || orderedPlayers.length < 4}>
+              <Check className="w-4 h-4" /> {confirming ? 'Saving seed order…' : confirmed ? 'Seed order saved and confirmed' : 'Confirm seed order'}
             </Button>
           )}
         </div>

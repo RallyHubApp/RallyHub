@@ -40,6 +40,8 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     catch{setDraftStatus('Unable to save ranking on this device');}
   };
   const [saving, setSaving] = useState(false);
+  const [confirmingSeeds,setConfirmingSeeds]=useState(false);
+  const [confirmError,setConfirmError]=useState('');
   const [entryFee, setEntryFee] = useState(String(tournament.event_fee_amount ?? 0));
   const [feeSaving, setFeeSaving] = useState(false);
   const [feeSaveStatus, setFeeSaveStatus] = useState(null);
@@ -125,6 +127,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const handleSeedReorder = (ids) => {
     setSeedOrder(ids);
     setSeedConfirmed(false);
+    setConfirmError('');
     saveDraft(ids);
   };
 
@@ -146,12 +149,16 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   };
 
   const handleConfirmSeeds = async () => {
-    setSeedConfirmed(true);
+    if(confirmingSeeds)return;
+    setConfirmingSeeds(true);setConfirmError('');
+    try {
     if (onSaveState) {
       await onSaveState({ ...(existingState || {}), seedOrder: currentSeedIds, seedOrderConfirmed: true, seedOrderLocked: false, playerIds: currentSeedIds, rounds: existingState?.rounds || [], numCourts: Number(numCourts), numRounds: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes, results: existingState?.results || {}, currentRound: existingState?.currentRound || 0 });
     }
     if(!rehearsal){try{localStorage.removeItem(draftKey)}catch{}}else saveDraft(currentSeedIds);
+    setSeedConfirmed(true);
     toast.success('Seed order confirmed');
+    } catch(e){setSeedConfirmed(false);setConfirmError(e.message||'Unable to confirm seed order. Please retry.');} finally{setConfirmingSeeds(false);}
   };
 
   const handleUnlockSeeds = async () => {
@@ -338,6 +345,8 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         orderedPlayers={fullOrderedPlayers}
         locked={seedLocked}
         confirmed={seedConfirmed}
+        confirming={confirmingSeeds}
+        confirmError={confirmError}
         isAdmin={isAdmin}
         onReorder={handleSeedReorder}
         onSortByRanking={handleSortByRanking}
