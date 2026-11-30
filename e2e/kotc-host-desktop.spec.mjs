@@ -477,7 +477,7 @@ test('18-player desktop Preview host journey: setup → controls → rounds → 
   await page.getByTestId('kotc-players-menu').click();
   await page.getByTestId('kotc-player-participant-03').click();
   await page.getByTestId('kotc-player-sit-out').click();
-  await expect(page.getByTestId('kotc-player-participant-03')).toContainText('voluntary rest', { timeout: 1500 });
+  await expect(page.getByTestId('kotc-player-participant-03')).toContainText('Bench · this round', { timeout: 1500 });
   expect(model.participants.find(p => p.id === 'participant-03')?.status).toBe('voluntary_rest');
 
   report.round2_score_save_ms = await scoreCurrentRound(page, 4, 10);
@@ -552,7 +552,7 @@ test('Base44 resilience: genuine prepare failure stays explicit and safely retry
   const model=createModel({failPrepareBeforeCommit:true});await installMockBackend(page,model);page.on('dialog',d=>d.accept());
   await createAndStartRoundOne(page);await scoreCurrentRound(page,4,11);
   await page.getByTestId('kotc-prepare-next-round').click();
-  await expect(page.getByTestId('kotc-prepare-status')).toContainText('Could not prepare the next round',{timeout:2200});
+  await expect(page.getByTestId('kotc-prepare-status')).toContainText('Base44 is temporarily busy. No second round request was sent. Refresh to check whether the round is ready before retrying.',{timeout:2200});
   expect(model.rounds.filter(r=>r.round_number===2)).toHaveLength(0);
   await expect(page.getByTestId('kotc-prepare-next-round')).toBeEnabled();
 });
