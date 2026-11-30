@@ -304,14 +304,15 @@ export function estimateDuration({
   let remaining = pairs, knockoutMinutes = 0, knockoutMatches = 0, knockoutWaves = 0;
   const stages = [];
   while (remaining > 1) {
-    const matches = remaining / 2;
+    const advancingPairs = remaining / 2;
+    const matches = advancingPairs + (remaining === 2 && pairs >= 4 ? 1 : 0);
     const waves = Math.ceil(matches / courts);
     const minutes = waves * playMinutes + Math.max(0, waves - 1) * change;
     stages.push({ pairs: remaining, matches, waves, minutes, final: remaining === 2 });
     knockoutMinutes += minutes;
     knockoutMatches += matches;
     knockoutWaves += waves;
-    remaining = matches;
+    remaining = advancingPairs;
   }
   const stageTransitions = Math.max(0, stages.length - 1) * change;
   knockoutMinutes += stageTransitions;

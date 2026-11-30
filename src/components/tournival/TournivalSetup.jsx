@@ -381,7 +381,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
             <span className="text-foreground font-medium">{duration.groupMinutes}min</span>
           </div>
           <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Knockout including final ({duration.knockoutPairs || 0} pairs)</span>
+            <span className="text-muted-foreground">Knockout including final{selectedKnockoutPairs>=4 ? " and bronze playoff" : ""} ({duration.knockoutMatches || 0} matches)</span>
             <span className="text-foreground font-medium">{duration.knockoutMinutes}min</span>
           </div>
           <div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Setup and changeover allowance</span><span>{(duration.setupMinutes || 0) + (duration.changeoverMinutes || 0)}min</span></div>
