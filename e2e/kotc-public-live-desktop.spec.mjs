@@ -45,7 +45,12 @@ test('desktop public KOTC: live session and round history are clear without over
   phase='finished';await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.getByTestId('public-kotc-podium')).toBeVisible({timeout:1800});
   await expect(page.getByText('King of the Court',{exact:true})).toBeVisible();
-  await expect(page.getByText('Final Results',{exact:true})).toBeVisible();
+  await expect(page.getByTestId('public-kotc-podium').getByText('Final Podium',{exact:true})).toBeVisible();
+  const cards=page.getByTestId('public-kotc-podium').locator('[data-podium-rank]');
+  await expect(cards).toHaveCount(3);
+  const boxes=await Promise.all([0,1,2].map(i=>cards.nth(i).boundingBox()));
+  expect(boxes[0].x).toBeLessThan(boxes[1].x);expect(boxes[1].x).toBeLessThan(boxes[2].x);expect(boxes[1].height).toBeGreaterThan(boxes[0].height);expect(boxes[0].height).toBeGreaterThan(boxes[2].height);
+  await expect(cards.nth(1)).toHaveAttribute('data-podium-rank','1');
   await page.getByRole('button',{name:'Rounds',exact:true}).click();
   await expect(page.getByTestId('public-kotc-round-history')).toBeVisible();
   await expect(page.getByTestId('public-kotc-round-history')).toContainText('Round 2');
