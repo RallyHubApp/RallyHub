@@ -178,6 +178,7 @@ export default function TournivalView(props) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const load=async()=>{
+    if(!props.isAdmin)return;
     setBusy(true);setError('');
     try {
       const response=await base44.functions.invoke('legacyTournamentManager',{action:'tournival_registrations',tournamentId:props.tournament.id});
@@ -232,6 +233,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   }, [tournament.kotc_state, tournament.tournival_state, tournament.format]);
 
   const state = rehearsal ? localState : liveState;
+  const duprDisabled = rehearsal || /Christmas Tournival/i.test(tournament.name||'');
   const hasFixtures = !!state?.rounds?.length;
   const isStarted = hasFixtures;
   const hasScores = !!state && Object.values(state.results || {}).some(round => Object.keys(round || {}).length > 0);
@@ -250,6 +252,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const playerMap = Object.fromEntries([...players.map(p => [p.id, p.full_name || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,r.name])]);
 
   const saveState = async (newState, {correctionReason=''} = {}) => {
+    if(duprDisabled)newState={...newState,duprEnabled:false};
     if(rehearsal){setLocalState({...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1});return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
     const tournamentStatus = newState.status === 'Completed'
@@ -546,6 +549,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           players={players}
           tournament={tournament}
           rehearsal={rehearsal}
+          duprDisabled={duprDisabled}
           onStart={handleStart}
           isAdmin={isAdmin}
           locked={seedOrderLocked}

@@ -18,7 +18,7 @@ const MATCH_FORMATS = [
   { value: 'first_11_by2', label: 'First to 11', icon: Hash, desc: 'Win by 2' },
 ];
 
-export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false }) {
+export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false, duprDisabled=false }) {
   const [numCourts, setNumCourts] = useState(existingState?.numCourts || tournament.kotc_num_courts || 4);
   const [numRounds, setNumRounds] = useState(existingState?.numRounds || 4);
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 4);
@@ -318,7 +318,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         </div>
       </div>
 
-      {!rehearsal&&<label className="flex items-center gap-2 text-xs glass rounded-xl p-4">
+      {!rehearsal&&!duprDisabled&&<label className="flex items-center gap-2 text-xs glass rounded-xl p-4">
         <input type="checkbox" checked={duprEnabled} onChange={e=>setDuprEnabled(e.target.checked)}/>
         <span>Optional DUPR reporting review after this event. Does not prevent unrated or unlinked players participating.</span>
       </label>}
