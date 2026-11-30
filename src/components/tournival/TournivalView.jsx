@@ -171,18 +171,62 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
 }
 
 // ── Main Orchestrator ─────────────────────────────────────────────────────────
-export default function TournivalView({ tournament, players, allPlayers, queryClient, isAdmin }) {
+export default function TournivalView(props) {
+  const [roster,setRoster]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const load=async()=>{
+    setBusy(true);setError('');
+    try {
+      const response=await base44.functions.invoke('legacyTournamentManager',{action:'tournival_registrations',tournamentId:props.tournament.id});
+      if(response?.data?.error || !Array.isArray(response?.data?.registrations)) throw Error(response?.data?.error || 'Roster unavailable');
+      setRoster(response.data.registrations.filter(r=>['confirmed','pending_payment','waitlisted'].includes(r.status)).map(r=>({id:r.id,playerId:r.playerId,name:r.name,status:r.status,paymentStatus:r.paymentStatus,checkedIn:!!r.checkedIn})));
+    } catch(e){setError(e.message);} finally{setBusy(false);}
+  };
+  if(roster) return <RosterRehearsal key={props.tournament.id} {...props} snapshot={roster} onExit={()=>setRoster(null)}/>;
+  return <TournivalHostView {...props} onRehearse={load} rosterBusy={busy} rosterError={error}/>;
+}
+function RosterRehearsal({snapshot,onExit,...props}){
+  const [rows,setRows]=useState(()=>snapshot.map(r=>({...r})));
+  const [started,setStarted]=useState(false);
+  const [version,setVersion]=useState(0);
+  const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
+  const selected=rows.filter(r=>eligible(r)&&r.checkedIn&&r.playerId);
+  const players=selected.map(r=>({id:r.playerId,full_name:r.name}));
+  const change=(id,patch)=>setRows(old=>old.map(r=>r.id===id?{...r,...patch}:r));
+  return <div className="space-y-3">
+    <section className="sticky top-0 z-30 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
+      <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links.</p>
+      <Button variant="outline" onClick={()=>{setRows(snapshot.map(r=>({...r})));setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
+      <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
+    </section>
+    {!started&&<section className="space-y-2 border rounded-lg p-3">
+      <h3 className="font-bold">Roster check-in · {selected.length} ready</h3>
+      <Button variant="outline" onClick={()=>setRows(old=>old.map(r=>eligible(r)?{...r,checkedIn:true}:r))}>Check in all eligible players</Button>
+      {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{r.name} · {r.status} · {r.paymentStatus}</span>
+        {eligible(r)&&<Button size="sm" onClick={()=>change(r.id,{checkedIn:!r.checkedIn})}>{r.checkedIn?'Undo check-in':'Check in'}</Button>}
+        {r.status==='waitlisted'&&<Button size="sm" disabled={rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length>=(props.tournament.max_players||24)} onClick={()=>change(r.id,{status:'confirmed',paymentStatus:'simulated',checkedIn:true})}>Simulate replacement</Button>}
+        {r.status!=='withdrawn'&&<Button size="sm" variant="outline" onClick={()=>change(r.id,{status:'withdrawn',checkedIn:false})}>Withdraw</Button>}
+      </div>)}
+      <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={()=>setStarted(true)}>Open rehearsal host controls</Button>
+    </section>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',status:'Draft',tournival_state:null,kotc_state:null}} players={players} rehearsal/>}
+  </div>;
+}
+function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,onRehearse,rosterBusy,rosterError }) {
+  const [localState,setLocalState]=useState(null);
   const [activeTab, setActiveTab] = useState('setup');
   const [xlsxOpen, setXlsxOpen] = useState(false);
   const [hostControlsOpen, setHostControlsOpen] = useState(true);
 
   // Parse state from tournament
-  const state = useMemo(() => {
+  const liveState = useMemo(() => {
     const stored = tournament.tournival_state ?? (tournament.format?.toLowerCase() === 'tournival' ? tournament.kotc_state : null);
     if (!stored) return null;
     try { return typeof stored === 'string' ? JSON.parse(stored) : stored; } catch { return null; }
   }, [tournament.kotc_state, tournament.tournival_state, tournament.format]);
 
+  const state = rehearsal ? localState : liveState;
   const hasFixtures = !!state?.rounds?.length;
   const isStarted = hasFixtures;
   const hasScores = !!state && Object.values(state.results || {}).some(round => Object.keys(round || {}).length > 0);
@@ -201,6 +245,7 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
   const playerMap = Object.fromEntries(players.map(p => [p.id, p.full_name || p.id]));
 
   const saveState = async (newState, {correctionReason=''} = {}) => {
+    if(rehearsal){setLocalState({...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1});return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
     const tournamentStatus = newState.status === 'Completed'
       ? 'Completed'
@@ -406,7 +451,7 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
     ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap)
     : [];
 
-  const visibleTabs = TABS.filter(t => (isStarted || t.id === 'setup' || ((t.id === 'rehearsal'||t.id === 'registrations'||t.id === 'dupr'||t.id === 'announcements') && isAdmin)) && (t.id !== 'rehearsal' && t.id !== 'registrations' && t.id !== 'dupr' && t.id !== 'announcements' || isAdmin));
+  const visibleTabs = TABS.filter(t => (!rehearsal || !['rehearsal','registrations','dupr','announcements'].includes(t.id)) && (isStarted || t.id === 'setup' || ((t.id === 'rehearsal'||t.id === 'registrations'||t.id === 'dupr'||t.id === 'announcements') && isAdmin)) && (t.id !== 'rehearsal' && t.id !== 'registrations' && t.id !== 'dupr' && t.id !== 'announcements' || isAdmin));
 
   return (
     <div className="space-y-4">
@@ -417,14 +462,15 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
         </div>
         <div className="grid grid-cols-2 sm:flex flex-wrap gap-2">
           <Button className="bg-green-700 hover:bg-green-800 text-white" onClick={()=>{setHostControlsOpen(true);setActiveTab('setup')}}>Open Host Controls</Button>
-          <Button className="bg-green-700 hover:bg-green-800 text-white" onClick={()=>{setHostControlsOpen(true);setActiveTab('rehearsal')}}>Open Rehearsal (Synthetic Only)</Button>
+          {!rehearsal&&<Button disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse With Roster'}</Button>}
+          {rosterError&&<p role="alert">{rosterError}</p>}
         </div>
-        {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
+        {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].filter(item=>!rehearsal||!['registrations','players','announcements','dupr'].includes(item.id)).map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
       </section>}
       {/* Tab bar */}
       <div className="flex overflow-x-auto gap-1 pb-1">
         {/* Players always visible */}
-        <button
+        {!rehearsal&&<button
           onClick={() => setActiveTab('players')}
           className={cn(
             'flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all shrink-0',
@@ -432,7 +478,7 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
           )}
         >
           <Users className="w-3.5 h-3.5" /> Players ({players.length})
-        </button>
+        </button>}
         {visibleTabs.map(tab => (
           <button
             key={tab.id}
@@ -449,7 +495,7 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
       </div>
 
       {/* Tab content */}
-      {activeTab === 'players' && (
+      {!rehearsal && activeTab === 'players' && (
         <PlayerPanel
           players={players}
           tournament={tournament}
@@ -461,7 +507,7 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
         />
       )}
 
-      <SpondXlsxImportModal
+      {!rehearsal&&<SpondXlsxImportModal
         open={xlsxOpen}
         onOpenChange={setXlsxOpen}
         tournament={tournament}
@@ -470,14 +516,14 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
           queryClient.invalidateQueries({ queryKey: ['tournament', tournament.id] });
           queryClient.invalidateQueries({ queryKey: ['players'] });
         }}
-      />
+      />}
 
-      {activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
+      {!rehearsal && activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
       {activeTab === 'statistics' && state && <TournivalStatistics state={state} playerMap={playerMap} />}
       {activeTab === 'timing' && state && <TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={isAdmin} />}
-      {activeTab === 'announcements' && state && isAdmin && <TournivalAnnouncements tournament={tournament} state={state} isAdmin={isAdmin} onSaveState={saveState} playerMap={playerMap} />}
-      {activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
-      {activeTab === 'registrations' && isAdmin && <TournivalRegistrations tournament={tournament} isAdmin={isAdmin} />}
+      {!rehearsal && activeTab === 'announcements' && state && isAdmin && <TournivalAnnouncements tournament={tournament} state={state} isAdmin={isAdmin} onSaveState={saveState} playerMap={playerMap} />}
+      {!rehearsal && activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
+      {!rehearsal && activeTab === 'registrations' && isAdmin && <TournivalRegistrations tournament={tournament} isAdmin={isAdmin} />}
       {activeTab === 'print' && state && <TournivalPrintPack tournament={tournament} state={state} playerMap={playerMap} currentRevision={state.revision} />}
       {activeTab === 'hall' && state && <TournivalHall tournament={tournament} state={state} playerMap={playerMap} />}
 
@@ -485,6 +531,7 @@ export default function TournivalView({ tournament, players, allPlayers, queryCl
         <TournivalSetup
           players={players}
           tournament={tournament}
+          rehearsal={rehearsal}
           onStart={handleStart}
           isAdmin={isAdmin}
           locked={seedOrderLocked}

@@ -18,7 +18,7 @@ const MATCH_FORMATS = [
   { value: 'first_11_by2', label: 'First to 11', icon: Hash, desc: 'Win by 2' },
 ];
 
-export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState }) {
+export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false }) {
   const [numCourts, setNumCourts] = useState(existingState?.numCourts || tournament.kotc_num_courts || 4);
   const [numRounds, setNumRounds] = useState(existingState?.numRounds || 4);
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 4);
@@ -47,7 +47,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     setPlayerArrival('When you arrive at Gurteen, head towards the right-hand side of the car park, towards the astroturf. There is ample parking on both sides, so park anywhere you can find a space.\n\nAs you drive in and face the main building, the entrance we are using is the very last door at the far right-hand end of the building, beside the astroturf pitch. It looks like an emergency exit rather than a main entrance. The door will be open.');
   };
   const savePlayerPublishing=async()=>{
-    if(!isAdmin)return;
+    if(!isAdmin||rehearsal)return;
     setPlayerPublishing(true);
     try{
       const result=await base44.functions.invoke('legacyTournamentManager',{
@@ -63,6 +63,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   };
 
   const saveEntryFee = async () => {
+    if(rehearsal)return;
     const amount = Number(entryFee);
     if (!entryFee.trim() || !Number.isFinite(amount) || amount < 0 || amount > 10000 ||
         Math.round(amount * 100) !== amount * 100) {
@@ -189,7 +190,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
 
       {/* Persistent personal player link — organiser chooses when competition
           sections are released. No separate links or hidden data leakage. */}
-      <section className="glass rounded-xl p-5 space-y-3">
+      {!rehearsal&&<section className="glass rounded-xl p-5 space-y-3">
         <h3 className="font-semibold">Player link · staged publication</h3>
         <p className="text-xs text-muted-foreground">Galway-style journey: registration, venue and contact first. Competition sections stay hidden until you release them. The player's personal link never changes.</p>
         <Label htmlFor="tournival-player-stage">Information visible to players</Label>
@@ -217,10 +218,10 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
          <div><Label htmlFor="tournival-player-end">Finish time</Label><Input id="tournival-player-end" type="time" value={playerEnd} onChange={e=>setPlayerEnd(e.target.value)} disabled={!isAdmin}/></div>
         </div>
         <Button onClick={savePlayerPublishing} disabled={!isAdmin||playerPublishing} type="button">{playerPublishing?'Saving…':'Save player link & release stage'}</Button>
-      </section>
+      </section>}
 
       {/* Event-scoped checkout configuration: never changes the connected club gateway. */}
-      <div className="glass rounded-xl p-5 space-y-3">
+      {!rehearsal&&<div className="glass rounded-xl p-5 space-y-3">
         <h3 className="text-sm font-semibold text-foreground">Event entry fee · Clare Pickleball SumUp (club account)</h3>
         <p className="text-xs text-muted-foreground">Choose the fee for this tournament only. Free events do not create a SumUp checkout. The amount is locked once the first registration is received.</p>
         <div className="flex items-end gap-3 flex-wrap">
@@ -237,7 +238,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         </div>
         {feeSaveStatus && <p role="status" className={`text-sm font-medium ${feeSaveStatus.ok?'text-green-600':'text-red-600'}`}>{feeSaveStatus.message}</p>}
         <p className="text-xs text-muted-foreground">Payment account is selected from this event's tenant and host club at checkout, not from a manually entered merchant ID.</p>
-      </div>
+      </div>}
 
       {/* Configuration */}
       <div className="glass rounded-xl p-5 space-y-4">
@@ -317,10 +318,10 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         </div>
       </div>
 
-      <label className="flex items-center gap-2 text-xs glass rounded-xl p-4">
+      {!rehearsal&&<label className="flex items-center gap-2 text-xs glass rounded-xl p-4">
         <input type="checkbox" checked={duprEnabled} onChange={e=>setDuprEnabled(e.target.checked)}/>
         <span>Optional DUPR reporting review after this event. Does not prevent unrated or unlinked players participating.</span>
-      </label>
+      </label>}
 
       {/* Seed ordering */}
       <TournivalSeedOrder
