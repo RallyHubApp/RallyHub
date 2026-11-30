@@ -6,6 +6,7 @@ function int0(v:any){const n=Number(v);return Number.isInteger(n)&&n>=0?n:null;}
 function sleep(ms:number){return new Promise(resolve=>setTimeout(resolve,ms));}
 function isRateLimit(error:any){return /rate limit|too many requests|\b429\b/i.test(String(error?.message||error||''));}
 async function withRateLimitRetry<T>(label:string,fn:()=>Promise<T>,attempts=6){let last:any;for(let i=0;i<attempts;i++){try{return await fn();}catch(error){last=error;if(!isRateLimit(error)||i===attempts-1)throw error;const delay=Math.min(2600,300*Math.pow(2,i))+Math.floor(Math.random()*140);console.warn('KOTC scorer rate limit — retrying',{label,attempt:i+1,delay});await sleep(delay);}}throw last;}
+function scoringSessionForMatch(session:any,match:any){let original;try{original=JSON.parse(session.preset_finish_json||'{}').normal_scoring_mode}catch{}return {...session,scoring_mode:match.preset_finish_index?'timed':original||session.scoring_mode};}
 function validScore(body:any,session:any){const a=int0(body.teamAScore),b=int0(body.teamBScore);if(a==null||b==null)return {error:'Scores must be non-negative whole numbers.'};if(a>99||b>99)return {error:'KOTC scores cannot exceed 99.'};if (session.scoring_mode === 'first_court_to_target') {
     const target=Number(session.score_target||11);
     if (Math.max(a,b)>target) return {error:`No score may exceed ${target} in first-court-to-target mode.`};
@@ -62,7 +63,7 @@ Deno.serve(async req=>{try{
   if(correcting&&!scorerCorrectionOpen(match,clientId))return Response.json({error:'The 90-second scorer correction window has closed. Ask the host to correct this result.',read_only:true},{status:423});
   if(!correcting&&RESOLVED.has(match.status))return Response.json({error:'This result is already saved. Use Undo / Update on the scorer screen.'},{status:409});
   const current=Number(match.revision||0);if(Number(body.expectedRevision)!==current)return Response.json({error:'This score changed since you opened it. Refresh and check the saved result.',conflict:true,currentRevision:current},{status:409});
-  const result:any=validScore(body,session);if(result.error)return Response.json({error:result.error},{status:400});const now=new Date().toISOString();
+  const result:any=validScore(body,scoringSessionForMatch(session,match));if(result.error)return Response.json({error:result.error},{status:400});const now=new Date().toISOString();
   const original=correcting?(match.original_result_json||JSON.stringify({team_a_score:match.team_a_score,team_b_score:match.team_b_score,winner_side:match.winner_side,result_method:match.result_method,revision:current})):undefined;
   const update:any={team_a_score:result.a,team_b_score:result.b,winner_side:result.winner,result_method:result.method,serving_side_at_horn:result.method==='timed_serving_tiebreak'?body.servingSideAtHorn:undefined,status:'completed',completed_at:match.completed_at||now,revision:current+1,command_id:`scorer-${scorer.id}-${Date.now()}`,scoring_lock_owner:null,scoring_lock_acquired_at:null,scoring_lock_expires_at:null,scorer_correction_owner_client_id:clientId};
   if(correcting)Object.assign(update,{correction_count:Number(match.correction_count||0)+1,last_corrected_at:now,last_corrected_by_user_id:`scorer-token:${scorer.id}`,last_correction_reason:'Scorer corrected saved score before next round',original_result_json:original});
