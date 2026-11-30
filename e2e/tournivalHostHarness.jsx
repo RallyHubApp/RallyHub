@@ -26,7 +26,7 @@ base44.functions.invoke=async(name,payload)=>{
   return {data:{success:true,path:'/tournival/register/trn_test'}};
  }
  if(name==='legacyTournamentManager'&&payload.action==='tournival_registrations'){
-  return {data:{success:true,registrations:[]}};
+  return {data:{success:true,registrations:Array.from({length:26},(_,i)=>({id:"reg"+i,playerId:"roster"+i,name:"Roster Player "+(i+1),status:i<24?"confirmed":"waitlisted",paymentStatus:i<23?"paid":"not_required",checkedIn:false}))}};
  }
  if(name==='duprIntegration'){
   return {data:{success:true,mode:'dry_run_only',eligibleCount:0,excludedCount:0,reasons:{}}};
