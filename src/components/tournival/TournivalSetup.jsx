@@ -20,7 +20,7 @@ const MATCH_FORMATS = [
 
 export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false, duprDisabled=false }) {
   const [numCourts, setNumCourts] = useState(existingState?.numCourts || tournament.kotc_num_courts || 4);
-  const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || 4);
+  const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || (players.length>=16?8:4));
   const [venueMinutes, setVenueMinutes] = useState(existingState?.venueMinutes || 120);
   const [matchMinutes, setMatchMinutes] = useState(existingState?.matchMinutes ?? 18);
@@ -150,6 +150,14 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     handleSeedReorder(players.map(p => p.id));
   };
 
+  const handleSaveSetup = async () => {
+    if(saving||locked||!isAdmin||!onSaveState)return;
+    setSaving(true);
+    try {
+      await onSaveState({...existingState,numCourts:Number(numCourts),numRounds:Number(numRounds),qualificationGames:Number(numRounds),matchFormat,duprEnabled:!duprDisabled&&duprEnabled,knockoutPairs:selectedKnockoutPairs,venueMinutes,matchMinutes:duration.matchMinutes,changeoverMinutes,playerIds:existingState?.playerIds||players.map(p=>p.id),rounds:existingState?.rounds||[],results:existingState?.results||{},currentRound:existingState?.currentRound||0});
+      toast.success('Tournament setup saved');
+    }catch(e){toast.error(e.message||'Unable to save setup')}finally{setSaving(false)}
+  };
   const handleConfirmSeeds = async () => {
     if(confirmingSeeds)return;
     setConfirmingSeeds(true);setConfirmError('');
@@ -345,6 +353,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <span>DUPR reporting: {!duprDisabled&&duprEnabled ? "On" : "Off"}. {rehearsal ? "Disabled during rehearsal." : "Optional reporting review after the event; unrated or unlinked players can participate."}</span>
       </label>}
 
+      {isAdmin&&!locked&&<Button disabled={saving||!duration.valid} onClick={handleSaveSetup}>{saving?'Saving…':'Save Setup'}</Button>}
       {/* Seed ordering */}
       {isAdmin&&draftStatus&&<p role="status" className="text-xs text-muted-foreground">{draftStatus}</p>}
       <TournivalSeedOrder

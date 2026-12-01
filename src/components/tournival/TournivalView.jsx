@@ -39,7 +39,7 @@ const TABS = [
   { id: 'scores', label: 'Scores', icon: ClipboardList },
   { id: 'standings', label: 'Standings', icon: BarChart2 },
   { id: 'knockout', label: 'Cup', icon: Trophy },
-  { id: 'rehearsal', label: 'Rehearsal', icon: Zap },
+  { id: 'rehearsal', label: 'Developer Testing', icon: Zap },
   { id: 'hall', label: 'Live Hall', icon: Trophy },
   { id: 'print', label: 'Print Pack', icon: List },
   { id: 'registrations', label: 'Check-in', icon: Users },
@@ -194,7 +194,12 @@ export default function TournivalView(props) {
   return <TournivalHostView {...props} onRehearse={load} rosterBusy={busy} rosterError={error}/>;
 }
 function RosterRehearsal({snapshot,onExit,...props}){
-  const [rows,setRows]=useState(()=>snapshot.map(r=>({...r})));
+  const saved=useMemo(()=>{try{return typeof props.tournament.tournival_state==='string'?JSON.parse(props.tournament.tournival_state):props.tournament.tournival_state}catch{return null}},[props.tournament.tournival_state]);
+  const initialRows=()=>{
+    const rank=new Map((saved?.seedOrder||[]).map((id,i)=>[id,i]));
+    return snapshot.map(r=>({...r,checkedIn:r.checkedIn||(saved?.seedOrderConfirmed===true&&rank.has(r.playerId)&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus))})).sort((a,b)=>(rank.get(a.playerId)??Infinity)-(rank.get(b.playerId)??Infinity));
+  };
+  const [rows,setRows]=useState(initialRows);
   const [started,setStarted]=useState(false);
   const [version,setVersion]=useState(0);
   const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
@@ -202,15 +207,15 @@ function RosterRehearsal({snapshot,onExit,...props}){
   const players=selected.map(r=>({id:r.playerId,full_name:r.name}));
   const change=(id,patch)=>setRows(old=>old.map(r=>r.id===id?{...r,...patch}:r));
   return <div className="space-y-3">
-    <section className="sticky top-0 z-30 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
-      <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links.</p>
-      <Button variant="outline" onClick={()=>{try{localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id)}catch{};setRows(snapshot.map(r=>({...r})));setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
+    <section className="sticky top-0 z-50 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
+      <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links. Ranked confirmed players are selected for simulated attendance.</p>
+      <Button variant="outline" onClick={()=>{try{localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id)}catch{};setRows(initialRows());setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
       <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">
       <h3 className="font-bold">Roster check-in · {selected.length} ready</h3>
       <Button variant="outline" onClick={()=>setRows(old=>old.map(r=>eligible(r)?{...r,checkedIn:true}:r))}>Check in all eligible players</Button>
-      {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{r.name} · {r.status} · {r.paymentStatus}</span>
+      {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{saved?.seedOrder?.includes(r.playerId)?(saved.seedOrder.indexOf(r.playerId)+1)+". ":""}{r.name} · {r.status} · {r.paymentStatus}</span>
         {eligible(r)&&<Button size="sm" onClick={()=>change(r.id,{checkedIn:!r.checkedIn})}>{r.checkedIn?'Undo check-in':'Check in'}</Button>}
         {r.status==='waitlisted'&&<Button size="sm" disabled={rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length>=(props.tournament.max_players||24)} onClick={()=>change(r.id,{status:'confirmed',paymentStatus:'simulated',checkedIn:true})}>Simulate replacement</Button>}
         {r.status!=='withdrawn'&&<Button size="sm" variant="outline" onClick={()=>change(r.id,{status:'withdrawn',checkedIn:false})}>Withdraw</Button>}
@@ -483,6 +488,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   return (
     <div className="space-y-4">
+      {!rehearsal&&<div role="status" className="sticky top-0 z-40 rounded-lg border border-red-500 bg-red-100 text-red-950 p-3 font-bold">LIVE TOURNAMENT MODE — Changes affect actual tournament records.</div>}
       {isAdmin && <section className="rounded-xl border bg-card p-4 space-y-3" data-testid="tournival-host-controls">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="font-bold text-lg">Tournival Host Control Centre</h2><p className="text-xs text-muted-foreground">{tournament.name} · {tournament.status} · {players.length} players · {state?.numCourts || 'Courts not configured'} courts · {state?.currentRound ? `Round ${state.currentRound}` : 'Not started'}</p></div>
@@ -490,7 +496,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         </div>
         <div className="grid grid-cols-2 sm:flex flex-wrap gap-2">
           <Button className="bg-green-700 hover:bg-green-800 text-white" onClick={()=>{setHostControlsOpen(true);setActiveTab('setup')}}>Open Host Controls</Button>
-          {!rehearsal&&<Button disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse With Roster'}</Button>}
+          {!rehearsal&&<Button disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
           {rosterError&&<p role="alert">{rosterError}</p>}
         </div>
         {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'communications',label:'Player Communications'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].filter(item=>!rehearsal||!['registrations','communications','players','announcements','dupr'].includes(item.id)).map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','communications','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
