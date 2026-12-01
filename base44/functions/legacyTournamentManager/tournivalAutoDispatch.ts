@@ -102,8 +102,11 @@ export async function dispatchNewTournivalNotice(base44:any,details:any,queued:a
   return {sent:true,attemptId:attempt.id};
  }catch(e:any){
   // The provider MAY have delivered before returning an error; never auto retry.
-  await ledger.update(attempt.id,{status:'sending',error_code:'unverified_provider_outcome',
-   error_message:String(e?.message||e).slice(0,250)});
-  return {sent:false,uncertain:true,attemptId:attempt.id};
+  const errorMessage=String(e?.message||e).slice(0,250);
+  const quotaRejected=errorMessage==='Service invoked too many times for one day: email.';
+  await ledger.update(attempt.id,{status:quotaRejected?'failed':'sending',
+   error_code:quotaRejected?'email_daily_quota_exceeded':'unverified_provider_outcome',
+   error_message:errorMessage});
+  return {sent:false,uncertain:!quotaRejected,retryable:quotaRejected,attemptId:attempt.id};
  }
 }
