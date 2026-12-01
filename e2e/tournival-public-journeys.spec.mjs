@@ -33,7 +33,7 @@ for(const viewport of [{width:390,height:844},{width:1280,height:800}]) {
  test(`Tournival spectator Live Hall redacted ${viewport.width}px`,async({page})=>{
   await page.setViewportSize(viewport);
   await page.goto('/e2e/tournivalPublicHarness.html?kind=hall');
-  await expect(page.getByText('Tournival Sandbox Event — Live Hall')).toBeVisible();
+  await expect(page.getByText('Tournival Sandbox Event — Live Hall')).toBeVisible({timeout:8000});
   await expect(page.getByText('Court 1')).toBeVisible();
   const contents=await page.locator('body').innerText();
   expect(contents).not.toContain('sandbox@example.com');

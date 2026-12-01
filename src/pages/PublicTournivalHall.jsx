@@ -34,7 +34,7 @@ export default function PublicTournivalHall(){
     timer=setTimeout(refresh,delay+Math.floor(Math.random()*8000));
    }
   };
-  refresh();
+  timer=setTimeout(refresh,manual?0:Math.floor(Math.random()*5000));
   return()=>{mounted=false;clearTimeout(timer);};
  },[id,manual]);
  return <main className="min-h-screen bg-background text-foreground p-4">

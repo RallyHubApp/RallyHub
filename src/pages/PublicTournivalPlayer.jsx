@@ -30,7 +30,7 @@ export default function PublicTournivalPlayer({previewData=null}){
      failures++;timeout=setTimeout(load,Math.min(180000,30000*2**Math.min(failures,3))+Math.floor(Math.random()*10000));
     }finally{inFlight.current=false;}
   }
-  load();
+  timeout=setTimeout(load,refreshCounter?0:Math.floor(Math.random()*2500));
   return ()=>{mounted=false;clearTimeout(timeout);};
  },[token,refreshCounter,previewData]);
  const player=data?.player,upcoming=data?.matches?.find(m=>m.status==='playing')||data?.matches?.find(m=>['waiting','scheduled'].includes(m.status));
