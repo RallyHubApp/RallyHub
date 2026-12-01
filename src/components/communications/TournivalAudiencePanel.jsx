@@ -1,16 +1,16 @@
 import React,{useEffect,useState} from 'react';
 import {base44} from '@/api/base44Client';
 import {useAuth} from '@/lib/AuthContext';
-export default function TournivalAudiencePanel(){
+export default function TournivalAudiencePanel({lockedEvent=null}={}){
  const {user}=useAuth();
- const [events,setEvents]=useState([]),[eventId,setEventId]=useState('');
+ const [events,setEvents]=useState([]),[eventId,setEventId]=useState(lockedEvent?.id||'');
  const [audience,setAudience]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [notice,setNotice]=useState(''),[warnings,setWarnings]=useState([]),[handoff,setHandoff]=useState(null);
  const [queueAudit,setQueueAudit]=useState(null);
  const [composeItem,setComposeItem]=useState(null);
  const [selectedKeys,setSelectedKeys]=useState([]),[statusFilter,setStatusFilter]=useState('all');
  const clubId=user?.active_club_id||'';
- useEffect(()=>{if(!user?.active_tenant_id)return;let alive=true;
+ useEffect(()=>{if(lockedEvent||!user?.active_tenant_id)return;let alive=true;
   base44.entities.Tournament.filter({tenant_id:user.active_tenant_id,format:'Tournival'},'-created_date',100)
    .then(rows=>{if(alive)setEvents(rows||[])}).catch(e=>{if(alive)setError(e.message)});
   return()=>{alive=false};
@@ -32,6 +32,7 @@ export default function TournivalAudiencePanel(){
    setQueueAudit(audit.data?.success?audit.data:null);
   }catch(e){setError(e?.response?.data?.error||e.message)}finally{setBusy(false)}
  };
+ useEffect(()=>{if(lockedEvent?.id&&clubId&&user?.active_tenant_id)refresh(lockedEvent.id)},[lockedEvent?.id,clubId,user?.active_tenant_id]);
  const filteredAudience=audience.filter(a=>statusFilter==='all'||a.deliveryStatus===statusFilter);
  const toggleSelected=(id)=>setSelectedKeys(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
  const queueSelected=async()=>{
@@ -140,7 +141,7 @@ export default function TournivalAudiencePanel(){
   <h3 className="font-bold">Tournival audience and delivery history</h3>
   <p className="text-sm text-muted-foreground">View saved recipients and message statuses. A controlled resend creates a new queued attempt using the approved tenant template. No automatic sending.</p>
   <div className="flex flex-wrap gap-2 items-center">
-   <select aria-label="Tournival event" className="border rounded p-2" value={eventId} onChange={e=>{setEventId(e.target.value);setAudience([]);setHandoff(null);setComposeItem(null)}}><option value="">Select Tournival</option>{events.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select>
+   {lockedEvent?<strong>{lockedEvent.name}</strong>:<select aria-label="Tournival event" className="border rounded p-2" value={eventId} onChange={e=>{setEventId(e.target.value);setAudience([]);setHandoff(null);setComposeItem(null)}}><option value="">Select Tournival</option>{events.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select>}
    <button type="button" className="rounded border px-3 py-2" disabled={!eventId||busy||!clubId} onClick={()=>refresh()}>{busy?'Working…':'Load audience'}</button>
   </div>
   {!clubId&&<p className="text-sm text-amber-700">Choose a tenant club before reviewing its audience.</p>}

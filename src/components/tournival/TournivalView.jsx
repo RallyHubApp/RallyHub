@@ -25,6 +25,7 @@ import TournivalPrintPack from './TournivalPrintPack';
 import TournivalHall from './TournivalHall';
 import TournivalLiveScoring from './TournivalLiveScoring';
 import TournivalRegistrations from './TournivalRegistrations';
+import TournivalAudiencePanel from '@/components/communications/TournivalAudiencePanel.jsx';
 import TournivalDuprReview from './TournivalDuprReview';
 import TournivalAnnouncements from './TournivalAnnouncements';
 import TournivalTimingMonitor from './TournivalTimingMonitor';
@@ -42,6 +43,7 @@ const TABS = [
   { id: 'hall', label: 'Live Hall', icon: Trophy },
   { id: 'print', label: 'Print Pack', icon: List },
   { id: 'registrations', label: 'Check-in', icon: Users },
+  { id: 'communications', label: 'Player Communications', icon: Users },
   { id: 'dupr', label: 'DUPR', icon: Trophy },
   { id: 'announcements', label: 'Announcements', icon: Zap },
   { id: 'timing', label: 'Schedule', icon: Zap },
@@ -470,7 +472,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap)
     : [];
 
-  const visibleTabs = TABS.filter(t => (!rehearsal || !['rehearsal','registrations','dupr','announcements'].includes(t.id)) && (isStarted || t.id === 'setup' || ((t.id === 'rehearsal'||t.id === 'registrations'||t.id === 'dupr'||t.id === 'announcements') && isAdmin)) && (t.id !== 'rehearsal' && t.id !== 'registrations' && t.id !== 'dupr' && t.id !== 'announcements' || isAdmin));
+  const visibleTabs = TABS.filter(t => (!rehearsal || !['rehearsal','registrations','communications','dupr','announcements'].includes(t.id)) && (isStarted || t.id === 'setup' || ((t.id === 'rehearsal'||t.id === 'registrations'||t.id === 'communications'||t.id === 'dupr'||t.id === 'announcements') && isAdmin)) && (t.id !== 'rehearsal' && t.id !== 'registrations' && t.id !== 'communications' && t.id !== 'dupr' && t.id !== 'announcements' || isAdmin));
 
   return (
     <div className="space-y-4">
@@ -484,7 +486,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           {!rehearsal&&<Button disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse With Roster'}</Button>}
           {rosterError&&<p role="alert">{rosterError}</p>}
         </div>
-        {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].filter(item=>!rehearsal||!['registrations','players','announcements','dupr'].includes(item.id)).map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
+        {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'communications',label:'Player Communications'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].filter(item=>!rehearsal||!['registrations','communications','players','announcements','dupr'].includes(item.id)).map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','communications','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
       </section>}
       {rehearsal&&hasFixtures&&!hasKnockout&&<section className="border rounded-lg p-3 space-y-2">
         <h3 className="font-semibold">Rehearsal roster changes</h3>
@@ -551,6 +553,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {activeTab === 'timing' && state && <TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={isAdmin} />}
       {!rehearsal && activeTab === 'announcements' && state && isAdmin && <TournivalAnnouncements tournament={tournament} state={state} isAdmin={isAdmin} onSaveState={saveState} playerMap={playerMap} />}
       {!rehearsal && activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
+      {!rehearsal && activeTab === 'communications' && isAdmin && <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament} />}
       {!rehearsal && activeTab === 'registrations' && isAdmin && <TournivalRegistrations tournament={tournament} isAdmin={isAdmin} />}
       {activeTab === 'print' && state && <TournivalPrintPack tournament={tournament} state={state} playerMap={playerMap} currentRevision={state.revision} />}
       {activeTab === 'hall' && state && <TournivalHall tournament={tournament} state={state} playerMap={playerMap} />}
