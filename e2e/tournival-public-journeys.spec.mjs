@@ -24,6 +24,11 @@ for(const viewport of [{width:390,height:844},{width:1280,height:800}]) {
   await expect(page.getByText('8–5')).toBeVisible();
   await expect(page.getByText(/Partner: Test Player 2/).first()).toBeVisible();
   await expect(page.getByText(/Opponents: Test Player 3 & Test Player 4/).first()).toBeVisible();
+  await page.getByRole('button',{name:'Live',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Proceed to Court 3'})).toBeVisible();
+  await page.goto('/e2e/tournivalPublicHarness.html?kind=player&waiting=1');
+  await page.getByRole('button',{name:'Live',exact:true}).click();
+  await expect(page.getByText('Get ready — your next match')).toBeVisible();
  });
  test(`Tournival spectator Live Hall redacted ${viewport.width}px`,async({page})=>{
   await page.setViewportSize(viewport);
