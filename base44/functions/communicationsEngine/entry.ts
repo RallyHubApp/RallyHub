@@ -341,10 +341,12 @@ Deno.serve(async(req)=>{
       id:attempt.id,tenant_id:tenantId,status:'queued'
     },{$set:{status:'sending'}});
     if(claimed.updated!==1)return Response.json({error:'Another sender claimed this attempt'},{status:409});
+    let providerAccepted=false;
     try{
       const sent=await sendWithConfiguredEmailTransport(base44,{
         scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose
       },{to:recipient.email,subject:message.subject,textBody:message.plain_text_body,htmlBody:message.html_body});
+      providerAccepted=true;
       await base44.asServiceRole.entities.CommunicationDeliveryAttempt.update(attempt.id,{
         status:'sent',provider:sent.provider,sent_at:new Date().toISOString()
       });
@@ -355,12 +357,13 @@ Deno.serve(async(req)=>{
       });
       return Response.json({success:true,deliveryAttemptId:attempt.id,status:'sent'});
     }catch(e:any){
-      // Unknown provider outcome. Do not requeue without a new operator audit.
+      if(providerAccepted)return Response.json({error:'Provider accepted; ledger requires reconciliation'},{status:502});
+      const quotaRejected=String(e?.message||e)==='Service invoked too many times for one day: email.';
       await base44.asServiceRole.entities.CommunicationDeliveryAttempt.update(attempt.id,{
-        status:'sending',error_code:'unverified_provider_outcome',
+        status:quotaRejected?'failed':'sending',error_code:quotaRejected?'email_daily_quota_exceeded':'unverified_provider_outcome',
         error_message:clean(e?.message||'Unverified provider outcome',500)
       });
-      return Response.json({error:'Provider outcome unverified; investigate before resend',
+      return Response.json({error:quotaRejected?'Daily email quota exhausted; safe to retry after reset':'Provider outcome unverified; investigate before resend',
         deliveryAttemptId:attempt.id},{status:502});
     }
   }

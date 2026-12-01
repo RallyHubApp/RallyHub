@@ -76,11 +76,13 @@ export async function dispatchNewTournivalNotice(base44:any,details:any,queued:a
  const claimed=await ledger.updateMany({id:attempt.id,tenant_id:tenantId,status:'queued'},
    {$set:{status:'sending'}});
  if(claimed.updated!==1)return {sent:false,skipped:true,reason:'Already claimed'};
+ let providerAccepted=false;
  try {
   const sent=await sendWithConfiguredEmailTransport(base44,{
    scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose
   },{to:recipient.email,subject:message.subject,textBody:message.plain_text_body,
    htmlBody:message.html_body});
+  providerAccepted=true;
   await ledger.update(attempt.id,{status:'sent',provider:sent.provider,
    sent_at:new Date().toISOString()});
   await base44.asServiceRole.entities.CommunicationEvent.create({
@@ -103,7 +105,8 @@ export async function dispatchNewTournivalNotice(base44:any,details:any,queued:a
  }catch(e:any){
   // The provider MAY have delivered before returning an error; never auto retry.
   const errorMessage=String(e?.message||e).slice(0,250);
-  const quotaRejected=errorMessage==='Service invoked too many times for one day: email.';
+  const quotaRejected=!providerAccepted&&errorMessage==='Service invoked too many times for one day: email.';
+  if(providerAccepted)return {sent:false,uncertain:true,attemptId:attempt.id};
   await ledger.update(attempt.id,{status:quotaRejected?'failed':'sending',
    error_code:quotaRejected?'email_daily_quota_exceeded':'unverified_provider_outcome',
    error_message:errorMessage});
