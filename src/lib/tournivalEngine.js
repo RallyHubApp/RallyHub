@@ -206,7 +206,7 @@ export function computeLeaderboard(playerIds, rounds, results, playerMap) {
         if (!stats[id]) continue;
         stats[id].played++;
         stats[id].wins++;
-        stats[id].points += 3;
+        stats[id].points += 2;
         stats[id].pf += (winScore || 0);
         stats[id].pa += (loseScore || 0);
       }
@@ -224,8 +224,8 @@ export function computeLeaderboard(playerIds, rounds, results, playerMap) {
     .map(s => ({ ...s, diff: s.pf - s.pa }))
     .sort((a, b) => {
       if (b.points !== a.points) return b.points - a.points;
-      if (b.pf !== a.pf) return b.pf - a.pf;
-      return b.diff - a.diff;
+      if (b.diff !== a.diff) return b.diff - a.diff;
+      return b.pf - a.pf;
     });
 }
 
