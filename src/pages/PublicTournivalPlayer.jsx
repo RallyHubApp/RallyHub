@@ -89,12 +89,11 @@ export default function PublicTournivalPlayer({previewData=null}){
     {rawPhone&&<a href={'tel:'+tel} className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold"><Phone className="h-4 w-4"/>Call event organiser: {rawPhone}</a>}
     <p className="text-xs text-muted-foreground">{stageIndex===0?'Your tournament details will appear here when the organiser publishes the next stage. Keep this link for updates.':'Updates will appear here as the event progresses.'}</p>
    </section>}
-   {stageIndex>=2&&effectiveTab==="live"&&upcoming&&<section className="glass rounded-xl p-5">
-    <h2 className="font-bold text-lg" role="status">{upcoming.status==='playing'&&upcoming.court?'Proceed to Court '+upcoming.court:'Get ready — your next match'}</h2>
-    <p className="text-sm">Round {upcoming.round} · {upcoming.court?'Court '+upcoming.court:'Court to be allocated'}</p>
-    <p className="text-xs">{upcoming.status==='playing'?'Court assigned — follow host instructions':'Wait for your court assignment'}</p>
-    {describeTeams(upcoming)&&<><p className="text-sm">Partner: {describeTeams(upcoming).partner}</p>
-      <p className="text-sm">Opponents: {describeTeams(upcoming).opponents}</p></>}
+   {data.stage==='live'&&<section data-testid="live-match-card" className="glass rounded-xl p-5 space-y-2">
+    {upcoming?.status==='playing'&&upcoming.court>0&&!error?<><h2 className="font-bold text-xl text-green-700" role="status">Proceed to Court {upcoming.court}</h2>
+    <p className="text-sm">Round {upcoming.round} · Match confirmed</p>
+    <p className="font-semibold">Your team: {player.name} (You) &amp; {describeTeams(upcoming)?.partner}</p>
+    <p className="font-semibold">Opponents: {describeTeams(upcoming)?.opponents}</p></>:<><h2 role="status" className="font-bold">Waiting for your next match</h2><p className="text-sm">Remain near the courts. Follow the host's confirmed allocation.</p></>}
    </section>}
    {stageIndex>=1&&effectiveTab==="fixtures"&&<section className="glass rounded-xl p-5">
     <h2 className="font-semibold">Your qualification matches</h2>
