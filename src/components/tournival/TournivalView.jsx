@@ -1,3 +1,4 @@
+import {reviewQualification} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo } from 'react';
@@ -350,6 +351,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const handleCreateKnockout = async () => {
+    if(state.knockoutState)return;
+    const review=reviewQualification(state,playerMap);
+    if(review.errors.length){toast.error(review.errors.join("; "));return;}
     const leaderboard = computeLeaderboard(state.playerIds, state.rounds, state.results, playerMap);
     const qualified=leaderboard.filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id)).slice(0,Math.max(4,Number(state.knockoutPairs||8)*2));
     const pairs = createKnockoutPairs(qualified);
@@ -591,7 +595,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           leaderboard={leaderboard}
           onCreateKnockout={handleCreateKnockout}
           isAdmin={isAdmin}
-          groupStageComplete={groupStageComplete}
+          groupStageComplete={groupStageComplete && !state.knockoutState}
+          qualificationReview={groupStageComplete&&!state.knockoutState?reviewQualification(state,playerMap):null}
         />
       )}
 

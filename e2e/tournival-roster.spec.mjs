@@ -54,7 +54,10 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await page.getByRole('button',{name:'Confirm correction'}).click();
  await expect(page.getByText(/· 11–5/).first()).toBeVisible();
  await page.getByRole('button',{name:'Standings',exact:true}).first().click();
- await page.getByRole('button',{name:'Create Cup Matches'}).click();
+ await expect(page.getByRole('button',{name:'Confirm & Generate Knockout Draw'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Validate qualification results'}).click();
+ await expect(page.getByText(/Scores and match counts validated/)).toBeVisible();
+ await page.getByRole('button',{name:'Confirm & Generate Knockout Draw'}).click();
  await page.getByRole('button',{name:'Cup',exact:true}).click();
  for(let i=0;i<8;i++){
  const save=page.getByRole('button',{name:'Save Result'}).first();

@@ -7,7 +7,10 @@ import { motion } from 'framer-motion';
 
 const medals = ['🥇', '🥈', '🥉'];
 
-export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, isAdmin, groupStageComplete }) {
+export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, isAdmin, groupStageComplete, qualificationReview }) {
+  const [reviewed,setReviewed]=React.useState(null);
+  const [saving,setSaving]=React.useState(false);
+  const signature=JSON.stringify(leaderboard);
   return (
     <div className="space-y-4">
       {/* Header card */}
@@ -72,12 +75,14 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
       </div>
 
       {/* Create knockout */}
-      {isAdmin && groupStageComplete && (
+      {isAdmin && groupStageComplete && qualificationReview && <div className="glass rounded-xl p-4 space-y-3"><p className="font-bold">Qualification complete — {qualificationReview.completed}/{qualificationReview.total} matches</p><Button variant="outline" onClick={()=>setReviewed(signature)}>Validate qualification results</Button>{reviewed===signature&&<div role="status"><p>{qualificationReview.errors.length?qualificationReview.errors.join("; "):"Scores and match counts validated. Review the top "+qualificationReview.limit+" players."}</p>{qualificationReview.ties.length>0&&<p className="text-amber-600">Equal ranking criteria: {qualificationReview.ties.join(", ")}. Review existing ranking order before confirming.</p>}</div>}</div>}
+      {isAdmin && groupStageComplete && qualificationReview && reviewed===signature && !qualificationReview.errors.length && (
         <Button
           className="w-full bg-primary text-primary-foreground hover:bg-primary/90 gap-2 h-12"
-          onClick={onCreateKnockout}
+          disabled={saving}
+          onClick={async()=>{setSaving(true);try{await onCreateKnockout();}finally{setSaving(false);}}}
         >
-          <Trophy className="w-4 h-4" /> Create Cup Matches
+          <Trophy className="w-4 h-4" /> Confirm & Generate Knockout Draw
           <ChevronRight className="w-4 h-4" />
         </Button>
       )}
