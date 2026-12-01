@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -120,9 +120,10 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     if (!isValid) { toast.error('Add at least 4 players to start.'); return; }
     if (numPlayers < selectedKnockoutPairs * 2) { toast.error(`At least ${selectedKnockoutPairs*2} players are required for the selected knockout stage.`); return; }
     if (!seedConfirmed) { toast.error('Confirm seed order before generating fixtures.'); return; }
+    if(previewError||!previewRounds.length){toast.error('Resolve the draw preview before starting.');return;}
     setSaving(true);
-    await onStart({ numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, seedOrder: currentSeedIds, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes });
-    setSaving(false);
+    try { await onStart({ numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, seedOrder: currentSeedIds, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes });
+    } catch(e){toast.error(e.message||"Unable to generate fixtures");} finally {setSaving(false);}
   };
 
   const handleSeedReorder = (ids) => {
@@ -169,7 +170,11 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     toast.success('Seed order unlocked');
   };
 
-  const previewRounds = seedConfirmed ? generateQualificationFixtures(currentSeedIds, Number(numCourts), Number(numRounds)) : [];
+  const {rounds:previewRounds,error:previewError} = useMemo(()=>{
+    if(!seedConfirmed)return {rounds:[],error:''};
+    try{return {rounds:generateQualificationFixtures(currentSeedIds,Number(numCourts),Number(numRounds)),error:''};}
+    catch(e){return {rounds:[],error:e.message||'Draw unavailable'};}
+  },[seedConfirmed,JSON.stringify(currentSeedIds),numCourts,numRounds]);
   const previewMap = Object.fromEntries(players.map(p => [p.id, p.full_name || p.id]));
 
   return (
@@ -358,6 +363,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       />
 
       {/* Draw preview */}
+      {previewError&&<p role="alert" className="text-sm text-destructive">Draw preview unavailable: {previewError}. Current roster: {currentSeedIds.length} players, {numCourts} courts, {numRounds} games each. Check the roster and settings; your ranking is retained.</p>}
       {seedConfirmed && previewRounds.length > 0 && (
         <div className="space-y-3">
           <div className="glass rounded-xl p-4 flex items-center gap-3">
@@ -405,7 +411,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       <Button
         className="w-full bg-primary text-primary-foreground hover:bg-primary/90 gap-2 h-12"
         onClick={handleStart}
-        disabled={!isValid || saving || !seedConfirmed || !duration.valid}
+        disabled={!isValid || saving || !seedConfirmed || !duration.valid || !!previewError || !previewRounds.length}
       >
         {saving
           ? <><div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> Generating Fixtures…</>
