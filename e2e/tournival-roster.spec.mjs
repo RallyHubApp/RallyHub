@@ -3,10 +3,11 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  test.setTimeout(120000);
  await page.setViewportSize({width,height:850});
  await page.goto('/e2e/tournivalHostHarness.html');
- await page.getByRole('button',{name:'Rehearse With Roster'}).click();
+ await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await page.getByRole('button',{name:'Check in all eligible players'}).click();
  await expect(page.getByText('Roster check-in · 24 ready')).toBeVisible();
  await page.getByRole('button',{name:'Open rehearsal host controls'}).click();
+ await page.getByRole('button',{name:'Health & Safety',exact:true}).click();
  await page.getByRole('button',{name:'Report Hazard',exact:true}).click();
  await page.getByRole('dialog').locator('textarea').fill('Fictional rehearsal hazard');
  await page.getByRole('button',{name:'Submit hazard report'}).click();
@@ -23,7 +24,7 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await seeds.getByRole('button',{name:'Move '+name.replace('Seed position for ','')+' up',exact:true}).click();
  await expect(seeds.getByLabel(name,{exact:true})).toHaveValue('23');
  await page.reload();
- await page.getByRole('button',{name:'Rehearse With Roster'}).click();
+ await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await page.getByRole('button',{name:'Check in all eligible players'}).click();
  await page.getByRole('button',{name:'Open rehearsal host controls'}).click();
  await expect(seeds.getByLabel(name,{exact:true})).toHaveValue('23');
@@ -31,8 +32,10 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
 
  await page.getByRole('button',{name:'Confirm seed order',exact:true}).click();
  await page.getByText('Generate Fixtures & Start').click();
- await page.getByRole('button',{name:'Scores',exact:true}).click();
+ await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
 
+ await expect(page.getByLabel('Tournament Time Tracker')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Live Scoring',exact:true})).toHaveCount(1);
  await page.getByRole('button',{name:'Allocate free courts'}).click();
  await expect(page.getByText('Recommended next — get ready')).toBeVisible();
  await expect(page.getByText('All four players ready').first()).toBeVisible();
@@ -44,7 +47,7 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await active.getByRole('spinbutton',{name:/B score/}).fill('4');
  await active.getByText('Save score').click();
  }
- await page.getByRole('button',{name:'Scores',exact:true}).click();
+ await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.getByText(/Qualification complete/)).toBeVisible();
  await page.getByText('Correct completed scores').click();
  await page.getByRole('button',{name:/Edit score qualification/}).first().click();
@@ -58,7 +61,7 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await page.getByRole('button',{name:'Validate qualification results'}).click();
  await expect(page.getByText(/Scores and match counts validated/)).toBeVisible();
  await page.getByRole('button',{name:'Confirm & Generate Knockout Draw'}).click();
- await page.getByRole('button',{name:'Cup',exact:true}).click();
+ await page.getByRole('button',{name:'Knockout',exact:true}).click();
  for(let i=0;i<8;i++){
  const save=page.getByRole('button',{name:'Save Result'}).first();
  const card=save.locator('xpath=ancestor::div[contains(@class, "glass")][1]');
@@ -73,5 +76,5 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await page.getByRole('button',{name:'Reset rehearsal'}).click();
  await expect(page.getByText('Roster check-in · 0 ready')).toBeVisible();
  await page.getByRole('button',{name:'Exit rehearsal'}).click();
- await expect(page.getByRole('button',{name:'Rehearse With Roster'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Rehearse This Tournament'})).toBeVisible();
 });
