@@ -1,3 +1,4 @@
+import {renderUpdateBody} from './tournivalRichText.ts';
 import {renderBasicBrandedEmail} from './clareBrandedRenderer.ts';
 import {normaliseRallyHubPlatformHtml} from '../../shared/rallyHubPlatformEmail.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
@@ -83,12 +84,12 @@ Deno.serve(async(req)=>{
     const rows=(await db.TournivalRegistration.filter({tenant_id:tenantId,tournament_id:eventId,registration_status:'confirmed'},'-created_date',500)).filter((r:any)=>!r.rehearsal&&['paid','not_required'].includes(r.payment_status));
     if(action==='tournival_update_roster')return Response.json({success:true,players:rows.map((r:any)=>({id:r.id,name:r.full_name,email:r.email,mobile:r.mobile}))});
     const channel=body.channel==='whatsapp'?'whatsapp':'email',subject=clean(body.subject,200),text=clean(body.message,4000);
-    if(!subject||!text)return Response.json({error:'Subject and message required'},{status:400});
+    if(action==='tournival_update_queue'&&(!subject||!text))return Response.json({error:'Subject and message required'},{status:400});
     const [brand]=await db.CommunicationBrandKit.filter({id:'6ac5241a1b355131c5c8752c',tenant_id:tenantId,status:'active'},'-created_date',1);
     const [club]=await db.Club.filter({id:clubId,tenant_id:tenantId},'-created_date',1);
     if(!brand||!club)return Response.json({error:'Approved Clare brand unavailable'},{status:409});
     const esc=(v:string)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-    const html=renderBasicBrandedEmail('<p style="white-space:pre-line">'+esc(text)+'</p>',brand,club,club.name,esc(subject),esc(event.name));
+    const html=renderBasicBrandedEmail(renderUpdateBody(channel==='email'?body.blocks:null,text),brand,club,club.name,clean(body.heading,200)||'Player update',event.name);
     if(action==='tournival_update_preview')return Response.json({success:true,html,text,subject});
     // A centrally approved template is mandatory; do not silently substitute another purpose.
     const [template]=await db.CommunicationTemplate.filter({tenant_id:tenantId,purpose:'tournival_player_update',status:'approved',brand_kit_id:brand.id},'-created_date',1);
