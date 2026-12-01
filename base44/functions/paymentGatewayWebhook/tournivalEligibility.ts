@@ -7,6 +7,9 @@ export function reasonForTournivalDelivery(purpose:string,reg:any,payment:any,ha
  if(reg.registration_status==='withdrawn'&&purpose!=='tournival_refund_confirmed')
   return 'Registration withdrawn';
  switch(purpose){
+  case 'tournival_player_update':
+   if(reg.rehearsal||reg.registration_status!=='confirmed'||!['paid','not_required'].includes(reg.payment_status))return 'Player is not confirmed';
+   break;
   case 'tournival_registration_received':
    if(reg.registration_status!=='confirmed')return 'Registration is no longer confirmed';
    break;
@@ -71,7 +74,7 @@ export async function validateTournivalDeliveryEligibility(base44:any,{
   purpose==='tournival_payment_confirmed'?'paid:':
   purpose==='tournival_payment_required'?'payment-required:':'';
  if(prefix&&!source.startsWith(prefix))return {eligible:false,reason:'Unexpected source record for purpose'};
- const regId=prefix?source.slice(prefix.length):source;
+ const regId=purpose==='tournival_player_update'?source.split(':')[1]:prefix?source.slice(prefix.length):source;
  const reg=(await base44.asServiceRole.entities.TournivalRegistration.filter({
   id:regId,tournament_id:t.id,tenant_id:tenantId
  },'-created_date',1))?.[0];

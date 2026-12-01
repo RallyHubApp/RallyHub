@@ -1,3 +1,4 @@
+import TournivalUpdateComposer from './TournivalUpdateComposer.jsx';
 import React,{useEffect,useState} from 'react';
 import {base44} from '@/api/base44Client';
 import {useAuth} from '@/lib/AuthContext';
@@ -144,6 +145,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
    {lockedEvent?<strong>{lockedEvent.name}</strong>:<select aria-label="Tournival event" className="border rounded p-2" value={eventId} onChange={e=>{setEventId(e.target.value);setAudience([]);setHandoff(null);setComposeItem(null)}}><option value="">Select Tournival</option>{events.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select>}
    <button type="button" className="rounded border px-3 py-2" disabled={!eventId||busy||!clubId} onClick={()=>refresh()}>{busy?'Working…':'Load audience'}</button>
   </div>
+  {eventId&&clubId&&<TournivalUpdateComposer key={eventId} eventId={eventId} user={user} onQueued={refresh}/>}
   {!clubId&&<p className="text-sm text-amber-700">Choose a tenant club before reviewing its audience.</p>}
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   {handoff?.url&&<div className="border rounded-lg p-3 text-sm"><b>Prepared WhatsApp for {handoff.name}</b><p className="mt-1">This does not send a message automatically.</p><a className="underline" href={handoff.url} target="_blank" rel="noopener noreferrer">Open approved message in WhatsApp</a></div>}

@@ -3,6 +3,7 @@
  * Every external send must claim a queued attempt atomically in the Centre.
  */
 export const TOURNIVAL_EVENTS={
+ update:'tournival_player_update',
  registration:'tournival_registration_received',
  payment_required:'tournival_payment_required',
  payment_confirmed:'tournival_payment_confirmed',
