@@ -1,3 +1,4 @@
+import {safeUpdateHtml} from './tournivalHtml.ts';
 import {renderUpdateBody} from './tournivalRichText.ts';
 import {renderBasicBrandedEmail} from './clareBrandedRenderer.ts';
 import {normaliseRallyHubPlatformHtml} from '../../shared/rallyHubPlatformEmail.ts';
@@ -89,8 +90,8 @@ Deno.serve(async(req)=>{
     const [club]=await db.Club.filter({id:clubId,tenant_id:tenantId},'-created_date',1);
     if(!brand||!club)return Response.json({error:'Approved Clare brand unavailable'},{status:409});
     const esc=(v:string)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-    const html=renderBasicBrandedEmail(renderUpdateBody(channel==='email'?body.blocks:null,text),brand,club,club.name,clean(body.heading,200)||'Player update',event.name);
-    if(action==='tournival_update_preview')return Response.json({success:true,html,text,subject});
+    const html=renderBasicBrandedEmail(channel==='email'&&typeof body.html==='string'?safeUpdateHtml(body.html):renderUpdateBody(null,text),brand,club,club.name,clean(body.heading,200)||'Player update',event.name);
+    if(action==='tournival_update_preview')return Response.json({success:true,html,text,subject,colours:{primary_colour:brand.colours?.primary,secondary_colour:brand.colours?.secondary}});
     // A centrally approved template is mandatory; do not silently substitute another purpose.
     const [template]=await db.CommunicationTemplate.filter({tenant_id:tenantId,purpose:'tournival_player_update',status:'approved',brand_kit_id:brand.id},'-created_date',1);
     if(!template)return Response.json({error:'Approve the Tournival player update template in the Communications Centre first'},{status:409});
