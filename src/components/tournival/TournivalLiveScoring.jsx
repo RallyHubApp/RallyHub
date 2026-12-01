@@ -2,7 +2,7 @@ import React,{useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {validateTournivalScore} from '@/lib/tournivalEngine';
-import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult} from '@/lib/tournivalScheduler';
+import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qualificationQueue} from '@/lib/tournivalScheduler';
 
 /**
  * Independent asynchronous Tournival court workflow.
@@ -20,6 +20,8 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
  const waiting=matches.filter(m=>m.status==='waiting');
  const complete=matches.filter(m=>m.status==='completed');
+ const queue=qualificationQueue(matches,{unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}});
+ const recommended=queue.find(m=>m.ready);
  const format=state.matchFormat||'first_11_by1';
  const apply=async makeNext=>{
    if(busyRef.current)return;
@@ -79,7 +81,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
   <div className="grid sm:grid-cols-2 gap-3">{active.map(match=>{
     const d=drafts[match.id]||{};
     return <article key={match.id} className="glass rounded-xl p-4 space-y-2">
-      <h4 className="font-semibold text-sm">Court {match.court} · Qualification {match.round}</h4>
+      <h4 className="font-semibold text-sm text-green-600">Proceed to Court {match.court} · Round {match.round}, Match {match.order+1}</h4>
       <p className="text-xs">{label(match.teamA)}</p>
       <p className="text-center">v</p>
       <p className="text-xs">{label(match.teamB)}</p>
@@ -96,6 +98,13 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
     <Button onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:m.result.scoreA,b:m.result.scoreB}}))}}>Edit score {m.id}</Button>
     {editing===m.id&&<div className="flex gap-2"><Input aria-label="Corrected A score" type="number" value={drafts[m.id]?.a??''} onChange={e=>setDrafts(d=>({...d,[m.id]:{...d[m.id],a:e.target.value}}))}/><Input aria-label="Corrected B score" type="number" value={drafts[m.id]?.b??''} onChange={e=>setDrafts(d=>({...d,[m.id]:{...d[m.id],b:e.target.value}}))}/><Button disabled={busy} onClick={()=>correct(m)}>Confirm correction</Button></div>}
   </div>)}</details>}
+  {queue.length>0&&<section aria-live="polite" className="space-y-2"><h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
+   {queue.map(m=><div key={m.id} data-testid="upcoming-match" className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
+    <p className="font-semibold text-sm">Round {m.round} · Match {m.order+1}</p>
+    <p className={m.ready?'text-green-600 font-bold text-sm':'text-amber-600 text-sm'}>{m.ready?(m.id===recommended?.id?'Recommended next — get ready':'All four players ready'):'Waiting for '+m.unavailableIds.length+' player(s)'}</p>
+    <p className="text-sm">{label(m.teamA)} v {label(m.teamB)}</p>
+    {!m.ready&&<p className="text-xs">Unavailable: {label(m.unavailableIds)}</p>}
+   </div>)}</section>}
   {waiting.length>0&&<p className="text-xs text-muted-foreground">{waiting.length} waiting fixtures are allocated as courts and eligible players become free.</p>}
   {matches.length>0&&complete.length===matches.length&&<p role="status" className="font-semibold text-primary">Qualification complete. Review standings, then create the mandatory knockout and final.</p>}
  </section>;

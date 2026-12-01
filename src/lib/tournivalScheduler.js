@@ -36,6 +36,16 @@ export function verifyCourtIntegrity(matches, courts) {
 /** @param {any[]} matches
  * @param {{courts?:number,unavailable?:number[],restUntil?:Record<string,number>,at?:number,paused?:boolean}} [options]
  */
+export function qualificationQueue(matches,{unavailable=[],restUntil={},at=Date.now()}={}){
+ const engaged=new Set(matches.filter(m=>m.status==='playing').flatMap(ids));
+ const blocked=new Set(unavailable),last=new Map();
+ for(const m of matches.filter(m=>m.status==='completed'))for(const p of ids(m))last.set(p,Math.max(last.get(p)||0,m.finishedAt||0));
+ return matches.filter(m=>m.status==='waiting').map(m=>{
+  const players=ids(m), unavailableIds=players.filter(p=>blocked.has(p)||engaged.has(p)||(restUntil[p]??0)>at);
+  return {...m,ready:players.length===4&&new Set(players).size===4&&!unavailableIds.length,unavailableIds,
+   waitPriority:players.reduce((sum,p)=>sum+(last.get(p)||0),0)};
+ }).sort((a,b)=>a.round-b.round||a.waitPriority-b.waitPriority||a.order-b.order||a.id.localeCompare(b.id));
+}
 export function scheduleTournivalCourts(matches, {
   courts, unavailable = [], restUntil = {}, at = Date.now(), paused = false,
 } = {}) {
@@ -48,8 +58,7 @@ export function scheduleTournivalCourts(matches, {
   const engaged = new Set(active.flatMap(ids));
   const next = matches.map(m => ({...m}));
   const assignments = [];
-  const queue = next.filter(m => m.status === 'waiting')
-    .sort((a,b) => a.round-b.round || a.order-b.order || a.id.localeCompare(b.id));
+  const queue = qualificationQueue(next,{unavailable,restUntil,at}).map(m=>next.find(x=>x.id===m.id));
   for(let court=1;court<=courts;court++) {
     if(occupied.has(court))continue;
     const candidate=queue.find(m => m.status==='waiting' &&

@@ -29,7 +29,7 @@ export default function PublicTournivalPlayer({previewData=null}){
   load();
   return ()=>{mounted=false;clearTimeout(timeout);};
  },[token,refreshCounter,previewData]);
- const player=data?.player,upcoming=data?.matches?.find(m=>['waiting','playing','scheduled'].includes(m.status));
+ const player=data?.player,upcoming=data?.matches?.find(m=>m.status==='playing')||data?.matches?.find(m=>['waiting','scheduled'].includes(m.status));
  const stageIndex=['registration','fixtures','live','knockout','results'].indexOf(data?.stage||'registration');
  const available=['registration','fixtures','live','knockout','results'];
  const effectiveTab=['venue','info'].includes(activeTab)||(available.includes(activeTab)&&available.indexOf(activeTab)<=Math.max(0,stageIndex))?activeTab:'registration';
@@ -85,9 +85,9 @@ export default function PublicTournivalPlayer({previewData=null}){
     <p className="text-xs text-muted-foreground">{stageIndex===0?'Your tournament details will appear here when the organiser publishes the next stage. Keep this link for updates.':'Updates will appear here as the event progresses.'}</p>
    </section>}
    {stageIndex>=2&&effectiveTab==="live"&&upcoming&&<section className="glass rounded-xl p-5">
-    <h2 className="font-semibold">Your next match</h2>
+    <h2 className="font-bold text-lg" role="status">{upcoming.status==='playing'&&upcoming.court?'Proceed to Court '+upcoming.court:'Get ready — your next match'}</h2>
     <p className="text-sm">Round {upcoming.round} · {upcoming.court?'Court '+upcoming.court:'Court to be allocated'}</p>
-    <p className="text-xs">Status: {upcoming.status}</p>
+    <p className="text-xs">{upcoming.status==='playing'?'Court assigned — follow host instructions':'Wait for your court assignment'}</p>
     {describeTeams(upcoming)&&<><p className="text-sm">Partner: {describeTeams(upcoming).partner}</p>
       <p className="text-sm">Opponents: {describeTeams(upcoming).opponents}</p></>}
    </section>}
