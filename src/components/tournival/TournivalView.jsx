@@ -217,7 +217,7 @@ function RosterRehearsal({snapshot,onExit,...props}){
       </div>)}
       <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={()=>setStarted(true)}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:null,kotc_state:null}} players={players} rehearsalRoster={rows} rehearsal/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal/>}
   </div>;
 }
 function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError }) {
@@ -236,7 +236,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     try { return typeof stored === 'string' ? JSON.parse(stored) : stored; } catch { return null; }
   }, [tournament.kotc_state, tournament.tournival_state, tournament.format]);
 
-  const state = rehearsal ? localState : liveState;
+  const rehearsalInitial = useMemo(()=>{
+    if(!rehearsal||!liveState)return null;
+    const ids=players.map(p=>p.id), eligible=new Set(ids);
+    const seedOrder=[...new Set((liveState.seedOrder||[]).filter(id=>eligible.has(id)))];
+    const exact=seedOrder.length===ids.length;
+    return {seedOrder:[...seedOrder,...ids.filter(id=>!seedOrder.includes(id))],seedOrderConfirmed:exact&&liveState.seedOrderConfirmed===true,seedOrderLocked:false,playerIds:ids,numCourts:liveState.numCourts,numRounds:liveState.qualificationGames||liveState.numRounds,qualificationGames:liveState.qualificationGames||liveState.numRounds,matchFormat:liveState.matchFormat,knockoutPairs:liveState.knockoutPairs,venueMinutes:liveState.venueMinutes,matchMinutes:liveState.matchMinutes,changeoverMinutes:liveState.changeoverMinutes,duprEnabled:false,rounds:[],results:{},currentRound:0,rehearsal:true};
+  },[rehearsal,liveState,players]);
+  const state = rehearsal ? (localState??rehearsalInitial) : liveState;
   const duprDisabled = rehearsal || /Christmas Tournival/i.test(tournament.name||'');
   const hasFixtures = !!state?.rounds?.length;
   const isStarted = hasFixtures;

@@ -29,7 +29,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const [duprEnabled, setDuprEnabled] = useState(existingState?.duprEnabled===true);
   const draftKey='rallyhub:seed:'+(rehearsal?'rehearsal:'+tournament.rehearsalEventId:'live:'+tournament.id);
   const [draft] = useState(()=>{
-    if(!isAdmin||locked)return null;
+    if(!isAdmin||locked||(rehearsal&&existingState?.seedOrderConfirmed))return null;
     try {const d=JSON.parse(localStorage.getItem(draftKey));return Array.isArray(d?.ids)?d:null;} catch{return null;}
   });
   const [seedOrder, setSeedOrder] = useState(draft?.ids || existingState?.seedOrder || players.map(p => p.id));
