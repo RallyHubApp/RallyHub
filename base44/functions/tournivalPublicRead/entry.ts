@@ -36,6 +36,7 @@ Deno.serve(async(req)=>{
      courtNumber:c.courtNumber,teamA:c.teamA,teamB:c.teamB
     }))
    })),
+   matches:(state.matches||[]).map((m:any)=>({id:m.id,round:m.round,order:m.order,court:m.court,status:m.status,teamA:m.teamA,teamB:m.teamB})),
    results:state.results||{},
    knockoutState:state.knockoutState?{
     currentStage:state.knockoutState.currentStage,

@@ -7,14 +7,16 @@ import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import {CalendarDays,Clock3,MapPin,Phone,Info,Trophy} from 'lucide-react';
 export default function PublicTournivalPlayer({previewData=null}){
  const {token}=useParams(),[data,setData]=useState(previewData),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
- const version=useRef(null);
+ const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false);
  const [refreshCounter,setRefreshCounter]=useState(0);
  const [activeTab,setActiveTab]=useState('registration');
  useEffect(()=>{
   if(previewData){setData(previewData);setLoading(false);return;}
   let mounted=true,timeout,failures=0;
-  version.current=null;
+  if(refreshCounter===0)version.current=null;
   async function load(){
+    if(inFlight.current){timeout=setTimeout(load,1000);return;}
+    inFlight.current=true;lastRequest.current=Date.now();
     try{
      const response=await base44.functions.invoke('tournivalPlayerPortal',{token,action:'get',clientVersion:version.current});
      const next=response?.data||{};
@@ -26,7 +28,7 @@ export default function PublicTournivalPlayer({previewData=null}){
      if(!mounted)return;
      setError(e?.message||'Cannot retrieve player information');setLoading(false);
      failures++;timeout=setTimeout(load,Math.min(180000,30000*2**Math.min(failures,3))+Math.floor(Math.random()*10000));
-    }
+    }finally{inFlight.current=false;}
   }
   load();
   return ()=>{mounted=false;clearTimeout(timeout);};
@@ -115,7 +117,7 @@ export default function PublicTournivalPlayer({previewData=null}){
     {!data.matches?.some(m=>m.result)&&!data.knockout?.some(m=>m.result)&&<p className="text-sm text-muted-foreground">No final results published for your matches.</p>}
    </section>}
    <p className="text-xs text-[#314563]">Personal link — do not share. Updates are read-only and do not affect scores.</p>
-   {!previewData&&<Button variant="outline" onClick={()=>setRefreshCounter(x=>x+1)}>Refresh my information</Button>}
+   {!previewData&&<Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setRefreshCounter(x=>x+1)}}>Refresh my information</Button>}
   </>}
  </BrandedPlayerFrame>;
 }

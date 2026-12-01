@@ -7,10 +7,12 @@ import {Button} from '@/components/ui/button';
 
 export default function PublicTournivalHall(){
  const {id}=useParams(),[view,setView]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
- const rev=useRef(null),retries=useRef(0),[manual,setManual]=useState(0);
+ const lastRequest=useRef(0),inFlight=useRef(false),rev=useRef(null),retries=useRef(0),[manual,setManual]=useState(0);
  useEffect(()=>{
   let mounted=true,timer;
   const refresh=async()=>{
+   if(inFlight.current){timer=setTimeout(refresh,1000);return;}
+   inFlight.current=true;lastRequest.current=Date.now();
    try{
     const res=await base44.functions.invoke('tournivalPublicRead',{
      tournamentId:id,...(rev.current===null?{}:{clientRevision:rev.current})
@@ -26,6 +28,7 @@ export default function PublicTournivalHall(){
    }catch(e){if(!mounted)return;setError(e.message||'Live Hall temporarily unavailable');
      retries.current=Math.min(6,retries.current+1);setLoading(false);
    }
+   finally{inFlight.current=false;}
    if(mounted){
     const delay=retries.current?Math.min(120000,15000*2**retries.current):(document.hidden?90000:30000);
     timer=setTimeout(refresh,delay+Math.floor(Math.random()*8000));
@@ -39,7 +42,7 @@ export default function PublicTournivalHall(){
    <RallyHubPublicBrand moduleName="Tournival" pageLabel="Live Hall"/>
    {loading?<p>Loading Live Hall…</p>:view?<TournivalHall tournament={view.event} state={view.state} playerMap={view.playerMap||{}} />:null}
    {error&&<p className="text-xs text-destructive" role="alert">{error}</p>}
-   <Button variant="outline" onClick={()=>setManual(n=>n+1)}>Refresh confirmed scores</Button>
+   <Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setManual(n=>n+1)}}>Refresh confirmed scores</Button>
    <p className="text-xs text-muted-foreground">Read-only spectator view. Only confirmed scores and published sporting details are displayed.</p>
   </div>
  </main>;
