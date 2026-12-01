@@ -8,7 +8,7 @@ export function reasonForTournivalDelivery(purpose:string,reg:any,payment:any,ha
   return 'Registration withdrawn';
  switch(purpose){
   case 'tournival_player_update':
-   if(reg.rehearsal||reg.registration_status!=='confirmed'||!['paid','not_required'].includes(reg.payment_status))return 'Player is not confirmed';
+   if(reg.rehearsal||(reg.registration_status!=='waitlisted'&&(reg.registration_status!=='confirmed'||!['paid','not_required'].includes(reg.payment_status))))return 'Player is not on the active event roster';
    break;
   case 'tournival_registration_received':
    if(reg.registration_status!=='confirmed')return 'Registration is no longer confirmed';

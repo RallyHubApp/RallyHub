@@ -81,8 +81,8 @@ Deno.serve(async(req)=>{
     const eventId=clean(body.eventId,120),db=base44.asServiceRole.entities;
     const [event]=await db.Tournament.filter({id:eventId,tenant_id:tenantId,host_club_id:clubId},'-created_date',1);
     if(!event||String(event.format).toLowerCase()!=='tournival')return Response.json({error:'Event unavailable'},{status:404});
-    const rows=(await db.TournivalRegistration.filter({tenant_id:tenantId,tournament_id:eventId,registration_status:'confirmed'},'-created_date',500)).filter((r:any)=>!r.rehearsal&&['paid','not_required'].includes(r.payment_status));
-    if(action==='tournival_update_roster')return Response.json({success:true,players:rows.map((r:any)=>({id:r.id,name:r.full_name,email:r.email,mobile:r.mobile}))});
+    const rows=(await db.TournivalRegistration.filter({tenant_id:tenantId,tournament_id:eventId},'-created_date',500)).filter((r:any)=>!r.rehearsal&&(r.registration_status==='waitlisted'||(r.registration_status==='confirmed'&&['paid','not_required'].includes(r.payment_status))));
+    if(action==='tournival_update_roster')return Response.json({success:true,players:rows.map((r:any)=>({id:r.id,name:r.full_name,email:r.email,mobile:r.mobile,status:r.registration_status}))});
     const channel=body.channel==='whatsapp'?'whatsapp':'email',subject=clean(body.subject,200),text=clean(body.message,4000);
     if(action==='tournival_update_queue'&&(!subject||!text))return Response.json({error:'Subject and message required'},{status:400});
     const [brand]=await db.CommunicationBrandKit.filter({id:'6ac5241a1b355131c5c8752c',tenant_id:tenantId,status:'active'},'-created_date',1);
