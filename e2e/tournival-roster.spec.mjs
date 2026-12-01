@@ -33,6 +33,10 @@ for(const width of [390,1280])test('24-player roster rehearsal '+width,async({pa
  await page.getByText('Generate Fixtures & Start').click();
  await page.getByRole('button',{name:'Scores',exact:true}).click();
 
+ await page.getByRole('button',{name:'Allocate free courts'}).click();
+ await expect(page.getByText('Recommended next — get ready')).toBeVisible();
+ await expect(page.getByText('All four players ready').first()).toBeVisible();
+ await expect(page.getByText(/Proceed to Court 1/)).toBeVisible();
  for(let i=0;i<24;i++){
  const active=page.locator('article').filter({has:page.getByText('Save score')}).first();
  if(!await active.count())await page.getByRole('button',{name:'Allocate free courts'}).click();
