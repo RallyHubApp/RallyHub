@@ -56,3 +56,12 @@ Deno.test('completed fixtures and substitutions retain sporting integrity',()=>{
  assert.equal(validate(waiting,replaced,{playerIds:roster}).valid,false);
  assert.equal(validate(waiting,replaced,{playerIds:roster,correctionReason:'player injured; approved replacement'}).valid,true);
 });
+Deno.test('24-player logical rounds permit six fixtures but only four active courts',()=>{
+ const roster=Array.from({length:24},(_,i)=>'p'+i);
+ const rounds=Array.from({length:4},(_,r)=>({roundNumber:r+1,courts:Array.from({length:6},(_,i)=>({courtNumber:i+1,teamA:roster.slice(i*4,i*4+2),teamB:roster.slice(i*4+2,i*4+4)}))}));
+ const matches=rounds.flatMap(r=>r.courts.map((c,i)=>({...c,id:'qualification:'+r.roundNumber+':'+(i+1),round:r.roundNumber,status:r.roundNumber===1&&i<4?'playing':'waiting',court:r.roundNumber===1&&i<4?i+1:null})));
+ const state={numRounds:4,numCourts:4,qualificationGames:4,rounds,matches,results:{}};
+ assert.equal(validate(null,state,{playerIds:roster}).valid,true);
+ const invalid={...state,matches:matches.map((m,i)=>i===4?{...m,status:'playing',court:5}:m)};
+ assert.equal(validate(null,invalid,{playerIds:roster}).valid,false);
+});
