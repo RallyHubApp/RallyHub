@@ -1,3 +1,4 @@
+import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useParams} from 'react-router-dom';
 import {base44} from '@/api/base44Client';
@@ -38,7 +39,7 @@ export default function PublicTournivalHost(){
    const current=snapshotRef.current?.state;
    if(!current)throw Error('Tournament state not loaded');
    const operationId=crypto.randomUUID();
-   await invoke({action:'save',expectedRevision:current.revision||0,operationId,
+   await reliableTournivalSave(payload=>invoke(payload),{action:'save',expectedRevision:current.revision||0,operationId,
     stateJson:JSON.stringify(next),correctionReason});
    await refresh(); // reconcile true committed state after save
   }catch(e){

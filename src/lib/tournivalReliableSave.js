@@ -1,0 +1,15 @@
+// Retry the identical operation once, never a reconstructed sporting state.
+export async function reliableTournivalSave(send,payload,{sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+ for(let attempt=0;;attempt++){
+  try{
+   const response=await send(payload);
+   if(response?.data?.error){const e=new Error(response.data.error);e.status=response.status||response.data.status||400;throw e;}
+   return response;
+  }catch(e){
+   const status=e?.response?.status||e?.status;
+   if(attempt|| (status&&status!==429&&status!==408&&status<500))throw e;
+   const retryAfter=Number(e?.response?.headers?.['retry-after']);
+   await sleep(Math.max(2000,Number.isFinite(retryAfter)?retryAfter*1000:0));
+  }
+ }
+}

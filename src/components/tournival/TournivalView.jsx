@@ -1,7 +1,8 @@
+import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import {reviewQualification} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { base44 } from '@/api/base44Client';
@@ -67,7 +68,10 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
   const handleCopyLink = async () => {
     try {
       if (!isAdmin) throw new Error('Only organisers can issue registration links.');
-      const response = await base44.functions.invoke('legacyTournamentManager', {
+      if(savingRef.current)throw Error('A save is already in progress.');
+    savingRef.current=true;
+    try {
+    const response = await reliableTournivalSave(payload=>base44.functions.invoke('legacyTournamentManager',payload), {
         tournamentId:tournament.id,action:'create_tournival_registration_link'
       });
       const data=response?.data||{};
@@ -252,6 +256,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const playerMap = Object.fromEntries([...players.map(p => [p.id, p.full_name || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,r.name])]);
 
+  const savingRef=useRef(false);
   const saveState = async (newState, {correctionReason=''} = {}) => {
     if(duprDisabled)newState={...newState,duprEnabled:false};
     if(rehearsal){setLocalState({...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1});return;}
@@ -261,13 +266,16 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       : hasGeneratedFixtures
         ? 'In Progress'
         : tournament.status;
-    const response = await base44.functions.invoke('legacyTournamentManager', {
+    if(savingRef.current)throw Error('A save is already in progress.');
+    savingRef.current=true;
+    try {
+    const response = await reliableTournivalSave(payload=>base44.functions.invoke('legacyTournamentManager',payload), {
       tournamentId: tournament.id, action: 'update_tournival',
       expectedRevision: state?.revision ?? 0, operationId: crypto.randomUUID(),
       correctionReason, tournival_state: JSON.stringify(newState), status: tournamentStatus,
     });
     if (response?.data?.error) throw new Error(response.data.error);
-    queryClient.invalidateQueries({ queryKey: ['tournament', tournament.id] });
+    await queryClient.invalidateQueries({ queryKey: ['tournament', tournament.id] });
     // The sporting-state save has finished. DUPR UAT is optional, asynchronous and
     // must never hold up results, the final standings or player links.
     if(isAdmin && newState.status==='Completed' && state?.status!=='Completed'
@@ -280,6 +288,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         else toast.info('Tournival saved; DUPR UAT submission requires review in the DUPR tab');
       }).catch(()=>toast.info('Tournival saved; DUPR UAT reporting can be reviewed separately'));
     }
+    } catch(e){await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});throw e;} finally{savingRef.current=false;}
   };
 
   // ── Handlers ──────────────────────────────────────────────────────────────
