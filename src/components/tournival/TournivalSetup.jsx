@@ -340,9 +340,9 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         </div>
       </div>
 
-      {!rehearsal&&!duprDisabled&&<label className="flex items-center gap-2 text-xs glass rounded-xl p-4">
-        <input type="checkbox" checked={duprEnabled} onChange={e=>setDuprEnabled(e.target.checked)}/>
-        <span>Optional DUPR reporting review after this event. Does not prevent unrated or unlinked players participating.</span>
+      {<label className="flex items-center gap-2 text-xs glass rounded-xl p-4">
+        <input type="checkbox" checked={!duprDisabled&&duprEnabled} disabled={duprDisabled||locked||!isAdmin} onChange={e=>setDuprEnabled(e.target.checked)}/>
+        <span>DUPR reporting: {!duprDisabled&&duprEnabled ? "On" : "Off"}. {rehearsal ? "Disabled during rehearsal." : "Optional reporting review after the event; unrated or unlinked players can participate."}</span>
       </label>}
 
       {/* Seed ordering */}
