@@ -68,10 +68,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
   const handleCopyLink = async () => {
     try {
       if (!isAdmin) throw new Error('Only organisers can issue registration links.');
-      if(savingRef.current)throw Error('A save is already in progress.');
-    savingRef.current=true;
-    try {
-    const response = await reliableTournivalSave(payload=>base44.functions.invoke('legacyTournamentManager',payload), {
+      const response = await base44.functions.invoke('legacyTournamentManager', {
         tournamentId:tournament.id,action:'create_tournival_registration_link'
       });
       const data=response?.data||{};
