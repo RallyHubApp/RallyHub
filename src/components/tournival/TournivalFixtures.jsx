@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { checkFairness } from '@/lib/tournivalEngine';
 import { motion } from 'framer-motion';
 
-function FairnessAlert({ issues, playerMap }) {
+export function FairnessAlert({ issues, playerMap }) {
   const [open, setOpen] = useState(false);
   if (issues.length === 0) return (
     <div className="flex items-center gap-2 text-xs text-primary">
@@ -19,7 +19,7 @@ function FairnessAlert({ issues, playerMap }) {
     <div className="space-y-2">
       <button onClick={() => setOpen(o => !o)} className="flex items-center gap-2 text-xs text-yellow-400 w-full text-left">
         <AlertTriangle className="w-4 h-4 shrink-0" />
-        <span className="flex-1">{issues.length} fairness flag{issues.length > 1 ? 's' : ''} — tap to review</span>
+        <span className="flex-1">{issues.filter(i=>i.type==='repeated_partner').length} repeated partners · {issues.filter(i=>i.type==='repeated_matchup').length} repeated opponent combinations (advisory) — review</span>
         {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
       </button>
       {open && (
@@ -42,11 +42,11 @@ function FairnessAlert({ issues, playerMap }) {
   );
 }
 
-function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onReplacePlayer }) {
+function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onReplacePlayer, dynamic }) {
   return (
     <div className="glass rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-foreground">Court {court.courtNumber}</span>
+        <span className="text-xs font-bold text-foreground">{dynamic ? 'Match' : 'Court'} {court.courtNumber}</span>
         <Badge variant="outline" className="text-[10px]">Round {roundNumber}</Badge>
       </div>
 
@@ -86,7 +86,7 @@ function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onRe
 }
 
 /** @param {any} props */
-export default function TournivalFixtures({ rounds, playerMap, onReshuffle, reshuffling, isAdmin, onReplacePlayer, editingPlayerId, seedOrderLocked }) {
+export default function TournivalFixtures({ rounds, playerMap, onReshuffle, reshuffling, isAdmin, onReplacePlayer, editingPlayerId, seedOrderLocked, hideFairness, dynamic }) {
   const [showAll, setShowAll] = useState(false);
   const issues = checkFairness(rounds);
   const displayRounds = showAll ? rounds : rounds.slice(0, 1);
@@ -94,7 +94,7 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
   return (
     <div className="space-y-4">
       {/* Fairness check */}
-      <div className="glass rounded-xl p-4">
+      {!hideFairness && <div className="glass rounded-xl p-4">
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Fairness Check</p>
           {isAdmin && onReshuffle && (
@@ -105,7 +105,7 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
           )}
         </div>
         <FairnessAlert issues={issues} playerMap={playerMap} />
-      </div>
+      </div>}
 
       {/* Rounds */}
       {displayRounds.map(round => (
@@ -127,6 +127,7 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
               <FixtureCourtCard
                 key={court.courtNumber}
                 court={court}
+                dynamic={dynamic}
                 roundNumber={round.roundNumber}
                 playerMap={playerMap}
                 editingPlayerId={editingPlayerId}

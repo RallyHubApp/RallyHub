@@ -11,12 +11,12 @@ import { Zap, Users, UserPlus, X, List, BarChart2, Trophy, ClipboardList, Link2,
 import { cn } from '@/lib/utils';
 import {
   generateGroupFixtures, generateQualificationFixtures,
-  computeLeaderboard,
+  computeLeaderboard, checkFairness,
   createKnockoutPairs,
   createKnockoutBracket,
 } from '@/lib/tournivalEngine';
 import TournivalSetup from './TournivalSetup';
-import TournivalFixtures from './TournivalFixtures';
+import TournivalFixtures, { FairnessAlert } from './TournivalFixtures';
 import TournivalScoring from './TournivalScoring';
 import TournivalLeaderboard from './TournivalLeaderboard';
 import TournivalKnockout from './TournivalKnockout';
@@ -35,13 +35,13 @@ import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
 
 const TABS = [
   { id: 'setup', label: 'Setup', icon: Zap },
-  { id: 'fixtures', label: 'Fixtures', icon: List },
-  { id: 'scores', label: 'Scores', icon: ClipboardList },
+  { id: 'fixtures', label: 'Draw & Courts', icon: List },
+  { id: 'scores', label: 'Live Scoring', icon: ClipboardList },
   { id: 'standings', label: 'Standings', icon: BarChart2 },
-  { id: 'knockout', label: 'Cup', icon: Trophy },
+  { id: 'knockout', label: 'Knockout', icon: Trophy },
   { id: 'rehearsal', label: 'Developer Testing', icon: Zap },
-  { id: 'hall', label: 'Live Hall', icon: Trophy },
-  { id: 'print', label: 'Print Pack', icon: List },
+  { id: 'hall', label: 'Hall Display', icon: Trophy },
+  { id: 'print', label: 'Print Packs', icon: List },
   { id: 'registrations', label: 'Check-in', icon: Users },
   { id: 'communications', label: 'Player Communications', icon: Users },
   { id: 'dupr', label: 'DUPR', icon: Trophy },
@@ -232,7 +232,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [replacementError,setReplacementError]=useState('');
   const [activeTab, setActiveTab] = useState('setup');
   const [xlsxOpen, setXlsxOpen] = useState(false);
-  const [hostControlsOpen, setHostControlsOpen] = useState(true);
+  const [utility, setUtility] = useState('');
 
   // Parse state from tournament
   const liveState = useMemo(() => {
@@ -489,19 +489,24 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   return (
     <div className="space-y-4">
       {!rehearsal&&<div role="status" className="sticky top-0 z-40 rounded-lg border border-red-500 bg-red-100 text-red-950 p-3 font-bold">LIVE TOURNAMENT MODE — Changes affect actual tournament records.</div>}
-      {isAdmin && <section className="rounded-xl border bg-card p-4 space-y-3" data-testid="tournival-host-controls">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h2 className="font-bold text-lg">Tournival Host Control Centre</h2><p className="text-xs text-muted-foreground">{tournament.name} · {tournament.status} · {players.length} players · {state?.numCourts || 'Courts not configured'} courts · {state?.currentRound ? `Round ${state.currentRound}` : 'Not started'}</p></div>
-          <Button variant="outline" onClick={()=>setHostControlsOpen(v=>!v)}>{hostControlsOpen?'Hide controls':'Open Host Controls'}</Button>
+      <section className="rounded-xl border bg-card p-3 space-y-2" data-testid="tournival-host-controls">
+        <h2 className="font-bold text-lg">Tournival Host Control Centre</h2>
+        <p className="text-xs text-muted-foreground">{tournament.name} · {players.length} players · {state?.numCourts || '—'} courts</p>
+        {hasFixtures && <TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
+        <div className="flex flex-wrap gap-1">
+          {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}
+          {visibleTabs.map(tab=><Button key={tab.id} size="sm" variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+          {isAdmin&&!rehearsal&&<Button size="sm" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
         </div>
-        <div className="grid grid-cols-2 sm:flex flex-wrap gap-2">
-          <Button className="bg-green-700 hover:bg-green-800 text-white" onClick={()=>{setHostControlsOpen(true);setActiveTab('setup')}}>Open Host Controls</Button>
-          {!rehearsal&&<Button disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
-          {rosterError&&<p role="alert">{rosterError}</p>}
+        {rosterError&&<p role="alert">{rosterError}</p>}
+        <div className="flex flex-wrap gap-1">
+          {rehearsal&&hasFixtures&&!hasKnockout&&<Button size="sm" variant="outline" aria-expanded={utility==='roster'} onClick={()=>setUtility(v=>v==='roster'?'':'roster')}>Roster Changes</Button>}
+          {hasFixtures&&<Button size="sm" variant="outline" aria-expanded={utility==='fairness'} onClick={()=>setUtility(v=>v==='fairness'?'':'fairness')}>Fairness Check</Button>}
+          {isAdmin&&rehearsal&&<Button size="sm" variant="outline" aria-expanded={utility==='safety'} onClick={()=>setUtility(v=>v==='safety'?'':'safety')}>Health & Safety</Button>}
         </div>
-        {hostControlsOpen && <div className="flex flex-wrap gap-2">{[{id:'registrations',label:'Check-in'},{id:'communications',label:'Player Communications'},{id:'players',label:'Players'},{id:'fixtures',label:'Draw & Courts'},{id:'scores',label:'Live Scoring'},{id:'standings',label:'Standings'},{id:'knockout',label:'Knockout'},{id:'timing',label:'Schedule'},{id:'hall',label:'Hall Display'},{id:'announcements',label:'Announcements'},{id:'print',label:'Print Packs'},{id:'statistics',label:'Statistics'},{id:'dupr',label:'DUPR'}].filter(item=>!rehearsal||!['registrations','communications','players','announcements','dupr'].includes(item.id)).map(item=><Button key={item.id} variant="outline" size="sm" disabled={!hasFixtures && !['registrations','communications','players'].includes(item.id)} title={!hasFixtures?'Available after dedicated Tournival fixtures are generated':''} onClick={()=>setActiveTab(item.id)}>{item.label}</Button>)}</div>}
-      </section>}
-      {rehearsal&&hasFixtures&&!hasKnockout&&<section className="border rounded-lg p-3 space-y-2">
+        {utility==='fairness'&&hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>}
+      </section>
+      {utility==='roster'&&rehearsal&&hasFixtures&&!hasKnockout&&<section className="border rounded-lg p-3 space-y-2">
         <h3 className="font-semibold">Rehearsal roster changes</h3>
         <p className="text-xs">Replace a withdrawn player with a late arrival or waiting-list player in future fixtures only.</p>
         <label className="block">Outgoing player <select className="w-full border rounded p-2" value={outgoing} onChange={e=>setOutgoing(e.target.value)}><option value="">Select player</option>{state.playerIds.filter(id=>!(state.withdrawnPlayerIds||[]).includes(id)).map(id=><option key={id} value={id}>{playerMap[id]}</option>)}</select></label>
@@ -509,34 +514,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         <Button disabled={!outgoing||!incoming} onClick={async()=>{try{await saveState(replaceRehearsalPlayer(state,outgoing,incoming));setOutgoing('');setIncoming('');setReplacementError('');}catch(e){setReplacementError(e.message)}}}>Replace in future fixtures</Button>
         {replacementError&&<p role="alert">{replacementError}</p>}
       </section>}
-      {isAdmin&&rehearsal&&<SafetyHostPanel rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
-      {/* Tab bar */}
-      <div className="flex overflow-x-auto gap-1 pb-1">
-        {/* Players always visible */}
-        {!rehearsal&&<button
-          onClick={() => setActiveTab('players')}
-          className={cn(
-            'flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all shrink-0',
-            activeTab === 'players' ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
-          )}
-        >
-          <Users className="w-3.5 h-3.5" /> Players ({players.length})
-        </button>}
-        {visibleTabs.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={cn(
-              'flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all shrink-0',
-              activeTab === tab.id ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
-            )}
-          >
-            <tab.icon className="w-3.5 h-3.5" />
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
+      {utility==='safety'&&isAdmin&&rehearsal&&<SafetyHostPanel rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
       {/* Tab content */}
       {!rehearsal && activeTab === 'players' && (
         <PlayerPanel
@@ -592,6 +570,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           onReshuffle={handleReshuffle}
           isAdmin={isAdmin}
           seedOrderLocked={seedOrderLocked}
+          hideFairness dynamic={!!state.qualificationGames}
         />
       )}
 
