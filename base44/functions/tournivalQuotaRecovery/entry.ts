@@ -2,7 +2,10 @@ import {createClientFromRequest} from 'npm:@base44/sdk@0.8.48';
 import {dispatchNewTournivalNotice} from './tournivalAutoDispatch.ts';
 import {validateTournivalDeliveryEligibility} from './tournivalEligibility.ts';
 Deno.serve(async(req)=>{
- const b=createClientFromRequest(req),db=b.asServiceRole.entities;
+ const b=createClientFromRequest(req);
+ const user=await b.auth.me().catch(()=>null);
+ if(!user||user.role!=='admin'||user.active_tenant_id!=='6a9b7790bc4a8d299938bda9')return Response.json({error:'Forbidden'},{status:403});
+ const db=b.asServiceRole.entities;
  const tenantId='6a9b7790bc4a8d299938bda9',clubId='6a9b779684daba85b3ffdeb5';
  // Only recover explicitly rejected sends, never ambiguous outcomes.
  const rows=await db.CommunicationDeliveryAttempt.filter({tenant_id:tenantId,status:'failed',error_code:'email_daily_quota_exceeded',channel:'email'},'queued_at',20);
