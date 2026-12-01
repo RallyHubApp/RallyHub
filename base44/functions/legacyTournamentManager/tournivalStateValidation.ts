@@ -19,7 +19,7 @@ export function validateTournivalStateTransition(current:any,next:any,{
   const assigned=new Set<string>();
   if(!Number.isInteger(round.roundNumber)||round.roundNumber<1||round.roundNumber>next.numRounds)
    return fail('Invalid qualification round number.');
-  if(!Array.isArray(round.courts)||round.courts.length>next.numCourts)
+  if(!Array.isArray(round.courts)||round.courts.length>(next.qualificationGames?Math.floor(eligible.size/4):next.numCourts))
    return fail('Too many fixtures for configured courts.');
   for(const court of round.courts){
    const a=court.teamA||[],b=court.teamB||[],ids=[...a,...b];

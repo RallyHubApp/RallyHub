@@ -27,8 +27,8 @@ export default function PublicTournivalHall(){
      retries.current=Math.min(6,retries.current+1);setLoading(false);
    }
    if(mounted){
-    const delay=retries.current?Math.min(120000,15000*2**retries.current):(document.hidden?60000:20000);
-    timer=setTimeout(refresh,delay+Math.floor(Math.random()*3000));
+    const delay=retries.current?Math.min(120000,15000*2**retries.current):(document.hidden?90000:30000);
+    timer=setTimeout(refresh,delay+Math.floor(Math.random()*8000));
    }
   };
   refresh();

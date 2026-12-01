@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
 import {useParams} from 'react-router-dom';
 import {Button} from '@/components/ui/button';
 import {base44} from '@/api/base44Client';
@@ -7,23 +7,25 @@ import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import {CalendarDays,Clock3,MapPin,Phone,Info,Trophy} from 'lucide-react';
 export default function PublicTournivalPlayer({previewData=null}){
  const {token}=useParams(),[data,setData]=useState(previewData),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
+ const version=useRef(null);
  const [refreshCounter,setRefreshCounter]=useState(0);
  const [activeTab,setActiveTab]=useState('registration');
  useEffect(()=>{
   if(previewData){setData(previewData);setLoading(false);return;}
-  let mounted=true,timeout;
+  let mounted=true,timeout,failures=0;
+  version.current=null;
   async function load(){
     try{
-     const response=await base44.functions.invoke('tournivalPlayerPortal',{token,action:'get'});
+     const response=await base44.functions.invoke('tournivalPlayerPortal',{token,action:'get',clientVersion:version.current});
      const next=response?.data||{};
      if(!mounted)return;
      if(next.error)throw Error(next.error);
-     setData(next);setError('');setLoading(false);
-     timeout=setTimeout(load,document.hidden?60000:30000);
+     if(!next.unchanged){setData(next);version.current=next.version||null;}failures=0;setError('');setLoading(false);
+     timeout=setTimeout(load,(document.hidden?90000:30000)+Math.floor(Math.random()*8000));
     }catch(e){
      if(!mounted)return;
      setError(e?.message||'Cannot retrieve player information');setLoading(false);
-     timeout=setTimeout(load,60000);
+     failures++;timeout=setTimeout(load,Math.min(180000,30000*2**Math.min(failures,3))+Math.floor(Math.random()*10000));
     }
   }
   load();
@@ -50,7 +52,8 @@ export default function PublicTournivalPlayer({previewData=null}){
  };
 
  return <BrandedPlayerFrame event={data?.event} stage={data?.stage||'registration'} activeTab={effectiveTab} onTab={setActiveTab}>
-  {loading?<p>Loading your tournament…</p>:error?<p role="alert" className="text-destructive">{error}</p>:data&&<>
+  {error&&<p role="alert" className="text-amber-600">Updates delayed. {data?'Last confirmed information shown; follow host instructions.':error}</p>}
+  {loading?<p>Loading your tournament…</p>:data&&<>
    <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2">
     <span className="text-xs font-extrabold tracking-wider text-blue-800">PLAYER VIEW · PERSONAL LINK</span>
     <span className="text-xs text-[#314563]">{data.finalised?'Tournament completed':'Read-only tournament updates'}</span>

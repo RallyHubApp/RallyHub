@@ -34,6 +34,15 @@ Deno.serve(async(req)=>{
   const stage=['Draft','Registration Open'].includes(event.status)&&
     ['live','knockout','results'].includes(selected)?'registration':selected;
   const stageIndex=stages.indexOf(stage);
+  const sessions=stageIndex>0?await base44.asServiceRole.entities.TournivalSession.filter({
+   tournament_id:event.id,tenant_id:event.tenant_id
+  },'-created_at',5):[];
+  if(sessions?.length>1)return Response.json({error:'Tournament state under reconciliation'},{status:409});
+  const raw=sessions?.[0]?.state_json||event.tournival_state;
+  let state:any=null;
+  try{state=raw?(typeof raw==='string'?JSON.parse(raw):raw):null}catch{}
+  const version=await digest(JSON.stringify([stage,event.updated_date,event.status,registration.updated_date,registration.registration_status,registration.payment_status,registration.checked_in_at,state?.revision||0]));
+  if(body.clientVersion===version)return Response.json({success:true,unchanged:true,version});
   const club=(await base44.asServiceRole.entities.Club.filter({
     id:event.host_club_id,tenant_id:event.tenant_id
   },'-updated_date',1))?.[0];
@@ -52,20 +61,13 @@ Deno.serve(async(req)=>{
     }:null
   };
   const receipt={
-    success:true,stage,event:eventInfo,
+    success:true,version,stage,event:eventInfo,
     player:{id:registration.player_id,name:clean(registration.full_name,120),
       registrationStatus:registration.registration_status,
       paymentStatus:registration.payment_status,checkedIn:!!registration.checked_in_at}
   };
   if(stageIndex===0)return Response.json({...receipt,displayNames:{},matches:[],knockout:[],
     revision:0,finalised:false});
-  const sessions=await base44.asServiceRole.entities.TournivalSession.filter({
-   tournament_id:event.id,tenant_id:event.tenant_id
-  },'-created_at',5);
-  if(sessions?.length>1)return Response.json({error:'Tournament state under reconciliation'},{status:409});
-  const raw=sessions?.[0]?.state_json||event.tournival_state;
-  let state:any=null;
-  try{state=raw?(typeof raw==='string'?JSON.parse(raw):raw):null}catch{}
   // Only non-sensitive roster display names: never return email, contact,
   // DUPR identity, fees or another player's registration details.
   const rosterIds=stageIndex>0&&Array.isArray(state?.playerIds)?state.playerIds:[];
