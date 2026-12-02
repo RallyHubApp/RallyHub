@@ -65,6 +65,6 @@ export function tournivalBookingClock(tournament,state,wallNow,rehearsal=false){
 export function tournivalForecastDuration(state,matches){
  const timed=/^timed_(10|15)$/.exec(state?.matchFormat||'');
  if(timed)return {minutes:Number(timed[1]),timed:true,actual:false};
- const samples=matches.map(m=>({...m,sampleStart:m.actualMatchStartedAt??(m.calledAt==null?m.startedAt:null)})).filter(m=>m.status==='completed'&&Number.isFinite(m.sampleStart)&&Number.isFinite(m.finishedAt)&&m.finishedAt>m.sampleStart).map(m=>(m.finishedAt-m.sampleStart)/60000);
- return {minutes:samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:state?.matchMinutes||18,timed:false,actual:samples.length>0};
+ const samples=(state?.rehearsal===true?[]:matches).map(m=>({...m,sampleStart:m.actualMatchStartedAt??(m.calledAt==null?m.startedAt:null)})).filter(m=>m.status==='completed'&&Number.isFinite(m.sampleStart)&&Number.isFinite(m.finishedAt)&&m.finishedAt>m.sampleStart).map(m=>(m.finishedAt-m.sampleStart)/60000);
+ return {minutes:samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:state?.matchMinutes||15,timed:false,actual:samples.length>0};
 }
