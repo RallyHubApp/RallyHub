@@ -1,28 +1,30 @@
 import React from 'react';
 import {computeLeaderboard} from '@/lib/tournivalEngine';
-/** Versioned read-only projection; does not expose contact, payment or tokens. */
+import {qualificationQueue} from '@/lib/tournivalScheduler';
+import TournivalMatchClock from './TournivalMatchClock';
+import logo from '@/assets/rallyhub-logo-approved.webp';
+export function TournivalBrand({tournament,title}){
+ const club=tournament.host_club||tournament.club_brand;
+ return <header className="flex items-center justify-center gap-5 border-b-4 pb-4" style={{borderColor:club?.primary_colour||'#0b914a'}}>{club?.logo_url&&<img src={club.logo_url} alt={club.name+' logo'} className="h-20 w-20 object-contain bg-white rounded-xl p-1"/>}<div><p className="text-lg font-bold">{club?.name||'Tournival'}</p><h1 className="text-2xl lg:text-4xl font-black">{tournament.name}</h1><p className="text-base font-semibold">{title} · {tournament.venue||tournament.location||''} {tournament.date||tournament.start_date||''}</p></div></header>
+}
+export function TournivalFooter(){return <footer className="flex justify-center items-center gap-2 text-xs text-muted-foreground py-3"><span>Powered by</span><img src={logo} alt="RallyHub" className="h-7 w-auto object-contain"/></footer>}
+export function MedalPodium({bracket=[]}){
+ const final=bracket.find(m=>m.stage==='Final'&&m.result),third=bracket.find(m=>m.stage==='3rd'&&m.result);
+ if(!final||!third)return null;
+ const pair=(m,win)=>((m.result.winner==='A')===win?m.pair1:m.pair2);
+ return <section className="grid grid-cols-3 items-end gap-3 text-center">{[['Silver',pair(final,false),'bg-slate-300','min-h-28'],['Gold',pair(final,true),'bg-yellow-400','min-h-40'],['Bronze',pair(third,true),'bg-orange-300','min-h-20']].map(([label,p,colour,height])=><div key={label} className={colour+' '+height+' rounded-t-xl p-4 text-slate-950 flex flex-col justify-center'}><h3 className="text-2xl font-black">{label}</h3><p className="text-xl font-bold">{p?.player1?.name}<br/>{p?.player2?.name}</p></div>)}</section>
+}
 export default function TournivalHall({tournament,state,playerMap={}}){
  if(!state)return <p>Event has not started.</p>;
- const rounds=state.rounds||[],current=state.currentRound||1;
- const active=Array.isArray(state.matches)&&state.matches.length?state.matches.filter(m=>m.status==='playing'&&m.court>=1&&m.court<=state.numCourts).map(m=>({...m,courtNumber:m.court})).sort((a,b)=>a.courtNumber-b.courtNumber):(rounds[current-1]?.courts||[]).filter(c=>c.courtNumber<=(state.numCourts||4));
- const standings=computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap);
- return <section className="glass rounded-xl p-5 space-y-4" aria-live="polite">
-  <header><h2 className="font-semibold text-lg">{tournament.name||'Tournival'} — Live Hall</h2>
-   <p className="text-xs text-muted-foreground">Confirmed state revision {state.revision||0} · Qualification round {Math.min(current,rounds.length)} of {rounds.length}</p></header>
-  <div className="grid gap-3 sm:grid-cols-2">{active.map(c=>{
-    const result=c.id?null:state.results?.[current]?.[c.courtNumber];
-    return <article key={c.courtNumber} className="rounded-lg border border-border p-3">
-      <h3 className="text-sm font-semibold">Court {c.courtNumber}</h3>
-      <p className="text-xs">{c.teamA.map(id=>playerMap[id]||id).join(' & ')}</p>
-      <p className="text-center text-sm font-bold">{result?`${result.scoreA} — ${result.scoreB}`:'v'}</p>
-      <p className="text-xs">{c.teamB.map(id=>playerMap[id]||id).join(' & ')}</p>
-      <p className="text-xs text-muted-foreground">{result?'Result confirmed':'Awaiting score'}</p>
-    </article>;
-  })}</div>
-  <h3 className="font-semibold text-sm">Qualification standings</h3>
-  <ol className="text-xs space-y-1">{standings.slice(0,10).map((p,i)=><li key={p.id}>{i+1}. {p.name} — {p.wins} wins ({p.diff>=0?'+':''}{p.diff})</li>)}</ol>
-  {!!state.knockoutState?.bracket?.length&&<section><h3 className="font-semibold text-sm">Knockout progress</h3>
-    {state.knockoutState.bracket.map(m=><p key={m.id} className="text-xs">{m.stage} · {m.label||m.id} {m.result?`${m.result.scoreA}–${m.result.scoreB}`:'awaiting result'}</p>)}
-   </section>}
- </section>;
+ const rounds=state.rounds||[],matches=state.matches||[],bracket=state.knockoutState?.bracket||[],standings=computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap);
+ const names=ids=>(ids||[]).map(id=>playerMap[id]||'Player').join(' & ');
+ const pair=p=>[p?.player1?.name,p?.player2?.name].filter(Boolean).join(' & ');
+ const active=matches.filter(m=>m.status==='playing');
+ const queue=qualificationQueue(matches,{unavailable:state.withdrawnPlayerIds||[],restUntil:state.restUntil||{}});
+ const stageNames={QF:'Quarter-finals',SF:'Semi-finals',Final:'Final','3rd':'Bronze play-off'};
+ const stageColours={QF:'bg-blue-700',SF:'bg-violet-700',Final:'bg-yellow-700','3rd':'bg-amber-800'};
+ const card=(title,a,b,m,colour)=> <article key={title} className="rounded-xl border bg-card overflow-hidden shadow-sm"><div className={colour+' text-white px-4 py-2 flex justify-between items-center gap-2'}><h3 className="text-xl font-black">{title}</h3><span className="font-bold">{m?.result?'RESULT CONFIRMED':m?.actualMatchStartedAt?'IN PLAY':m?'AWAITING START':'AVAILABLE'}</span></div><div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 p-4 text-center"><p className="text-xl lg:text-2xl font-black">{a}</p><span className="text-xl font-bold">{m?.result?m.result.scoreA+' – '+m.result.scoreB:'vs'}</span><p className="text-xl lg:text-2xl font-black">{b}</p></div>{m?.actualMatchStartedAt&&<div className="text-center text-xl pb-2"><TournivalMatchClock startedAt={m.actualMatchStartedAt} finishedAt={m.finishedAt}/></div>}</article>;
+ return <section className="space-y-5 p-3 sm:p-5"><TournivalBrand tournament={tournament} title="Live hall display"/>{state.rehearsal&&<p className="text-center bg-amber-100 text-amber-950 font-bold p-2">REHEARSAL — NOT OFFICIAL RESULTS</p>}
+ {bracket.length?<>{Object.keys(stageNames).map(stage=>{const ms=bracket.filter(m=>m.stage===stage);return ms.length>0&&<section key={stage}><h2 className="text-2xl font-black mb-2">{stageNames[stage]}</h2><div className="grid lg:grid-cols-2 gap-3">{ms.map((m,i)=>card(stageNames[stage]+' · Court '+(m.court||(stage==='3rd'?2:i+1)),pair(m.pair1),pair(m.pair2),m,stageColours[stage]))}</div></section>})}<MedalPodium bracket={bracket}/></>:<><h2 className="text-xl font-black">Qualification · {matches.filter(m=>m.status==='completed').length}/{matches.length} matches complete</h2><div className="grid lg:grid-cols-2 gap-3">{Array.from({length:state.numCourts||4},(_,i)=>{const m=active.find(m=>m.court===i+1);return card('Court '+(i+1),m?names(m.teamA):'Available',m?names(m.teamB):'Waiting for allocation',m,m?(m.actualMatchStartedAt?'bg-emerald-700':'bg-amber-700'):'bg-blue-700')})}</div><h2 className="text-xl font-black">Next eligible matches</h2><div className="grid lg:grid-cols-2 gap-2">{queue.filter(m=>m.ready).slice(0,4).map(m=><div key={m.id} className="border border-green-500 rounded-lg p-3 bg-green-500/10 text-lg font-bold">{names(m.teamA)} vs {names(m.teamB)}</div>)}</div></>}
+ <h2 className="text-2xl font-black">Qualification standings</h2><div className="grid lg:grid-cols-2 gap-3">{[standings.slice(0,Math.ceil(standings.length/2)),standings.slice(Math.ceil(standings.length/2))].map((rows,j)=><table key={j} className="w-full text-base"><thead className="bg-blue-800 text-white"><tr>{['Rank','Player','W','Diff','Pts'].map(h=><th key={h} className="p-2 text-left">{h}</th>)}</tr></thead><tbody>{rows.map((p,i)=><tr key={p.id} className="border-b"><td>{i+1+(j?Math.ceil(standings.length/2):0)}</td><td className="font-bold py-1">{p.name}</td><td>{p.wins}</td><td>{p.diff}</td><td>{p.points}</td></tr>)}</tbody></table>)}</div><TournivalFooter/></section>
 }
