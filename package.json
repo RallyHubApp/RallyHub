@@ -34,7 +34,9 @@
     "preview": "vite preview",
     "test:competition-fast": "npm run test:kotc-readiness && npm run test:interclub-readiness && npm run build",
     "test:competition-browser": "playwright test e2e/kotc-host-journey.spec.mjs e2e/club-challenge-browser-robot.spec.mjs",
-    "gate:event-communications": "node scripts/eventCommunicationsParityGate.mjs && node --test testing/events/*.test.mjs"
+    "gate:event-communications": "node scripts/eventCommunicationsParityGate.mjs && node --test testing/events/*.test.mjs",
+    "test:browser:prepare": "bash scripts/prepare-browser-tests.sh",
+    "test:tournival:browser": "npm run test:browser:prepare && node --preserve-symlinks --preserve-symlinks-main node_modules/@playwright/test/cli.js test e2e/tournival-roster.spec.mjs --output=/tmp/tournival-browser-results"
   },
   "dependencies": {
     "@base44/sdk": "^0.8.64",
