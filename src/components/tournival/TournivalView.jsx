@@ -212,7 +212,29 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const writeRef=useRef(false);
   const [diagnosticError,setDiagnosticError]=useState('');
   const [diagnostics,setDiagnostics]=useState(false);
+  const [guide,setGuide]=useState(false);
+  const [checks,setChecks]=useState(resume?.checks||{});
+  const [notes,setNotes]=useState('');
+  const steps=[
+    ['setup','Confirm roster, seed order, four courts and match format'],
+    ['allocation','Check initial court calls, eligible players and available courts'],
+    ['qualification','Start matches, reject invalid scores, save results and check replacement courts'],
+    ['recovery','Refresh and reopen rehearsal; compare scores and revision'],
+    ['standings','Validate all qualification results and independently compare rankings'],
+    ['knockout','Confirm pairs, quarter-finals, semi-finals, final and bronze play-off'],
+    ['podium','Check gold centre, silver left and bronze right'],
+    ['hall','Compare spectator display against confirmed host state'],
+    ['player','Check personalised player view on mobile and desktop'],
+    ['print','Review A4 fixtures, standings, knockout results and medal winners'],
+    ['timing','Confirm timestamps and exclusion of functional rehearsal durations'],
+    ['isolation','Confirm no live scores, payments, messages or DUPR changes']
+  ];
+  const recordCheck=async(id,status)=>{
+    const next={...checks,[id]:{status,notes,at:new Date().toISOString()}};
+    try{const current=recordRef.current?JSON.parse(recordRef.current.payload_json):{rows,state:resume?.state||null};await persist({...current,checks:next},'acceptance:'+id);setChecks(next);setNotes('')}catch{}
+  };
   const persist=async(payload,kind='state')=>{
+    payload={checks,...payload};
     if(writeRef.current)throw Error('Rehearsal save in progress');
     writeRef.current=true;setDiagnosticError('');
     try{
@@ -230,7 +252,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       if(response.data?.error||!response.data?.success)throw Error(response.data?.error||'Delete failed');
       recordRef.current=null;sessionStorage.removeItem(progressKey);
       if(exit){onExit();return;}
-      setRows(initialRows());setStarted(false);setVersion(v=>v+1);setDiagnostics(false);
+      setRows(initialRows());setStarted(false);setVersion(v=>v+1);setDiagnostics(false);setChecks({});
     }catch(e){setDiagnosticError(e.message);}finally{writeRef.current=false;}
   };
 
@@ -243,7 +265,11 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links. Ranked confirmed players are selected for simulated attendance.</p>
       <Button variant="outline" onClick={()=>remove(false)}>Reset rehearsal</Button>{' '}
       <Button variant="outline" onClick={()=>remove(true)}>Delete rehearsal</Button>{' '}
-      <Button variant="outline" onClick={()=>setDiagnostics(v=>!v)}>Review diagnostics</Button>{' '}
+      <Button variant="outline" onClick={()=>setDiagnostics(v=>!v)}>Review diagnostics</Button>
+      <Button variant="outline" onClick={()=>setGuide(v=>!v)}>Guided acceptance testing</Button>
+      {guide&&<section className="bg-white text-slate-900 rounded-lg p-3 space-y-2"><h3 className="font-bold">Acceptance journey · {steps.filter(([id])=>checks[id]?.status==='pass').length}/{steps.length} passed</h3>
+      {steps.map(([id,label],i)=><div key={id} className="border-b py-2"><p className="font-semibold">{i+1}. {label}</p><p className="text-xs">{checks[id]?.status||'Not tested'} {checks[id]?.notes||''}</p><div className="flex gap-2"><Button size="sm" onClick={()=>recordCheck(id,'pass')}>Pass</Button><Button size="sm" variant="outline" onClick={()=>recordCheck(id,'fail')}>Fail</Button></div></div>)}
+      <label className="block text-sm">Evidence / issue for next recorded check<textarea className="block w-full border rounded p-2" value={notes} onChange={e=>setNotes(e.target.value)}/></label></section>}{' '}
       {diagnosticError&&<p role="alert">{diagnosticError}</p>}
       {diagnostics&&<pre className="max-h-64 overflow-auto text-xs">{JSON.stringify(JSON.parse(recordRef.current?.history_json||'[]').map(({sequence,kind,at,payload})=>({sequence,kind,at,revision:payload.state?.revision,completed:payload.state?.matches?.filter(m=>m.status==='completed').length,active:payload.state?.matches?.filter(m=>m.status==='playing').map(m=>({id:m.id,court:m.court}))})),null,2)}</pre>}
       <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
