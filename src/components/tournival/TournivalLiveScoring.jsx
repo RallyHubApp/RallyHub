@@ -50,7 +50,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    if(!validated.valid)throw Error(validated.error);
    const saved=recordTournivalResult(matches,{matchId:match.id,
      expectedRevision:match.revision,idempotencyKey:crypto.randomUUID(),scoreA:d.a,scoreB:d.b,matchFormat:format},validateTournivalScore);
-   const scheduled=scheduleTournivalCourts(saved.matches,{courts:courtLimit,
+   const scheduled=scheduleTournivalCourts(saved.matches,{courts:courtLimit,preferredCourt:match.court,
      unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{},paused:state.paused===true});
    const results={...state.results};
    for(const m of scheduled.matches.filter(x=>x.status==='completed')){
@@ -81,7 +81,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
   </div>
   {isAdmin&&<div className="flex gap-2">
     <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
-    <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
+    <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused,matches:state.paused?scheduleTournivalCourts(matches,{courts:courtLimit,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}}).matches:matches}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
    </div>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}

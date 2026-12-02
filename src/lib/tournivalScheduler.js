@@ -47,7 +47,7 @@ export function qualificationQueue(matches,{unavailable=[],restUntil={},at=Date.
  }).sort((a,b)=>a.round-b.round||a.waitPriority-b.waitPriority||a.order-b.order||a.id.localeCompare(b.id));
 }
 export function scheduleTournivalCourts(matches, {
-  courts, unavailable = [], restUntil = {}, at = Date.now(), paused = false,
+  courts, unavailable = [], restUntil = {}, at = Date.now(), paused = false, preferredCourt = null,
 } = {}) {
   if (!Number.isInteger(courts) || courts < 1) throw new Error('Invalid court count');
   verifyCourtIntegrity(matches, courts);
@@ -59,7 +59,8 @@ export function scheduleTournivalCourts(matches, {
   const next = matches.map(m => ({...m}));
   const assignments = [];
   const queue = qualificationQueue(next,{unavailable,restUntil,at}).map(m=>next.find(x=>x.id===m.id));
-  for(let court=1;court<=courts;court++) {
+  const courtOrder=Array.from({length:courts},(_,i)=>i+1).sort((a,b)=>Number(b===preferredCourt)-Number(a===preferredCourt));
+  for(const court of courtOrder) {
     if(occupied.has(court))continue;
     const candidate=queue.find(m => m.status==='waiting' &&
       ids(m).length===4 && new Set(ids(m)).size===4 &&
@@ -91,7 +92,7 @@ export function recordTournivalResult(matches, {
   const valid=validate(scoreA,scoreB,matchFormat);
   if(!valid.valid)throw new Error(valid.error);
   const result={scoreA:Number(scoreA),scoreB:Number(scoreB),winner:Number(scoreA)>Number(scoreB)?'A':'B'};
-  const changed={...target,status:'completed',court:null,finishedAt:Date.now(),scoreConfirmedAt:Date.now(),
+  const changed={...target,status:'completed',completedCourt:target.court,court:null,finishedAt:Date.now(),scoreConfirmedAt:Date.now(),
     result,revision:target.revision+1,operationKey:idempotencyKey};
   return {matches:matches.map(m=>m.id===matchId?changed:m),duplicate:false,match:changed};
 }
