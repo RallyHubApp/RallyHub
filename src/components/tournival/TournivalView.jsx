@@ -1,3 +1,4 @@
+import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import {reviewQualification} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
@@ -583,7 +584,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
         <div className="flex flex-wrap gap-1">
           {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}
-          {visibleTabs.map(tab=><Button key={tab.id} size="sm" variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+          {isAdmin&&state?.status==='Completed'&&<Button size="sm" onClick={()=>setActiveTab('spotprize')}>Spot Prize Draw</Button>}{visibleTabs.map(tab=><Button key={tab.id} size="sm" variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
           {isAdmin&&!rehearsal&&<Button size="sm" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
         </div>
         {rosterError&&<p role="alert">{rosterError}</p>}
@@ -689,6 +690,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         />
       )}
 
+      {activeTab==='spotprize'&&isAdmin&&<TournivalSpotPrize tournament={tournament} rehearsal={rehearsal} playerMap={playerMap}/>}
       {activeTab === 'knockout' && state?.knockoutState && (
         <TournivalKnockout
           tournament={tournament}

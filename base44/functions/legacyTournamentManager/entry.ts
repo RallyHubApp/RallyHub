@@ -1,3 +1,4 @@
+import {nextPrize,prizePool} from './spotPrize.ts';
 import {playerSport} from './playerSport.ts';
 import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} from './rehearsalStorage.ts';
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
@@ -109,6 +110,28 @@ Deno.serve(async (req) => {
 
     if (!(await canManageTournament(base44, user, tournament))) {
       return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
+    }
+
+    if(action==='spot_prize'){
+      if(String(tournament.format).toLowerCase()!=='tournival')return Response.json({error:'Not Tournival'},{status:400});
+      const rehearsal=body.rehearsal===true;
+      const store=rehearsal?base44.asServiceRole.entities.TournamentRehearsal:base44.asServiceRole.entities.TournivalSession;
+      const rows=await store.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id});
+      if(rows.length!==1)return Response.json({error:'Expected one saved tournament session'},{status:409});
+      const row=rows[0],field=rehearsal?'revision':'state_revision';
+      const payload=rehearsal?await decodeRehearsalPayload(row.payload_json):null;
+      const state=rehearsal?payload.state:JSON.parse(row.state_json);
+      try{
+        const pool=prizePool(state);
+        if(body.prizeAction==='read')return Response.json({pool,draw:state.spotPrize||{excluded:[],winners:[]},revision:row[field]});
+        if(Number(body.expectedRevision)!==Number(row[field]))return Response.json({error:'Draw changed; refresh before retrying'},{status:409});
+        const draw=nextPrize(state,{action:body.prizeAction,excluded:body.excluded,operationId:clean(body.operationId,120)});
+        const next={...state,spotPrize:draw};
+        const data=rehearsal?{payload_json:await encodeRehearsalPayload({...payload,state:next}),revision:row.revision+1}:{state_json:JSON.stringify({...next,revision:row.state_revision+1}),state_revision:row.state_revision+1};
+        const saved=await store.updateMany({id:row.id,[field]:row[field]},{$set:data});
+        if(saved.updated!==1)return Response.json({error:'Another host saved first; refresh draw'},{status:409});
+        return Response.json({pool,draw,revision:Number(row[field])+1});
+      }catch(e){return Response.json({error:e.message},{status:409})}
     }
 
     if (action.startsWith('rehearsal_')) {
