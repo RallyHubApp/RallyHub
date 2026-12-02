@@ -254,8 +254,8 @@ export function createKnockoutPairs(rankedPlayers, originalSeedOrder) {
     const rating = p => .75*(23-seedIndex.get(p.id))/23 + .25*(15-position.get(p.id))/15;
     const ordered = [...rankedPlayers].sort((a,b)=>rating(b)-rating(a)||position.get(a.id)-position.get(b.id));
     const teams = [];
-    for(let i=0;i<16;i+=4) for(let j=0;j<2;j++) {
-      const player1=ordered[i+j], player2=ordered[i+3-j];
+    for(let i=0;i<8;i++) {
+      const player1=ordered[i], player2=ordered[15-i];
       teams.push({player1,player2,knockoutRating:rating(player1)+rating(player2)});
     }
     return teams.sort((a,b)=>b.knockoutRating-a.knockoutRating||Math.min(position.get(a.player1.id),position.get(a.player2.id))-Math.min(position.get(b.player1.id),position.get(b.player2.id))).map((p,i)=>({...p,seed:i+1}));
