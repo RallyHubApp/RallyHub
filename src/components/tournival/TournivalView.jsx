@@ -452,7 +452,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
   const handleKnockoutResult = async (matchId, result) => {
     const bracket = state.knockoutState.bracket.map(m =>
-      m.id === matchId ? { ...m, result, finishedAt:Date.now() } : m
+      m.id === matchId ? { ...m, result, finishedAt:m.finishedAt??Date.now() } : m
     );
     // Auto-advance: check if stage is complete and generate next stage
     const currentStageMatches = bracket.filter(m => m.stage === state.knockoutState.currentStage);

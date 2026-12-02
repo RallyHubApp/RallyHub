@@ -2,6 +2,7 @@ import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {forecastTournivalProgress,tournivalBookingClock,tournivalForecastDuration} from '@/lib/tournivalTiming';
+import {tournivalStageTiming} from '@/lib/tournivalStatistics';
 import {indexTournivalMatches} from '@/lib/tournivalScheduler';
 
 export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compact=false,tournament,rehearsal=false}) {
@@ -20,6 +21,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
     venueEndAt:deadline,now,actualStartedAt:bookedStart===null?state?.actualStartedAt||'':new Date(bookedStart).toISOString(),
     paused:state?.paused===true});}
  catch(e){return <p role="alert" className="text-xs text-destructive">{e.message}</p>;}
+ const stageTiming=tournivalStageTiming(state);
  const pairs=state?.knockoutPairs||8, courts=state?.numCourts||4, change=state?.changeoverMinutes??3;
  const bracket=state?.knockoutState?.bracket||[];
  let knockoutMinutes=0;
@@ -27,7 +29,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
    const stage=n===8?'QF':n===4?'SF':'Final';
    const expected=n/2+(n===2&&pairs>=4?1:0);
    const done=bracket.filter(m=>(m.stage===stage||(stage==='Final'&&m.stage==='3rd'))&&m.result).length;
-   knockoutMinutes+=Math.ceil(Math.max(0,expected-done)/courts)*(average+change);
+   knockoutMinutes+=Math.ceil(Math.max(0,expected-done)/courts)*((!rehearsal&&!timed?stageTiming.find(x=>x.stage===stage)?.averageMinutes:null)??average)+Math.ceil(Math.max(0,expected-done)/courts)*change;
  }
  const projected=Math.max(now,bookedStart??now)+(timing.estimatedRemainingMinutes+knockoutMinutes)*60000;
  const buffer=deadline?Math.floor((Date.parse(deadline)-projected)/60000):null;
@@ -66,6 +68,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
    <p className="font-semibold text-amber-400">Projected venue overrun: {timing.projectedOverrunMinutes} minutes</p>
    {timing.recoveries.map(item=><p className="text-xs" key={item}>{item}</p>)}
   </div>}
+  <div className="overflow-x-auto"><p className="font-semibold text-sm">Stage timing {rehearsal?"— rehearsal only, excluded from live statistics":""}</p><table className="w-full text-xs"><thead><tr><th>Stage</th><th>Timed matches</th><th>Average minutes</th><th>Elapsed minutes</th></tr></thead><tbody>{stageTiming.map(x=><tr key={x.stage}><td>{x.stage}</td><td>{x.count}</td><td>{x.averageMinutes?.toFixed(1)??"—"}</td><td>{x.elapsedMinutes?.toFixed(1)??"—"}</td></tr>)}</tbody></table></div>
   {!deadline&&<p className="text-xs text-amber-400">Set the venue deadline to enable overrun warnings.</p>}
   {isAdmin&&bookedEnd===null&&<div className="space-y-2">
     <Button variant="outline" size="sm" onClick={()=>setEditing(x=>!x)}>{editing?'Cancel':'Set venue deadline'}</Button>

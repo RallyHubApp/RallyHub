@@ -55,7 +55,16 @@ export function completedTournivalMatchRecords(state){
   const a=[match.pair1?.player1?.id,match.pair1?.player2?.id].filter(Boolean);
   const b=[match.pair2?.player1?.id,match.pair2?.player2?.id].filter(Boolean);
   indexed.set(`knockout:${match.id}`,{id:`knockout:${match.id}`,teamA:a,teamB:b,
-   status:match.result?'completed':'waiting',result:match.result||null});
+   stage:match.stage,court:match.court,actualMatchStartedAt:match.actualMatchStartedAt,finishedAt:match.finishedAt,status:match.result?'completed':'waiting',result:match.result||null});
  }
  return [...indexed.values()];
+}
+
+export function tournivalStageTiming(state){
+ const records=completedTournivalMatchRecords(state);
+ return ['Qualification','QF','SF','Final','3rd'].map(stage=>{
+ const samples=records.filter(m=>(m.stage||'Qualification')===stage&&m.status==='completed'&&Number.isFinite(m.actualMatchStartedAt)&&Number.isFinite(m.finishedAt)&&m.finishedAt>=m.actualMatchStartedAt);
+ const durations=samples.map(m=>(m.finishedAt-m.actualMatchStartedAt)/60000);
+ return {stage,count:samples.length,averageMinutes:durations.length?durations.reduce((a,b)=>a+b,0)/durations.length:null,elapsedMinutes:samples.length?(Math.max(...samples.map(m=>m.finishedAt))-Math.min(...samples.map(m=>m.actualMatchStartedAt)))/60000:null,rehearsal:state?.rehearsal===true};
+ });
 }

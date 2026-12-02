@@ -21,7 +21,7 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
           </div>
           <div>
             <p className="text-sm font-bold text-foreground">Live Standings</p>
-            <p className="text-xs text-muted-foreground">Points → PF → Diff</p>
+            <p className="text-xs text-muted-foreground">Points → Difference → Points For</p>
           </div>
         </div>
       </div>
@@ -29,13 +29,13 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
       {/* Table */}
       <div className="glass rounded-xl overflow-hidden">
         {/* Header row */}
-        <div className="grid grid-cols-[2rem_1fr_2.5rem_2.5rem_2.5rem_2.5rem_3rem] gap-1 px-4 py-2 border-b border-border text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
+        <div className="grid grid-cols-[2rem_minmax(0,1fr)_2rem_2rem_2rem_2.5rem_2.5rem_2.5rem] gap-1 px-4 py-2 border-b border-border text-[10px] font-medium text-muted-foreground uppercase tracking-wider">
           <span>#</span>
           <span>Player</span>
           <span className="text-center">P</span>
           <span className="text-center">W</span>
           <span className="text-center">L</span>
-          <span className="text-center">PF</span>
+          <span className="text-center">PF</span><span className="text-center">Diff</span>
           <span className="text-right">Pts</span>
         </div>
 
@@ -47,7 +47,7 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: i * 0.03 }}
               className={cn(
-                'grid grid-cols-[2rem_1fr_2.5rem_2.5rem_2.5rem_2.5rem_3rem] gap-1 px-4 py-3 items-center hover:bg-secondary/50 transition-colors',
+                'grid grid-cols-[2rem_minmax(0,1fr)_2rem_2rem_2rem_2.5rem_2.5rem_2.5rem] gap-1 px-4 py-3 items-center hover:bg-secondary/50 transition-colors',
                 i === 0 && 'bg-primary/5'
               )}
             >
@@ -64,7 +64,7 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
               <span className="text-xs text-primary font-semibold text-center">{p.wins}</span>
               <span className="text-xs text-muted-foreground text-center">{p.losses}</span>
               <span className="text-xs text-foreground text-center">{p.pf}</span>
-              <div className="flex justify-end">
+              <span className="text-xs text-center">{p.diff}</span><div className="flex justify-end">
                 <Badge className={cn('text-[10px] px-1.5 py-0', i === 0 ? 'bg-primary/20 text-primary' : 'bg-secondary text-secondary-foreground')}>
                   {p.points}
                 </Badge>
