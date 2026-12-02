@@ -14,3 +14,10 @@ Status: open; preserve current browser rehearsal until owner finishes. No deploy
 ## End-to-end acceptance
 - Verify all 24 qualification scores and standings independently; fixed pairs, QF/SF/final/bronze, podium gold centre/silver left/bronze right, hall view, print packs, mobile/desktop, timing isolation, no production side effects, deletion and replay.
 - Current rehearsal is browser sessionStorage only; exact history not retrieved. Browser connector unavailable. Do not claim exact replay or completed implementation.
+
+## Additional owner findings — completed knockout rehearsal
+- Replace plain final medal list/champions banner with consistent KOTC-style podium: gold centre tallest, silver left intermediate, bronze right shortest. Reuse shared podium where practical; host, hall/live display and player view consistent.
+- Screenshot rehearsal medals: gold Brian Moore & Tim Custy; silver Caroline McDonnell & Aine Jones; bronze Margaret Fegan & Raquel McNamara. Screenshot evidence only, not independent score verification.
+- Distinct stage colour accents for QF, SF, final and third/fourth playoff, separate from active/available/winner status colours. Proposed blue/violet/gold/bronze respectively.
+- Next end-to-end rehearsal must include concurrent hall/live display and personalised player link on mobile and desktop: court calls, opponents/partners, scores, standings, knockout advancement, eliminated players, final podium, refresh/resume, print packs; verify no rehearsal state leaks into live public links or official records.
+- Hall display and player link have not yet been tested by owner in this rehearsal. Provide isolated rehearsal links for next run.
