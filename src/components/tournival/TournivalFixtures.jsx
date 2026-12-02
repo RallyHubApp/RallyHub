@@ -39,7 +39,6 @@ export function FairnessAlert({ issues, playerMap }) {
           {issues.length > 10 && <p className="text-[10px] text-muted-foreground">…and {issues.length - 10} more</p>}
         </div>
       )}
-      </>}
     </div>
   );
 }
