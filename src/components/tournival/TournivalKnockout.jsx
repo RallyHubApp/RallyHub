@@ -1,3 +1,4 @@
+import MedalPodium from './MedalPodium';
 import React, { useState } from 'react';
 import TournivalMatchClock from './TournivalMatchClock';
 import { Button } from '@/components/ui/button';
@@ -44,14 +45,6 @@ export default function TournivalKnockout({ knockoutState, isAdmin, onSaveResult
     if (!stageMatches[match.stage]) stageMatches[match.stage] = [];
     stageMatches[match.stage].push(match);
   }
-
-  const bronzeMatch = bracket.find(m => m.stage === "3rd" && m.result);
-  const bronze = bronzeMatch && (bronzeMatch.result.winner === "A" ? bronzeMatch.pair1 : bronzeMatch.pair2);
-  // Find champion
-  const finalMatch = bracket.find(m => m.stage === 'Final' && m.result);
-  const champion = finalMatch
-    ? (finalMatch.result.winner === 'A' ? finalMatch.pair1 : finalMatch.pair2)
-    : null;
 
   return (
     <div className="space-y-6">
@@ -111,11 +104,7 @@ export default function TournivalKnockout({ knockoutState, isAdmin, onSaveResult
           <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} matchFormat={matchFormat}/>
         </section>))}
       </div>}
-      {champion && <section data-testid="tournival-podium" className="glass rounded-xl p-4">
-        <h3 className="font-bold text-center mb-4">Final medal winners</h3>
-        <div className="grid grid-cols-3 gap-2 items-end text-center">
-        {[["Silver",finalMatch.result.winner==="A"?finalMatch.pair2:finalMatch.pair1,"bg-slate-400 h-24",2],["Gold",champion,"bg-yellow-500 h-32",1],["Bronze",bronze,"bg-amber-700 h-16",3]].map(([label,pair,style,rank])=><div key={label}><p className="font-bold">{label}</p><p className="font-semibold text-sm">{pair?.player1.name||"Pending"}</p><p className="font-semibold text-sm">{pair?.player2.name}</p><div className={cn("rounded-t-lg flex items-center justify-center text-white text-3xl font-bold mt-2",style)}>{rank}</div></div>)}
-        </div></section>}
+      <MedalPodium bracket={bracket}/>
     </div>
   );
 }

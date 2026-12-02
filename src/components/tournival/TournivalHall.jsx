@@ -11,12 +11,8 @@ export function TournivalBrand({tournament,title}){
  return <header className="flex items-center justify-center gap-5 border-b-4 pb-4" style={{borderColor:club?.primary_colour||'#0b914a'}}>{club?.logo_url&&<img src={club.logo_url} alt={club.name+' logo'} className="h-24 w-24 lg:h-28 lg:w-28 object-contain bg-white rounded-xl p-1"/>}<div><p className="text-lg font-bold">{club?.name||'Tournival'}</p><h1 className="text-2xl lg:text-4xl font-black">{tournament.name}</h1><p className="text-base font-semibold">{title} · {tournament.venue||tournament.location||''} {tournament.date||tournament.start_date||''}</p></div></header>
 }
 export function TournivalFooter(){return <footer className="flex justify-center items-center gap-2 text-xs text-muted-foreground py-3"><span>Powered by</span><img src={logo} alt="RallyHub" className="h-7 w-auto object-contain"/></footer>}
-export function MedalPodium({bracket=[]}){
- const final=bracket.find(m=>m.stage==='Final'&&m.result),third=bracket.find(m=>m.stage==='3rd'&&m.result);
- if(!final||!third)return null;
- const pair=(m,win)=>((m.result.winner==='A')===win?m.pair1:m.pair2);
- return <section className="grid grid-cols-3 items-end gap-3 text-center">{[['Silver',pair(final,false),'bg-slate-300','min-h-28'],['Gold',pair(final,true),'bg-yellow-400','min-h-40'],['Bronze',pair(third,true),'bg-orange-300','min-h-20']].map(([label,p,colour,height])=><div key={label} className={colour+' '+height+' rounded-t-xl p-4 text-slate-950 flex flex-col justify-center'}><h3 className="text-2xl font-black">{label}</h3><p className="text-xl font-bold">{p?.player1?.name}<br/>{p?.player2?.name}</p></div>)}</section>
-}
+import MedalPodium from './MedalPodium';
+export {MedalPodium};
 export default function TournivalHall({tournament,state,playerMap={}}){
  if(!state)return <p>Event has not started.</p>;
  const rounds=state.rounds||[],matches=state.matches||[],bracket=state.knockoutState?.bracket||[],standings=state.publicStandings?.map(p=>({...p,name:playerMap[p.id]||p.id}))||computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap,state.seedOrder||state.playerIds);
