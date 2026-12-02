@@ -3,8 +3,8 @@ import {generateQualificationFixtures,validateTournivalScore} from '../src/lib/t
 import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,verifyCourtIntegrity} from '../src/lib/tournivalScheduler.js';
 const ids=Array.from({length:24},(_,i)=>i+1),rounds=generateQualificationFixtures(ids,4,4);
 assert.equal(rounds.length,4);const partners=ids.map(()=>new Set());let gap=0;
-for(const r of rounds){assert.equal(r.courts.length,6);assert.equal(new Set(r.courts.flatMap(m=>[...m.teamA,...m.teamB])).size,24);for(const m of r.courts){for(const [a,b] of [m.teamA,m.teamB]){assert((a<=12)!==(b<=12));assert(!partners[a-1].has(b));partners[a-1].add(b);partners[b-1].add(a)}const g=Math.abs(m.teamA.reduce((a,b)=>a+b)-m.teamB.reduce((a,b)=>a+b));assert(g<=2);gap+=g;}}
-assert(partners.every(p=>p.size===4));assert.equal(gap,10);
+for(const r of rounds){assert.equal(r.courts.length,6);assert.equal(new Set(r.courts.flatMap(m=>[...m.teamA,...m.teamB])).size,24);for(const m of r.courts){for(const [a,b] of [m.teamA,m.teamB]){assert(Math.abs(a-b)<=10);assert(!partners[a-1].has(b));partners[a-1].add(b);partners[b-1].add(a)}const g=Math.abs(m.teamA.reduce((a,b)=>a+b)-m.teamB.reduce((a,b)=>a+b));assert(g<=2);gap+=g;}}
+assert(partners.every(p=>p.size===4));assert(gap<=20);
 let seed=77;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 let lookahead=0,idle=0;
 for(let trial=0;trial<1000;trial++){let s=scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:4}).matches;

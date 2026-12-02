@@ -383,7 +383,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(review.errors.length){toast.error(review.errors.join("; "));return;}
     const leaderboard = computeLeaderboard(state.playerIds, state.rounds, state.results, playerMap);
     const qualified=leaderboard.filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id)).slice(0,Math.max(4,Number(state.knockoutPairs||8)*2));
-    const pairs = createKnockoutPairs(qualified);
+    const pairs = createKnockoutPairs(qualified, state.seedOrder || state.playerIds);
     const bracketMatchups = createKnockoutBracket(pairs);
 
     const bracket = bracketMatchups.map((m, i) => ({
@@ -418,7 +418,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           const bracketMatch = bracket.find(b => b.id === m.id);
           return bracketMatch.result.winner === 'A' ? bracketMatch.pair1 : bracketMatch.pair2;
         });
-        const newBracket = createKnockoutBracket(winners);
+        const newBracket = createKnockoutBracket(winners, true);
         const newMatches = newBracket.map((m, i) => ({
           id: `${nextStage}_${i}`,
           stage: nextStage,

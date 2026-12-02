@@ -236,7 +236,7 @@ export function computeLeaderboard(playerIds, rounds, results, playerMap) {
  * For 16 players: ranks 1-8 paired with ranks 16,15,14,13,12,11,10,9 (1 with 16, 2 with 15 etc.)
  * Then seeded: Seed1 v Seed8, Seed4 v Seed5, Seed3 v Seed6, Seed2 v Seed7
  */
-export function createKnockoutPairs(rankedPlayers) {
+export function createKnockoutPairs(rankedPlayers, originalSeedOrder) {
   // A standard doubles knockout needs a power-of-two number of fixed pairs.
   // Rank order is used to choose the highest qualified players; excess players
   // are excluded explicitly, rather than producing a bracket that cannot advance.
@@ -245,6 +245,20 @@ export function createKnockoutPairs(rankedPlayers) {
   if (pairCount < 2) return [];
   rankedPlayers = candidatePlayers.slice(0, pairCount * 2);
   const n = rankedPlayers.length;
+  // Approved 24-player sporting model; other formats retain their existing policy.
+  if (n === 16 && originalSeedOrder?.length === 24) {
+    const seedIndex = new Map(originalSeedOrder.map((id,i)=>[id,i]));
+    if (seedIndex.size !== 24 || rankedPlayers.some(p=>!seedIndex.has(p.id))) throw Error('Complete original seed order required');
+    const position = new Map(rankedPlayers.map((p,i)=>[p.id,i]));
+    const rating = p => .75*(23-seedIndex.get(p.id))/23 + .25*(15-position.get(p.id))/15;
+    const ordered = [...rankedPlayers].sort((a,b)=>rating(b)-rating(a)||position.get(a.id)-position.get(b.id));
+    const teams = [];
+    for(let i=0;i<16;i+=4) for(let j=0;j<2;j++) {
+      const player1=ordered[i+j], player2=ordered[i+3-j];
+      teams.push({player1,player2,knockoutRating:rating(player1)+rating(player2)});
+    }
+    return teams.sort((a,b)=>b.knockoutRating-a.knockoutRating||Math.min(position.get(a.player1.id),position.get(a.player2.id))-Math.min(position.get(b.player1.id),position.get(b.player2.id))).map((p,i)=>({...p,seed:i+1}));
+  }
   const half = Math.floor(n / 2);
   const pairs = [];
 
@@ -263,7 +277,7 @@ export function createKnockoutPairs(rankedPlayers) {
  * Seed bracket matchups for the quarter-finals (8 pairs → 4 QF matches).
  * Classic seeding: 1v8, 4v5, 3v6, 2v7
  */
-export function createKnockoutBracket(pairs) {
+export function createKnockoutBracket(pairs, advancing = false) {
   if (pairs.length === 2) return [{ match: 'Final', pair1: pairs[0], pair2: pairs[1] }];
   if (pairs.length === 8) {
     return [
@@ -275,8 +289,8 @@ export function createKnockoutBracket(pairs) {
   }
   if (pairs.length === 4) {
     return [
-      { match: 'SF1', pair1: pairs[0], pair2: pairs[3] },
-      { match: 'SF2', pair1: pairs[1], pair2: pairs[2] },
+      { match: 'SF1', pair1: pairs[0], pair2: pairs[advancing ? 1 : 3] },
+      { match: 'SF2', pair1: pairs[advancing ? 2 : 1], pair2: pairs[advancing ? 3 : 2] },
     ];
   }
   // Generic: 1vN, 2v(N-1) ...

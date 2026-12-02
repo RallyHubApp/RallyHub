@@ -1,7 +1,7 @@
 import React,{useMemo,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {generateGroupFixtures,createKnockoutPairs,createKnockoutBracket,computeLeaderboard,validateTournivalScore} from '@/lib/tournivalEngine';
+import {generateQualificationFixtures,createKnockoutPairs,createKnockoutBracket,computeLeaderboard,validateTournivalScore} from '@/lib/tournivalEngine';
 import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult} from '@/lib/tournivalScheduler';
 import {createTournivalEvent,registerTournivalPlayer,checkInTournivalPlayer,startTournival,applyTournivalMatchChange,tournivalPublicSnapshot,assertRehearsalIsolation} from '@/lib/tournivalOperations';
 import {createQuickScenario,finishQuickQualification,finishQuickKnockout,runQuickAcceptance,quickTestReport} from '@/lib/tournivalQuickTest';
@@ -41,7 +41,7 @@ export default function TournivalRehearsal() {
      next=registerTournivalPlayer(next,{playerId:id,name:playerNames[id],operationId:`register:${id}`}).event;
      next=checkInTournivalPlayer(next,{playerId:id});
    }
-   const fixtures=generateGroupFixtures(syntheticIds(players),courts,rounds);
+   const fixtures=generateQualificationFixtures(syntheticIds(players),courts,rounds);
    const matches=indexTournivalMatches(fixtures);
    next=startTournival(next,{matches});
    assertRehearsalIsolation(next);
@@ -66,7 +66,7 @@ export default function TournivalRehearsal() {
      }
      const ranked=computeLeaderboard(syntheticIds(players),qualification,results,playerNames);
      const num= Math.min(8,2**Math.floor(Math.log2(Math.floor(players/2))));
-     const pairs=createKnockoutPairs(ranked.slice(0,num*2));
+     const pairs=createKnockoutPairs(ranked.slice(0,num*2), syntheticIds(players));
      const bracket=createKnockoutBracket(pairs).map((m,i)=>({
        id:`knockout:0:${i}`,round:rounds+1,order:i,stage:m.match.startsWith('QF')?'QF':m.match.startsWith('SF')?'SF':'Final',
        pair1:m.pair1,pair2:m.pair2,teamA:[m.pair1.player1.id,m.pair1.player2.id],teamB:[m.pair2.player1.id,m.pair2.player2.id],
@@ -85,7 +85,7 @@ export default function TournivalRehearsal() {
    if(current==='Final'){setPhase('complete');setHistory(h=>['Rehearsal final completed.',...h]);return;}
    const winners=existing.filter(m=>m.stage===current).map(m=>m.result.winner==='A'?m.pair1:m.pair2);
    if(winners.length<2)throw Error('Bracket incomplete');
-   const following=createKnockoutBracket(winners).map((m,i)=>({
+   const following=createKnockoutBracket(winners, true).map((m,i)=>({
      id:`knockout:${existing.length}:${i}`,round:rounds+2,order:i,
      stage:winners.length===2?'Final':'SF',pair1:m.pair1,pair2:m.pair2,
      teamA:[m.pair1.player1.id,m.pair1.player2.id],teamB:[m.pair2.player1.id,m.pair2.player2.id],

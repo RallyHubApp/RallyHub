@@ -259,7 +259,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
           const bm = bracket.find(b => b.id === m.id);
           return bm.result.winner === 'A' ? bm.pair1 : bm.pair2;
         });
-        const newBracket = createKnockoutBracket(winners);
+        const newBracket = createKnockoutBracket(winners, true);
         const newMatches = newBracket.map((m, i) => ({
           id: `${nextStage}_${i}`,
           stage: nextStage,

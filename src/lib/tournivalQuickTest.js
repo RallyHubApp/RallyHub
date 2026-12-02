@@ -1,7 +1,7 @@
 /** Tournival local acceptance robot. Synthetic data ONLY.
  * Never calls Base44, payments, email or DUPR. Uses actual V1 domain functions.
  */
-import {generateGroupFixtures,createKnockoutPairs,createKnockoutBracket,computeLeaderboard,validateTournivalScore} from './tournivalEngine.js';
+import {generateQualificationFixtures,createKnockoutPairs,createKnockoutBracket,computeLeaderboard,validateTournivalScore} from './tournivalEngine.js';
 import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,verifyCourtIntegrity} from './tournivalScheduler.js';
 import {createTournivalEvent,registerTournivalPlayer,checkInTournivalPlayer,startTournival,applyTournivalMatchChange,assertRehearsalIsolation} from './tournivalOperations.js';
 
@@ -39,7 +39,7 @@ export function createQuickScenario({players=16,courts=4,rounds=4}={}){
   event=registerTournivalPlayer(event,{playerId:id,name:'Rehearsal Player '+(i+1),operationId:'quick-register:'+id}).event;
   event=checkInTournivalPlayer(event,{playerId:id});
  }
- const qualification=generateGroupFixtures(ids(players),courts,rounds);
+ const qualification=generateQualificationFixtures(ids(players),courts,rounds);
  event=startTournival(event,{matches:indexTournivalMatches(qualification)});
  assertRehearsalIsolation(event);
  return {event,qualification,knockout:[],phase:'qualification',ranked:[],players,courts,rounds,checks:['Synthetic registration and check-in passed','Rehearsal isolation verified']};
@@ -57,7 +57,7 @@ export function finishQuickQualification(scenario){
  }
  const ranked=computeLeaderboard(ids(players),qualification,results,names(players));
  const pairCount=Math.min(8,2**Math.floor(Math.log2(Math.floor(players/2))));
- const pairs=createKnockoutPairs(ranked.slice(0,pairCount*2));
+ const pairs=createKnockoutPairs(ranked.slice(0,pairCount*2), ids(players));
  if(pairs.length<2)throw Error('No valid seeded knockout pairs');
  const initial=createKnockoutBracket(pairs).map((m,i)=>({
   id:'knockout:0:'+i,round:rounds+1,order:i,
@@ -88,7 +88,7 @@ export function finishQuickKnockout(scenario){
    return m.result.winner==='A'?m.pair1:m.pair2;
   });
   if(winners.length<2)throw Error('Knockout winners missing');
-  const next=createKnockoutBracket(winners).map((m,i)=>({
+  const next=createKnockoutBracket(winners, true).map((m,i)=>({
    id:'knockout:'+bracket.length+':'+i,round:scenario.rounds+steps+1,
    order:i,stage:winners.length===2?'Final':'SF',pair1:m.pair1,pair2:m.pair2,
    teamA:[m.pair1.player1.id,m.pair1.player2.id],
