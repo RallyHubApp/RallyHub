@@ -1,3 +1,4 @@
+import TournivalMatchClock from './TournivalMatchClock';
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -65,6 +66,7 @@ function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onRe
       </div>
 
       {heading&&<p className={cn("text-xs font-bold",court.actualMatchStartedAt!=null?"text-emerald-700 dark:text-emerald-300":"text-amber-800 dark:text-amber-300")}>{court.actualMatchStartedAt!=null?"IN PLAY":"CALLED TO COURT — awaiting start"}</p>}
+      {heading&&<TournivalMatchClock startedAt={court.actualMatchStartedAt}/>}
       {/* Team A */}
       <div className="bg-blue-100 dark:bg-blue-950/60 rounded-lg p-2">
         <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider mb-1.5">Team A</p>
