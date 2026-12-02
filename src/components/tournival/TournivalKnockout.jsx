@@ -34,7 +34,7 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
     </div></article>;
 }
 
-export default function TournivalKnockout({ knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat }) {
+export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat }) {
   if (!knockoutState) return null;
 
   const { pairs, bracket, currentStage } = knockoutState;
@@ -104,7 +104,7 @@ export default function TournivalKnockout({ knockoutState, isAdmin, onSaveResult
           <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} matchFormat={matchFormat}/>
         </section>))}
       </div>}
-      <MedalPodium bracket={bracket}/>
+      <MedalPodium bracket={bracket} tournament={tournament}/>
     </div>
   );
 }

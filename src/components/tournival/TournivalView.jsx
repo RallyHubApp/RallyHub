@@ -691,6 +691,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
       {activeTab === 'knockout' && state?.knockoutState && (
         <TournivalKnockout
+          tournament={tournament}
           knockoutState={state.knockoutState}
           isAdmin={isAdmin}
           onSaveResult={handleKnockoutResult}

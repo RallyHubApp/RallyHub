@@ -45,7 +45,7 @@ export default function TournivalPrintPack({tournament,state,playerMap={},curren
     {m.stage} · {m.id}: {m.pair1?.player1?.name} / {m.pair1?.player2?.name} v {m.pair2?.player1?.name} / {m.pair2?.player2?.name} — {m.result?`${m.result.scoreA}–${m.result.scoreB}`:'___ – ___'}
    </p>)):<p className="text-xs">Bracket pending qualification. Reserve scorecards for semifinals and final.</p>}
    {state.rehearsal&&<p className="font-bold">REHEARSAL ONLY — NOT OFFICIAL RESULTS</p>}
-   <h4 className="font-semibold text-sm mt-4">Medal winners</h4><MedalPodium bracket={state.knockoutState?.bracket||[]}/>
+   <h4 className="font-semibold text-sm mt-4">Medal winners</h4><MedalPodium tournament={tournament} bracket={state.knockoutState?.bracket||[]}/>
    {['Silver','Gold','Bronze'].map(label=>{const m=state.knockoutState?.bracket?.find(m=>m.stage===(label==='Bronze'?'3rd':'Final')&&m.result);const pair=m&&( (m.result.winner==='A')!==(label==='Silver')?m.pair1:m.pair2);return <p key={label} className="text-xs">{label}: {pair?pair.player1.name+' / '+pair.player2.name:'Pending'}</p>})}
    <h4 className="font-semibold text-sm mt-4">Recovery instructions</h4>
    <p className="text-xs">Record match ID, round, teams, scores, scorer and local completion time. After reconnection, refresh the authoritative server state, compare revision and results, reconcile discrepancies with the host, and enter each missing result once. Never overwrite an existing confirmed result without audit.</p>
