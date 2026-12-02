@@ -43,16 +43,29 @@ export function FairnessAlert({ issues, playerMap }) {
   );
 }
 
+const roundColours = [
+  'border-blue-300 bg-blue-50 text-blue-950 dark:bg-blue-950/40 dark:text-blue-100 dark:border-blue-700',
+  'border-violet-300 bg-violet-50 text-violet-950 dark:bg-violet-950/40 dark:text-violet-100 dark:border-violet-700',
+  'border-teal-300 bg-teal-50 text-teal-950 dark:bg-teal-950/40 dark:text-teal-100 dark:border-teal-700',
+  'border-orange-300 bg-orange-50 text-orange-950 dark:bg-orange-950/40 dark:text-orange-100 dark:border-orange-700',
+];
+const roundColour = n => roundColours[(Math.max(1,n)-1)%roundColours.length];
+function QueueCard({match:m,playerMap}) {
+ return <article className={cn('rounded-lg border p-3 space-y-2',roundColour(m.round))}>
+   <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">Round {m.round} · Match {m.order+1}</strong><span className={cn('rounded-full px-2 py-1 text-xs font-semibold',m.ready?'bg-emerald-700 text-white':'bg-background/80 text-foreground')}>{m.ready?'Ready to go':'Waiting for players'}</span></div>
+   <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm"><div className="font-medium">{m.teamA.map(id=><p key={id}>{playerMap[id]||id}</p>)}</div><span className="text-xs opacity-70">vs</span><div className="font-medium">{m.teamB.map(id=><p key={id}>{playerMap[id]||id}</p>)}</div></div>
+ </article>
+}
 function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onReplacePlayer, dynamic, heading }) {
   return (
-    <div className="glass rounded-xl p-4 space-y-3">
+    <div className={cn("rounded-xl border p-3 space-y-2",heading?"border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30":"glass")}>
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-foreground">{heading || ((dynamic ? 'Match ' : 'Court ') + court.courtNumber)}</span>
-        <Badge variant="outline" className="text-[10px]">Round {roundNumber}</Badge>
+        <span className="text-base font-bold text-foreground">{heading || ((dynamic ? 'Match ' : 'Court ') + court.courtNumber)}</span>
+        <Badge variant="outline" className={cn("text-xs",roundColour(roundNumber))}>Round {roundNumber}</Badge>
       </div>
 
       {/* Team A */}
-      <div className="bg-secondary rounded-lg p-3">
+      <div className="bg-blue-100 dark:bg-blue-950/60 rounded-lg p-2">
         <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider mb-1.5">Team A</p>
         <div className="space-y-1">
           {court.teamA.map(id => (
@@ -60,7 +73,7 @@ function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onRe
               <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
                 {(playerMap[id] || '?')[0]}
               </div>
-              <span className={cn('text-xs text-foreground', editingPlayerId === id && 'text-yellow-400')}>{playerMap[id] || id}</span>
+              <span className={cn('text-sm font-medium text-foreground', editingPlayerId === id && 'text-yellow-400')}>{playerMap[id] || id}</span>
             </div>
           ))}
         </div>
@@ -69,7 +82,7 @@ function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onRe
       <div className="text-center text-[10px] text-muted-foreground font-medium">vs</div>
 
       {/* Team B */}
-      <div className="bg-secondary rounded-lg p-3">
+      <div className="bg-orange-100 dark:bg-orange-950/60 rounded-lg p-2">
         <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider mb-1.5">Team B</p>
         <div className="space-y-1">
           {court.teamB.map(id => (
@@ -77,7 +90,7 @@ function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onRe
               <div className="w-5 h-5 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
                 {(playerMap[id] || '?')[0]}
               </div>
-              <span className={cn('text-xs text-foreground', editingPlayerId === id && 'text-yellow-400')}>{playerMap[id] || id}</span>
+              <span className={cn('text-sm font-medium text-foreground', editingPlayerId === id && 'text-yellow-400')}>{playerMap[id] || id}</span>
             </div>
           ))}
         </div>
@@ -113,9 +126,10 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
 
       {dynamic && <section className="space-y-3">
         <h3 className="font-semibold">{matches?.length ? 'Current courts' : 'Opening court allocation preview'} · {numCourts} courts</h3>
-        <div className="grid sm:grid-cols-2 gap-3">{Array.from({length:Number(numCourts)},(_,i)=>{const m=active.find(x=>x.court===i+1);return m?<FixtureCourtCard key={i} court={m} heading={'Court '+(i+1)} roundNumber={m.round} playerMap={playerMap}/>:<div key={i} className="glass rounded-xl p-4">Court {i+1} · Available</div>})}</div>
-        <h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
-        {queue.map(m=><div key={m.id} className="border rounded-lg p-3 text-sm"><strong>Round {m.round} · Match {m.order+1}</strong> · {m.ready?'Ready to go':'Waiting for players'}<p>{m.teamA.map(id=>playerMap[id]||id).join(' & ')} v {m.teamB.map(id=>playerMap[id]||id).join(' & ')}</p></div>)}
+        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{Array.from({length:Number(numCourts)},(_,i)=>{const m=active.find(x=>x.court===i+1);return m?<FixtureCourtCard key={i} court={m} heading={'Court '+(i+1)} roundNumber={m.round} playerMap={playerMap}/>:<div key={i} className="glass rounded-xl p-4">Court {i+1} · Available</div>})}</div>
+        {queue.some(m=>m.ready)&&<section className="rounded-xl border border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-3 space-y-3"><h3 className="font-bold text-emerald-800 dark:text-emerald-200">Ready to go · {queue.filter(m=>m.ready).length} matches</h3><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{queue.filter(m=>m.ready).map(m=><QueueCard key={m.id} match={m} playerMap={playerMap}/>)}</div></section>}
+        <h3 className="font-semibold">Upcoming rounds · {queue.filter(m=>!m.ready).length} waiting</h3>
+        {[...new Set(queue.filter(m=>!m.ready).map(m=>m.round))].sort((a,b)=>a-b).map(r=><section key={r} className={cn("rounded-xl border p-3 space-y-3",roundColour(r))}><h4 className="font-bold">Round {r} · {queue.filter(m=>m.round===r&&!m.ready).length} waiting</h4><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{queue.filter(m=>m.round===r&&!m.ready).map(m=><QueueCard key={m.id} match={m} playerMap={playerMap}/>)}</div></section>)}
       </section>}
       {!dynamic && <>
       {/* Rounds */}
