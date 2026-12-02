@@ -144,8 +144,10 @@ Deno.serve(async (req) => {
       if(Number(body.expectedRevision)!==Number(record?.revision||0))return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
       const payload=body.payload;
       if(payload.state)payload.state={...payload.state,rehearsal:true,duprEnabled:false};
-      const history=record?JSON.parse(record.history_json):[];
-      history.push({sequence:history.length+1,at:new Date().toISOString(),actor:user.id,operation,kind:clean(body.kind,50),payload});
+      const compact=(p:any)=>({state:{revision:p?.state?.revision,matches:(p?.state?.matches||[]).filter((m:any)=>m.status==='playing').map((m:any)=>({id:m.id,court:m.court,status:m.status})),completed:p?.state?.completed??p?.state?.matches?.filter((m:any)=>m.status==='completed').length},checks:p?.checks||{}});
+      const history=(record?JSON.parse(record.history_json):[]).map((h:any)=>({...h,payload:compact(h.payload)}));
+      history.push({sequence:(history.at(-1)?.sequence||0)+1,at:new Date().toISOString(),actor:user.id,operation,kind:clean(body.kind,50),payload:compact(payload)});
+      while(history.length>1&&JSON.stringify(history).length>12000)history.shift();
       const data={...scope,club_id:tournament.host_club_id||'',revision:Number(record?.revision||0)+1,payload_json:JSON.stringify(payload),history_json:JSON.stringify(history),last_operation_id:operation,expires_at:new Date(Date.now()+7*86400000).toISOString()};
       if(data.history_json.length>3000000)return Response.json({error:'Rehearsal diagnostic capacity reached; review and reset'},{status:409});
       if(!record)return Response.json({record:await store.create(data)});
