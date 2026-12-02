@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { validateTournivalScore } from '@/lib/tournivalEngine';
 
-const STAGE_ORDER = ['QF', 'SF', 'Final', '3rd'];
+const STAGE_ORDER = ['QF', 'SF'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 
 function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court }) {
@@ -20,7 +20,7 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
   const winner=(!editing&&result?.winner)||(valid?(Number(scores[0])>Number(scores[1])?'A':'B'):null);
   const run=async fn=>{if(busy)return;setBusy(true);setError('');try{await fn()}catch(e){setError(e.message)}finally{setBusy(false)}};
   return <article className="glass rounded-xl overflow-hidden border">
-    <header className={cn('p-3 text-white flex justify-between',result?'bg-slate-600':started?'bg-green-700':'bg-amber-600')}><strong>Court {court} · {match.label}</strong><span>{result?'COMPLETE':started?'IN PLAY':'AWAITING START'}</span></header>
+    <header className={cn('p-3 text-white flex justify-between',match.stage==='Final'?'bg-yellow-500 !text-slate-950':match.stage==='3rd'?'bg-amber-800':result?'bg-slate-600':started?'bg-green-700':'bg-amber-600')}><strong>Court {court} · {match.label}</strong><span className={cn('rounded px-2 py-0.5 text-xs font-bold text-white',result?'bg-slate-700':started?'bg-green-700':'bg-amber-700')}>{result?'COMPLETE':started?'IN PLAY':'AWAITING START'}</span></header>
     <div className="p-3 space-y-3">
     <TournivalMatchClock startedAt={match.actualMatchStartedAt} finishedAt={match.finishedAt}/>
     {[match.pair1,match.pair2].map((pair,i)=><div key={i} className={cn('grid grid-cols-[minmax(0,1fr)_72px] items-center gap-2 rounded-lg p-2',winner===(i?'B':'A')?'bg-green-100 text-green-900 border border-green-500':'bg-secondary')}>
@@ -105,6 +105,12 @@ export default function TournivalKnockout({ knockoutState, isAdmin, onSaveResult
         );
       })}
 
+      {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
+          <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>
+          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} matchFormat={matchFormat}/>
+        </section>))}
+      </div>}
       {champion && <section data-testid="tournival-podium" className="glass rounded-xl p-4">
         <h3 className="font-bold text-center mb-4">Final medal winners</h3>
         <div className="grid grid-cols-3 gap-2 items-end text-center">
