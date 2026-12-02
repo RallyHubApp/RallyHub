@@ -11,6 +11,13 @@ import TournivalFixtures from './TournivalFixtures';
 import { toast } from 'sonner';
 import { base44 } from '@/api/base44Client';
 
+export function eventVenueMinutes(tournament) {
+  const parse=t=>{if(!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(t||''))return null;const [h,m]=t.split(':').map(Number);return h*60+m;};
+  const start=parse(tournament.event_start_time),end=parse(tournament.event_end_time);
+  if(start===null||end===null||start===end)return 180;
+  return (end-start+1440)%1440;
+}
+
 const MATCH_FORMATS = [
   { value: 'timed_10', label: '10-min timed', icon: Timer, desc: 'Most points wins' },
   { value: 'timed_15', label: '15-min timed', icon: Timer, desc: 'Most points wins' },
@@ -21,8 +28,8 @@ const MATCH_FORMATS = [
 export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false, duprDisabled=false }) {
   const [numCourts, setNumCourts] = useState(existingState?.numCourts || tournament.kotc_num_courts || 4);
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
-  const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || (players.length>=16?8:4));
-  const [venueMinutes, setVenueMinutes] = useState(existingState?.venueMinutes || 120);
+  const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 8);
+  const [venueMinutes, setVenueMinutes] = useState(existingState?.venueMinutes || eventVenueMinutes(tournament));
   const [matchMinutes, setMatchMinutes] = useState(existingState?.matchMinutes ?? 18);
   const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 3);
   const [matchFormat, setMatchFormat] = useState(existingState?.matchFormat || 'first_11_by1');
@@ -358,7 +365,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <span>DUPR reporting: {!duprDisabled&&duprEnabled ? "On" : "Off"}. {rehearsal ? "Disabled during rehearsal." : "Optional reporting review after the event; unrated or unlinked players can participate."}</span>
       </label>}
 
-      {isAdmin&&!locked&&<div className="space-y-1"><Button disabled={saving||!duration.valid||setupSaved} className={setupSaved?'bg-green-100 text-green-900 border border-green-300 disabled:opacity-100':''} onClick={handleSaveSetup}>{saving?'Saving…':setupSaved?'✓ Setup Saved':'Save Setup'}</Button><p role="status" className={setupSaved?'text-xs text-green-700':'text-xs text-muted-foreground'}>{setupSaved?'All tournament settings saved.':'Tournament settings have unsaved changes.'}</p>{setupSaveError&&<p role="alert" className="text-sm text-destructive">{setupSaveError}</p>}</div>}
+      {isAdmin&&!locked&&<div className="space-y-1"><Button disabled={saving||!duration.valid||setupSaved} className={setupSaved?'bg-green-100 text-green-900 border border-green-300 disabled:opacity-100':''} onClick={handleSaveSetup}>{saving?'Saving…':setupSaved?'✓ Setup Saved':'Save Setup'}</Button><p role="status" className={setupSaved?'text-xs text-green-700':'text-xs text-muted-foreground'}>{setupSaved?(rehearsal?'Rehearsal settings saved on this device.':'All tournament settings saved.'):'Tournament settings have unsaved changes.'}</p>{setupSaveError&&<p role="alert" className="text-sm text-destructive">{setupSaveError}</p>}</div>}
       {/* Seed ordering */}
       {isAdmin&&draftStatus&&<p role="status" className="text-xs text-muted-foreground">{draftStatus}</p>}
       <TournivalSeedOrder

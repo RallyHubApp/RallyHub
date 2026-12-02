@@ -209,7 +209,7 @@ function RosterRehearsal({snapshot,onExit,...props}){
   return <div className="space-y-3">
     <section className="sticky top-0 z-50 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
       <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links. Ranked confirmed players are selected for simulated attendance.</p>
-      <Button variant="outline" onClick={()=>{try{localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id)}catch{};setRows(initialRows());setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
+      <Button variant="outline" onClick={()=>{try{localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id);localStorage.removeItem('rallyhub:setup:rehearsal:'+props.tournament.id)}catch{};setRows(initialRows());setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
       <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">
@@ -242,12 +242,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   }, [tournament.kotc_state, tournament.tournival_state, tournament.format]);
 
   const rehearsalInitial = useMemo(()=>{
-    if(!rehearsal||!liveState)return null;
+    if(!rehearsal)return null;
+    let settings={};try{settings=JSON.parse(localStorage.getItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId))||{}}catch{}
+    const source={...liveState,...settings};
     const ids=players.map(p=>p.id), eligible=new Set(ids);
-    const seedOrder=[...new Set((liveState.seedOrder||[]).filter(id=>eligible.has(id)))];
+    const seedOrder=[...new Set((source.seedOrder||[]).filter(id=>eligible.has(id)))];
     const exact=seedOrder.length===ids.length;
-    return {seedOrder:[...seedOrder,...ids.filter(id=>!seedOrder.includes(id))],seedOrderConfirmed:exact&&liveState.seedOrderConfirmed===true,seedOrderLocked:false,playerIds:ids,numCourts:liveState.numCourts,numRounds:liveState.qualificationGames||liveState.numRounds,qualificationGames:liveState.qualificationGames||liveState.numRounds,matchFormat:liveState.matchFormat,knockoutPairs:liveState.knockoutPairs,venueMinutes:liveState.venueMinutes,matchMinutes:liveState.matchMinutes,changeoverMinutes:liveState.changeoverMinutes,duprEnabled:false,rounds:[],results:{},currentRound:0,rehearsal:true};
-  },[rehearsal,liveState,players]);
+    return {seedOrder:[...seedOrder,...ids.filter(id=>!seedOrder.includes(id))],seedOrderConfirmed:exact&&source.seedOrderConfirmed===true,seedOrderLocked:false,playerIds:ids,numCourts:source.numCourts,numRounds:source.qualificationGames||source.numRounds,qualificationGames:source.qualificationGames||source.numRounds,matchFormat:source.matchFormat,knockoutPairs:source.knockoutPairs,venueMinutes:source.venueMinutes,matchMinutes:source.matchMinutes,changeoverMinutes:source.changeoverMinutes,duprEnabled:false,rounds:[],results:{},currentRound:0,rehearsal:true};
+  },[rehearsal,liveState,players,tournament.rehearsalEventId]);
   const state = rehearsal ? (localState??rehearsalInitial) : liveState;
   const duprDisabled = rehearsal;
   const hasFixtures = !!state?.rounds?.length;
@@ -270,7 +272,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const savingRef=useRef(false);
   const saveState = async (newState, {correctionReason=''} = {}) => {
     if(duprDisabled)newState={...newState,duprEnabled:false};
-    if(rehearsal){setLocalState({...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1});return;}
+    if(rehearsal){
+      if(!newState.rounds?.length){
+        const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
+        localStorage.setItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId,JSON.stringify({numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}));
+      }
+      setLocalState({...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1});return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
     const tournamentStatus = newState.status === 'Completed'
       ? 'Completed'
