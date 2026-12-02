@@ -24,6 +24,8 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  const complete=matches.filter(m=>m.status==='completed');
  const queue=qualificationQueue(matches,{unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}});
  const recommended=queue.find(m=>m.ready);
+ const upcoming=[...queue.filter(m=>m.ready),...queue.filter(m=>!m.ready).sort((a,b)=>a.unavailableIds.length-b.unavailableIds.length||a.round-b.round)].slice(0,4);
+ const remaining=queue.filter(m=>!upcoming.some(u=>u.id===m.id));
  const format=state.matchFormat||'first_11_by1';
  const acceptScore=value=>/^\d{0,2}$/.test(value)&&(value===''||Number(value)<=(format==='first_11_by1'?11:99));
  const apply=async (makeNext,options={})=>{
@@ -108,13 +110,13 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
     </article>;
   })}</div>
   {queue.length>0&&<section aria-live="polite" className="space-y-2"><h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
-   {queue.filter(m=>m.ready).map(m=><div key={m.id} data-testid="upcoming-match" className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
+   {upcoming.map(m=><div key={m.id} data-testid="upcoming-match" className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
     <p className="font-semibold text-sm">Round {m.round} · Match {m.order+1}</p>
     <p className={m.ready?'text-green-600 font-bold text-sm':'text-amber-600 text-sm'}>{m.ready?(m.id===recommended?.id?'Recommended next — get ready':'All four players ready'):'Waiting for '+m.unavailableIds.length+' player(s)'}</p>
     <p className="text-sm">{label(m.teamA)} v {label(m.teamB)}</p>
     {!m.ready&&<p className="text-xs">Unavailable: {label(m.unavailableIds)}</p>}
    </div>)}</section>}
-  {queue.some(m=>!m.ready)&&<details className="rounded-lg border p-3"><summary className="font-semibold cursor-pointer">Waiting matches · {queue.filter(m=>!m.ready).length}</summary>{queue.filter(m=>!m.ready).map(m=><div key={m.id} className="border-b py-2 text-sm"><p className="font-semibold">Round {m.round} · Match {m.order+1}</p><p>{label(m.teamA)} v {label(m.teamB)}</p><p className="text-muted-foreground">Unavailable: {label(m.unavailableIds)}</p></div>)}</details>}
+  {remaining.length>0&&<details className="rounded-lg border p-3"><summary className="font-semibold cursor-pointer">Waiting matches · {remaining.length}</summary>{remaining.map(m=><div key={m.id} className="border-b py-2 text-sm"><p className="font-semibold">Round {m.round} · Match {m.order+1}</p><p>{label(m.teamA)} v {label(m.teamB)}</p><p className="text-muted-foreground">{m.ready?"Ready for allocation":"Unavailable: "+label(m.unavailableIds)}</p></div>)}</details>}
   {complete.length>0&&<section className="space-y-2"><h3 className="font-semibold">Completed results · {complete.length}</h3>{[...complete].sort((a,b)=>(b.finishedAt||0)-(a.finishedAt||0)).map(m=><article key={m.id} className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 space-y-2">
     <div className="flex items-center justify-between gap-2"><p className="font-bold flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-700"/>Result saved — Court {m.completedCourt||'—'} · Round {m.round} · Match {m.order+1}</p>{isAdmin&&!state.knockoutState&&editing!==m.id&&<Button variant="outline" disabled={busy} onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:String(m.result.scoreA),b:String(m.result.scoreB)}}))}}>Edit Score</Button>}</div>
     {['A','B'].map(side=><div key={side} className="flex justify-between gap-3 items-center"><span className={m.result.winner===side?'font-bold':''}>{label(m['team'+side])}</span>{editing===m.id?<Input aria-label={'Corrected '+side+' score'} className="w-20 text-center" inputMode="numeric" maxLength={2} disabled={busy} value={drafts[m.id]?.[side.toLowerCase()]??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],[side.toLowerCase()]:e.target.value}}))}/>:<strong className="text-lg tabular-nums">{m.result['score'+side]}</strong>}</div>)}
