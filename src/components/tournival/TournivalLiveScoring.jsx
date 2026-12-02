@@ -2,7 +2,7 @@ import React,{useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {validateTournivalScore} from '@/lib/tournivalEngine';
-import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qualificationQueue} from '@/lib/tournivalScheduler';
+import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qualificationQueue,startTournivalMatch} from '@/lib/tournivalScheduler';
 
 /**
  * Independent asynchronous Tournival court workflow.
@@ -39,6 +39,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    return {...state,matches:scheduled.matches};
  });
  const submit=match=>apply(()=>{
+   if(match.calledAt!=null && match.actualMatchStartedAt==null)throw Error('Start the match before recording a score');
    const d=drafts[match.id]||{};
    const validated=validateTournivalScore(d.a,d.b,format);
    if(!validated.valid)throw Error(validated.error);
@@ -80,8 +81,10 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
   <div className="grid sm:grid-cols-2 gap-3">{active.map(match=>{
     const d=drafts[match.id]||{};
-    return <article key={match.id} className="glass rounded-xl p-4 space-y-2">
+    return <article key={match.id} className={'rounded-xl border p-4 space-y-2 '+(match.actualMatchStartedAt!=null?'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30':'border-amber-500 bg-amber-50 dark:bg-amber-950/30')}>
       <h4 className="font-semibold text-sm text-green-600">Proceed to Court {match.court} · Round {match.round}, Match {match.order+1}</h4>
+      <p className="font-bold text-sm">{match.actualMatchStartedAt!=null?'IN PLAY':'CALLED TO COURT — awaiting start'}</p>
+      {isAdmin&&match.actualMatchStartedAt==null&&<Button disabled={busy} onClick={()=>apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start match</Button>}
       <p className="text-xs">{label(match.teamA)}</p>
       <p className="text-center">v</p>
       <p className="text-xs">{label(match.teamB)}</p>
@@ -89,7 +92,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
         <Input aria-label={`A score ${match.id}`} type="number" min="0" value={d.a??''} onChange={e=>setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],a:e.target.value}}))}/>
         <span>–</span>
         <Input aria-label={`B score ${match.id}`} type="number" min="0" value={d.b??''} onChange={e=>setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],b:e.target.value}}))}/>
-        <Button onClick={()=>submit(match)} disabled={busy}>Save score</Button>
+        <Button onClick={()=>submit(match)} disabled={busy||match.actualMatchStartedAt==null}>Save score</Button>
       </div>}
     </article>;
   })}</div>

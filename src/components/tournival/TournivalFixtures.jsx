@@ -58,12 +58,13 @@ function QueueCard({match:m,playerMap}) {
 }
 function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onReplacePlayer, dynamic, heading }) {
   return (
-    <div className={cn("rounded-xl border p-3 space-y-2",heading?"border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30":"glass")}>
+    <div className={cn("rounded-xl border p-3 space-y-2",heading?(court.actualMatchStartedAt!=null?"border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30":"border-amber-500 bg-amber-50 dark:bg-amber-950/30"):"glass")}>
       <div className="flex items-center justify-between">
         <span className="text-base font-bold text-foreground">{heading || ((dynamic ? 'Match ' : 'Court ') + court.courtNumber)}</span>
         <Badge variant="outline" className={cn("text-xs",roundColour(roundNumber))}>Round {roundNumber}</Badge>
       </div>
 
+      {heading&&<p className={cn("text-xs font-bold",court.actualMatchStartedAt!=null?"text-emerald-700 dark:text-emerald-300":"text-amber-800 dark:text-amber-300")}>{court.actualMatchStartedAt!=null?"IN PLAY":"CALLED TO COURT — awaiting start"}</p>}
       {/* Team A */}
       <div className="bg-blue-100 dark:bg-blue-950/60 rounded-lg p-2">
         <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider mb-1.5">Team A</p>
@@ -126,7 +127,7 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
 
       {dynamic && <section className="space-y-3">
         <h3 className="font-semibold">{matches?.length ? 'Current courts' : 'Opening court allocation preview'} · {numCourts} courts</h3>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{Array.from({length:Number(numCourts)},(_,i)=>{const m=active.find(x=>x.court===i+1);return m?<FixtureCourtCard key={i} court={m} heading={'Court '+(i+1)} roundNumber={m.round} playerMap={playerMap}/>:<div key={i} className="glass rounded-xl p-4">Court {i+1} · Available</div>})}</div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{Array.from({length:Number(numCourts)},(_,i)=>{const m=active.find(x=>x.court===i+1);return m?<FixtureCourtCard key={i} court={m} heading={'Court '+(i+1)} roundNumber={m.round} playerMap={playerMap}/>:<div key={i} className="rounded-xl border border-blue-400 bg-blue-50 dark:bg-blue-950/40 p-4">Court {i+1} · Available</div>})}</div>
         {queue.some(m=>m.ready)&&<section className="rounded-xl border border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-3 space-y-3"><h3 className="font-bold text-emerald-800 dark:text-emerald-200">Ready to go · {queue.filter(m=>m.ready).length} matches</h3><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{queue.filter(m=>m.ready).map(m=><QueueCard key={m.id} match={m} playerMap={playerMap}/>)}</div></section>}
         <h3 className="font-semibold">Upcoming rounds · {queue.filter(m=>!m.ready).length} waiting</h3>
         {[...new Set(queue.filter(m=>!m.ready).map(m=>m.round))].sort((a,b)=>a-b).map(r=><section key={r} className={cn("rounded-xl border p-3 space-y-3",roundColour(r))}><h4 className="font-bold">Round {r} · {queue.filter(m=>m.round===r&&!m.ready).length} waiting</h4><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{queue.filter(m=>m.round===r&&!m.ready).map(m=><QueueCard key={m.id} match={m} playerMap={playerMap}/>)}</div></section>)}

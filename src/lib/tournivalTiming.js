@@ -18,7 +18,7 @@ export function forecastTournivalProgress({
  const total=matches.length;
  const remaining=total-finished;
  const queuedWorkMinutes=waiting.length*(duration+change);
- const playingWorkMinutes=playing.reduce((sum,m)=>sum+(timed&&Number.isFinite(m.startedAt)?Math.max(0,duration-Math.max(0,wallNow-m.startedAt)/60000):duration),0);
+ const playingWorkMinutes=playing.reduce((sum,m)=>sum+(timed&&Number.isFinite(m.actualMatchStartedAt??(m.calledAt==null?m.startedAt:null))?Math.max(0,duration-Math.max(0,wallNow-(m.actualMatchStartedAt??m.startedAt))/60000):duration),0);
  const residualMinutes=Math.ceil((queuedWorkMinutes+playingWorkMinutes)/maxCourts);
  const atMs=Number(now);
  const forecastAt=new Date(atMs+residualMinutes*60000).toISOString();
@@ -65,6 +65,6 @@ export function tournivalBookingClock(tournament,state,wallNow,rehearsal=false){
 export function tournivalForecastDuration(state,matches){
  const timed=/^timed_(10|15)$/.exec(state?.matchFormat||'');
  if(timed)return {minutes:Number(timed[1]),timed:true,actual:false};
- const samples=matches.filter(m=>m.status==='completed'&&Number.isFinite(m.startedAt)&&Number.isFinite(m.finishedAt)&&m.finishedAt>m.startedAt).map(m=>(m.finishedAt-m.startedAt)/60000);
+ const samples=matches.map(m=>({...m,sampleStart:m.actualMatchStartedAt??(m.calledAt==null?m.startedAt:null)})).filter(m=>m.status==='completed'&&Number.isFinite(m.sampleStart)&&Number.isFinite(m.finishedAt)&&m.finishedAt>m.sampleStart).map(m=>(m.finishedAt-m.sampleStart)/60000);
  return {minutes:samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:state?.matchMinutes||18,timed:false,actual:samples.length>0};
 }

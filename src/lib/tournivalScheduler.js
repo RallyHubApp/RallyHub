@@ -68,7 +68,9 @@ export function scheduleTournivalCourts(matches, {
     candidate.status='playing';
     candidate.court=court;
     candidate.revision++;
-    candidate.startedAt=at;
+    candidate.calledAt=at;
+    candidate.startedAt=at; // legacy allocation timestamp; actual start is recorded separately
+    candidate.actualMatchStartedAt=null;
     assignments.push({matchId:candidate.id,court});
     for(const p of ids(candidate))engaged.add(p);
   }
@@ -89,7 +91,14 @@ export function recordTournivalResult(matches, {
   const valid=validate(scoreA,scoreB,matchFormat);
   if(!valid.valid)throw new Error(valid.error);
   const result={scoreA:Number(scoreA),scoreB:Number(scoreB),winner:Number(scoreA)>Number(scoreB)?'A':'B'};
-  const changed={...target,status:'completed',court:null,finishedAt:Date.now(),
+  const changed={...target,status:'completed',court:null,finishedAt:Date.now(),scoreConfirmedAt:Date.now(),
     result,revision:target.revision+1,operationKey:idempotencyKey};
   return {matches:matches.map(m=>m.id===matchId?changed:m),duplicate:false,match:changed};
+}
+
+export function startTournivalMatch(matches,id,at=Date.now()){
+ const m=matches.find(x=>x.id===id);
+ if(!m||m.status!=='playing')throw Error('Match must be allocated first');
+ if(m.actualMatchStartedAt!=null)return matches;
+ return matches.map(x=>x.id===id?{...x,actualMatchStartedAt:at,revision:x.revision+1}:x);
 }
