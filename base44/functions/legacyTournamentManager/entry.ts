@@ -1,3 +1,4 @@
+import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} from './rehearsalStorage.ts';
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
 import { safelyQueueTournivalNotice } from './tournivalNoticeBridge.ts';
@@ -120,7 +121,7 @@ Deno.serve(async (req) => {
       const record=active[0];
       if(action==='rehearsal_preview'){
         if(!record)return Response.json({error:'No saved rehearsal'},{status:404});
-        const payload=JSON.parse(record.payload_json),state=payload.state;
+        const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
         if(!state)return Response.json({error:'Start rehearsal first'},{status:409});
         const rows=payload.rows||[],playerMap=Object.fromEntries(rows.map((r:any)=>[r.playerId,r.name]));
         const club=tournament.host_club_id?(await base44.asServiceRole.entities.Club.filter({id:tournament.host_club_id,tenant_id:tournament.tenant_id}))[0]:null;
@@ -133,7 +134,7 @@ Deno.serve(async (req) => {
         const finalised=state.status==='Completed'||(state.knockoutState?.bracket?.some((m:any)=>m.stage==='Final'&&m.result)&&state.knockoutState.bracket.every((m:any)=>m.result));
         return Response.json({preview:{event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:true},displayNames:playerMap,matches,knockout,stage:finalised?'results':state.knockoutState?'knockout':'live',finalised}});
       }
-      if(action==='rehearsal_load')return Response.json({record:record||null});
+      if(action==='rehearsal_load')return Response.json({record:await hydrateRehearsalRecord(record)});
       if(action==='rehearsal_delete'){
         if(record)await store.delete(record.id);
         return Response.json({success:true});
@@ -141,7 +142,7 @@ Deno.serve(async (req) => {
       if(action!=='rehearsal_save')return Response.json({error:'Unknown rehearsal action'},{status:400});
       const operation=clean(body.operationId,100);
       if(!operation||!body.payload||!Array.isArray(body.payload.rows))return Response.json({error:'Invalid rehearsal payload'},{status:400});
-      if(record?.last_operation_id===operation)return Response.json({record});
+      if(record?.last_operation_id===operation)return Response.json({record:await hydrateRehearsalRecord(record)});
       if(Number(body.expectedRevision)!==Number(record?.revision||0))return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
       const payload=body.payload;
       if(payload.state)payload.state={...payload.state,rehearsal:true,duprEnabled:false};
@@ -149,13 +150,13 @@ Deno.serve(async (req) => {
       const history=(record?JSON.parse(record.history_json):[]).map((h:any)=>({...h,payload:compact(h.payload)}));
       history.push({sequence:(history.at(-1)?.sequence||0)+1,at:new Date().toISOString(),actor:user.id,operation,kind:clean(body.kind,50),payload:compact(payload)});
       while(history.length>1&&JSON.stringify(history).length>12000)history.shift();
-      const data={...scope,club_id:tournament.host_club_id||'',revision:Number(record?.revision||0)+1,payload_json:JSON.stringify(payload),history_json:JSON.stringify(history),last_operation_id:operation,expires_at:new Date(Date.now()+7*86400000).toISOString()};
+      const data={...scope,club_id:tournament.host_club_id||'',revision:Number(record?.revision||0)+1,payload_json:await encodeRehearsalPayload(payload),history_json:JSON.stringify(history),last_operation_id:operation,expires_at:new Date(Date.now()+7*86400000).toISOString()};
       if(data.history_json.length>3000000)return Response.json({error:'Rehearsal diagnostic capacity reached; review and reset'},{status:409});
-      if(!record)return Response.json({record:await store.create(data)});
+      if(!record)return Response.json({record:await hydrateRehearsalRecord(await store.create(data))});
       const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:data});
       const updated=(await store.filter({id:record.id}))[0];
       if(updated?.last_operation_id!==operation)return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
-      return Response.json({record:updated});
+      return Response.json({record:await hydrateRehearsalRecord(updated)});
     }
 
     // Host-controlled public player-link stages and pre-event travel information.
