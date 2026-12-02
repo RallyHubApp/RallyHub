@@ -109,6 +109,38 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
     }
 
+    if (action.startsWith('rehearsal_')) {
+      if(String(tournament.format).toLowerCase()!=='tournival') return Response.json({error:'Not Tournival'},{status:400});
+      const store=base44.asServiceRole.entities.TournamentRehearsal;
+      const scope={tournament_id:tournament.id,tenant_id:tournament.tenant_id};
+      const records=await store.filter(scope);
+      for(const r of records) if(Date.parse(r.expires_at)<=Date.now()) await store.delete(r.id);
+      const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
+      if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
+      const record=active[0];
+      if(action==='rehearsal_load')return Response.json({record:record||null});
+      if(action==='rehearsal_delete'){
+        if(record)await store.delete(record.id);
+        return Response.json({success:true});
+      }
+      if(action!=='rehearsal_save')return Response.json({error:'Unknown rehearsal action'},{status:400});
+      const operation=clean(body.operationId,100);
+      if(!operation||!body.payload||!Array.isArray(body.payload.rows))return Response.json({error:'Invalid rehearsal payload'},{status:400});
+      if(record?.last_operation_id===operation)return Response.json({record});
+      if(Number(body.expectedRevision)!==Number(record?.revision||0))return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
+      const payload=body.payload;
+      if(payload.state)payload.state={...payload.state,rehearsal:true,duprEnabled:false};
+      const history=record?JSON.parse(record.history_json):[];
+      history.push({sequence:history.length+1,at:new Date().toISOString(),actor:user.id,operation,kind:clean(body.kind,50),payload});
+      const data={...scope,club_id:tournament.host_club_id||'',revision:Number(record?.revision||0)+1,payload_json:JSON.stringify(payload),history_json:JSON.stringify(history),last_operation_id:operation,expires_at:new Date(Date.now()+7*86400000).toISOString()};
+      if(data.history_json.length>3000000)return Response.json({error:'Rehearsal diagnostic capacity reached; review and reset'},{status:409});
+      if(!record)return Response.json({record:await store.create(data)});
+      const changed=await store.updateMany({id:record.id,revision:record.revision},data);
+      const updated=(await store.filter({id:record.id}))[0];
+      if(updated?.last_operation_id!==operation)return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
+      return Response.json({record:updated});
+    }
+
     // Host-controlled public player-link stages and pre-event travel information.
     // This is intentionally separate from sporting state and does not reset links.
     if(action==='set_tournival_player_publishing'){

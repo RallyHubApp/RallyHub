@@ -1,0 +1,44 @@
+{
+  "name": "TournamentRehearsal",
+  "type": "object",
+  "properties": {
+    "tournament_id": {
+      "type": "string"
+    },
+    "tenant_id": {
+      "type": "string"
+    },
+    "club_id": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "number"
+    },
+    "payload_json": {
+      "type": "string"
+    },
+    "history_json": {
+      "type": "string"
+    },
+    "last_operation_id": {
+      "type": "string"
+    },
+    "expires_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "tournament_id",
+    "tenant_id",
+    "revision",
+    "payload_json",
+    "history_json",
+    "expires_at"
+  ],
+  "rls": {
+    "create": false,
+    "read": false,
+    "update": false,
+    "delete": false
+  }
+}

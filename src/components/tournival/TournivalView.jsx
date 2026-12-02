@@ -179,6 +179,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
 // ── Main Orchestrator ─────────────────────────────────────────────────────────
 export default function TournivalView(props) {
   const [roster,setRoster]=useState(null);
+  const [rehearsalRecord,setRehearsalRecord]=useState(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const load=async()=>{
@@ -187,23 +188,52 @@ export default function TournivalView(props) {
     try {
       const response=await base44.functions.invoke('legacyTournamentManager',{action:'tournival_registrations',tournamentId:props.tournament.id});
       if(response?.data?.error || !Array.isArray(response?.data?.registrations)) throw Error(response?.data?.error || 'Roster unavailable');
+      const persisted=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});
+      if(persisted.data?.error)throw Error(persisted.data.error);
+      setRehearsalRecord(persisted.data.record||null);
       setRoster(response.data.registrations.filter(r=>['confirmed','pending_payment','waitlisted'].includes(r.status)).map(r=>({id:r.id,playerId:r.playerId,name:r.name,status:r.status,paymentStatus:r.paymentStatus,checkedIn:!!r.checkedIn})));
     } catch(e){setError(e.message);} finally{setBusy(false);}
   };
-  if(roster) return <RosterRehearsal key={props.tournament.id} {...props} snapshot={roster} onExit={()=>setRoster(null)}/>;
+  if(roster) return <RosterRehearsal key={props.tournament.id} {...props} snapshot={roster} persistedRecord={rehearsalRecord} onExit={()=>setRoster(null)}/>;
   return <TournivalHostView {...props} onRehearse={load} rosterBusy={busy} rosterError={error}/>;
 }
-function RosterRehearsal({snapshot,onExit,...props}){
+function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const saved=useMemo(()=>{try{return typeof props.tournament.tournival_state==='string'?JSON.parse(props.tournament.tournival_state):props.tournament.tournival_state}catch{return null}},[props.tournament.tournival_state]);
   const initialRows=()=>{
     const rank=new Map((saved?.seedOrder||[]).map((id,i)=>[id,i]));
     return snapshot.map(r=>({...r,checkedIn:r.checkedIn||(saved?.seedOrderConfirmed===true&&rank.has(r.playerId)&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus))})).sort((a,b)=>(rank.get(a.playerId)??Infinity)-(rank.get(b.playerId)??Infinity));
   };
   const progressKey='rallyhub:progress:rehearsal:'+props.tournament.id;
-  const [resume]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(progressKey))}catch{return null}});
+  const [resume]=useState(()=>{try{return persistedRecord?JSON.parse(persistedRecord.payload_json):JSON.parse(sessionStorage.getItem(progressKey))}catch{return null}});
   const [rows,setRows]=useState(()=>resume?.rows||initialRows());
   const [started,setStarted]=useState(()=>!!resume?.state|| (saved?.seedOrderConfirmed===true&&initialRows().filter(r=>r.checkedIn&&r.playerId&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus)).length===saved.seedOrder?.length));
   const [version,setVersion]=useState(0);
+  const recordRef=useRef(persistedRecord);
+  const writeRef=useRef(false);
+  const [diagnosticError,setDiagnosticError]=useState('');
+  const [diagnostics,setDiagnostics]=useState(false);
+  const persist=async(payload,kind='state')=>{
+    if(writeRef.current)throw Error('Rehearsal save in progress');
+    writeRef.current=true;setDiagnosticError('');
+    try{
+      const response=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_save',tournamentId:props.tournament.id,expectedRevision:recordRef.current?.revision||0,operationId:crypto.randomUUID(),kind,payload});
+      if(response.data?.error||!response.data?.record)throw Error(response.data?.error||'Rehearsal save failed');
+      recordRef.current=response.data.record;
+      sessionStorage.setItem(progressKey,JSON.stringify(payload));
+    }catch(e){setDiagnosticError(e.message);throw e;}finally{writeRef.current=false;}
+  };
+  const remove=async(exit)=>{
+    if(writeRef.current||!window.confirm('Delete saved rehearsal and diagnostic history?'))return;
+    writeRef.current=true;
+    try{
+      const response=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_delete',tournamentId:props.tournament.id});
+      if(response.data?.error||!response.data?.success)throw Error(response.data?.error||'Delete failed');
+      recordRef.current=null;sessionStorage.removeItem(progressKey);
+      if(exit){onExit();return;}
+      setRows(initialRows());setStarted(false);setVersion(v=>v+1);setDiagnostics(false);
+    }catch(e){setDiagnosticError(e.message);}finally{writeRef.current=false;}
+  };
+
   const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
   const selected=rows.filter(r=>eligible(r)&&r.checkedIn&&r.playerId);
   const players=selected.map(r=>({id:r.playerId,full_name:r.name}));
@@ -211,7 +241,11 @@ function RosterRehearsal({snapshot,onExit,...props}){
   return <div className="space-y-3">
     <section className="sticky top-0 z-50 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
       <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links. Ranked confirmed players are selected for simulated attendance.</p>
-      <Button variant="outline" onClick={()=>{try{if(!window.confirm('Reset simulated results and return to saved tournament setup?'))return;sessionStorage.removeItem(progressKey);localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id);localStorage.removeItem('rallyhub:setup:rehearsal:'+props.tournament.id)}catch{};setRows(initialRows());setStarted(saved?.seedOrderConfirmed===true);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
+      <Button variant="outline" onClick={()=>remove(false)}>Reset rehearsal</Button>{' '}
+      <Button variant="outline" onClick={()=>remove(true)}>Delete rehearsal</Button>{' '}
+      <Button variant="outline" onClick={()=>setDiagnostics(v=>!v)}>Review diagnostics</Button>{' '}
+      {diagnosticError&&<p role="alert">{diagnosticError}</p>}
+      {diagnostics&&<pre className="max-h-64 overflow-auto text-xs">{JSON.stringify(JSON.parse(recordRef.current?.history_json||'[]').map(({sequence,kind,at,payload})=>({sequence,kind,at,revision:payload.state?.revision,completed:payload.state?.matches?.filter(m=>m.status==='completed').length,active:payload.state?.matches?.filter(m=>m.status==='playing').map(m=>({id:m.id,court:m.court}))})),null,2)}</pre>}
       <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">
@@ -222,9 +256,9 @@ function RosterRehearsal({snapshot,onExit,...props}){
         {r.status==='waitlisted'&&<Button size="sm" disabled={rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length>=(props.tournament.max_players||24)} onClick={()=>change(r.id,{status:'confirmed',paymentStatus:'simulated',checkedIn:true})}>Simulate replacement</Button>}
         {r.status!=='withdrawn'&&<Button size="sm" variant="outline" onClick={()=>change(r.id,{status:'withdrawn',checkedIn:false})}>Withdraw</Button>}
       </div>)}
-      <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={()=>setStarted(true)}>Open rehearsal host controls</Button>
+      <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={async()=>{try{await persist({rows,state:null},'roster');setStarted(true)}catch{}}}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal resumeState={version===0?resume?.state:null} onRehearsalProgress={state=>sessionStorage.setItem(progressKey,JSON.stringify({rows,state}))}/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal resumeState={version===0?resume?.state:null} onRehearsalProgress={state=>persist({rows,state})}/>}
   </div>;
 }
 function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress }) {
@@ -279,7 +313,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
         localStorage.setItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId,JSON.stringify({numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}));
       }
-      const next={...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};onRehearsalProgress?.(next);setLocalState(next);return;}
+      const next={...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};await onRehearsalProgress?.(next);setLocalState(next);return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
     const tournamentStatus = newState.status === 'Completed'
       ? 'Completed'
