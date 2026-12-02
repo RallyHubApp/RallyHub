@@ -211,6 +211,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const recordRef=useRef(persistedRecord);
   const writeRef=useRef(false);
   const [diagnosticError,setDiagnosticError]=useState('');
+  const [rehearsalSaving,setRehearsalSaving]=useState(false);
   const [diagnostics,setDiagnostics]=useState(false);
   const [guide,setGuide]=useState(false);
   const [checks,setChecks]=useState(resume?.checks||{});
@@ -231,18 +232,18 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   ];
   const recordCheck=async(id,status)=>{
     const next={...checks,[id]:{status,notes,at:new Date().toISOString()}};
-    try{const current=recordRef.current?JSON.parse(recordRef.current.payload_json):{rows,state:resume?.state||null};await persist({...current,checks:next},'acceptance:'+id);setChecks(next);setNotes('')}catch{}
+    try{const current=recordRef.current?JSON.parse(recordRef.current.payload_json):{rows,state:resume?.state||null};await persist({...current,checks:next},'acceptance:'+id);setChecks(next);setNotes('')}catch(e){setDiagnosticError(e?.message||'Checkpoint save failed')}
   };
   const persist=async(payload,kind='state')=>{
     payload={checks,...payload};
     if(writeRef.current)throw Error('Rehearsal save in progress');
-    writeRef.current=true;setDiagnosticError('');
+    writeRef.current=true;setRehearsalSaving(true);setDiagnosticError('');
     try{
       const response=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_save',tournamentId:props.tournament.id,expectedRevision:recordRef.current?.revision||0,operationId:crypto.randomUUID(),kind,payload});
       if(response.data?.error||!response.data?.record)throw Error(response.data?.error||'Rehearsal save failed');
       recordRef.current=response.data.record;
       sessionStorage.setItem(progressKey,JSON.stringify(payload));
-    }catch(e){setDiagnosticError(e.message);throw e;}finally{writeRef.current=false;}
+    }catch(e){setDiagnosticError(e.message);throw e;}finally{writeRef.current=false;setRehearsalSaving(false);}
   };
   const remove=async(exit)=>{
     if(writeRef.current||!window.confirm('Delete saved rehearsal and diagnostic history?'))return;
@@ -253,7 +254,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       recordRef.current=null;sessionStorage.removeItem(progressKey);
       if(exit){onExit();return;}
       setRows(initialRows());setStarted(false);setVersion(v=>v+1);setDiagnostics(false);setChecks({});
-    }catch(e){setDiagnosticError(e.message);}finally{writeRef.current=false;}
+    }catch(e){setDiagnosticError(e.message);}finally{writeRef.current=false;setRehearsalSaving(false);}
   };
 
   const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
@@ -261,18 +262,18 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const players=selected.map(r=>({id:r.playerId,full_name:r.name}));
   const change=(id,patch)=>setRows(old=>old.map(r=>r.id===id?{...r,...patch}:r));
   return <div className="space-y-3">
-    <section className="sticky top-0 z-50 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
+    <section className="relative z-10 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
       <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links. Ranked confirmed players are selected for simulated attendance.</p>
       <Button variant="outline" onClick={()=>remove(false)}>Reset rehearsal</Button>{' '}
       <Button variant="outline" onClick={()=>remove(true)}>Delete rehearsal</Button>{' '}
-      <Button variant="outline" onClick={()=>setDiagnostics(v=>!v)}>Review diagnostics</Button>
-      <Button variant="outline" onClick={()=>setGuide(v=>!v)}>Guided acceptance testing</Button>
+      <Button variant="outline" onClick={()=>{setDiagnostics(v=>!v);setGuide(false)}}>{diagnostics?"Hide diagnostics":"Review diagnostics"}</Button>
+      <Button variant="outline" onClick={()=>{setGuide(v=>!v);setDiagnostics(false)}}>Guided acceptance testing</Button>
       {started&&<div className="flex flex-wrap gap-2 mt-2"><a className="underline" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+props.tournament.id+'/hall'}>Open rehearsal spectator display</a><select aria-label="Open rehearsal player preview" value="" onChange={e=>{if(e.target.value)window.open('/tournival/rehearsal/'+props.tournament.id+'/player/'+encodeURIComponent(e.target.value),'_blank','noopener,noreferrer')}}><option value="">Open rehearsal player link…</option>{players.map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>}
-      {guide&&<section className="bg-white text-slate-900 rounded-lg p-3 space-y-2"><h3 className="font-bold">Acceptance journey · {steps.filter(([id])=>checks[id]?.status==='pass').length}/{steps.length} passed</h3>
-      {steps.map(([id,label],i)=><div key={id} className="border-b py-2"><p className="font-semibold">{i+1}. {label}</p><p className="text-xs">{checks[id]?.status||'Not tested'} {checks[id]?.notes||''}</p><div className="flex gap-2"><Button size="sm" onClick={()=>recordCheck(id,'pass')}>Pass</Button><Button size="sm" variant="outline" onClick={()=>recordCheck(id,'fail')}>Fail</Button></div></div>)}
+      {guide&&<section className="bg-white text-slate-900 rounded-lg p-3 space-y-2"><h3 className="font-bold text-lg">Acceptance journey · {steps.filter(([id])=>checks[id]?.status==='pass').length}/{steps.length} passed</h3>
+      {steps.map(([id,label],i)=><div key={id} className={"rounded border p-3 "+(checks[id]?.status==="pass"?"bg-green-100 border-green-400":checks[id]?.status==="fail"?"bg-red-100 border-red-400":"bg-white border-slate-200")}><p className="font-semibold">{i+1}. {label}</p><p className="text-sm font-bold">{checks[id]?.status==="pass"?"✓ PASSED":checks[id]?.status==="fail"?"✗ FAILED":"Not tested"} {checks[id]?.notes||""}</p><div className="flex gap-2"><Button size="sm" disabled={rehearsalSaving} onClick={()=>recordCheck(id,'pass')}>Pass</Button><Button size="sm" disabled={rehearsalSaving} variant="outline" onClick={()=>recordCheck(id,'fail')}>Fail</Button></div></div>)}
       <label className="block text-sm">Evidence / issue for next recorded check<textarea className="block w-full border rounded p-2" value={notes} onChange={e=>setNotes(e.target.value)}/></label></section>}{' '}
-      {diagnosticError&&<p role="alert">{diagnosticError}</p>}
-      {diagnostics&&<pre className="max-h-64 overflow-auto text-xs">{JSON.stringify(JSON.parse(recordRef.current?.history_json||'[]').map(({sequence,kind,at,payload})=>({sequence,kind,at,revision:payload.state?.revision,completed:payload.state?.matches?.filter(m=>m.status==='completed').length,active:payload.state?.matches?.filter(m=>m.status==='playing').map(m=>({id:m.id,court:m.court}))})),null,2)}</pre>}
+      {rehearsalSaving&&<p role="status">Saving rehearsal…</p>}{diagnosticError&&<p role="alert" className="bg-red-100 text-red-900 p-3 font-semibold">{diagnosticError}</p>}
+      {diagnostics&&<section className="bg-white rounded p-3"><h3 className="font-bold">Rehearsal diagnostics · revision {recordRef.current?.revision||0}</h3><pre className="max-h-64 overflow-auto text-xs">{JSON.stringify(JSON.parse(recordRef.current?.history_json||'[]').map(({sequence,kind,at,payload})=>({sequence,kind,at,revision:payload.state?.revision,completed:payload.state?.matches?.filter(m=>m.status==='completed').length,active:payload.state?.matches?.filter(m=>m.status==='playing').map(m=>({id:m.id,court:m.court}))})),null,2)}</pre></section>}
       <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">

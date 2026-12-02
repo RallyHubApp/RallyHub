@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
       const data={...scope,club_id:tournament.host_club_id||'',revision:Number(record?.revision||0)+1,payload_json:JSON.stringify(payload),history_json:JSON.stringify(history),last_operation_id:operation,expires_at:new Date(Date.now()+7*86400000).toISOString()};
       if(data.history_json.length>3000000)return Response.json({error:'Rehearsal diagnostic capacity reached; review and reset'},{status:409});
       if(!record)return Response.json({record:await store.create(data)});
-      const changed=await store.updateMany({id:record.id,revision:record.revision},data);
+      const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:data});
       const updated=(await store.filter({id:record.id}))[0];
       if(updated?.last_operation_id!==operation)return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
       return Response.json({record:updated});
