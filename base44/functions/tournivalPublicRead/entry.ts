@@ -56,7 +56,7 @@ Deno.serve(async(req)=>{
   const club=tournament.host_club_id?(await base44.asServiceRole.entities.Club.filter({id:tournament.host_club_id,tenant_id:tournament.tenant_id}))[0]:null;
   return Response.json({success:true,revision,
    event:{id:tournament.id,name:clean(tournament.name,180),date:tournament.start_date||'',
-    venue:clean(tournament.location,180),status:tournament.status,host_club:club?{name:club.name,logo_url:club.logo_url,primary_colour:club.primary_colour,secondary_colour:club.secondary_colour}:null},
+    venue:clean(tournament.location,180),status:tournament.status,host_club_id:tournament.host_club_id,host_club:club?{name:club.name,logo_url:club.logo_url,primary_colour:club.primary_colour,secondary_colour:club.secondary_colour}:null},
    state:publicState,playerMap:names
   });
  }catch(e){
