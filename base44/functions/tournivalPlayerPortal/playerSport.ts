@@ -7,5 +7,5 @@ export function playerSport(state:any,stage:string,pid:string){
  const bracket=level>=3?(state?.knockoutState?.bracket||[]).map((m:any)=>({id:m.id,stage:m.stage,court:m.court||null,pair1:pair(m.pair1),pair2:pair(m.pair2),actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,result:result(m.result)})):[];
  const own=(m:any)=>[...(m.teamA||[]),...(m.teamB||[])].includes(pid);
  const ownK=(m:any)=>[m.pair1?.player1.id,m.pair1?.player2.id,m.pair2?.player1.id,m.pair2?.player2.id].includes(pid);
- return {matches:all.filter(own),knockout:bracket.filter(ownK),allMatches:level>=2?all:[],bracket,courts:state?.numCourts||4,finalised:level===4&&!!bracket.find((m:any)=>m.stage==='Final'&&m.result)&&!!bracket.find((m:any)=>m.stage==='3rd'&&m.result)};
+ return {spotPrizeWinners:level===4?(state?.spotPrize?.winners||[]).map((w:any)=>({playerId:w.playerId,at:w.at})):[],matches:all.filter(own),knockout:bracket.filter(ownK),allMatches:level>=2?all:[],bracket,courts:state?.numCourts||4,finalised:level===4&&!!bracket.find((m:any)=>m.stage==='Final'&&m.result)&&!!bracket.find((m:any)=>m.stage==='3rd'&&m.result)};
 }

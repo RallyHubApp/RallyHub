@@ -28,18 +28,17 @@ Deno.serve(async(req)=>{
    return Response.json({success:true,unchanged:true,revision});
   const publicPair=(p:any)=>p?{player1:{id:p.player1?.id,name:p.player1?.name},player2:{id:p.player2?.id,name:p.player2?.name}}:null;
   const publicState={
-   publicStandings:computeLeaderboard(state.playerIds||[],state.rounds||[],state.results||{},{},state.seedOrder||state.playerIds||[]).map(({name,...p}:any)=>p),
-   revision,currentRound:state.currentRound||1,
+   spotPrize:{winners:(state.spotPrize?.winners||[]).map((w:any)=>({playerId:w.playerId,at:w.at}))},revision,currentRound:state.currentRound||1,
    numCourts:state.numCourts||4,numRounds:state.numRounds||4,
    matchFormat:state.matchFormat||'first_11_by1',
-   playerIds:Array.isArray(state.playerIds)?state.playerIds.slice(0,200):[],
+   playerIds:Array.isArray(state.playerIds)?state.playerIds.slice(0,200).sort():[],
    rounds:(state.rounds||[]).map((r:any)=>({
     roundNumber:r.roundNumber,
     courts:(r.courts||[]).map((c:any)=>({
      courtNumber:c.courtNumber,teamA:c.teamA,teamB:c.teamB
     }))
    })),
-   matches:(state.matches||[]).map((m:any)=>({id:m.id,round:m.round,order:m.order,court:m.court,status:m.status,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,teamA:m.teamA,teamB:m.teamB})),
+   matches:(state.matches||[]).map((m:any)=>({id:m.id,round:m.round,order:m.order,court:m.court,status:m.status,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,result:m.result,teamA:m.teamA,teamB:m.teamB})),
    results:state.results||{},
    knockoutState:state.knockoutState?{
     currentStage:state.knockoutState.currentStage,
