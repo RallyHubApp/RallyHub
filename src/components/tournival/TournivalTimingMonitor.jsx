@@ -1,24 +1,25 @@
 import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {forecastTournivalProgress} from '@/lib/tournivalTiming';
+import {forecastTournivalProgress,tournivalBookingClock} from '@/lib/tournivalTiming';
 import {indexTournivalMatches} from '@/lib/tournivalScheduler';
 
-export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compact=false}) {
+export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compact=false,tournament,rehearsal=false}) {
  const [editing,setEditing]=useState(false);
  const [venueEnd,setVenueEnd]=useState(state?.venueEndAt||'');
  const [failure,setFailure]=useState(''),[saving,setSaving]=useState(false);
- const [now,setNow]=useState(Date.now);
+ const [wallNow,setNow]=useState(Date.now);
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
  const matches=state?.matches||indexTournivalMatches(state?.rounds||[]);
  const samples=matches.filter(m=>m.status==='completed'&&m.finishedAt>m.startedAt).map(m=>(m.finishedAt-m.startedAt)/60000);
  const duration=state?.matchMinutes||Number(String(state?.matchFormat||'').replace('timed_',''))||18;
  const average=samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:duration;
- const deadline=state?.venueEndAt||(state?.actualStartedAt&&state?.venueMinutes?new Date(Date.parse(state.actualStartedAt)+state.venueMinutes*60000).toISOString():null);
+ const {now,deadline,bookedStart,bookedEnd}=tournivalBookingClock(tournament,state,wallNow,rehearsal);
+ const clockText=ms=>new Date(ms).toLocaleTimeString('en-IE',{timeZone:'Europe/Dublin',hour:'2-digit',minute:'2-digit'});
  let timing;
  try{timing=forecastTournivalProgress({matches,courts:state?.numCourts||4,
     minutesPerMatch:average,changeoverMinutes:state?.changeoverMinutes??3,
-    venueEndAt:deadline,now,actualStartedAt:state?.actualStartedAt||'',
+    venueEndAt:deadline,now,actualStartedAt:bookedStart===null?state?.actualStartedAt||'':new Date(bookedStart).toISOString(),
     paused:state?.paused===true});}
  catch(e){return <p role="alert" className="text-xs text-destructive">{e.message}</p>;}
  const pairs=state?.knockoutPairs||8, courts=state?.numCourts||4, change=state?.changeoverMinutes??3;
@@ -30,14 +31,14 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
    const done=bracket.filter(m=>(m.stage===stage||(stage==='Final'&&m.stage==='3rd'))&&m.result).length;
    knockoutMinutes+=Math.ceil(Math.max(0,expected-done)/courts)*(average+change);
  }
- const projected=now+(timing.estimatedRemainingMinutes+knockoutMinutes)*60000;
+ const projected=Math.max(now,bookedStart??now)+(timing.estimatedRemainingMinutes+knockoutMinutes)*60000;
  const buffer=deadline?Math.floor((Date.parse(deadline)-projected)/60000):null;
  const status=buffer===null?'Deadline not set':buffer<0?'Behind schedule':buffer<=10?'At risk':'On track';
  if(compact)return <section className="rounded-lg border p-2 space-y-1" aria-label="Tournament Time Tracker">
-  <div className="flex flex-wrap justify-between gap-2"><strong>Tournament Time Tracker</strong><strong className={buffer===null?'text-muted-foreground':buffer<0?'text-red-700':buffer<=10?'text-amber-700':'text-green-700'}>● {status}</strong></div>
+  <div className="flex flex-wrap justify-between gap-2"><strong>Tournament Time Tracker · {rehearsal?'Simulated clock':'Live clock'} {clockText(now)} · Venue closes {deadline?clockText(Date.parse(deadline)):'—'}</strong><strong className={buffer===null?'text-muted-foreground':buffer<0?'text-red-700':buffer<=10?'text-amber-700':'text-green-700'}>● {status}</strong></div>
   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-   <div>Venue remaining<strong className="block">{deadline?Math.max(0,Math.ceil((Date.parse(deadline)-now)/60000))+' min':'—'}</strong></div>
-   <div>Projected finish<strong className="block">{new Date(projected).toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'})}</strong></div>
+   <div>Venue remaining<strong className="block">{deadline?Math.max(0,Math.ceil((Date.parse(deadline)-Math.max(now,bookedStart??now))/60000))+' min':'—'}</strong></div>
+   <div>Projected finish<strong className="block">{clockText(projected)}</strong></div>
    <div>Time buffer<strong className="block">{buffer===null?'—':buffer+' min'}</strong></div>
    <div>Average match<strong className="block">{average.toFixed(1)} min {samples.length?'actual':'estimated'}</strong></div>
   </div>
@@ -67,8 +68,8 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
    <p className="font-semibold text-amber-400">Projected venue overrun: {timing.projectedOverrunMinutes} minutes</p>
    {timing.recoveries.map(item=><p className="text-xs" key={item}>{item}</p>)}
   </div>}
-  {!state?.venueEndAt&&<p className="text-xs text-amber-400">Set the venue deadline to enable overrun warnings.</p>}
-  {isAdmin&&<div className="space-y-2">
+  {!deadline&&<p className="text-xs text-amber-400">Set the venue deadline to enable overrun warnings.</p>}
+  {isAdmin&&bookedEnd===null&&<div className="space-y-2">
     <Button variant="outline" size="sm" onClick={()=>setEditing(x=>!x)}>{editing?'Cancel':'Set venue deadline'}</Button>
     {editing&&<div className="flex gap-2">
       <Input aria-label="Venue closing date and time" type="datetime-local" value={venueEnd?new Date(venueEnd).toISOString().slice(0,16):''} onChange={e=>setVenueEnd(e.target.value)}/>

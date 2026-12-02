@@ -40,3 +40,24 @@ export function forecastTournivalProgress({
      'Notify participants of revised timings'
    ]:[]};
 }
+
+// Booking times are Irish local wall-clock times, independent of host device zone.
+export function bookingInstant(date,time){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time||''))return null;
+ const target=Date.parse(date+'T'+time+':00Z');
+ if(!Number.isFinite(target))return null;
+ const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Dublin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ let ms=target;
+ for(let i=0;i<3;i++){const p=Object.fromEntries(fmt.formatToParts(ms).map(x=>[x.type,x.value]));ms+=target-Date.parse(p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+'Z');}
+ return ms;
+}
+export function tournivalBookingClock(tournament,state,wallNow,rehearsal=false){
+ const start=bookingInstant(tournament?.start_date,tournament?.event_start_time);
+ const end=bookingInstant(tournament?.end_date||tournament?.start_date,tournament?.event_end_time);
+ const anchor=Date.parse(state?.actualStartedAt||'');
+ const bookedEnd=end!==null&&(start===null||end>start)?end:null;
+ const fallbackStart=start??(Number.isFinite(anchor)?anchor:null);
+ const deadline=bookedEnd??(Number.isFinite(Date.parse(state?.venueEndAt))?Date.parse(state.venueEndAt):fallbackStart===null?null:fallbackStart+(state?.venueMinutes||180)*60000);
+ const now=rehearsal&&start!==null&&Number.isFinite(anchor)?start+Math.max(0,wallNow-anchor):wallNow;
+ return {now,deadline:deadline===null?null:new Date(deadline).toISOString(),bookedStart:start,bookedEnd};
+}

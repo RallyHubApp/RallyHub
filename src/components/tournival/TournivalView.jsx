@@ -499,7 +499,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       <section className="rounded-xl border bg-card p-3 space-y-2" data-testid="tournival-host-controls">
         <h2 className="font-bold text-lg">Tournival Host Control Centre</h2>
         <p className="text-xs text-muted-foreground">{tournament.name} · {players.length} players · {state?.numCourts || '—'} courts</p>
-        {hasFixtures && <TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
+        {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
         <div className="flex flex-wrap gap-1">
           {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}
           {visibleTabs.map(tab=><Button key={tab.id} size="sm" variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
@@ -548,7 +548,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
       {!rehearsal && activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
       {activeTab === 'statistics' && state && <TournivalStatistics state={state} playerMap={playerMap} />}
-      {activeTab === 'timing' && state && <TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={isAdmin} />}
+      {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}
       {!rehearsal && activeTab === 'announcements' && state && isAdmin && <TournivalAnnouncements tournament={tournament} state={state} isAdmin={isAdmin} onSaveState={saveState} playerMap={playerMap} />}
       {!rehearsal && activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
       {!rehearsal && activeTab === 'communications' && isAdmin && <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament} />}
