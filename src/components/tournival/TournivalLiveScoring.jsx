@@ -1,3 +1,4 @@
+import {Trophy,CheckCircle} from 'lucide-react';
 import TournivalMatchClock from './TournivalMatchClock';
 import React,{useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
@@ -16,6 +17,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  const [error,setError]=useState('');
  const [drafts,setDrafts]=useState({});
  const [editing,setEditing]=useState(null);
+ const [receipts,setReceipts]=useState({});
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
@@ -30,6 +32,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    try{
      const next=makeNext();
      await onSaveState(next);
+     return true;
    }catch(e){setError(e?.message||'Save failed; refresh and check confirmed state.');}
    finally{busyRef.current=false;setBusy(false);}
  };
@@ -39,7 +42,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    if(!scheduled.assignments.length)throw Error('No eligible match can be assigned. Check holds, rest and player availability.');
    return {...state,matches:scheduled.matches};
  });
- const submit=match=>apply(()=>{
+ const submit=async match=>{const ok=await apply(()=>{
    if(match.calledAt!=null && match.actualMatchStartedAt==null)throw Error('Start the match before recording a score');
    const d=drafts[match.id]||{};
    const validated=validateTournivalScore(d.a,d.b,format);
@@ -56,6 +59,8 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    const nextRound=allComplete?(state.rounds?.length||0)+1:Math.min(...scheduled.matches.filter(m=>m.status!=='completed').map(m=>m.round));
    return {...state,matches:scheduled.matches,results,currentRound:nextRound,status:allComplete?'Group Complete':'In Progress'};
  });
+ if(ok){const d=drafts[match.id];const winner=Number(d.a)>Number(d.b)?match.teamA:match.teamB;setReceipts(prev=>({...prev,[match.court]:{names:label(winner),score:Math.max(Number(d.a),Number(d.b))+'–'+Math.min(Number(d.a),Number(d.b))}}));}
+ };
  const correct=match=>apply(()=>{
    if(state.knockoutState)throw Error('Qualification is locked after knockout creation');
    const d=drafts[match.id]||{};
@@ -80,24 +85,27 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
-  <div className="grid sm:grid-cols-2 gap-3">{active.map(match=>{
+  <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{active.map(match=>{
     const d=drafts[match.id]||{};
-    return <article key={match.id} className={'rounded-xl border p-4 space-y-2 '+(match.actualMatchStartedAt!=null?'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30':'border-amber-500 bg-amber-50 dark:bg-amber-950/30')}>
-      <h4 className="font-semibold text-sm text-green-600">Proceed to Court {match.court} · Round {match.round}, Match {match.order+1}</h4>
-      <p className="font-bold text-sm">{match.actualMatchStartedAt!=null?'IN PLAY':'CALLED TO COURT — awaiting start'}</p>
-      <TournivalMatchClock startedAt={match.actualMatchStartedAt}/>
-      {isAdmin&&match.actualMatchStartedAt==null&&<Button disabled={busy} onClick={()=>apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start match</Button>}
-      <p className="text-xs">{label(match.teamA)}</p>
-      <p className="text-center">v</p>
-      <p className="text-xs">{label(match.teamB)}</p>
-      {isAdmin&&match.actualMatchStartedAt!=null&&<div className="flex flex-wrap items-center gap-2">
-        <Input aria-label={`A score ${match.id}`} type="number" min="0" value={d.a??''} onChange={e=>setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],a:e.target.value}}))}/>
-        <span>–</span>
-        <Input aria-label={`B score ${match.id}`} type="number" min="0" value={d.b??''} onChange={e=>setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],b:e.target.value}}))}/>
-        <Button onClick={()=>submit(match)} disabled={busy||match.actualMatchStartedAt==null}>Save Score &amp; End Match</Button>
-      </div>}
+    const started=match.actualMatchStartedAt!=null;
+    const valid=d.a!=null&&d.a!==''&&d.b!=null&&d.b!==''&&validateTournivalScore(d.a,d.b,format).valid;
+    const winner=valid?(Number(d.a)>Number(d.b)?'A':'B'):null;
+    return <article key={match.id} className={'glass rounded-xl overflow-hidden border space-y-0 '+(started?'border-emerald-500':'border-amber-500')}>
+      <div className={'p-3 text-white '+(started?'bg-emerald-700':'bg-amber-700')}>
+        <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-base">Court {match.court}</h4><span className="text-xs font-bold">{started?'IN PLAY':'AWAITING START'}</span></div>
+        <div className="flex items-center justify-between gap-2"><span className="text-xs">Round {match.round} · Match {match.order+1}</span>{started&&<span className="rounded bg-white px-2 py-1"><TournivalMatchClock startedAt={match.actualMatchStartedAt}/></span>}</div>
+      </div>
+      <div className="p-3 space-y-2">
+      {['A','B'].map(side=>{const key=side.toLowerCase(),wins=winner===side;return <div key={side} className={'grid grid-cols-[minmax(0,1fr)_72px] gap-3 items-center rounded-lg p-2 border '+(wins?'border-green-500/50 bg-green-500/10':'border-transparent')}>
+        <div><p className="text-xs uppercase text-muted-foreground flex items-center gap-1">{wins&&<Trophy className="w-4 h-4 text-green-700"/>}Team {side}{wins?' — WINNERS':''}</p>{match['team'+side].map(id=><p key={id} className={'text-base font-bold break-words '+(wins?'text-green-700 dark:text-green-300':'')}>{playerMap[id]||id}</p>)}</div>
+        {isAdmin&&started&&<Input aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" type="number" inputMode="numeric" min="0" value={d[key]??''} disabled={busy} onChange={e=>setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:e.target.value}}))}/>}
+      </div>})}
+      {winner&&<div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center text-sm font-bold text-green-700 dark:text-green-300">Winner preview · {label(match['team'+winner])} win {Math.max(Number(d.a),Number(d.b))}–{Math.min(Number(d.a),Number(d.b))}</div>}
+      {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||!valid}>Save Score &amp; End Match</Button>:<Button className="w-full min-h-12" disabled={busy} onClick={()=>apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
+      </div>
     </article>;
   })}</div>
+  {Object.entries(receipts).map(([court,r])=><div key={court} role="status" className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 text-sm"><p className="font-bold flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-700"/>Result saved — Court {court}</p><p>{r.names} win {r.score}</p></div>)}
   {state.rehearsal&&isAdmin&&!state.knockoutState&&complete.length>0&&<details><summary>Correct completed scores</summary>{complete.map(m=><div key={m.id} className="border rounded p-2">
     <p>{label(m.teamA)} v {label(m.teamB)} · {m.result.scoreA}–{m.result.scoreB}</p>
     <Button onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:m.result.scoreA,b:m.result.scoreB}}))}}>Edit score {m.id}</Button>
