@@ -200,7 +200,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
         state.playerIds || players.map(p => p.id),
         state.rounds || [],
         state.results || {},
-        playerMap
+        playerMap, state.seedOrder || state.playerIds
       )
     : [];
 

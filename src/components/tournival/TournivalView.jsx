@@ -454,7 +454,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);
     if(review.errors.length){toast.error(review.errors.join("; "));return;}
-    const leaderboard = computeLeaderboard(state.playerIds, state.rounds, state.results, playerMap);
+    const leaderboard = computeLeaderboard(state.playerIds, state.rounds, state.results, playerMap,state.seedOrder||state.playerIds);
     const qualified=leaderboard.filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id)).slice(0,Math.max(4,Number(state.knockoutPairs||8)*2));
     const pairs = createKnockoutPairs(qualified, state.seedOrder || state.playerIds);
     const bracketMatchups = createKnockoutBracket(pairs);
@@ -569,7 +569,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const leaderboard = state
-    ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap)
+    ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap,state.seedOrder||state.playerIds)
     : [];
 
   const visibleTabs = TABS.filter(t => (!rehearsal || !['rehearsal','registrations','communications','dupr','announcements'].includes(t.id)) && (isStarted || t.id === 'setup' || ((t.id === 'rehearsal'||t.id === 'registrations'||t.id === 'communications'||t.id === 'dupr'||t.id === 'announcements') && isAdmin)) && (t.id !== 'rehearsal' && t.id !== 'registrations' && t.id !== 'communications' && t.id !== 'dupr' && t.id !== 'announcements' || isAdmin));

@@ -8,9 +8,15 @@ export function reviewQualification(state,playerMap={}){
  }
  if(state.matches?.some(m=>m.status!=='completed'))errors.push('Outstanding qualification matches');
  for(const [id,n] of counts)if(!(state.withdrawnPlayerIds||[]).includes(id)&&n!==(state.qualificationGames||state.numRounds))errors.push((playerMap[id]||id)+': unexpected match count '+n);
- const ranked=computeLeaderboard(state.playerIds,state.rounds,state.results,playerMap).filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id));
+ const ranked=computeLeaderboard(state.playerIds,state.rounds,state.results,playerMap,state.seedOrder||state.playerIds).filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id));
  const limit=Math.max(4,Number(state.knockoutPairs||8)*2);
- const ties=ranked.slice(0,limit).filter((p,i)=>{const q=ranked[i+1];return q&&p.points===q.points&&p.pf===q.pf&&p.diff===q.diff;}).map(p=>p.name);
+ const ties=[];
+ const seeds=state.seedOrder||[];
+ for(let i=0;i<ranked.length;){
+  let j=i+1;while(j<ranked.length&&['points','pf','diff'].every(k=>ranked[i][k]===ranked[j][k]))j++;
+  if(j-i>1){ties.push({names:ranked.slice(i,j).map(p=>p.name),from:i+1,to:j,cutoff:i<limit&&j>limit});if(seeds.length!==state.playerIds.length||new Set(seeds).size!==seeds.length||state.playerIds.some(id=>!seeds.includes(id)))errors.push('Confirmed seed order required to resolve ranking ties');}
+  i=j;
+ }
  if(ranked.length<limit)errors.push('Insufficient eligible players');
  return {total,completed,errors,ties,ranked,limit};
 }

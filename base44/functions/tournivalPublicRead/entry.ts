@@ -1,3 +1,4 @@
+import {computeLeaderboard} from './ranking.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
 const clean=(v:any,max=120)=>String(v??'').trim().slice(0,max);
 Deno.serve(async(req)=>{
@@ -25,7 +26,9 @@ Deno.serve(async(req)=>{
   const revision=Number(state.revision||0);
   if(Number(body.clientRevision)===revision&&body.clientRevision!==undefined)
    return Response.json({success:true,unchanged:true,revision});
+  const publicPair=(p:any)=>p?{player1:{id:p.player1?.id,name:p.player1?.name},player2:{id:p.player2?.id,name:p.player2?.name}}:null;
   const publicState={
+   publicStandings:computeLeaderboard(state.playerIds||[],state.rounds||[],state.results||{},{},state.seedOrder||state.playerIds||[]).map(({name,...p}:any)=>p),
    revision,currentRound:state.currentRound||1,
    numCourts:state.numCourts||4,numRounds:state.numRounds||4,
    matchFormat:state.matchFormat||'first_11_by1',
@@ -41,7 +44,7 @@ Deno.serve(async(req)=>{
    knockoutState:state.knockoutState?{
     currentStage:state.knockoutState.currentStage,
     bracket:(state.knockoutState.bracket||[]).map((m:any)=>({
-     id:m.id,label:m.label,stage:m.stage,court:m.court,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,pair1:m.pair1,pair2:m.pair2,result:m.result
+     id:m.id,label:m.label,stage:m.stage,court:m.court,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,pair1:publicPair(m.pair1),pair2:publicPair(m.pair2),result:m.result
     }))
    }:null
   };

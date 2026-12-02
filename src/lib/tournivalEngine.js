@@ -185,7 +185,8 @@ export function validateTournivalScore(scoreA, scoreB, matchFormat = 'first_11_b
 }
 
 // ── Leaderboard ────────────────────────────────────────────────────────────────
-export function computeLeaderboard(playerIds, rounds, results, playerMap) {
+export function computeLeaderboard(playerIds, rounds, results, playerMap, seedOrder = playerIds) {
+  const seedIndex = new Map(seedOrder.map((id,i)=>[id,i]));
   const stats = {};
   for (const id of playerIds) {
     stats[id] = { id, name: playerMap[id] || id, played: 0, wins: 0, losses: 0, pf: 0, pa: 0, points: 0 };
@@ -225,7 +226,7 @@ export function computeLeaderboard(playerIds, rounds, results, playerMap) {
     .sort((a, b) => {
       if (b.points !== a.points) return b.points - a.points;
       if (b.diff !== a.diff) return b.diff - a.diff;
-      return b.pf - a.pf;
+      return b.pf - a.pf || (seedIndex.get(a.id) ?? Infinity) - (seedIndex.get(b.id) ?? Infinity);
     });
 }
 

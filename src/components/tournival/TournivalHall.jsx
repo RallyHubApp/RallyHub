@@ -19,7 +19,7 @@ export function MedalPodium({bracket=[]}){
 }
 export default function TournivalHall({tournament,state,playerMap={}}){
  if(!state)return <p>Event has not started.</p>;
- const rounds=state.rounds||[],matches=state.matches||[],bracket=state.knockoutState?.bracket||[],standings=computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap);
+ const rounds=state.rounds||[],matches=state.matches||[],bracket=state.knockoutState?.bracket||[],standings=state.publicStandings?.map(p=>({...p,name:playerMap[p.id]||p.id}))||computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap,state.seedOrder||state.playerIds);
  const names=ids=>(ids||[]).map(id=>playerMap[id]||'Player').join(' & ');
  const pair=p=>[p?.player1?.name,p?.player2?.name].filter(Boolean).join(' & ');
  const active=matches.filter(m=>m.status==='playing');

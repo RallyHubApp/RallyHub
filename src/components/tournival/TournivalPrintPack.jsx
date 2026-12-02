@@ -10,7 +10,7 @@ export default function TournivalPrintPack({tournament,state,playerMap={},curren
  const revision=Number(state.revision||0);
  const stale=currentRevision!==undefined && currentRevision!==null && Number(currentRevision)!==revision;
  const rounds=state.rounds||[];
- const leaderboard=computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap);
+ const leaderboard=computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap,state.seedOrder||state.playerIds);
  const generatedAt=new Date().toLocaleString('en-IE');
  return <article className="tv-print-pack bg-white text-[#0b2e59] rounded-xl p-5 print:p-0">
    <div className="flex items-center justify-between gap-2 print:hidden">
