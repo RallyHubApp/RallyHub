@@ -17,7 +17,6 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  const [error,setError]=useState('');
  const [drafts,setDrafts]=useState({});
  const [editing,setEditing]=useState(null);
- const [receipts,setReceipts]=useState({});
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
@@ -43,7 +42,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    if(!scheduled.assignments.length)throw Error('No eligible match can be assigned. Check holds, rest and player availability.');
    return {...state,matches:scheduled.matches};
  });
- const submit=async match=>{const ok=await apply(()=>{
+ const submit=match=>apply(()=>{
    if(match.calledAt!=null && match.actualMatchStartedAt==null)throw Error('Start the match before recording a score');
    const d=drafts[match.id]||{};
    const validated=validateTournivalScore(d.a,d.b,format);
@@ -60,12 +59,10 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    const nextRound=allComplete?(state.rounds?.length||0)+1:Math.min(...scheduled.matches.filter(m=>m.status!=='completed').map(m=>m.round));
    return {...state,matches:scheduled.matches,results,currentRound:nextRound,status:allComplete?'Group Complete':'In Progress'};
  });
- if(ok){const d=drafts[match.id];const winner=Number(d.a)>Number(d.b)?match.teamA:match.teamB;setReceipts(prev=>({...prev,[match.court]:{names:label(winner),score:Math.max(Number(d.a),Number(d.b))+'–'+Math.min(Number(d.a),Number(d.b))}}));}
- };
- const correct=match=>{
+ const correct=async match=>{
  const reason=window.prompt("Reason for score correction (required):");
  if(!reason||reason.trim().length<6)return;
- return apply(()=>{
+ const ok=await apply(()=>{
    if(state.knockoutState)throw Error('Qualification is locked after knockout creation');
    const d=drafts[match.id]||{};
    const validated=validateTournivalScore(d.a,d.b,format);
@@ -73,7 +70,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    const result={scoreA:Number(d.a),scoreB:Number(d.b),winner:Number(d.a)>Number(d.b)?'A':'B'};
    const next={...state,matches:matches.map(m=>m.id===match.id?{...m,result,revision:m.revision+1}:m),results:{...state.results,[match.round]:{...state.results[match.round],[match.order+1]:result}}};
    return next;
- },{correctionReason:reason});};
+ },{correctionReason:reason});if(ok)setEditing(null);};
  const label=ids=>ids.map(id=>playerMap[id]||id).join(' & ');
  const missing=matches.length===0;
  return <section className="space-y-4">
@@ -110,20 +107,19 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
       </div>
     </article>;
   })}</div>
-  {Object.entries(receipts).map(([court,r])=><div key={court} role="status" className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 text-sm"><p className="font-bold flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-700"/>Result saved — Court {court}</p><p>{r.names} win {r.score}</p></div>)}
-  {isAdmin&&!state.knockoutState&&complete.length>0&&<details><summary>Correct completed scores</summary>{complete.map(m=><div key={m.id} className="border rounded p-2">
-    <p>{label(m.teamA)} v {label(m.teamB)} · {m.result.scoreA}–{m.result.scoreB}</p>
-    <Button onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:m.result.scoreA,b:m.result.scoreB}}))}}>Edit score {m.id}</Button>
-    {editing===m.id&&<div className="flex gap-2"><Input aria-label="Corrected A score" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={drafts[m.id]?.a??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],a:e.target.value}}))}/><Input aria-label="Corrected B score" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={drafts[m.id]?.b??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],b:e.target.value}}))}/><Button disabled={busy} onClick={()=>correct(m)}>Confirm correction</Button></div>}
-  </div>)}</details>}
   {queue.length>0&&<section aria-live="polite" className="space-y-2"><h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
-   {queue.map(m=><div key={m.id} data-testid="upcoming-match" className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
+   {queue.filter(m=>m.ready).map(m=><div key={m.id} data-testid="upcoming-match" className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
     <p className="font-semibold text-sm">Round {m.round} · Match {m.order+1}</p>
     <p className={m.ready?'text-green-600 font-bold text-sm':'text-amber-600 text-sm'}>{m.ready?(m.id===recommended?.id?'Recommended next — get ready':'All four players ready'):'Waiting for '+m.unavailableIds.length+' player(s)'}</p>
     <p className="text-sm">{label(m.teamA)} v {label(m.teamB)}</p>
     {!m.ready&&<p className="text-xs">Unavailable: {label(m.unavailableIds)}</p>}
    </div>)}</section>}
-  {waiting.length>0&&<p className="text-xs text-muted-foreground">{waiting.length} waiting fixtures are allocated as courts and eligible players become free.</p>}
+  {queue.some(m=>!m.ready)&&<details className="rounded-lg border p-3"><summary className="font-semibold cursor-pointer">Waiting matches · {queue.filter(m=>!m.ready).length}</summary>{queue.filter(m=>!m.ready).map(m=><div key={m.id} className="border-b py-2 text-sm"><p className="font-semibold">Round {m.round} · Match {m.order+1}</p><p>{label(m.teamA)} v {label(m.teamB)}</p><p className="text-muted-foreground">Unavailable: {label(m.unavailableIds)}</p></div>)}</details>}
+  {complete.length>0&&<section className="space-y-2"><h3 className="font-semibold">Completed results · {complete.length}</h3>{[...complete].sort((a,b)=>(b.finishedAt||0)-(a.finishedAt||0)).map(m=><article key={m.id} className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 space-y-2">
+    <div className="flex items-center justify-between gap-2"><p className="font-bold flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-700"/>Result saved — Court {m.completedCourt||'—'} · Round {m.round} · Match {m.order+1}</p>{isAdmin&&!state.knockoutState&&editing!==m.id&&<Button variant="outline" disabled={busy} onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:String(m.result.scoreA),b:String(m.result.scoreB)}}))}}>Edit Score</Button>}</div>
+    {['A','B'].map(side=><div key={side} className="flex justify-between gap-3 items-center"><span className={m.result.winner===side?'font-bold':''}>{label(m['team'+side])}</span>{editing===m.id?<Input aria-label={'Corrected '+side+' score'} className="w-20 text-center" inputMode="numeric" maxLength={2} disabled={busy} value={drafts[m.id]?.[side.toLowerCase()]??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],[side.toLowerCase()]:e.target.value}}))}/>:<strong className="text-lg tabular-nums">{m.result['score'+side]}</strong>}</div>)}
+    {editing===m.id&&<div className="flex gap-2 justify-end"><Button variant="outline" disabled={busy} onClick={()=>setEditing(null)}>Cancel</Button><Button disabled={busy||!validateTournivalScore(drafts[m.id]?.a,drafts[m.id]?.b,format).valid} onClick={()=>correct(m)}>Save Correction</Button></div>}
+  </article>)}</section>}
   {matches.length>0&&complete.length===matches.length&&<p role="status" className="font-semibold text-primary">Qualification complete. Review standings, then create the mandatory knockout and final.</p>}
  </section>;
 }
