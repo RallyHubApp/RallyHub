@@ -1,10 +1,13 @@
-import React from 'react';
+import React,{useEffect,useState} from 'react';
+import {base44} from '@/api/base44Client';
 import {computeLeaderboard} from '@/lib/tournivalEngine';
 import {qualificationQueue} from '@/lib/tournivalScheduler';
 import TournivalMatchClock from './TournivalMatchClock';
 import logo from '@/assets/rallyhub-logo-approved.webp';
 export function TournivalBrand({tournament,title}){
- const club=tournament.host_club||tournament.club_brand;
+ const [loaded,setLoaded]=useState(null);
+ useEffect(()=>{let alive=true;if(tournament.host_club_id&&!tournament.host_club&&!tournament.club_brand)base44.entities.Club.filter({id:tournament.host_club_id}).then(rows=>{if(alive)setLoaded(rows[0]||null)}).catch(()=>{});return()=>{alive=false}},[tournament.host_club_id,tournament.host_club,tournament.club_brand]);
+ const club=tournament.host_club||tournament.club_brand||loaded;
  return <header className="flex items-center justify-center gap-5 border-b-4 pb-4" style={{borderColor:club?.primary_colour||'#0b914a'}}>{club?.logo_url&&<img src={club.logo_url} alt={club.name+' logo'} className="h-20 w-20 object-contain bg-white rounded-xl p-1"/>}<div><p className="text-lg font-bold">{club?.name||'Tournival'}</p><h1 className="text-2xl lg:text-4xl font-black">{tournament.name}</h1><p className="text-base font-semibold">{title} · {tournament.venue||tournament.location||''} {tournament.date||tournament.start_date||''}</p></div></header>
 }
 export function TournivalFooter(){return <footer className="flex justify-center items-center gap-2 text-xs text-muted-foreground py-3"><span>Powered by</span><img src={logo} alt="RallyHub" className="h-7 w-auto object-contain"/></footer>}
