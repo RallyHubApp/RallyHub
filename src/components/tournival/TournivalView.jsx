@@ -199,8 +199,10 @@ function RosterRehearsal({snapshot,onExit,...props}){
     const rank=new Map((saved?.seedOrder||[]).map((id,i)=>[id,i]));
     return snapshot.map(r=>({...r,checkedIn:r.checkedIn||(saved?.seedOrderConfirmed===true&&rank.has(r.playerId)&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus))})).sort((a,b)=>(rank.get(a.playerId)??Infinity)-(rank.get(b.playerId)??Infinity));
   };
-  const [rows,setRows]=useState(initialRows);
-  const [started,setStarted]=useState(false);
+  const progressKey='rallyhub:progress:rehearsal:'+props.tournament.id;
+  const [resume]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(progressKey))}catch{return null}});
+  const [rows,setRows]=useState(()=>resume?.rows||initialRows());
+  const [started,setStarted]=useState(()=>!!resume?.state|| (saved?.seedOrderConfirmed===true&&initialRows().filter(r=>r.checkedIn&&r.playerId&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus)).length===saved.seedOrder?.length));
   const [version,setVersion]=useState(0);
   const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
   const selected=rows.filter(r=>eligible(r)&&r.checkedIn&&r.playerId);
@@ -209,7 +211,7 @@ function RosterRehearsal({snapshot,onExit,...props}){
   return <div className="space-y-3">
     <section className="sticky top-0 z-50 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
       <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links. Ranked confirmed players are selected for simulated attendance.</p>
-      <Button variant="outline" onClick={()=>{try{localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id);localStorage.removeItem('rallyhub:setup:rehearsal:'+props.tournament.id)}catch{};setRows(initialRows());setStarted(false);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
+      <Button variant="outline" onClick={()=>{try{if(!window.confirm('Reset simulated results and return to saved tournament setup?'))return;sessionStorage.removeItem(progressKey);localStorage.removeItem('rallyhub:seed:rehearsal:'+props.tournament.id);localStorage.removeItem('rallyhub:setup:rehearsal:'+props.tournament.id)}catch{};setRows(initialRows());setStarted(saved?.seedOrderConfirmed===true);setVersion(v=>v+1)}}>Reset rehearsal</Button>{' '}
       <Button variant="outline" onClick={onExit}>Exit rehearsal</Button>
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">
@@ -222,11 +224,11 @@ function RosterRehearsal({snapshot,onExit,...props}){
       </div>)}
       <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={()=>setStarted(true)}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal resumeState={version===0?resume?.state:null} onRehearsalProgress={state=>sessionStorage.setItem(progressKey,JSON.stringify({rows,state}))}/>}
   </div>;
 }
-function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError }) {
-  const [localState,setLocalState]=useState(null);
+function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress }) {
+  const [localState,setLocalState]=useState(()=>rehearsal?resumeState||null:null);
   const [outgoing,setOutgoing]=useState('');
   const [incoming,setIncoming]=useState('');
   const [replacementError,setReplacementError]=useState('');
@@ -277,7 +279,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
         localStorage.setItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId,JSON.stringify({numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}));
       }
-      setLocalState({...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1});return;}
+      const next={...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};onRehearsalProgress?.(next);setLocalState(next);return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
     const tournamentStatus = newState.status === 'Completed'
       ? 'Completed'
@@ -339,6 +341,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     setActiveTab('fixtures');
   };
 
+  const autoStartRef=useRef(false);
+  React.useEffect(()=>{
+    if(!rehearsal||!isAdmin||autoStartRef.current||hasFixtures||!state?.seedOrderConfirmed)return;
+    const {numCourts,qualificationGames,numRounds,matchFormat,knockoutPairs,seedOrder,venueMinutes,matchMinutes,changeoverMinutes}=state;
+    if(![numCourts,qualificationGames||numRounds,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes].every(Number.isFinite)||!matchFormat||seedOrder.length<4||new Set(seedOrder).size!==players.length||!players.every(p=>seedOrder.includes(p.id)))return;
+    autoStartRef.current=true;
+    handleStart({numCourts,numRounds:qualificationGames||numRounds,matchFormat,knockoutPairs,seedOrder,venueMinutes,matchMinutes,changeoverMinutes,duprEnabled:false}).catch(e=>toast.error(e.message));
+  },[rehearsal,isAdmin,hasFixtures,state]);
   const handleReshuffle = async () => {
     if (!state) return;
     const seedOrder = state.seedOrder || state.playerIds;
