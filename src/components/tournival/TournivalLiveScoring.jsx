@@ -80,18 +80,21 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    <p className="text-xs text-muted-foreground">{complete.length}/{matches.length} qualification matches confirmed · {active.length} active · {waiting.length} waiting · {courtLimit} courts</p>
   </div>
   {isAdmin&&<div className="flex gap-2">
-    <Button onClick={allocate} disabled={busy||missing||state.paused===true||waiting.length===0||active.length>=courtLimit}>Allocate free courts</Button>
+    <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
     <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
    </div>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
-  <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{active.map(match=>{
+  <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{Array.from({length:courtLimit},(_,i)=>{
+    const court=i+1;
+    const match=active.find(m=>m.court===court);
+    if(!match)return <article key={court} className="glass rounded-xl overflow-hidden border border-blue-400"><div className="bg-blue-700 text-white p-3 flex justify-between items-center"><h4 className="font-bold text-base">Court {court}</h4><span className="text-xs font-bold">AVAILABLE</span></div><div className="p-4 space-y-2"><p className="font-semibold">{state.paused?"Allocations paused":waiting.length===0?"No remaining qualification matches":recommended?"Ready for allocation":"Waiting for eligible players"}</p><p className="text-sm text-muted-foreground">The court stays available until four eligible players can be allocated without a clash.</p></div></article>;
     const d=drafts[match.id]||{};
     const started=match.actualMatchStartedAt!=null;
     const valid=d.a!=null&&d.a!==''&&d.b!=null&&d.b!==''&&validateTournivalScore(d.a,d.b,format).valid;
     const winner=valid?(Number(d.a)>Number(d.b)?'A':'B'):null;
-    return <article key={match.id} className={'glass rounded-xl overflow-hidden border space-y-0 '+(started?'border-emerald-500':'border-amber-500')}>
+    return <article key={court} className={'glass rounded-xl overflow-hidden border space-y-0 '+(started?'border-emerald-500':'border-amber-500')}>
       <div className={'p-3 text-white '+(started?'bg-emerald-700':'bg-amber-700')}>
         <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-base">Court {match.court}</h4><span className="text-xs font-bold">{started?'IN PLAY':'AWAITING START'}</span></div>
         <div className="flex items-center justify-between gap-2"><span className="text-xs">Round {match.round} · Match {match.order+1}</span>{started&&<span className="rounded bg-white px-2 py-1"><TournivalMatchClock startedAt={match.actualMatchStartedAt}/></span>}</div>
