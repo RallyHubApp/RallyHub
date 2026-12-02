@@ -340,7 +340,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
         localStorage.setItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId,JSON.stringify({numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}));
       }
-      const next={...newState,rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};await onRehearsalProgress?.(next);setLocalState(next);return;}
+      const next={...newState,...(correctionReason?{scoreCorrections:[...(state?.scoreCorrections||[]),{reason:correctionReason,at:new Date().toISOString()}]}:{}),rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};await onRehearsalProgress?.(next);setLocalState(next);return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
     const tournamentStatus = newState.status === 'Completed'
       ? 'Completed'
@@ -478,6 +478,10 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     await saveState({...state,knockoutState:{...state.knockoutState,bracket}});
   };
   const handleKnockoutResult = async (matchId, result) => {
+    const prior=state.knockoutState.bracket.find(m=>m.id===matchId);
+    if(!prior)throw Error('Match not found');
+    if(prior.result&&prior.result.winner!==result.winner&&['QF','SF'].includes(prior.stage)&&state.knockoutState.bracket.some(m=>prior.stage==='QF'?m.stage!=='QF':['Final','3rd'].includes(m.stage)))throw Error('Winner change would affect an already generated later stage. Host review required.');
+
     const bracket = state.knockoutState.bracket.map(m =>
       m.id === matchId ? { ...m, result, finishedAt:m.finishedAt??Date.now() } : m
     );
@@ -486,7 +490,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     const stageComplete = currentStageMatches.every(m => m.result);
     let newKnockoutState = { ...state.knockoutState, bracket };
 
-    if (stageComplete) {
+    if (stageComplete && !prior.result) {
       const nextStage = { QF: 'SF', SF: 'Final' }[state.knockoutState.currentStage];
       if (nextStage) {
         // Generate next stage matches from winners

@@ -27,12 +27,12 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  const recommended=queue.find(m=>m.ready);
  const format=state.matchFormat||'first_11_by1';
  const acceptScore=value=>/^\d{0,2}$/.test(value)&&(value===''||Number(value)<=(format==='first_11_by1'?11:99));
- const apply=async makeNext=>{
+ const apply=async (makeNext,options={})=>{
    if(busyRef.current)return;
    busyRef.current=true;setBusy(true);setError('');
    try{
      const next=makeNext();
-     await onSaveState(next);
+     await onSaveState(next,options);
      return true;
    }catch(e){setError(e?.message||'Save failed; refresh and check confirmed state.');}
    finally{busyRef.current=false;setBusy(false);}
@@ -62,17 +62,18 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  });
  if(ok){const d=drafts[match.id];const winner=Number(d.a)>Number(d.b)?match.teamA:match.teamB;setReceipts(prev=>({...prev,[match.court]:{names:label(winner),score:Math.max(Number(d.a),Number(d.b))+'–'+Math.min(Number(d.a),Number(d.b))}}));}
  };
- const correct=match=>apply(()=>{
+ const correct=match=>{
+ const reason=window.prompt("Reason for score correction (required):");
+ if(!reason||reason.trim().length<6)return;
+ return apply(()=>{
    if(state.knockoutState)throw Error('Qualification is locked after knockout creation');
    const d=drafts[match.id]||{};
    const validated=validateTournivalScore(d.a,d.b,format);
    if(!validated.valid)throw Error(validated.error);
-   const reason=window.prompt('Reason for score correction (required):');
-   if(!reason||reason.trim().length<6)throw Error('Correction cancelled: reason required');
    const result={scoreA:Number(d.a),scoreB:Number(d.b),winner:Number(d.a)>Number(d.b)?'A':'B'};
    const next={...state,matches:matches.map(m=>m.id===match.id?{...m,result,revision:m.revision+1}:m),results:{...state.results,[match.round]:{...state.results[match.round],[match.order+1]:result}}};
    return next;
- });
+ },{correctionReason:reason});};
  const label=ids=>ids.map(id=>playerMap[id]||id).join(' & ');
  const missing=matches.length===0;
  return <section className="space-y-4">
@@ -110,7 +111,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
     </article>;
   })}</div>
   {Object.entries(receipts).map(([court,r])=><div key={court} role="status" className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 text-sm"><p className="font-bold flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-700"/>Result saved — Court {court}</p><p>{r.names} win {r.score}</p></div>)}
-  {state.rehearsal&&isAdmin&&!state.knockoutState&&complete.length>0&&<details><summary>Correct completed scores</summary>{complete.map(m=><div key={m.id} className="border rounded p-2">
+  {isAdmin&&!state.knockoutState&&complete.length>0&&<details><summary>Correct completed scores</summary>{complete.map(m=><div key={m.id} className="border rounded p-2">
     <p>{label(m.teamA)} v {label(m.teamB)} · {m.result.scoreA}–{m.result.scoreB}</p>
     <Button onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:m.result.scoreA,b:m.result.scoreB}}))}}>Edit score {m.id}</Button>
     {editing===m.id&&<div className="flex gap-2"><Input aria-label="Corrected A score" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={drafts[m.id]?.a??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],a:e.target.value}}))}/><Input aria-label="Corrected B score" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={drafts[m.id]?.b??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],b:e.target.value}}))}/><Button disabled={busy} onClick={()=>correct(m)}>Confirm correction</Button></div>}
