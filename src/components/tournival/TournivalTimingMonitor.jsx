@@ -1,7 +1,7 @@
 import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {forecastTournivalProgress,tournivalBookingClock} from '@/lib/tournivalTiming';
+import {forecastTournivalProgress,tournivalBookingClock,tournivalForecastDuration} from '@/lib/tournivalTiming';
 import {indexTournivalMatches} from '@/lib/tournivalScheduler';
 
 export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compact=false,tournament,rehearsal=false}) {
@@ -11,14 +11,12 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
  const [wallNow,setNow]=useState(Date.now);
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
  const matches=state?.matches||indexTournivalMatches(state?.rounds||[]);
- const samples=matches.filter(m=>m.status==='completed'&&m.finishedAt>m.startedAt).map(m=>(m.finishedAt-m.startedAt)/60000);
- const duration=state?.matchMinutes||Number(String(state?.matchFormat||'').replace('timed_',''))||18;
- const average=samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:duration;
+ const {minutes:average,timed,actual}=tournivalForecastDuration(state,matches);
  const {now,deadline,bookedStart,bookedEnd}=tournivalBookingClock(tournament,state,wallNow,rehearsal);
  const clockText=ms=>new Date(ms).toLocaleTimeString('en-IE',{timeZone:'Europe/Dublin',hour:'2-digit',minute:'2-digit'});
  let timing;
  try{timing=forecastTournivalProgress({matches,courts:state?.numCourts||4,
-    minutesPerMatch:average,changeoverMinutes:state?.changeoverMinutes??3,
+    minutesPerMatch:average,timed,wallNow,changeoverMinutes:state?.changeoverMinutes??3,
     venueEndAt:deadline,now,actualStartedAt:bookedStart===null?state?.actualStartedAt||'':new Date(bookedStart).toISOString(),
     paused:state?.paused===true});}
  catch(e){return <p role="alert" className="text-xs text-destructive">{e.message}</p>;}
@@ -40,7 +38,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
    <div>Venue remaining<strong className="block">{deadline?Math.max(0,Math.ceil((Date.parse(deadline)-Math.max(now,bookedStart??now))/60000))+' min':'—'}</strong></div>
    <div>Projected finish<strong className="block">{clockText(projected)}</strong></div>
    <div>Time buffer<strong className="block">{buffer===null?'—':buffer+' min'}</strong></div>
-   <div>Average match<strong className="block">{average.toFixed(1)} min {samples.length?'actual':'estimated'}</strong></div>
+   <div>{timed?'Fixed round duration':'Average match'}<strong className="block">{average.toFixed(1)} min {timed?'fixed':actual?'actual':'estimated'}</strong></div>
   </div>
   <p className="text-xs">Elapsed {timing.elapsedMinutes??0} min · Qualification {timing.completed}/{timing.total} · {timing.active} active courts</p>
  </section>;

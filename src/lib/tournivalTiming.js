@@ -6,7 +6,7 @@
 export function forecastTournivalProgress({
  matches = [], courts = 1, minutesPerMatch = 10,
  changeoverMinutes = 3, venueEndAt, now = Date.now(),
- actualStartedAt, paused = false,
+ actualStartedAt, paused = false, timed = false, wallNow = now,
 } = {}) {
  const maxCourts=Number(courts),duration=Number(minutesPerMatch),change=Number(changeoverMinutes);
  if(!Number.isInteger(maxCourts)||maxCourts<1||!Number.isFinite(duration)||duration<=0||
@@ -18,7 +18,7 @@ export function forecastTournivalProgress({
  const total=matches.length;
  const remaining=total-finished;
  const queuedWorkMinutes=waiting.length*(duration+change);
- const playingWorkMinutes=playing.length*duration;
+ const playingWorkMinutes=playing.reduce((sum,m)=>sum+(timed&&Number.isFinite(m.startedAt)?Math.max(0,duration-Math.max(0,wallNow-m.startedAt)/60000):duration),0);
  const residualMinutes=Math.ceil((queuedWorkMinutes+playingWorkMinutes)/maxCourts);
  const atMs=Number(now);
  const forecastAt=new Date(atMs+residualMinutes*60000).toISOString();
@@ -60,4 +60,11 @@ export function tournivalBookingClock(tournament,state,wallNow,rehearsal=false){
  const deadline=bookedEnd??(Number.isFinite(Date.parse(state?.venueEndAt))?Date.parse(state.venueEndAt):fallbackStart===null?null:fallbackStart+(state?.venueMinutes||180)*60000);
  const now=rehearsal&&start!==null&&Number.isFinite(anchor)?start+Math.max(0,wallNow-anchor):wallNow;
  return {now,deadline:deadline===null?null:new Date(deadline).toISOString(),bookedStart:start,bookedEnd};
+}
+
+export function tournivalForecastDuration(state,matches){
+ const timed=/^timed_(10|15)$/.exec(state?.matchFormat||'');
+ if(timed)return {minutes:Number(timed[1]),timed:true,actual:false};
+ const samples=matches.filter(m=>m.status==='completed'&&Number.isFinite(m.startedAt)&&Number.isFinite(m.finishedAt)&&m.finishedAt>m.startedAt).map(m=>(m.finishedAt-m.startedAt)/60000);
+ return {minutes:samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:state?.matchMinutes||18,timed:false,actual:samples.length>0};
 }

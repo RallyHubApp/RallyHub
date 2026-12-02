@@ -15,3 +15,19 @@ for(const courts of [1,2,4,8])for(const playing of [0,1,2,4]){
 assert.equal(forecastTournivalProgress({matches:[],courts:4,now}).remaining,0);
 assert.throws(()=>forecastTournivalProgress({matches:[],courts:0}));
 console.log('TOURNIVAL TIMING GATE PASS: 18 projections, overrun, utilization and input rejection');
+const {tournivalForecastDuration,tournivalBookingClock}=await import('../src/lib/tournivalTiming.js');
+const samples=[{status:'completed',startedAt:now-600000,finishedAt:now-120000}];
+assert.equal(tournivalForecastDuration({matchFormat:'timed_10',matchMinutes:18},samples).minutes,10);
+assert.equal(tournivalForecastDuration({matchFormat:'timed_15'},samples).minutes,15);
+assert.equal(tournivalForecastDuration({matchFormat:'first_11_by1'},samples).minutes,8);
+assert.equal(tournivalForecastDuration({matchFormat:'first_11_by1',matchMinutes:18},[]).minutes,18);
+const event={start_date:'2026-12-07',end_date:'2026-12-07',event_start_time:'19:00',event_end_time:'22:00'};
+const wall=Date.parse('2026-12-07T19:10:00Z');
+const clock=tournivalBookingClock(event,{actualStartedAt:new Date(wall).toISOString()},wall);
+assert.equal((Date.parse(clock.deadline)-clock.now)/60000,170);
+for(const minutes of [10,15]){
+ const matches=[...Array.from({length:4},()=>({status:'playing',startedAt:wall-5*60000})),...Array.from({length:4},()=>({status:'waiting'}))];
+ const result=forecastTournivalProgress({matches,courts:4,minutesPerMatch:minutes,changeoverMinutes:3,timed:true,wallNow:wall,now:clock.now,venueEndAt:clock.deadline});
+ assert.equal(result.estimatedRemainingMinutes,2*minutes-5+3);
+}
+console.log('TIMED FORMAT PASS: fixed 10/15 minutes, points-based averages, active remaining time, changeover and fixed booking deadline');
