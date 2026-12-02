@@ -21,3 +21,10 @@ Status: open; preserve current browser rehearsal until owner finishes. No deploy
 - Distinct stage colour accents for QF, SF, final and third/fourth playoff, separate from active/available/winner status colours. Proposed blue/violet/gold/bronze respectively.
 - Next end-to-end rehearsal must include concurrent hall/live display and personalised player link on mobile and desktop: court calls, opponents/partners, scores, standings, knockout advancement, eliminated players, final podium, refresh/resume, print packs; verify no rehearsal state leaks into live public links or official records.
 - Hall display and player link have not yet been tested by owner in this rehearsal. Provide isolated rehearsal links for next run.
+
+## Additional owner findings — completed knockout rehearsal
+- Replace plain medal list/champions banner with consistent KOTC-style podium: gold centre tallest, silver left intermediate, bronze right lowest; both names fully visible.
+- Distinct stage colour accents for QF, SF, Final and third/fourth playoff, independent of court status colours; proposed blue, violet, gold, bronze.
+- Reuse podium and stage presentation across host and live spectator displays, player links and relevant print packs.
+- Next rehearsal must independently verify live hall/spectator display and personalised player links on mobile and desktop, including qualification allocations, scores, standings, knockout advancement, final medals, correct access and refresh/resume. These were not tested in current rehearsal.
+- Owner screenshot reports gold Brian Moore / Tim Custy, silver Caroline McDonnell / Aine Jones, bronze Margaret Fegan / Raquel McNamara; bronze visible score 11–3. Screenshot evidence only, not independently recomputed.
