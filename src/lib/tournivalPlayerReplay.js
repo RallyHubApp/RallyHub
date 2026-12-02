@@ -13,7 +13,7 @@ export function replayFrames(data){
  const r=original.find(m=>m.id===active.id)?.result;if(!r)throw Error('Complete host rehearsal first');
  const m=matches.find(m=>m.id===active.id);
  matches=recordTournivalResult(matches,{matchId:m.id,expectedRevision:m.revision,idempotencyKey:'replay-'+i,scoreA:r.scoreA,scoreB:r.scoreB},validateTournivalScore).matches;
- snapshot('live',matches,[],'Result confirmed');
+ matches=matches.map(m=>m.status==='completed'?{...m,court:m.completedCourt||m.court}:m);snapshot('live',matches,[],'Result confirmed');
  matches=scheduleTournivalCourts(matches,{courts:data.courts,preferredCourt:active.court}).matches;
  }
  let ks=[];for(const stages of [['QF'],['SF'],['Final','3rd']]){
