@@ -446,9 +446,13 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     setActiveTab('knockout');
   };
 
+  const handleKnockoutStart = async (matchId,court) => {
+    const bracket=state.knockoutState.bracket.map(m=>m.id===matchId&&!m.result&&m.actualMatchStartedAt==null?{...m,court,actualMatchStartedAt:Date.now()}:m);
+    await saveState({...state,knockoutState:{...state.knockoutState,bracket}});
+  };
   const handleKnockoutResult = async (matchId, result) => {
     const bracket = state.knockoutState.bracket.map(m =>
-      m.id === matchId ? { ...m, result } : m
+      m.id === matchId ? { ...m, result, finishedAt:Date.now() } : m
     );
     // Auto-advance: check if stage is complete and generate next stage
     const currentStageMatches = bracket.filter(m => m.stage === state.knockoutState.currentStage);
@@ -658,6 +662,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           knockoutState={state.knockoutState}
           isAdmin={isAdmin}
           onSaveResult={handleKnockoutResult}
+          onStartMatch={handleKnockoutStart}
           matchFormat={state.matchFormat}
         />
       )}
