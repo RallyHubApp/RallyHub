@@ -38,10 +38,10 @@ export default function PublicTournivalHall(){
   return()=>{mounted=false;clearTimeout(timer);};
  },[id,manual]);
  return <main className="min-h-screen bg-background text-foreground p-4">
-  <div className="max-w-5xl mx-auto space-y-4">
-   <RallyHubPublicBrand moduleName="Tournival" pageLabel="Live Hall"/>
+  <div className="max-w-screen-2xl mx-auto space-y-4">
+
    {loading?<p>Loading Live Hall…</p>:view?<TournivalHall tournament={view.event} state={view.state} playerMap={view.playerMap||{}} />:null}
-   {error&&<p className="text-xs text-destructive" role="alert">{error}</p>}
+   {error&&<p className="bg-amber-100 text-amber-950 p-3 font-bold" role="alert">Connection interrupted — showing last confirmed state. {error}</p>}
    <Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setManual(n=>n+1)}}>Refresh confirmed scores</Button>
    <p className="text-xs text-muted-foreground">Read-only spectator view. Only confirmed scores and published sporting details are displayed.</p>
   </div>

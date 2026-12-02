@@ -36,12 +36,12 @@ Deno.serve(async(req)=>{
      courtNumber:c.courtNumber,teamA:c.teamA,teamB:c.teamB
     }))
    })),
-   matches:(state.matches||[]).map((m:any)=>({id:m.id,round:m.round,order:m.order,court:m.court,status:m.status,teamA:m.teamA,teamB:m.teamB})),
+   matches:(state.matches||[]).map((m:any)=>({id:m.id,round:m.round,order:m.order,court:m.court,status:m.status,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,teamA:m.teamA,teamB:m.teamB})),
    results:state.results||{},
    knockoutState:state.knockoutState?{
     currentStage:state.knockoutState.currentStage,
     bracket:(state.knockoutState.bracket||[]).map((m:any)=>({
-     id:m.id,label:m.label,stage:m.stage,pair1:m.pair1,pair2:m.pair2,result:m.result
+     id:m.id,label:m.label,stage:m.stage,court:m.court,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,pair1:m.pair1,pair2:m.pair2,result:m.result
     }))
    }:null
   };
@@ -50,9 +50,10 @@ Deno.serve(async(req)=>{
    tenant_id:tournament.tenant_id
   },'-created_date',500):[];
   const names=Object.fromEntries((players||[]).filter((p:any)=>roster.includes(p.id)).map((p:any)=>[p.id,clean(p.full_name,120)]));
+  const club=tournament.host_club_id?(await base44.asServiceRole.entities.Club.filter({id:tournament.host_club_id,tenant_id:tournament.tenant_id}))[0]:null;
   return Response.json({success:true,revision,
    event:{id:tournament.id,name:clean(tournament.name,180),date:tournament.start_date||'',
-    venue:clean(tournament.location,180),status:tournament.status},
+    venue:clean(tournament.location,180),status:tournament.status,host_club:club?{name:club.name,logo_url:club.logo_url,primary_colour:club.primary_colour,secondary_colour:club.secondary_colour}:null},
    state:publicState,playerMap:names
   });
  }catch(e){

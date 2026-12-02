@@ -123,7 +123,8 @@ Deno.serve(async (req) => {
         const payload=JSON.parse(record.payload_json),state=payload.state;
         if(!state)return Response.json({error:'Start rehearsal first'},{status:409});
         const rows=payload.rows||[],playerMap=Object.fromEntries(rows.map((r:any)=>[r.playerId,r.name]));
-        const event={name:tournament.name+' — REHEARSAL',venue:tournament.location,date:tournament.start_date};
+        const club=tournament.host_club_id?(await base44.asServiceRole.entities.Club.filter({id:tournament.host_club_id,tenant_id:tournament.tenant_id}))[0]:null;
+        const event={name:tournament.name+' — REHEARSAL',venue:tournament.location,date:tournament.start_date,host_club:club?{name:club.name,logo_url:club.logo_url,primary_colour:club.primary_colour,secondary_colour:club.secondary_colour}:null};
         if(body.view==='hall')return Response.json({preview:{tournament:event,state,playerMap}});
         const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
