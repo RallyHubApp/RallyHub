@@ -1,3 +1,4 @@
+import {playerSport} from './playerSport.ts';
 import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} from './rehearsalStorage.ts';
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
@@ -129,10 +130,8 @@ Deno.serve(async (req) => {
         if(body.view==='hall')return Response.json({preview:{tournament:event,state,playerMap}});
         const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
-        const matches=(state.matches||[]).filter((m:any)=>[...m.teamA,...m.teamB].includes(pid)).map((m:any)=>({...m,court:m.court||m.completedCourt}));
-        const knockout=(state.knockoutState?.bracket||[]).filter((m:any)=>[m.pair1?.player1?.id,m.pair1?.player2?.id,m.pair2?.player1?.id,m.pair2?.player2?.id].includes(pid));
-        const finalised=state.status==='Completed'||(state.knockoutState?.bracket?.some((m:any)=>m.stage==='Final'&&m.result)&&state.knockoutState.bracket.every((m:any)=>m.result));
-        return Response.json({preview:{event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:true},displayNames:playerMap,matches,knockout,stage:finalised?'results':state.knockoutState?'knockout':'live',finalised}});
+        const stage=state.status==='Completed'?'results':state.knockoutState?'knockout':'live';
+        return Response.json({preview:{event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:true},displayNames:playerMap,stage,...playerSport(state,stage,pid)}});
       }
       if(action==='rehearsal_load')return Response.json({record:await hydrateRehearsalRecord(record)});
       if(action==='rehearsal_delete'){

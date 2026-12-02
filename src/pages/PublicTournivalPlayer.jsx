@@ -1,3 +1,4 @@
+import PlayerSport from '@/components/tournival/PlayerSport';
 import React,{useEffect,useState,useRef} from 'react';
 import {useParams} from 'react-router-dom';
 import {Button} from '@/components/ui/button';
@@ -23,7 +24,7 @@ export default function PublicTournivalPlayer({previewData=null}){
      if(!mounted)return;
      if(next.error)throw Error(next.error);
      if(!next.unchanged){setData(next);version.current=next.version||null;}failures=0;setError('');setLoading(false);
-     timeout=setTimeout(load,(document.hidden?90000:30000)+Math.floor(Math.random()*8000));
+     timeout=setTimeout(load,(document.hidden?90000:5000)+Math.floor(Math.random()*1000));
     }catch(e){
      if(!mounted)return;
      setError(e?.message||'Cannot retrieve player information');setLoading(false);
@@ -89,32 +90,7 @@ export default function PublicTournivalPlayer({previewData=null}){
     {rawPhone&&<a href={'tel:'+tel} className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold"><Phone className="h-4 w-4"/>Call event organiser: {rawPhone}</a>}
     <p className="text-xs text-muted-foreground">{stageIndex===0?'Your tournament details will appear here when the organiser publishes the next stage. Keep this link for updates.':'Updates will appear here as the event progresses.'}</p>
    </section>}
-   {data.stage==='live'&&<section data-testid="live-match-card" className="glass rounded-xl p-5 space-y-2">
-    {upcoming?.status==='playing'&&upcoming.court>0&&!error?<><h2 className="font-bold text-xl text-green-700" role="status">Proceed to Court {upcoming.court}</h2>
-    <p className="text-sm">Round {upcoming.round} · Match confirmed</p>
-    <p className="font-semibold">Your team: {player.name} (You) &amp; {describeTeams(upcoming)?.partner}</p>
-    <p className="font-semibold">Opponents: {describeTeams(upcoming)?.opponents}</p></>:<><h2 role="status" className="font-bold">Waiting for your next match</h2><p className="text-sm">Remain near the courts. Follow the host's confirmed allocation.</p></>}
-   </section>}
-   {stageIndex>=1&&effectiveTab==="fixtures"&&<section className="glass rounded-xl p-5">
-    <h2 className="font-semibold">Your qualification matches</h2>
-    {data.matches?.length?data.matches.map(m=><div key={m.id} className="border-t border-border py-2 text-sm">
-      Round {m.round} · Court {m.court||'TBC'} · {m.result?`${m.result.scoreA}–${m.result.scoreB}`:m.status||'scheduled'}
-      {describeTeams(m)&&<p className="text-xs text-muted-foreground">Partner: {describeTeams(m).partner} · Opponents: {describeTeams(m).opponents}</p>}
-    </div>):<p className="text-xs">Fixtures will appear after the draw is published.</p>}
-   </section>}
-   {stageIndex>=3&&effectiveTab==="knockout"&&<section className="glass rounded-xl p-5">
-    <h2 className="font-semibold">Knockout and final</h2>
-    {data.knockout?.length?data.knockout.map(m=><p key={m.id} className="text-xs">
-      {m.stage}: {m.result?`${m.result.scoreA}–${m.result.scoreB}`:'Awaiting match'}
-    </p>):<p className="text-xs">Qualifying places and knockout progress will appear here when confirmed.</p>}
-   </section>}
-   {stageIndex>=4&&effectiveTab==="results"&&<section className="glass rounded-xl p-5 space-y-3">
-    <div className="text-center"><Trophy className="mx-auto h-8 w-8 text-amber-500"/><h2 className="font-extrabold text-lg mt-2">My Final Tournament Results</h2>
-     <p className="text-xs text-muted-foreground">Your completed qualification and knockout matches</p></div>
-    {(data.matches||[]).filter(m=>m.result).map(m=><div key={m.id} className="border-t pt-3 text-sm flex justify-between gap-3"><span>Round {m.round} · Court {m.court||'TBC'}</span><strong className="tabular-nums">{m.result.scoreA}–{m.result.scoreB}</strong></div>)}
-    {(data.knockout||[]).map(m=><div key={m.id} className="border-t pt-3 text-sm flex justify-between gap-3"><span>{m.stage}</span><strong>{m.result?m.result.scoreA+'–'+m.result.scoreB:'Awaiting result'}</strong></div>)}
-    {!data.matches?.some(m=>m.result)&&!data.knockout?.some(m=>m.result)&&<p className="text-sm text-muted-foreground">No final results published for your matches.</p>}
-   </section>}
+   {['fixtures','live','knockout','results'].includes(effectiveTab)&&<PlayerSport data={data} tab={effectiveTab} error={error}/>}
    <p className="text-xs text-[#314563]">Personal link — do not share. Updates are read-only and do not affect scores.</p>
    {!previewData&&<Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setRefreshCounter(x=>x+1)}}>Refresh my information</Button>}
   </>}

@@ -1,3 +1,4 @@
+import {playerSport} from './playerSport.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
 const clean=(v:any,max=120)=>String(v??'').trim().slice(0,max);
 async function digest(v:string){
@@ -76,21 +77,7 @@ Deno.serve(async(req)=>{
   },'-created_date',500):[];
   const displayNames=Object.fromEntries((roster||[]).filter((p:any)=>rosterIds.includes(p.id))
     .map((p:any)=>[p.id,clean(p.full_name,120)]));
-  const playerId=registration.player_id;
-  const assigned=(state?.matches||[]).filter((m:any)=>[...(m.teamA||[]),...(m.teamB||[])].includes(playerId));
-  const roundLegacy=(state?.rounds||[]).flatMap((r:any)=>r.courts.map((c:any,i:number)=>({
-   id:`qualification:${r.roundNumber}:${i+1}`,round:r.roundNumber,court:c.courtNumber,
-   teamA:c.teamA,teamB:c.teamB,result:state?.results?.[r.roundNumber]?.[c.courtNumber]||null
-  }))).filter((m:any)=>[...m.teamA,...m.teamB].includes(playerId));
-  const matches=stageIndex>=1?(assigned.length?assigned:roundLegacy):[];
-  const knockout=(stageIndex>=3?state?.knockoutState?.bracket||[]:[]).filter((m:any)=>
-    [m.pair1?.player1?.id,m.pair1?.player2?.id,m.pair2?.player1?.id,m.pair2?.player2?.id].includes(playerId));
-  return Response.json({...receipt,
-   displayNames,
-   matches:matches.map((m:any)=>({id:m.id,round:m.round,court:m.court,status:m.status||'scheduled',
-    teamA:m.teamA,teamB:m.teamB,result:stageIndex>=2?m.result:null})),
-   knockout:knockout.map((m:any)=>({id:m.id,stage:m.stage,result:stageIndex>=3?m.result:null,pair1:m.pair1,pair2:m.pair2})),
-   revision:state?.revision||0,finalised:state?.status==='Completed'});
+  return Response.json({...receipt,displayNames,...playerSport(state,stage,registration.player_id),revision:state?.revision||0});
  }catch(error){console.error('Tournival player portal error',(error as any)?.message||error);
   return Response.json({error:'Unable to retrieve personal tournament information'},{status:500});}
 });
