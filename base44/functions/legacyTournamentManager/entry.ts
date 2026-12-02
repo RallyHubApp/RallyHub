@@ -118,6 +118,20 @@ Deno.serve(async (req) => {
       const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
+      if(action==='rehearsal_preview'){
+        if(!record)return Response.json({error:'No saved rehearsal'},{status:404});
+        const payload=JSON.parse(record.payload_json),state=payload.state;
+        if(!state)return Response.json({error:'Start rehearsal first'},{status:409});
+        const rows=payload.rows||[],playerMap=Object.fromEntries(rows.map((r:any)=>[r.playerId,r.name]));
+        const event={name:tournament.name+' — REHEARSAL',venue:tournament.location,date:tournament.start_date};
+        if(body.view==='hall')return Response.json({preview:{tournament:event,state,playerMap}});
+        const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
+        if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
+        const matches=(state.matches||[]).filter((m:any)=>[...m.teamA,...m.teamB].includes(pid)).map((m:any)=>({...m,court:m.court||m.completedCourt}));
+        const knockout=(state.knockoutState?.bracket||[]).filter((m:any)=>[m.pair1?.player1?.id,m.pair1?.player2?.id,m.pair2?.player1?.id,m.pair2?.player2?.id].includes(pid));
+        const finalised=state.status==='Completed'||(state.knockoutState?.bracket?.some((m:any)=>m.stage==='Final'&&m.result)&&state.knockoutState.bracket.every((m:any)=>m.result));
+        return Response.json({preview:{event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:true},displayNames:playerMap,matches,knockout,stage:finalised?'results':state.knockoutState?'knockout':'live',finalised}});
+      }
       if(action==='rehearsal_load')return Response.json({record:record||null});
       if(action==='rehearsal_delete'){
         if(record)await store.delete(record.id);

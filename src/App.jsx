@@ -53,6 +53,7 @@ const PublicInterclubParticipantResult = lazy(() => import('@/pages/PublicInterc
 const PublicClubChallengeVote = lazy(() => import('@/pages/PublicClubChallengeVote'));
 const PublicClubChallengeShowcaseScorer = lazy(() => import('@/pages/PublicClubChallengeShowcaseScorer'));
 const PublicInterclubRegistration = lazy(() => import('@/pages/PublicInterclubRegistration'));
+const TournivalRehearsalPreview = lazy(() => import('@/pages/TournivalRehearsalPreview'));
 const PublicTournivalRegistration = lazy(() => import('@/pages/PublicTournivalRegistration'));
 const PublicTournivalPlayer = lazy(() => import('@/pages/PublicTournivalPlayer'));
 const PublicTournivalHall = lazy(() => import('@/pages/PublicTournivalHall'));
@@ -317,6 +318,7 @@ function App() {
             <Route path="/:slug/:id" element={<PublicTournament />} />
             <Route path="/t/:id" element={<PublicTournament />} />
             <Route path="/club-challenge/register/:token" element={<PublicInterclubRegistration />} />
+            <Route path="/tournival/rehearsal/:id/:view/:playerId?" element={<TournivalRehearsalPreview />} />
             <Route path="/tournival/register/:token" element={<PublicTournivalRegistration />} />
             <Route path="/tournival/player/:token" element={<PublicTournivalPlayer />} />
             <Route path="/tournival/live/:id" element={<PublicTournivalHall />} />

@@ -31,8 +31,8 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 8);
   const [venueMinutes, setVenueMinutes] = useState(existingState?.venueMinutes || eventVenueMinutes(tournament));
-  const [matchMinutes, setMatchMinutes] = useState(existingState?.matchMinutes ?? 18);
-  const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 3);
+  const [matchMinutes, setMatchMinutes] = useState(existingState?.matchMinutes ?? 15);
+  const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 2);
   const [matchFormat, setMatchFormat] = useState(existingState?.matchFormat || 'first_11_by1');
   const [duprEnabled, setDuprEnabled] = useState(existingState?.duprEnabled===true);
   const draftKey='rallyhub:seed:'+(rehearsal?'rehearsal:'+tournament.rehearsalEventId:'live:'+tournament.id);
