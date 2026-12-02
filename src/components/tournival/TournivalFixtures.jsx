@@ -5,6 +5,7 @@ import { RefreshCw, AlertTriangle, CheckCircle, Users, ChevronDown, ChevronUp } 
 import { cn } from '@/lib/utils';
 import { checkFairness } from '@/lib/tournivalEngine';
 import { motion } from 'framer-motion';
+import {indexTournivalMatches,scheduleTournivalCourts,qualificationQueue} from '@/lib/tournivalScheduler';
 
 export function FairnessAlert({ issues, playerMap }) {
   const [open, setOpen] = useState(false);
@@ -38,15 +39,16 @@ export function FairnessAlert({ issues, playerMap }) {
           {issues.length > 10 && <p className="text-[10px] text-muted-foreground">…and {issues.length - 10} more</p>}
         </div>
       )}
+      </>}
     </div>
   );
 }
 
-function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onReplacePlayer, dynamic }) {
+function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onReplacePlayer, dynamic, heading }) {
   return (
     <div className="glass rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-foreground">{dynamic ? 'Match' : 'Court'} {court.courtNumber}</span>
+        <span className="text-xs font-bold text-foreground">{heading || ((dynamic ? 'Match ' : 'Court ') + court.courtNumber)}</span>
         <Badge variant="outline" className="text-[10px]">Round {roundNumber}</Badge>
       </div>
 
@@ -86,9 +88,12 @@ function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onRe
 }
 
 /** @param {any} props */
-export default function TournivalFixtures({ rounds, playerMap, onReshuffle, reshuffling, isAdmin, onReplacePlayer, editingPlayerId, seedOrderLocked, hideFairness, dynamic }) {
+export default function TournivalFixtures({ rounds, playerMap, onReshuffle, reshuffling, isAdmin, onReplacePlayer, editingPlayerId, seedOrderLocked, hideFairness, dynamic, numCourts=4, matches, unavailable=[], restUntil={} }) {
   const [showAll, setShowAll] = useState(false);
   const issues = checkFairness(rounds);
+  const projected = dynamic ? (matches?.length ? matches : scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:Number(numCourts)}).matches) : [];
+  const active = projected.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
+  const queue = qualificationQueue(projected,{unavailable,restUntil});
   const displayRounds = showAll ? rounds : rounds.slice(0, 1);
 
   return (
@@ -107,6 +112,13 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
         <FairnessAlert issues={issues} playerMap={playerMap} />
       </div>}
 
+      {dynamic && <section className="space-y-3">
+        <h3 className="font-semibold">{matches?.length ? 'Current courts' : 'Opening court allocation preview'} · {numCourts} courts</h3>
+        <div className="grid sm:grid-cols-2 gap-3">{Array.from({length:Number(numCourts)},(_,i)=>{const m=active.find(x=>x.court===i+1);return m?<FixtureCourtCard key={i} court={m} heading={'Court '+(i+1)} roundNumber={m.round} playerMap={playerMap}/>:<div key={i} className="glass rounded-xl p-4">Court {i+1} · Available</div>})}</div>
+        <h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
+        {queue.map(m=><div key={m.id} className="border rounded-lg p-3 text-sm"><strong>Round {m.round} · Match {m.order+1}</strong> · {m.ready?'Ready to go':'Waiting for players'}<p>{m.teamA.map(id=>playerMap[id]||id).join(' & ')} v {m.teamB.map(id=>playerMap[id]||id).join(' & ')}</p></div>)}
+      </section>}
+      {!dynamic && <>
       {/* Rounds */}
       {displayRounds.map(round => (
         <motion.div key={round.roundNumber} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
@@ -143,6 +155,7 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
           {showAll ? <><ChevronUp className="w-3.5 h-3.5" /> Show less</> : <><ChevronDown className="w-3.5 h-3.5" /> Show all {rounds.length} rounds</>}
         </Button>
       )}
+      </>}
     </div>
   );
 }

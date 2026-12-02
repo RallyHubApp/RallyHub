@@ -26,7 +26,8 @@ const MATCH_FORMATS = [
 ];
 
 export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false, duprDisabled=false }) {
-  const [numCourts, setNumCourts] = useState(existingState?.numCourts || tournament.kotc_num_courts || 4);
+  const courtMax = /doora[\s-]*barefield/i.test(tournament.location||'') ? 4 : 8;
+  const [numCourts, setNumCourts] = useState(Math.min(courtMax,existingState?.numCourts || tournament.kotc_num_courts || 4));
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 8);
   const [venueMinutes, setVenueMinutes] = useState(existingState?.venueMinutes || eventVenueMinutes(tournament));
@@ -289,9 +290,9 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
           <div>
             <Label className="text-xs text-muted-foreground">Number of Courts</Label>
             <Input
-              type="number" min={1} max={8}
+              type="number" min={1} max={courtMax}
               value={numCourts}
-              onChange={e => setNumCourts(Math.max(1, Math.min(8, Number(e.target.value))))}
+              onChange={e => setNumCourts(Math.max(1, Math.min(courtMax, Number(e.target.value))))}
               className="mt-1 bg-secondary border-border"
             />
           </div>
@@ -396,7 +397,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
               <p className="text-xs text-muted-foreground">Preview uses the confirmed seed order below.</p>
             </div>
           </div>
-          <TournivalFixtures rounds={previewRounds} playerMap={previewMap} isAdmin={false} />
+          <TournivalFixtures rounds={previewRounds} playerMap={previewMap} isAdmin={false} dynamic numCourts={numCourts} />
         </div>
       )}
 

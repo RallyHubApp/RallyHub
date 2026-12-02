@@ -30,7 +30,7 @@ import TournivalDuprReview from './TournivalDuprReview';
 import TournivalAnnouncements from './TournivalAnnouncements';
 import TournivalTimingMonitor from './TournivalTimingMonitor';
 import TournivalStatistics from './TournivalStatistics';
-import { indexTournivalMatches } from '@/lib/tournivalScheduler';
+import { indexTournivalMatches, scheduleTournivalCourts } from '@/lib/tournivalScheduler';
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
 
 const TABS = [
@@ -312,6 +312,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleStart = async ({ numCourts, numRounds, matchFormat, duprEnabled, knockoutPairs, seedOrder, venueMinutes, matchMinutes, changeoverMinutes }) => {
+    if (/doora[\s-]*barefield/i.test(tournament.location||'') && numCourts>4) throw Error('St Joseph’s Doora-Barefield has four courts maximum');
     const playerIds = seedOrder?.length ? seedOrder : players.map(p => p.id);
     const rounds = generateQualificationFixtures(playerIds, numCourts, numRounds);
     const newState = {
@@ -328,7 +329,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       venueMinutes, matchMinutes, changeoverMinutes,
       rounds,
       actualStartedAt:new Date().toISOString(),
-      matches: indexTournivalMatches(rounds),
+      matches: scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:numCourts}).matches,
       results: {},
       currentRound: 1,
       status: 'In Progress',
@@ -577,7 +578,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           onReshuffle={handleReshuffle}
           isAdmin={isAdmin}
           seedOrderLocked={seedOrderLocked}
-          hideFairness dynamic={!!state.qualificationGames}
+          hideFairness dynamic={!!state.qualificationGames || !!state.matches?.length} numCourts={state.numCourts} matches={state.matches} unavailable={state.unavailablePlayerIds} restUntil={state.restUntil}
         />
       )}
 
