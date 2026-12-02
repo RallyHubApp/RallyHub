@@ -26,6 +26,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  const queue=qualificationQueue(matches,{unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}});
  const recommended=queue.find(m=>m.ready);
  const format=state.matchFormat||'first_11_by1';
+ const acceptScore=value=>/^\d{0,2}$/.test(value)&&(value===''||Number(value)<=(format==='first_11_by1'?11:99));
  const apply=async makeNext=>{
    if(busyRef.current)return;
    busyRef.current=true;setBusy(true);setError('');
@@ -98,7 +99,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
       <div className="p-3 space-y-2">
       {['A','B'].map(side=>{const key=side.toLowerCase(),wins=winner===side;return <div key={side} className={'grid grid-cols-[minmax(0,1fr)_72px] gap-3 items-center rounded-lg p-2 border '+(wins?'border-green-500/50 bg-green-500/10':'border-transparent')}>
         <div><p className="text-xs uppercase text-muted-foreground flex items-center gap-1">{wins&&<Trophy className="w-4 h-4 text-green-700"/>}Team {side}{wins?' — WINNERS':''}</p>{match['team'+side].map(id=><p key={id} className={'text-base font-bold break-words '+(wins?'text-green-700 dark:text-green-300':'')}>{playerMap[id]||id}</p>)}</div>
-        {isAdmin&&started&&<Input aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" type="number" inputMode="numeric" min="0" value={d[key]??''} disabled={busy} onChange={e=>setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:e.target.value}}))}/>}
+        {isAdmin&&started&&<Input aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={d[key]??''} disabled={busy} onChange={e=>acceptScore(e.target.value)&&setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:e.target.value}}))}/>}
       </div>})}
       {winner&&<div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center text-sm font-bold text-green-700 dark:text-green-300">Winner preview · {label(match['team'+winner])} win {Math.max(Number(d.a),Number(d.b))}–{Math.min(Number(d.a),Number(d.b))}</div>}
       {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||!valid}>Save Score &amp; End Match</Button>:<Button className="w-full min-h-12" disabled={busy} onClick={()=>apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
@@ -109,7 +110,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
   {state.rehearsal&&isAdmin&&!state.knockoutState&&complete.length>0&&<details><summary>Correct completed scores</summary>{complete.map(m=><div key={m.id} className="border rounded p-2">
     <p>{label(m.teamA)} v {label(m.teamB)} · {m.result.scoreA}–{m.result.scoreB}</p>
     <Button onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:m.result.scoreA,b:m.result.scoreB}}))}}>Edit score {m.id}</Button>
-    {editing===m.id&&<div className="flex gap-2"><Input aria-label="Corrected A score" type="number" value={drafts[m.id]?.a??''} onChange={e=>setDrafts(d=>({...d,[m.id]:{...d[m.id],a:e.target.value}}))}/><Input aria-label="Corrected B score" type="number" value={drafts[m.id]?.b??''} onChange={e=>setDrafts(d=>({...d,[m.id]:{...d[m.id],b:e.target.value}}))}/><Button disabled={busy} onClick={()=>correct(m)}>Confirm correction</Button></div>}
+    {editing===m.id&&<div className="flex gap-2"><Input aria-label="Corrected A score" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={drafts[m.id]?.a??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],a:e.target.value}}))}/><Input aria-label="Corrected B score" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={drafts[m.id]?.b??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],b:e.target.value}}))}/><Button disabled={busy} onClick={()=>correct(m)}>Confirm correction</Button></div>}
   </div>)}</details>}
   {queue.length>0&&<section aria-live="polite" className="space-y-2"><h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
    {queue.map(m=><div key={m.id} data-testid="upcoming-match" className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
