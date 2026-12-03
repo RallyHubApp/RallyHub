@@ -194,6 +194,10 @@ function createModel() {
     }
 
     if (name === 'kotcCommand' || name === 'startKotcRound' || name === 'saveKotcScore' || name === 'prepareKotcNextRound') {
+      if(body.commandType==='update_prestart_scoring_mode'){
+        if(currentRound()?.status!=='proposed'||model.session.current_round_number!==1||body.expectedSessionRevision!==model.session.revision)return {success:false,error:'Invalid prestart change'};
+        Object.assign(model.session,{scoring_mode:body.scoringMode,score_target:body.scoringMode==='first_court_to_target'?11:null,win_by_two:false,revision:model.session.revision+1});return {success:true,session:model.session};
+      }
       if (body.commandType === 'end_first_court_round') {
         if(model.session.scoring_mode!=='first_court_to_target')return {success:false,error:'Wrong scoring mode'};
         model.session.timer_state_json=JSON.stringify({firstCourtCalledRoundId:currentRound().id,firstCourtCalledAt:new Date().toISOString()});
@@ -735,3 +739,11 @@ test('Preset Finish: host saves two timed layouts, activates preset and preserve
  await expect(page.getByText('Silver')).toBeVisible();
  await expect(page.getByText('Bronze')).toBeVisible();
  });
+
+test('Save scoring format before start and retain after reload',async({page})=>{
+ const model=createModel();await installMockBackend(page,model);await page.goto('/e2e/kotcHarness.html');await page.getByTestId('kotc-create-session').click();await expect(page.getByTestId('kotc-round-editor')).toBeVisible();
+ for(const [label,mode] of [['First to 11 · All Stop','first_court_to_target'],['Timed','timed'],['First to 11 · All Stop','first_court_to_target']]){
+ await page.getByTestId('kotc-prestart-scoring-mode').getByRole('button',{name:label,exact:true}).click();await page.getByTestId('kotc-save-scoring-mode').click();await expect(page.getByTestId('kotc-save-scoring-mode')).toHaveText('Scoring format saved');expect(model.session.scoring_mode).toBe(mode);expect(model.rounds[0].status).toBe('proposed');await page.reload();await expect(page.getByTestId('kotc-save-scoring-mode')).toBeDisabled();expect(model.session.scoring_mode).toBe(mode);
+ }
+ await page.getByTestId('kotc-start-round').click();await expect(page.getByText('Round 1 — LIVE')).toBeVisible();expect(model.session.scoring_mode).toBe('first_court_to_target');
+});
