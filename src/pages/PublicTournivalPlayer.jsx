@@ -11,6 +11,8 @@ export default function PublicTournivalPlayer({previewData=null}){
  const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false);
  const [refreshCounter,setRefreshCounter]=useState(0);
  const [activeTab,setActiveTab]=useState('registration');
+ const lastStage=useRef(null);
+ useEffect(()=>{const stage=data?.stage;if(stage&&stage!==lastStage.current){lastStage.current=stage;setActiveTab(stage==='knockout'?'live':stage);}},[data?.stage]);
  useEffect(()=>{
   if(previewData){setData(previewData);setLoading(false);return;}
   let mounted=true,timeout,failures=0;
@@ -57,8 +59,8 @@ export default function PublicTournivalPlayer({previewData=null}){
  return <BrandedPlayerFrame event={data?.event} stage={data?.stage||'registration'} activeTab={effectiveTab} onTab={setActiveTab}>
   {error&&<p role="alert" className="text-amber-600">Updates delayed. {data?'Last confirmed information shown; follow host instructions.':error}</p>}
   {loading?<p>Loading your tournament…</p>:data&&<>
-   <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2">
-    <span className="text-xs font-extrabold tracking-wider text-blue-800">PLAYER VIEW · PERSONAL LINK</span>
+   <div className="flex flex-wrap justify-between gap-1 px-1 py-1">
+    <span className="text-xs font-extrabold tracking-wider text-blue-800">PERSONAL LINK</span>
     <span className="text-xs text-[#314563]">{data.finalised?'Tournament completed':'Read-only tournament updates'}</span>
    </div>
    {effectiveTab==="registration"&&<section className="glass rounded-xl p-5"><h1 className="text-xl font-bold">{data.event.name}</h1>
