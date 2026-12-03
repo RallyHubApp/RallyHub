@@ -52,7 +52,21 @@ export default function PublicTournivalHost(){
   }finally{busyRef.current=false;setBusy(false);}
  };
  const state=snapshot?.state,playerMap=snapshot?.playerMap||{},event=snapshot?.event||{};
- const knockout=async(kind,matchId,details)=>{if(busyRef.current)throw Error('Save in progress');busyRef.current=true;setBusy(true);try{await reliableTournivalSave(invoke,{action:'knockout',kind,matchId,...details,expectedRevision:state.revision||0,operationId:crypto.randomUUID()});await refresh();}catch(e){await refresh().catch(()=>{});throw e;}finally{busyRef.current=false;setBusy(false);}};
+ const knockout=async(kind,matchId,details)=>{
+ if(busyRef.current)throw Error('Save in progress');busyRef.current=true;setBusy(true);
+ const operationId=crypto.randomUUID();
+ try{
+ for(let attempt=0;attempt<5;attempt++){
+ const current=snapshotRef.current.state;
+ try{await reliableTournivalSave(invoke,{action:'knockout',kind,matchId,...details,expectedRevision:current.revision||0,operationId});await refresh();return;}
+ catch(e){const status=e.response?.status||e.status;const latest=await refresh();const m=latest.state.knockoutState?.bracket.find(x=>x.id===matchId);
+ if(latest.state.lastOperationId===operationId||latest.state.refereeOperations?.includes(operationId))return;
+ if(status!==409||!['claim','release','point','undo','confirm'].includes(kind)||!m||m.result||(m.refereeScore?.revision||0)!==details.matchRevision||attempt===4)throw e;
+ }
+ }
+ }finally{busyRef.current=false;setBusy(false);}
+ };
+
  const views=[
   ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']

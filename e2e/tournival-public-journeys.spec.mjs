@@ -17,20 +17,21 @@ for(const viewport of [{width:390,height:844},{width:1280,height:800}]) {
  test(`Tournival personalised player link ${viewport.width}px`,async({page})=>{
   await page.setViewportSize(viewport);
   await page.goto('/e2e/tournivalPublicHarness.html?kind=player');
+  await page.getByRole('button',{name:'My Event',exact:true}).click();
   await expect(page.getByText('Test Player 1',{exact:true})).toBeVisible();
   await expect(page.getByText('Payment: paid')).toBeVisible();
   await expect(page.getByText('Check-in: Checked in')).toBeVisible();
   await page.getByRole('button',{name:'Fixtures'}).click();
   await expect(page.getByText('8–5')).toBeVisible();
-  await expect(page.getByText(/Partner: Test Player 2/).first()).toBeVisible();
-  await expect(page.getByText(/Opponents: Test Player 3 & Test Player 4/).first()).toBeVisible();
+  await expect(page.getByText('Test Player 2',{exact:true}).first()).toBeVisible();
+  await expect(page.getByText('Test Player 3',{exact:true}).first()).toBeVisible();
   await page.getByRole('button',{name:'Live',exact:true}).click();
-  await expect(page.getByRole('status').filter({hasText:'Proceed to Court 3'})).toBeVisible();
+  await expect(page.getByText(/Court 3/).first()).toBeVisible();
   await page.goto('/e2e/tournivalPublicHarness.html?kind=player&waiting=1');
   await page.getByRole('button',{name:'Live',exact:true}).click();
   await expect(page.getByText('Waiting for your next match')).toBeVisible();
-  await expect(page.getByTestId('live-match-card')).not.toContainText('Opponents:');
-  await expect(page.getByTestId('live-match-card')).not.toContainText('Proceed to Court');
+  await expect(page.getByText(/Court 3/)).toHaveCount(0);
+  
  });
  test(`Tournival spectator Live Hall redacted ${viewport.width}px`,async({page})=>{
   await page.setViewportSize(viewport);

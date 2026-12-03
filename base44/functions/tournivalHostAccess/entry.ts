@@ -54,7 +54,7 @@ Deno.serve(async(req)=>{
   const operationId=clean(body.operationId,120);
   if(!operationId||!Number.isInteger(expectedRevision)||expectedRevision<0)
    return Response.json({error:'Expected revision and operation ID required'},{status:400});
-  if(state.lastOperationId===operationId)return Response.json({success:true,duplicate:true,revision:state.revision||0});
+  if((state.lastOperationId===operationId||state.refereeOperations?.includes(operationId)))return Response.json({success:true,duplicate:true,revision:state.revision||0});
   if(Number(state.revision||0)!==expectedRevision)
    return Response.json({error:'Host state changed; refresh and review before retry',revision:state.revision||0},{status:409});
   let next:any;
@@ -92,6 +92,7 @@ Deno.serve(async(req)=>{
   }
   next.revision=expectedRevision+1;
   next.lastOperationId=operationId;
+  next.refereeOperations=action==='knockout'?[...(state.refereeOperations||[]),operationId].slice(-512):state.refereeOperations||[];
   // Atomic compare-and-swap: reject contenders who read the same prior revision.
   // Base44 updateMany applies the filter and $set in one database operation.
   const save=await base44.asServiceRole.entities.TournivalSession.updateMany({
