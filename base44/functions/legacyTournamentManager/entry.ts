@@ -360,6 +360,34 @@ Deno.serve(async (req) => {
       return Response.json({success:true,personalPath:'/tournival/player/'+token});
       } finally { await e.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id,tournival_registration_lock:lockId},{$set:{tournival_registration_lock:null}}); }
     }
+    if(action==='tournival_recover_unbilled'){
+      if(user.role!=='admin'||String(tournament.format).toLowerCase()!=='tournival'||tournament.status!=='Registration Open')return Response.json({error:'Not authorised'},{status:403});
+      const e=base44.asServiceRole.entities, fee=Number(tournament.event_fee_amount), currency=tournament.event_currency||'EUR';
+      const fail=(error:string)=>Response.json({error},{status:409});
+      if(!Number.isFinite(fee)||fee<=0)return fail('Invalid event fee');
+      const lockId=crypto.randomUUID();
+      const lock=await e.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id,tournival_registration_lock:null},{$set:{tournival_registration_lock:lockId}});
+      if(lock.updated!==1)return fail('Registration busy');
+      try{
+        const row=(await e.TournivalRegistration.filter({id:clean(body.registrationId,120),tenant_id:tournament.tenant_id,tournament_id:tournament.id}))[0];
+        if(!row||row.rehearsal||row.checked_in_at||row.registration_status!=='confirmed'||row.payment_status!=='not_required'||row.amount_due!==0||row.payment_reference||row.payment_record_id)return fail('Not an unbilled registration');
+        const prior=await e.PaymentRecord.filter({tenant_id:row.tenant_id,purpose_id:row.id,payment_type:'tournival_registration'});
+        if(prior.length)return fail('Existing payment requires reconciliation');
+        const person=(await e.Person.filter({tenant_id:row.tenant_id,primary_email:String(row.email||'').trim().toLowerCase()}))[0];
+        const gateway=(await e.PaymentGatewayAccount.filter({tenant_id:row.tenant_id,club_id:row.club_id,provider:'sumup',status:'connected',is_default:true}))[0];
+        const account=gateway?{provider:'sumup',merchantAccountId:gateway.merchant_account_id,credentialSecretName:gateway.credential_reference||'SUMUP_API_KEY',connectionMode:gateway.connection_mode||'api_key'}:null;
+        if(!person||!account||!providerConfigured('sumup',account))return fail('Payment identity or gateway unavailable');
+        const reference='RH-TRN-'+row.id;
+        const payment=await e.PaymentRecord.create({tenant_id:row.tenant_id,club_id:row.club_id,person_id:person.id,purpose_type:'event',purpose_id:row.id,payment_type:'tournival_registration',amount:fee,currency,provider:'sumup',payment_method:'online',payment_status:'pending',provider_payment_reference:reference,provider_account_id:account.merchantAccountId});
+        const checkout=await createCheckout({provider:'sumup',account,amount:fee,currency,reference,description:'Tournival: '+clean(tournament.name,75),redirectUrl:'https://rallyhub.ie',returnUrl:'https://rallyhub.ie/api/apps/6a01dc00702b7dd2a2978c28/functions/paymentGatewayWebhook?provider=sumup'});
+        await e.PaymentRecord.update(payment.id,{provider_checkout_id:checkout.checkoutId,provider_checkout_url:checkout.checkoutUrl,provider_status:checkout.providerStatus,provider_account_id:checkout.merchantAccountId});
+        const changed=await e.TournivalRegistration.updateMany({id:row.id,tenant_id:row.tenant_id,registration_status:'confirmed',payment_status:'not_required',amount_due:0},{$set:{registration_status:'pending_payment',payment_status:'pending',amount_due:fee,currency,payment_record_id:payment.id,confirmed_at:null}});
+        if(changed.updated!==1)return fail('Checkout created; registration requires reconciliation');
+        await e.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id},{$pull:{player_ids:row.player_id}});
+        await audit(base44,user,tournament,'tournival_unbilled_recovered',{registrationId:row.id,paymentId:payment.id,amount:fee});
+        return Response.json({success:true,amount:fee,paymentId:payment.id});
+      }finally{await e.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id,tournival_registration_lock:lockId},{$set:{tournival_registration_lock:null}});}
+    }
     if (action === 'tournival_payment_reminder') {
       if(String(tournament.format).toLowerCase()!=='tournival')return Response.json({error:'Not a Tournival'},{status:400});
       const e=base44.asServiceRole.entities;
