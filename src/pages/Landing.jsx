@@ -75,7 +75,7 @@ export default function Landing() {
   const { isAuthenticated, isLoadingAuth } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [footerImageReady, setFooterImageReady] = useState(false);
-  const loginTarget = isAuthenticated ? '/app' : '/login?returnTo=%2F';
+  const loginTarget = isAuthenticated ? '/app' : '/login';
 
   const structuredData = [
     {

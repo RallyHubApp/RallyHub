@@ -11,7 +11,7 @@ import GoogleIcon from "@/components/GoogleIcon";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
 export default function Login() {
-  const returnTo = safeReturnTo();
+  const returnTo = safeReturnTo("/app");
   const params = new URLSearchParams(window.location.search);
   const directoryMode = params.get('mode') === 'directory' || returnTo.startsWith('/directory');
   const authParams = new URLSearchParams();
