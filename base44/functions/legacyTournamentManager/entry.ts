@@ -406,7 +406,7 @@ Deno.serve(async (req) => {
       const registrations=await base44.asServiceRole.entities.TournivalRegistration.filter({
         tournament_id:tournament.id,tenant_id:tournament.tenant_id
       },'-registered_at',500);
-      return Response.json({success:true,registrations:(registrations||[]).map((r:any)=>({
+      return Response.json({success:true,capacity:Number(tournament.max_players||32),registrations:(registrations||[]).map((r:any)=>({
         id:r.id,playerId:r.player_id,name:r.full_name,email:r.email,mobile:r.mobile,
         status:r.registration_status,paymentStatus:r.payment_status,
         paymentReference:r.payment_reference,amountDue:r.amount_due,waitlistPosition:r.waitlist_position||null,

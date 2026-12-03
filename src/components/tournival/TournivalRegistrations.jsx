@@ -10,6 +10,7 @@ import PublicTournivalPlayer from '@/pages/PublicTournivalPlayer';
 export default function TournivalRegistrations({tournament,isAdmin}) {
  const [rows,setRows]=useState([]),[loading,setLoading]=useState(true),[working,setWorking]=useState(null),[error,setError]=useState('');
  const queryClient=useQueryClient();
+ const [capacity,setCapacity]=useState(null);
  const checkInBusy=useRef(false);
  const [adding,setAdding]=useState(false),[search,setSearch]=useState(''),[choices,setChoices]=useState([]),[selected,setSelected]=useState(''),[personalPath,setPersonalPath]=useState('');
  const [transfer,setTransfer]=useState(null),[targets,setTargets]=useState([]),[destination,setDestination]=useState('');
@@ -28,6 +29,7 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
    setLoading(true);setError('');
    const data=await invoke({action:'tournival_registrations'});
    setRows(data.registrations||[]);
+   setCapacity(Number.isInteger(data.capacity)&&data.capacity>0?data.capacity:null);
   }catch(e){setError(e.message||'Cannot load registrations');}
   finally{setLoading(false);}
  },[invoke]);
@@ -96,7 +98,7 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
   {adding&&<div className="border rounded-lg p-3 space-y-2"><label>Search existing player<input className="block border rounded p-2 w-full" value={search} onChange={e=>setSearch(e.target.value)}/></label><Button onClick={find} disabled={search.trim().length<2}>Search</Button><select className="block border rounded p-2 w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select player</option>{choices.map(p=><option key={p.id} value={p.id}>{personDisplayName(p.name)} — {p.email}</option>)}</select><p className="text-sm">Complimentary — no payment required</p><Button disabled={!selected||!!working} onClick={add}>Confirm registration</Button></div>}
   {transfer&&<div className="border rounded-lg p-3 space-y-2"><strong>Transfer {personDisplayName(transfer.name)}</strong><p className="text-sm">Original payment and personal link retained. No additional payment.</p><select className="block border rounded p-2 w-full" value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Select destination</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name} — {t.date} {t.time} ({t.available} places)</option>)}</select>{!targets.length&&<p>No eligible destination with available places.</p>}<Button disabled={!destination||!!working} onClick={confirmTransfer}>Confirm transfer</Button> <Button variant="outline" disabled={!!working} onClick={()=>setTransfer(null)}>Cancel</Button></div>}
   {personalPath&&<p>Personal player link: <a className="underline" href={personalPath}>Open player page</a> <Button variant="outline" onClick={()=>navigator.clipboard.writeText(window.location.origin+personalPath)}>Copy link</Button></p>}
-  {!loading&&!error&&(()=>{const active=rows.filter(r=>['confirmed','pending_payment'].includes(r.status)),cap=tournament.max_players||32;return <div className="space-y-2"><strong>{active.length}/{cap} registered · {Math.max(0,cap-active.length)} places left</strong><progress className="w-full" value={active.length} max={cap}/><div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">{[['Paid',active.filter(r=>r.paymentStatus==='paid').length],['Complimentary',active.filter(r=>r.paymentReference==='manual:complimentary').length],['Awaiting payment',active.filter(r=>r.status==='pending_payment').length],['Checked in',active.filter(r=>r.checkedIn).length],['Waitlist',rows.filter(r=>r.status==='waitlisted').length]].map(([label,n])=><div className="border rounded p-2" key={label}>{label}: <strong>{n}</strong></div>)}</div></div>})()}
+  {!loading&&!error&&(()=>{const active=rows.filter(r=>['confirmed','pending_payment'].includes(r.status)),cap=capacity??(tournament.max_players||32);return <div className="space-y-2"><strong>{active.length}/{cap} registered · {Math.max(0,cap-active.length)} places left</strong><progress className="w-full" value={active.length} max={cap}/><div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">{[['Paid',active.filter(r=>r.paymentStatus==='paid').length],['Complimentary',active.filter(r=>r.paymentReference==='manual:complimentary').length],['Awaiting payment',active.filter(r=>r.status==='pending_payment').length],['Checked in',active.filter(r=>r.checkedIn).length],['Waitlist',rows.filter(r=>r.status==='waitlisted').length]].map(([label,n])=><div className="border rounded p-2" key={label}>{label}: <strong>{n}</strong></div>)}</div></div>})()}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {loading?<p className="text-xs">Loading registrations…</p>:
    <div className="space-y-2">
