@@ -124,6 +124,7 @@ Deno.serve(async (req) => {
       try{
         const pool=prizePool(state);
         if(body.prizeAction==='read')return Response.json({pool,draw:state.spotPrize||{excluded:[],winners:[]},revision:row[field]});
+        if(body.prizeAction==='draw'&&body.operationId&&state.spotPrize?.winners?.some((w:any)=>w.operationId===body.operationId))return Response.json({pool,draw:state.spotPrize,revision:row[field],duplicate:true});
         if(Number(body.expectedRevision)!==Number(row[field]))return Response.json({error:'Draw changed; refresh before retrying'},{status:409});
         const draw=nextPrize(state,{action:body.prizeAction,excluded:body.excluded,operationId:clean(body.operationId,120)});
         const next={...state,spotPrize:draw};

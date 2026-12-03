@@ -6,7 +6,22 @@ export function knockoutOperation(state:any,body:any,actor:string){
  if(body.kind==='start'){
  const court=Number(body.court);if(!Number.isInteger(court)||court<1||court>state.numCourts||m.actualMatchStartedAt||bracket.some((x:any)=>x.id!==m.id&&!x.result&&x.court===court&&x.actualMatchStartedAt))throw Error('Court unavailable');
  m.court=court;m.actualMatchStartedAt=now;
+ }else if(['claim','release','point','undo','confirm'].includes(body.kind)){
+ if(!['Final','3rd'].includes(m.stage)||!m.actualMatchStartedAt)throw Error('Start medal match first');
+ const r=m.refereeScore||{scoreA:0,scoreB:0,revision:0,history:[]};
+ if(Number(body.matchRevision)!==r.revision)throw Error('Referee score changed; refresh');
+ if(body.kind==='claim'){if(r.actor&&r.actor!==actor)throw Error('Another referee is assigned');r.actor=actor;}
+ else {
+ if(r.actor!==actor)throw Error('Claim referee duty first');
+ if(body.kind==='release')r.actor=null;
+ if(body.kind==='point'){if(!['A','B'].includes(body.side))throw Error('Invalid side');const hi=Math.max(r.scoreA,r.scoreB),lo=Math.min(r.scoreA,r.scoreB),by2=state.knockoutMatchFormat==='first_11_by2';if(hi>=11&&hi-lo>=(by2?2:1))throw Error('Winning score reached; confirm or undo');r.history.push(body.side);r['score'+body.side]++;}
+ if(body.kind==='undo'){const side=r.history.pop();if(!side)throw Error('No point to undo');r['score'+side]--;}
+ if(body.kind==='confirm'){if(r.scoreA===r.scoreB)throw Error('No winner');m.result={scoreA:r.scoreA,scoreB:r.scoreB,winner:r.scoreA>r.scoreB?'A':'B'};m.finishedAt=now;}
+ }
+ r.revision++;m.refereeScore=r;
  }else if(body.kind==='result'){
+ if(m.refereeScore?.actor||m.refereeScore?.history?.length)throw Error('Confirm referee score or undo points before manual entry');
+
  if(!m.actualMatchStartedAt)throw Error('Start match first');
  const a=Number(body.scoreA),b=Number(body.scoreB);if(!Number.isInteger(a)||!Number.isInteger(b)||Math.min(a,b)<0||a===b)throw Error('Invalid score');
  m.result={scoreA:a,scoreB:b,winner:a>b?'A':'B'};m.finishedAt=now;
