@@ -84,9 +84,10 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
     }catch(e){toast.error(e?.message||'Unable to copy registration link');}
   };
   const handleCopyHost = async () => {
+    const hostName=window.prompt('Name of the host receiving this individual link');if(!hostName?.trim())return;
     try{
       const response=await base44.functions.invoke('legacyTournamentManager',{
-        tournamentId:tournament.id,action:'create_tournival_host_link'
+        tournamentId:tournament.id,action:'create_tournival_host_link',hostName
       });
       if(!response?.data?.success)throw Error(response?.data?.error||'Host link not available');
       await navigator.clipboard.writeText(`${window.location.origin}${response.data.path}`);

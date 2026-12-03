@@ -37,6 +37,9 @@
     },
     "last_used_at": {
       "type": "string"
+    },
+    "host_name": {
+      "type": "string"
     }
   },
   "required": [

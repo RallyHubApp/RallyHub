@@ -62,7 +62,7 @@ export default function PublicTournivalHost(){
    <RallyHubPublicBrand moduleName="Tournival" pageLabel="Delegated Host"/>
    <div className="glass rounded-xl p-4">
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
-    <p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
+    <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
     <div className="flex gap-2 mt-2"><Button size="sm" variant="outline" onClick={()=>refresh().catch(e=>setError(e.message))} disabled={busy}>Refresh authoritative scores</Button>
      <span className="text-xs">Revision {state?.revision||0}</span>
     </div>
