@@ -16,21 +16,22 @@ import RallyHubPublicBrand from '@/components/branding/RallyHubPublicBrand';
  */
 export default function PublicTournivalHost(){
  const {token}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('scores');
- const snapshotRef=useRef(null),busyRef=useRef(false);
+ const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
   const res=await base44.functions.invoke('tournivalHostAccess',{token,...payload});
   if(res.data?.error)throw Error(res.data.error);
   return res.data||{};
  },[token]);
  const refresh=useCallback(async()=>{
+  const sequence=++readSequence.current;
   const data=await invoke({action:'get'});
-  setSnapshot(data);snapshotRef.current=data;setError('');
+  if(sequence===readSequence.current&&Number(data.state?.revision||0)>=Number(snapshotRef.current?.state?.revision||0)){setSnapshot(data);snapshotRef.current=data;setError('');}
   return data;
  },[invoke]);
  useEffect(()=>{
-  let active=true;
-  refresh().catch(e=>active&&setError(e.message||'Host link unavailable'));
-  return()=>{active=false;};
+  let active=true,timer;
+  async function poll(){let delay=7000;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){delay=30000;if(active)setError(e.message||'Host link unavailable');}finally{if(active)timer=setTimeout(poll,delay);}}
+  poll();return()=>{active=false;clearTimeout(timer);};
  },[refresh]);
  const saveState=async(next,{correctionReason=''}={})=>{
   if(busyRef.current)throw Error('A host change is already saving; check confirmed state before retrying.');
@@ -38,6 +39,7 @@ export default function PublicTournivalHost(){
   try{
    const current=snapshotRef.current?.state;
    if(!current)throw Error('Tournament state not loaded');
+   if(Number(next.revision||0)!==Number(current.revision||0))throw Error('Scores changed on another host device. Review the refreshed scores before saving.');
    const operationId=crypto.randomUUID();
    await reliableTournivalSave(payload=>invoke(payload),{action:'save',expectedRevision:current.revision||0,operationId,
     stateJson:JSON.stringify(next),correctionReason});

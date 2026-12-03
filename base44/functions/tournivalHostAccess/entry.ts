@@ -108,9 +108,9 @@ Deno.serve(async(req)=>{
    await base44.asServiceRole.entities.AuditLog.create({
     tenant_id:tournament.tenant_id,club_id:tournament.host_club_id||undefined,
     action:'tournival_delegated_host_update',entity_type:'TournivalSession',entity_id:session.id,
-    scope_type:'tournament',scope_id:tournament.id,user_id:'delegated-host-token',
+    scope_type:'tournament',scope_id:tournament.id,user_id:'delegated-host:'+link.id,
     reason:clean(body.correctionReason,500)||'delegated_host_operation',
-    after_state:JSON.stringify({revision:next.revision,operationId})
+    after_state:JSON.stringify({revision:next.revision,operationId,hostLinkId:link.id,changedMatches:(next.matches||[]).filter((m:any)=>JSON.stringify(m)!==JSON.stringify(previous.get(m.id))).map((m:any)=>({id:m.id,court:m.court,status:m.status,result:m.result}))})
    });
   }catch(e){console.warn('Tournival host audit deferred',(e as any)?.message||e);}
   return Response.json({success:true,revision:next.revision});

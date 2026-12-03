@@ -1,5 +1,5 @@
 import {replayFrames} from '@/lib/tournivalPlayerReplay';
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useState,useRef} from 'react';
 import {useParams} from 'react-router-dom';
 import {base44} from '@/api/base44Client';
 import TournivalHall from '@/components/tournival/TournivalHall';
@@ -9,14 +9,17 @@ export default function TournivalRehearsalPreview(){
  useEffect(()=>{let alive=true,timer;async function load(){try{
  const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:id,view,playerId});
  if(!r.data?.preview)throw Error(r.data?.error||'Rehearsal unavailable');
- if(alive){setData(r.data.preview);setStep(r.data.preview.replayStep??null);setError('');}
+ if(alive){setData(r.data.preview);if(!pending.current)setStep(r.data.preview.replayStep??null);setError('');}
  }catch(e){if(alive){setData(null);setError(e.message);}}finally{if(alive)timer=setTimeout(load,5000);}}load();return()=>{alive=false;clearTimeout(timer)}},[id,view,playerId]);
  const controller=new URLSearchParams(window.location.search).get('controller')==='1';
  const key='tournival-player-replay:'+id+':'+playerId;
+ const pending=useRef(false),sliderTimer=useRef(null);
+ const [draft,setDraft]=useState(null);
+ useEffect(()=>()=>clearTimeout(sliderTimer.current),[]);
  const [step,setStep]=useState(null),[auto,setAuto]=useState(false),[frames,setFrames]=useState(null);
  useEffect(()=>{if(view==='player'&&data?.finalised&&!frames){try{setFrames(replayFrames(data))}catch(e){setError(e.message)}}},[data,frames,view]);
- const go=async n=>{try{const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_replay_step',tournamentId:id,step:n});if(!r.data?.success)throw Error(r.data?.error||'Replay save failed');setStep(n)}catch(e){setError(e.message);setAuto(false)}};
+ const go=async n=>{if(pending.current)return;pending.current=true;try{const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_replay_step',tournamentId:id,step:n});if(!r.data?.success)throw Error(r.data?.error||'Replay save failed');setStep(n)}catch(e){setError(e.message);setAuto(false)}finally{pending.current=false;setDraft(null)}};
  useEffect(()=>{if(!controller||!auto||!frames)return;const t=setInterval(()=>{const n=(step??0)+1;if(n>=frames.length){setAuto(false);return}go(n)},5000);return()=>clearInterval(t)},[controller,auto,frames,step]);
  const shown=frames&&step!==null?frames[Math.min(Math.max(0,step),frames.length-1)]:data;
- return <main className="p-3"><p className="bg-amber-100 text-amber-950 font-bold p-3">REHEARSAL ONLY — authorised host preview, not a live participant link</p>{view==='player'&&frames&&<section className="rounded border p-3 space-y-2"><p>Player journey replay · {shown?.label||'Completed rehearsal'}</p>{controller?<><button onClick={()=>go(0)}>Restart</button> · <button onClick={()=>go(Math.max(0,(step??0)-1))}>Previous</button> · <button onClick={()=>go(Math.min(frames.length-1,(step??-1)+1))}>Next</button> · <button onClick={()=>setAuto(v=>!v)}>{auto?'Pause':'Auto play'}</button><input aria-label="Replay step" type="range" min="0" max={frames.length-1} value={step??frames.length-1} onChange={e=>go(Number(e.target.value))}/><p>{(step??frames.length-1)+1} / {frames.length}</p></>:<a className="underline" href={window.location.pathname+'?controller=1'} target="_blank" rel="noreferrer">Open player journey controller on desktop</a>}</section>}{error?<p role="alert">{error}</p>:!shown?<p>Loading rehearsal…</p>:view==='hall'?<TournivalHall {...shown}/>:<PublicTournivalPlayer previewData={shown}/>}</main>;
+ return <main className="p-3"><p className="bg-amber-100 text-amber-950 font-bold p-3">REHEARSAL ONLY — authorised host preview, not a live participant link</p>{view==='player'&&frames&&<section className="rounded border p-3 space-y-2"><p>Player journey replay · {shown?.label||'Completed rehearsal'}</p>{controller?<><button onClick={()=>go(0)}>Restart</button> · <button onClick={()=>go(Math.max(0,(step??0)-1))}>Previous</button> · <button onClick={()=>go(Math.min(frames.length-1,(step??-1)+1))}>Next</button> · <button onClick={()=>setAuto(v=>!v)}>{auto?'Pause':'Auto play'}</button><input aria-label="Replay step" type="range" min="0" max={frames.length-1} value={draft??step??frames.length-1} onChange={e=>{const n=Number(e.target.value);setAuto(false);setDraft(n);clearTimeout(sliderTimer.current);sliderTimer.current=setTimeout(()=>go(n),700);}}/><p>{(step??frames.length-1)+1} / {frames.length}</p></>:<a className="underline" href={window.location.pathname+'?controller=1'} target="_blank" rel="noreferrer">Open player journey controller on desktop</a>}</section>}{error?<p role="alert">{error}</p>:!shown?<p>Loading rehearsal…</p>:view==='hall'?<TournivalHall {...shown}/>:<PublicTournivalPlayer previewData={shown}/>}</main>;
 }
