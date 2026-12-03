@@ -156,7 +156,16 @@ function matchAttendee(attendee,players){
   for(const p of players){let score=0;if(email&&normaliseEmail(p.email)===email)score+=100;if(phone&&phone.length>=7&&normalisePhone(p.phone)===phone)score+=80;if(name&&normaliseName(p.full_name)===name)score+=40;if(score>0)scored.set(p.id,{player:p,score});}
   const ranked=[...scored.values()].sort((a,b)=>b.score-a.score);
   if(!ranked.length)return {status:'new',matched:null,candidates:[]};
-  const top=ranked[0]; const tied=ranked.filter(x=>x.score===top.score);
+  const top=ranked[0]; let tied=ranked.filter(x=>x.score===top.score);
+  // Case-only duplicate player records must not obscure the canonical membership.
+  const exact=ranked.filter(x=>email&&name&&normaliseEmail(x.player.email)===email&&normaliseName(x.player.full_name)===name);
+  if(exact.length>1){
+    const canonical=exact.filter(x=>x.player.person_id&&String(x.player.status||'Active').toLowerCase()==='active'&&String(x.player.relationship_status||'active').toLowerCase()==='active'&&x.player.relationship_type==='member');
+    if(canonical.length===1&&exact.every(x=>!x.player.person_id||x.player.person_id===canonical[0].player.person_id)){
+      const p=canonical[0].player;
+      return {status:'matched',matched:p,candidates:[{id:p.id,name:p.full_name,email:p.email||'',phone:p.phone||''}]};
+    }
+  }
   if(tied.length>1)return {status:'ambiguous',matched:null,candidates:tied.map(x=>({id:x.player.id,name:x.player.full_name,email:x.player.email||'',phone:x.player.phone||''}))};
   return {status:'matched',matched:top.player,candidates:[{id:top.player.id,name:top.player.full_name,email:top.player.email||'',phone:top.player.phone||''}]};
 }
