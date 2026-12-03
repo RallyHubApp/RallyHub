@@ -685,10 +685,11 @@ Deno.serve(async (req) => {
         tournament_id:tournament.id,tenant_id:tournament.tenant_id,token_type:'host'
       },'-created_at',100);
       const now=new Date().toISOString();
-      for(const link of links||[])if(!link.revoked_at&&(!body.hostLinkId||link.id===body.hostLinkId))
-        await base44.asServiceRole.entities.TournivalAccessToken.update(link.id,{revoked_at:now});
-      await audit(base44,user,tournament,'tournival_delegated_host_links_revoked',{count:(links||[]).length});
-      return Response.json({success:true,revoked:(links||[]).length});
+      const targets=(links||[]).filter((link:any)=>!link.revoked_at&&(!body.hostLinkId||link.id===body.hostLinkId));
+      if(body.hostLinkId&&!targets.length)return Response.json({error:'Active host link not found'},{status:404});
+      for(const link of targets)await base44.asServiceRole.entities.TournivalAccessToken.update(link.id,{revoked_at:now});
+      await audit(base44,user,tournament,'tournival_delegated_host_links_revoked',{count:targets.length});
+      return Response.json({success:true,revoked:targets.length});
     }
 
     // Fee is an event setting, not a sporting-state mutation. Lock it as soon as

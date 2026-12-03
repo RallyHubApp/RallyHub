@@ -83,6 +83,9 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
       setTimeout(()=>setLinkCopied(false),2000);
     }catch(e){toast.error(e?.message||'Unable to copy registration link');}
   };
+  const [hostLinks,setHostLinks]=useState(null);
+  const loadHosts=async()=>{try{const r=await base44.functions.invoke('legacyTournamentManager',{tournamentId:tournament.id,action:'list_tournival_host_links'});if(!r.data?.success)throw Error(r.data?.error||'Unable to load hosts');setHostLinks(r.data.hosts);}catch(e){toast.error(e.message);}};
+  const revokeHost=async id=>{if(!window.confirm('Revoke this individual host link?'))return;try{const r=await base44.functions.invoke('legacyTournamentManager',{tournamentId:tournament.id,action:'revoke_tournival_host_links',hostLinkId:id});if(!r.data?.success)throw Error(r.data?.error||'Revocation failed');await loadHosts();}catch(e){toast.error(e.message);}};
   const handleCopyHost = async () => {
     const hostName=window.prompt('Name of the host receiving this individual link');if(!hostName?.trim())return;
     try{
@@ -91,7 +94,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
       });
       if(!response?.data?.success)throw Error(response?.data?.error||'Host link not available');
       await navigator.clipboard.writeText(`${window.location.origin}${response.data.path}`);
-      setHostCopied(true);
+      setHostCopied(true);if(hostLinks)await loadHosts();
       toast.success('Delegated Tournival host link copied. Valid for 72 hours.');
       setTimeout(()=>setHostCopied(false),2000);
     }catch(e){toast.error(e?.message||'Unable to issue delegated host link');}
@@ -106,6 +109,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
 
   return (
     <div className="space-y-4">
+      {isAdmin&&<section className="glass rounded-xl p-3 space-y-2"><Button variant="outline" size="sm" onClick={loadHosts}>Manage host links</Button>{hostLinks?.map(h=><div key={h.id} className="flex items-center justify-between gap-2"><div><strong>{h.name}</strong><p className="text-xs">{h.revokedAt?'Revoked':Date.parse(h.expiresAt)<=Date.now()?'Expired':'Active until '+new Date(h.expiresAt).toLocaleString()}</p></div>{!h.revokedAt&&Date.parse(h.expiresAt)>Date.now()&&<Button size="sm" variant="outline" onClick={()=>revokeHost(h.id)}>Revoke</Button>}</div>)}</section>}
       {/* Stats */}
       <div className="glass rounded-xl p-4">
         <div className="flex items-center justify-between mb-3">
