@@ -488,6 +488,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const handleKnockoutResult = async (matchId, result) => {
     const prior=state.knockoutState.bracket.find(m=>m.id===matchId);
     if(!prior)throw Error('Match not found');
+    if(!prior.result&&prior.refereeScore&&!prior.refereeScore.submittedAt)throw Error('Wait for referee submission');
     if(prior.result&&prior.result.winner!==result.winner&&['QF','SF'].includes(prior.stage)&&state.knockoutState.bracket.some(m=>prior.stage==='QF'?m.stage!=='QF':['Final','3rd'].includes(m.stage)))throw Error('Winner change would affect an already generated later stage. Host review required.');
 
     const bracket = state.knockoutState.bracket.map(m =>

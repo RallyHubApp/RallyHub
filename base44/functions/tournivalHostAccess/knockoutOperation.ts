@@ -13,13 +13,14 @@ export function knockoutOperation(state:any,body:any,actor:string){
  if(!['Final','3rd'].includes(m.stage)||!m.actualMatchStartedAt)throw Error('Start medal match first');
  const r=m.refereeScore||{scoreA:0,scoreB:0,revision:0,history:[]};
  if(Number(body.matchRevision)!==r.revision)throw Error('Referee score changed; refresh');
+ if(r.submittedAt)throw Error('Submitted for organiser review');
  if(body.kind==='claim'){if(r.actor&&r.actor!==actor)throw Error('Another referee is assigned');r.actor=actor;}
  else {
  if(r.actor!==actor)throw Error('Claim referee duty first');
  if(body.kind==='release')r.actor=null;
  if(body.kind==='point'){if(!['A','B'].includes(body.side))throw Error('Invalid side');const hi=Math.max(r.scoreA,r.scoreB),lo=Math.min(r.scoreA,r.scoreB),by2=format==='first_11_by2';if(hi>=11&&hi-lo>=(by2?2:1))throw Error('Winning score reached; confirm or undo');r.history.push(body.side);r['score'+body.side]++;}
  if(body.kind==='undo'){const side=r.history.pop();if(!side)throw Error('No point to undo');r['score'+side]--;}
- if(body.kind==='confirm'){if(!winning(r.scoreA,r.scoreB))throw Error('Winning score not reached');m.result={scoreA:r.scoreA,scoreB:r.scoreB,winner:r.scoreA>r.scoreB?'A':'B'};m.finishedAt=now;}
+ if(body.kind==='confirm'){if(!winning(r.scoreA,r.scoreB))throw Error('Winning score not reached');r.submittedAt=now;}
  }
  r.revision++;m.refereeScore=r;
  }else if(body.kind==='result'){
