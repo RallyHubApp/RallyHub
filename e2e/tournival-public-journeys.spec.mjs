@@ -30,7 +30,7 @@ for(const viewport of [{width:390,height:844},{width:1280,height:800}]) {
   await expect(page.getByText(/Court 3/).first()).toBeVisible();
   await page.goto('/e2e/tournivalPublicHarness.html?kind=player&waiting=1');
   await page.getByRole('button',{name:'Live',exact:true}).click();
-  await expect(page.getByText('Waiting for your next match')).toBeVisible();
+  await expect(page.getByText('You are up next — be ready')).toBeVisible();
   await expect(page.getByText(/Court 3/)).toHaveCount(0);
   
  });
