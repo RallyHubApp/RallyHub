@@ -3,7 +3,7 @@ import {knockoutOperation} from '../base44/functions/tournivalHostAccess/knockou
 import {playerSport} from '../base44/functions/tournivalPlayerPortal/playerSport.ts';
 import {performance} from 'node:perf_hooks';
 const pair=(n)=>({player1:{id:'p'+n,name:'Player '+n},player2:{id:'p'+(n+1),name:'Player '+(n+1)}});
-for(const users of [24,30,40,50,75,100]){
+for(const users of [24,30,40,50,75,100,125,150,175,200]){
  let state={revision:0,status:'Group Complete',numCourts:4,matchFormat:'first_11_by1',knockoutState:{currentStage:'Final',bracket:[{id:'f',stage:'Final',court:1,actualMatchStartedAt:1,pair1:pair(0),pair2:pair(2)},{id:'b',stage:'3rd',court:2,actualMatchStartedAt:1,pair1:pair(4),pair2:pair(6)}]}};
  let conflicts=0,reads=0,commits=0;const timings=[];
  async function write(id,actor,kind,side){
