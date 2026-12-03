@@ -1,3 +1,4 @@
+import {knockoutOperation} from './knockoutOperation.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
 import {validateTournivalStateTransition} from './tournivalStateValidation.ts';
 import {validateDelegatedTournivalHostEdit} from './permissions.ts';
@@ -48,7 +49,7 @@ Deno.serve(async(req)=>{
      score:true,courts:true,announcements:true,timing:true,finance:false,configuration:false,dupr:false
     }});
   }
-  if(action!=='save')return Response.json({error:'Action not permitted for delegated host'},{status:403});
+  if(action!=='save'&&action!=='knockout')return Response.json({error:'Action not permitted for delegated host'},{status:403});
   const expectedRevision=Number(body.expectedRevision);
   const operationId=clean(body.operationId,120);
   if(!operationId||!Number.isInteger(expectedRevision)||expectedRevision<0)
@@ -56,9 +57,10 @@ Deno.serve(async(req)=>{
   if(state.lastOperationId===operationId)return Response.json({success:true,duplicate:true,revision:state.revision||0});
   if(Number(state.revision||0)!==expectedRevision)
    return Response.json({error:'Host state changed; refresh and review before retry',revision:state.revision||0},{status:409});
+  let next:any;
+  if(action==='knockout'){try{next=knockoutOperation(state,body,link.id)}catch(e){return Response.json({error:(e as Error).message},{status:409});}}else{
   const raw=String(body.stateJson||'');
   if(!raw||raw.length>1_000_000)return Response.json({error:'Invalid host payload'},{status:400});
-  let next:any;
   try{next=JSON.parse(raw)}catch{return Response.json({error:'Invalid host JSON'},{status:400})}
   if(!next||typeof next!=='object')return Response.json({error:'Invalid host state'},{status:400});
   for(const field of SPORT_FIELDS){
@@ -72,6 +74,7 @@ Deno.serve(async(req)=>{
    return Response.json({error:'Cannot complete qualification with unfinished matches'},{status:409});
   const hostPermissions=validateDelegatedTournivalHostEdit(state,next);
   if(!hostPermissions.valid)return Response.json({error:(hostPermissions as any).error},{status:403});
+  }
   const guard=validateTournivalStateTransition(state,next,{
    playerIds:Array.isArray(tournament.player_ids)?tournament.player_ids:[],
    correctionReason:clean(body.correctionReason,500)
@@ -110,7 +113,7 @@ Deno.serve(async(req)=>{
     action:'tournival_delegated_host_update',entity_type:'TournivalSession',entity_id:session.id,
     scope_type:'tournament',scope_id:tournament.id,user_id:'delegated-host:'+link.id,
     reason:clean(body.correctionReason,500)||'delegated_host_operation',
-    after_state:JSON.stringify({revision:next.revision,operationId,hostLinkId:link.id,changedMatches:(next.matches||[]).filter((m:any)=>JSON.stringify(m)!==JSON.stringify(previous.get(m.id))).map((m:any)=>({id:m.id,court:m.court,status:m.status,result:m.result}))})
+    after_state:JSON.stringify({revision:next.revision,operationId,hostLinkId:link.id,knockoutAction:action==='knockout'?{kind:body.kind,matchId:body.matchId,court:body.court,scoreA:body.scoreA,scoreB:body.scoreB}:null,changedMatches:(next.matches||[]).filter((m:any)=>JSON.stringify(m)!==JSON.stringify(previous.get(m.id))).map((m:any)=>({id:m.id,court:m.court,status:m.status,result:m.result}))})
    });
   }catch(e){console.warn('Tournival host audit deferred',(e as any)?.message||e);}
   return Response.json({success:true,revision:next.revision});

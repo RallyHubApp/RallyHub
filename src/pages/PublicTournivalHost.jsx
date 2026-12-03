@@ -1,3 +1,4 @@
+import TournivalKnockout from '@/components/tournival/TournivalKnockout';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useParams} from 'react-router-dom';
@@ -51,8 +52,9 @@ export default function PublicTournivalHost(){
   }finally{busyRef.current=false;setBusy(false);}
  };
  const state=snapshot?.state,playerMap=snapshot?.playerMap||{},event=snapshot?.event||{};
+ const knockout=async(kind,matchId,details)=>{if(busyRef.current)throw Error('Save in progress');busyRef.current=true;setBusy(true);try{await reliableTournivalSave(invoke,{action:'knockout',kind,matchId,...details,expectedRevision:state.revision||0,operationId:crypto.randomUUID()});await refresh();}catch(e){await refresh().catch(()=>{});throw e;}finally{busyRef.current=false;setBusy(false);}};
  const views=[
-  ['scores','Courts & Scores'],['timing','Schedule'],['announcements','Announcements'],
+  ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
  ];
  return <main className="min-h-screen bg-background text-foreground p-3 sm:p-5">
@@ -70,6 +72,7 @@ export default function PublicTournivalHost(){
     <nav className="flex overflow-x-auto gap-2" aria-label="Host sections">{views.map(([key,label])=>
       <Button key={key} variant={tab===key?'default':'outline'} size="sm" onClick={()=>setTab(key)}>{label}</Button>)}</nav>
     {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy}/>}
+    {tab==='knockout'&&<TournivalKnockout key={state.revision} tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
     {tab==='timing'&&<TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={!busy}/>}
     {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!busy}/>}
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}

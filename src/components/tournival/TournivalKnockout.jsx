@@ -13,7 +13,7 @@ import { validateTournivalScore } from '@/lib/tournivalEngine';
 const STAGE_ORDER = ['QF', 'SF'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 
-function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court }) {
+function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true }) {
   const [scores,setScores]=useState([String(match.result?.scoreA??''),String(match.result?.scoreB??'')]);
   const [editing,setEditing]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -31,11 +31,11 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
     </div>)}
     {isAdmin&&!result&&(!started?<Button className="w-full" disabled={busy} onClick={()=>run(()=>onStartMatch(match.id,court))}>Start Match</Button>:<Button className="w-full" disabled={!valid||busy} onClick={()=>run(()=>onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner}))}>Save Score &amp; End Match</Button>)}
     {result&&<p className="text-green-700 font-semibold text-sm">✓ Result confirmed</p>}
-    {isAdmin&&result&&(!editing?<Button variant="outline" onClick={()=>{setScores([String(result.scoreA),String(result.scoreB)]);setEditing(true)}}>Edit Score</Button>:<div className="flex gap-2"><Button disabled={!valid||busy} onClick={()=>run(async()=>{await onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner});setEditing(false)})}>Confirm correction</Button><Button variant="outline" onClick={()=>setEditing(false)}>Cancel</Button></div>)}{error&&<p role="alert">{error}</p>}
+    {isAdmin&&allowCorrections&&result&&(!editing?<Button variant="outline" onClick={()=>{setScores([String(result.scoreA),String(result.scoreB)]);setEditing(true)}}>Edit Score</Button>:<div className="flex gap-2"><Button disabled={!valid||busy} onClick={()=>run(async()=>{await onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner});setEditing(false)})}>Confirm correction</Button><Button variant="outline" onClick={()=>setEditing(false)}>Cancel</Button></div>)}{error&&<p role="alert">{error}</p>}
     </div></article>;
 }
 
-export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat }) {
+export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true }) {
   if (!knockoutState) return null;
 
   const { pairs, bracket, currentStage } = knockoutState;
@@ -91,7 +91,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
                   onSaveResult={onSaveResult}
                   onStartMatch={onStartMatch}
                   court={match.court|| (stage==="3rd"?2:i+1)}
-                  matchFormat={matchFormat}
+                  allowCorrections={allowCorrections} matchFormat={matchFormat}
                 />
               ))}
             </div>
@@ -102,7 +102,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
       {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
           <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>
-          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} matchFormat={matchFormat}/>
+          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} allowCorrections={allowCorrections} matchFormat={matchFormat}/>
         </section>))}
       </div>}
       <MedalPodium bracket={bracket} tournament={tournament}/>
