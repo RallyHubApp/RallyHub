@@ -1,3 +1,4 @@
+import {tournivalMatches} from './tournivalMatches.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 function ensure(stats:any, playerId:string) {
@@ -92,28 +93,11 @@ Deno.serve(async (req) => {
     const eligibleIds = new Set(eligible.map((t:any) => String(t.id)));
     const eligibleStandardIds = new Set(eligible.filter((t:any) => !['Club Challenge','Tournival','King of the Court'].includes(String(t.format || ''))).map((t:any) => String(t.id)));
 
-    // Tournival stores its completed round results inside the Tournament state rather than Match rows.
-    for (const t of eligible.filter((x:any) => x.format === 'Tournival' && x.kotc_state)) {
-      let state:any = null;
-      try { state = typeof t.kotc_state === 'string' ? JSON.parse(t.kotc_state) : t.kotc_state; } catch { state = null; }
-      if (!state) continue;
-      for (const round of (state.rounds || [])) {
-        const roundResults = state.results?.[round.roundNumber] || {};
-        for (const court of (round.courts || [])) {
-          const result = roundResults?.[court.courtNumber];
-          if (!result || !['A','B'].includes(result.winner)) continue;
-          const teamA = court.teamA || [], teamB = court.teamB || [];
-          for (const raw of teamA) {
-            const pid = String(raw || ''); if (!pid || !byPlayer.has(pid)) continue;
-            const row = ensure(stats, pid); row.events.add(String(t.id));
-            addResult(row, result.winner === 'A' ? 'win' : 'loss', result.scoreA, result.scoreB);
-          }
-          for (const raw of teamB) {
-            const pid = String(raw || ''); if (!pid || !byPlayer.has(pid)) continue;
-            const row = ensure(stats, pid); row.events.add(String(t.id));
-            addResult(row, result.winner === 'B' ? 'win' : 'loss', result.scoreB, result.scoreA);
-          }
-        }
+    for(const t of eligible.filter((x:any)=>x.format==='Tournival'))for(const m of await tournivalMatches(base44,t,tenantId)){
+      for(const side of ['A','B'])for(const pid of (side==='A'?m.teamA:m.teamB)){
+        if(!byPlayer.has(pid))continue;
+        const row=ensure(stats,pid);row.events.add(String(t.id));
+        addResult(row,m.winner===side?'win':'loss',side==='A'?m.scoreA:m.scoreB,side==='A'?m.scoreB:m.scoreA);
       }
     }
 

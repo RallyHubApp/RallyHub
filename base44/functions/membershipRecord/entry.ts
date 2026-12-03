@@ -1,3 +1,4 @@
+import {tournivalMatches} from './tournivalMatches.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 import { createCheckout, retrievePayment, providerConfigured, type ProviderAccount } from './payments.ts';
 
@@ -248,30 +249,13 @@ async function sportingHistory(base44:any,tenantId:string,clubId:string,playerId
   }
 
   const tournaments=await base44.asServiceRole.entities.Tournament.filter({tenant_id:tenantId},'-start_date',500);
+  const tvPlayers=await base44.asServiceRole.entities.Player.filter({tenant_id:tenantId,club_id:clubId},'full_name',500);
+  const tvNames=new Map((tvPlayers||[]).map((p:any)=>[String(p.id),p.full_name||'Player']));
   for(const t of tournaments||[]){
-    if(t.format!=='Tournival'||t.status!=='Completed'||t.counts_toward_leaderboard!==true||!t.kotc_state) continue;
-    let state:any=null; try{state=typeof t.kotc_state==='string'?JSON.parse(t.kotc_state):t.kotc_state;}catch{state=null;}
-    if(!state) continue;
-    for(const round of state.rounds||[]){
-      const rr=state.results?.[round.roundNumber]||{};
-      for(const court of round.courts||[]){
-        const a=(court.teamA||[]).map(String),b=(court.teamB||[]).map(String);
-        const inA=a.includes(String(playerId)),inB=b.includes(String(playerId));
-        if(!inA&&!inB) continue;
-        const result=rr?.[court.courtNumber]; if(!result||!['A','B'].includes(result.winner)) continue;
-        const won=(inA&&result.winner==='A')||(inB&&result.winner==='B');
-        const own=inA?a:b,opp=inA?b:a;
-        const playerRows=await base44.asServiceRole.entities.Player.filter({tenant_id:tenantId,club_id:clubId},'full_name',500);
-        const names=new Map((playerRows||[]).map((p:any)=>[String(p.id),p.full_name||'Player']));
-        history.push({
-          id:`tournival:${t.id}:${round.roundNumber}:${court.courtNumber}`,competition_type:'Tournival',competition_id:t.id,
-          competition_name:t.name||'Tournival',date:t.end_date||t.start_date||t.created_date||null,
-          round:round.roundNumber??null,court:court.courtNumber??null,result:won?'win':'loss',
-          score_for:Number(inA?result.scoreA:result.scoreB)||0,score_against:Number(inA?result.scoreB:result.scoreA)||0,
-          partner_names:own.filter((x:string)=>x!==String(playerId)).map((x:string)=>names.get(x)||'Player'),
-          opponent_names:opp.map((x:string)=>names.get(x)||'Player')
-        });
-      }
+    if(t.format!=='Tournival'||t.status!=='Completed'||t.counts_toward_leaderboard!==true||String(t.host_club_id)!==String(clubId))continue;
+    for(const m of await tournivalMatches(base44,t,tenantId)){
+      const inA=m.teamA.includes(String(playerId));if(!inA&&!m.teamB.includes(String(playerId)))continue;
+      history.push({id:m.id,competition_type:'Tournival',competition_id:t.id,competition_name:t.name||'Tournival',date:t.end_date||t.start_date||t.created_date||null,round:m.round,court:m.court,stage:m.stage,result:m.winner===(inA?'A':'B')?'win':'loss',score_for:inA?m.scoreA:m.scoreB,score_against:inA?m.scoreB:m.scoreA,partner_names:(inA?m.teamA:m.teamB).filter(x=>x!==String(playerId)).map(x=>tvNames.get(x)||'Player'),opponent_names:(inA?m.teamB:m.teamA).map(x=>tvNames.get(x)||'Player')});
     }
   }
 

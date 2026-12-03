@@ -1,3 +1,4 @@
+import {tournivalMatches} from './tournivalMatches.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const VERSION='performance-2026-10-06-v2-multitenant';
@@ -97,7 +98,10 @@ async function canonical(base44:any,tenantId:string,clubId:string){
 
   for(const t of tournaments||[]){
     if(t.status!=='Completed'||!analyticsOn(t))continue;
-    if(t.format==='Tournival'&&t.kotc_state){let st:any=null;try{st=typeof t.kotc_state==='string'?JSON.parse(t.kotc_state):t.kotc_state;}catch{}if(st)for(const r of st.rounds||[]){const rr=st.results?.[r.roundNumber]||{};for(const c of r.courts||[]){const z=rr?.[c.courtNumber];if(!z||!['A','B'].includes(z.winner))continue;const A=(c.teamA||[]).map(String).filter((x:string)=>memberIds.has(x)),B=(c.teamB||[]).map(String).filter((x:string)=>memberIds.has(x));if(!A.length&&!B.length)continue;out.push({id:`tournival:${t.id}:${r.roundNumber}:${c.courtNumber}`,event_id:String(t.id),event_name:t.name||'Tournival',format:'Tournival',date:t.end_date||t.start_date||t.created_date||'',round:r.roundNumber??null,court:c.courtNumber??null,teamA:A,teamB:B,scoreA:Number(z.scoreA||0),scoreB:Number(z.scoreB||0),winner:z.winner,leaderboardEligible:leaderboardOn(t)});}}}
+    if(t.format==='Tournival'&&String(t.host_club_id)===String(clubId))for(const m of await tournivalMatches(base44,t,tenantId)){
+      const A=m.teamA.filter(x=>memberIds.has(x)),B=m.teamB.filter(x=>memberIds.has(x));if(!A.length&&!B.length)continue;
+      out.push({...m,event_id:String(t.id),event_name:t.name||'Tournival',format:'Tournival',date:t.end_date||t.start_date||t.created_date||'',teamA:A,teamB:B,leaderboardEligible:leaderboardOn(t)});
+    }
   }
 
   const standardIds=new Set((tournaments||[]).filter((t:any)=>t.status==='Completed'&&analyticsOn(t)&&!['King of the Court','Tournival','Club Challenge'].includes(String(t.format||''))).map((t:any)=>String(t.id)));
