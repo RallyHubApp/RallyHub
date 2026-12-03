@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import React,{useEffect,useState,useRef} from 'react';
 import {useParams} from 'react-router-dom';
@@ -66,7 +67,7 @@ export default function PublicTournivalPlayer({previewData=null}){
    {effectiveTab==="registration"&&<section className="glass rounded-xl p-5"><h1 className="text-xl font-bold">{data.event.name}</h1>
     <p className="mt-2 flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 shrink-0"/> {dateText}</p>
     <p className="mt-1 flex items-center gap-2 text-sm"><Clock3 className="h-4 w-4 shrink-0"/> {data.event.startTime||'Time to be confirmed'}{data.event.endTime?'–'+data.event.endTime:''}</p>
-    <p className="mt-2 font-semibold">{player.name}</p>
+    <p className="mt-2 font-semibold">{personDisplayName(player.name)}</p>
     <p className="text-sm">Registration: {player.registrationStatus?.replaceAll('_',' ')}</p>
     <p className="text-sm">Payment: {player.paymentStatus?.replaceAll('_',' ')}</p>
     {stageIndex>=2&&<p className="text-sm">Check-in: {player.checkedIn?'Checked in':'Awaiting check-in'}</p>}

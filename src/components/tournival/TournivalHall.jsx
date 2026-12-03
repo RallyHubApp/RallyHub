@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React,{useEffect,useState} from 'react';
 import {base44} from '@/api/base44Client';
 import {qualificationQueue} from '@/lib/tournivalScheduler';
@@ -19,8 +20,9 @@ export default function TournivalHall({tournament,state,playerMap={}}){
  const matches=state.matches||[],bracket=state.knockoutState?.bracket||[];
  const complete=!!bracket.find(m=>m.stage==='Final'&&m.result)&&!!bracket.find(m=>m.stage==='3rd'&&m.result);
  const stage=bracket.find(m=>!m.result)?.stage;
+ playerMap=displayNameMap(playerMap);
  const names=ids=>(ids||[]).map(id=>playerMap[id]||'Player').join(' & ');
- const pair=p=>[p?.player1?.name,p?.player2?.name].filter(Boolean).join(' & ');
+ const pair=p=>[p?.player1?.name,p?.player2?.name].filter(Boolean).map(personDisplayName).join(' & ');
  const active=matches.filter(m=>m.status==='playing');
  const queue=qualificationQueue(matches,{unavailable:state.withdrawnPlayerIds||[],restUntil:state.restUntil||{}});
  const stageNames={QF:'Quarter-finals',SF:'Semi-finals',Final:'Final','3rd':'Bronze play-off'};

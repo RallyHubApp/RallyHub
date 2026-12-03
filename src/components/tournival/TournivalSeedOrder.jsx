@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -89,7 +90,7 @@ export default function TournivalSeedOrder({
                         {(player.full_name || '?')[0]}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-foreground truncate">{player.full_name}</p>
+                        <p className="text-sm font-medium text-foreground truncate">{personDisplayName(player.full_name)}</p>
                         <p className="text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>
                       </div>
                       {isAdmin && !locked && !confirming && <div className="flex items-center gap-1 shrink-0">

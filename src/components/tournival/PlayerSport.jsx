@@ -1,9 +1,10 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React from 'react';
 import MedalPodium from './MedalPodium';
 import {qualificationQueue} from '@/lib/tournivalScheduler';
 const labels={QF:'Quarter-final',SF:'Semi-final',Final:'Final','3rd':'Bronze playoff'};
 export default function PlayerSport({data,tab,error}){
- const pid=data.player.id, names=data.displayNames||{}, all=data.allMatches||[], bracket=data.bracket||[];
+ const pid=data.player.id, names=displayNameMap(data.displayNames), all=data.allMatches||[], bracket=data.bracket||[];
  const norm=m=>m.pair1?{...m,teamA:[m.pair1.player1.id,m.pair1.player2.id],teamB:[m.pair2.player1.id,m.pair2.player2.id],status:m.result?'completed':m.actualMatchStartedAt?'playing':'called'}:m;
  const own=m=>[...m.teamA,...m.teamB].includes(pid);
  const title=m=>labels[m.stage]||'Round '+m.round;
@@ -22,7 +23,7 @@ export default function PlayerSport({data,tab,error}){
  const completed=[...all,...bracket.map(norm)].filter(m=>m.result);
  const history=[...(data.matches||[]),...(data.knockout||[]).map(norm)].filter(m=>m.result);
  const wins=history.filter(m=>(m.result.winner==='A')===m.teamA.includes(pid)).length;
- return <div className="space-y-4">{tab==='results'&&data.spotPrizeWinners?.length>0&&<section className="rounded-xl border p-4"><h2 className="font-bold text-xl">Spot prize winners</h2>{data.spotPrizeWinners.map((w,i)=><p key={w.playerId}>Prize {i+1}: {data.displayNames?.[w.playerId]||'Player'}{w.playerId===pid?' — Congratulations!':''}</p>)}</section>}
+ return <div className="space-y-4">{tab==='results'&&data.spotPrizeWinners?.length>0&&<section className="rounded-xl border p-4"><h2 className="font-bold text-xl">Spot prize winners</h2>{data.spotPrizeWinners.map((w,i)=><p key={w.playerId}>Prize {i+1}: {names[w.playerId]||'Player'}{w.playerId===pid?' — Congratulations!':''}</p>)}</section>}
  {tab==='live'&&<><section role="status" className={'rounded-xl p-4 '+(error?'bg-slate-700 text-white':personal?(personal.actualMatchStartedAt?'bg-emerald-700':'bg-blue-700')+' text-white':next?'bg-amber-200 text-slate-950':'bg-slate-700 text-white')}>
  <h2 className="text-lg font-bold">{error?'Updates delayed — follow host instructions':data.finalised?'Tournament completed':personal?personal.actualMatchStartedAt?'Your match is in play':'Proceed to court':next?'You are up next — be ready':'Waiting for your next match'}</h2>
  {personal&&!error&&<><div className="text-5xl font-black tabular-nums my-2">Court {personal.court}</div><div className="text-sm font-semibold">{title(personal)}</div><div className="mt-2 grid grid-cols-2 gap-3 text-sm"><div><div className="text-xs uppercase font-bold">Your partner</div>{team((personal.teamA.includes(pid)?personal.teamA:personal.teamB).filter(x=>x!==pid))}</div><div><div className="text-xs uppercase font-bold">Opponents</div>{(personal.teamA.includes(pid)?personal.teamB:personal.teamA).map(id=><div key={id}>{names[id]||'Participant'}</div>)}</div></div></>}

@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -196,7 +197,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     try{return {rounds:generateQualificationFixtures(currentSeedIds,Number(numCourts),Number(numRounds)),error:''};}
     catch(e){return {rounds:[],error:e.message||'Draw unavailable'};}
   },[seedConfirmed,JSON.stringify(currentSeedIds),numCourts,numRounds]);
-  const previewMap = Object.fromEntries(players.map(p => [p.id, p.full_name || p.id]));
+  const previewMap = Object.fromEntries(players.map(p => [p.id, personDisplayName(p.full_name) || p.id]));
 
   return (
     <div className="space-y-4">

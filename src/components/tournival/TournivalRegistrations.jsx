@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React,{useCallback,useEffect,useState,useRef} from 'react';
 import {Button} from '@/components/ui/button';
 import {base44} from '@/api/base44Client';
@@ -81,7 +82,7 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
  return <section className="glass rounded-xl p-4 space-y-3">
   {preview&&<div role="dialog" aria-modal="true" aria-label="Organiser player page preview" className="fixed inset-0 z-[100] overflow-y-auto bg-black/75 p-3 sm:p-8">
    <div className="mx-auto max-w-3xl rounded-xl bg-background p-3">
-    <div className="mb-3 flex items-center justify-between gap-3"><div><strong>Organiser preview — {preview.player.name}</strong><p className="text-xs text-muted-foreground">Read-only preview. No payment required; no personal access link is issued.</p></div><Button onClick={()=>setPreview(null)}>Close preview</Button></div>
+    <div className="mb-3 flex items-center justify-between gap-3"><div><strong>Organiser preview — {personDisplayName(preview.player.name)}</strong><p className="text-xs text-muted-foreground">Read-only preview. No payment required; no personal access link is issued.</p></div><Button onClick={()=>setPreview(null)}>Close preview</Button></div>
     <PublicTournivalPlayer previewData={preview}/>
    </div>
   </div>}
@@ -92,8 +93,8 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
   </div>
   {isAdmin&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={prepareInvite}>Prepare WhatsApp invitation</Button>{invite&&<><Button variant="outline" onClick={()=>window.open('https://wa.me/?text='+encodeURIComponent(invite),'_blank','noopener,noreferrer')}>Share via WhatsApp</Button><Button variant="outline" onClick={()=>navigator.clipboard.writeText(invite).then(()=>toast.success('Invitation copied')).catch(()=>toast.error('Copy failed'))}>Copy invitation</Button></>}</div>}
   {isAdmin&&['Draft','Registration Open'].includes(tournament.status)&&<Button onClick={()=>setAdding(!adding)}>Add Player</Button>}
-  {adding&&<div className="border rounded-lg p-3 space-y-2"><label>Search existing player<input className="block border rounded p-2 w-full" value={search} onChange={e=>setSearch(e.target.value)}/></label><Button onClick={find} disabled={search.trim().length<2}>Search</Button><select className="block border rounded p-2 w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select player</option>{choices.map(p=><option key={p.id} value={p.id}>{p.name} — {p.email}</option>)}</select><p className="text-sm">Complimentary — no payment required</p><Button disabled={!selected||!!working} onClick={add}>Confirm registration</Button></div>}
-  {transfer&&<div className="border rounded-lg p-3 space-y-2"><strong>Transfer {transfer.name}</strong><p className="text-sm">Original payment and personal link retained. No additional payment.</p><select className="block border rounded p-2 w-full" value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Select destination</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name} — {t.date} {t.time} ({t.available} places)</option>)}</select>{!targets.length&&<p>No eligible destination with available places.</p>}<Button disabled={!destination||!!working} onClick={confirmTransfer}>Confirm transfer</Button> <Button variant="outline" disabled={!!working} onClick={()=>setTransfer(null)}>Cancel</Button></div>}
+  {adding&&<div className="border rounded-lg p-3 space-y-2"><label>Search existing player<input className="block border rounded p-2 w-full" value={search} onChange={e=>setSearch(e.target.value)}/></label><Button onClick={find} disabled={search.trim().length<2}>Search</Button><select className="block border rounded p-2 w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select player</option>{choices.map(p=><option key={p.id} value={p.id}>{personDisplayName(p.name)} — {p.email}</option>)}</select><p className="text-sm">Complimentary — no payment required</p><Button disabled={!selected||!!working} onClick={add}>Confirm registration</Button></div>}
+  {transfer&&<div className="border rounded-lg p-3 space-y-2"><strong>Transfer {personDisplayName(transfer.name)}</strong><p className="text-sm">Original payment and personal link retained. No additional payment.</p><select className="block border rounded p-2 w-full" value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Select destination</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name} — {t.date} {t.time} ({t.available} places)</option>)}</select>{!targets.length&&<p>No eligible destination with available places.</p>}<Button disabled={!destination||!!working} onClick={confirmTransfer}>Confirm transfer</Button> <Button variant="outline" disabled={!!working} onClick={()=>setTransfer(null)}>Cancel</Button></div>}
   {personalPath&&<p>Personal player link: <a className="underline" href={personalPath}>Open player page</a> <Button variant="outline" onClick={()=>navigator.clipboard.writeText(window.location.origin+personalPath)}>Copy link</Button></p>}
   {!loading&&!error&&(()=>{const active=rows.filter(r=>['confirmed','pending_payment'].includes(r.status)),cap=tournament.max_players||32;return <div className="space-y-2"><strong>{active.length}/{cap} registered · {Math.max(0,cap-active.length)} places left</strong><progress className="w-full" value={active.length} max={cap}/><div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">{[['Paid',active.filter(r=>r.paymentStatus==='paid').length],['Complimentary',active.filter(r=>r.paymentReference==='manual:complimentary').length],['Awaiting payment',active.filter(r=>r.status==='pending_payment').length],['Checked in',active.filter(r=>r.checkedIn).length],['Waitlist',rows.filter(r=>r.status==='waitlisted').length]].map(([label,n])=><div className="border rounded p-2" key={label}>{label}: <strong>{n}</strong></div>)}</div></div>})()}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
@@ -101,7 +102,7 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
    <div className="space-y-2">
     {rows.length===0&&<p className="text-sm">No registered players yet.</p>}
     {rows.map(r=><article className="border border-border rounded-lg p-3 text-xs space-y-1" key={r.id}>
-      <div className="flex justify-between gap-2"><span className="font-semibold">{r.name}</span>
+      <div className="flex justify-between gap-2"><span className="font-semibold">{personDisplayName(r.name)}</span>
        <span>{r.status?.replaceAll('_',' ')}</span></div>
       <p className="text-muted-foreground">{r.email} · Payment: {r.paymentStatus}</p>
       {r.waitlistPosition&&<p>Waitlist #{r.waitlistPosition}</p>}
@@ -116,7 +117,7 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
        {r.status!=='withdrawn'&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>withdraw(r)}>Withdraw</Button>}
       </div>}
       {isAdmin&&reminder?.id===r.id&&r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<div className="border rounded-lg p-3 space-y-2">
-       <strong>Payment reminder for {reminder.name}</strong>
+       <strong>Payment reminder for {personDisplayName(reminder.name)}</strong>
        <label className="block">WhatsApp mobile number (editable for this reminder)<input type="tel" className="block border rounded p-2 w-full" value={reminder.mobile} onChange={e=>setReminder({...reminder,mobile:e.target.value})}/></label>
        <p className="text-muted-foreground">Changing this number does not change the player's saved contact details.</p>
        <textarea aria-label="Payment reminder message" className="block border rounded p-2 w-full min-h-28" readOnly value={reminder.message}/>

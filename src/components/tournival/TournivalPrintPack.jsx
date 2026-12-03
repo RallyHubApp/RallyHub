@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React from 'react';
 import {Button} from '@/components/ui/button';
 import {TournivalBrand,TournivalFooter,MedalPodium} from './TournivalHall';
@@ -10,6 +11,7 @@ export default function TournivalPrintPack({tournament,state,playerMap={},curren
  const revision=Number(state.revision||0);
  const stale=currentRevision!==undefined && currentRevision!==null && Number(currentRevision)!==revision;
  const rounds=state.rounds||[];
+ playerMap=displayNameMap(playerMap);
  const leaderboard=computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap,state.seedOrder||state.playerIds);
  const generatedAt=new Date().toLocaleString('en-IE');
  return <article className="tv-print-pack bg-white text-[#0b2e59] rounded-xl p-5 print:p-0">
@@ -42,11 +44,11 @@ export default function TournivalPrintPack({tournament,state,playerMap={},curren
       <td>{i+1}</td><td>{row.name}</td><td>{row.wins}</td><td>{row.diff}</td><td>{row.points}</td></tr>)}</tbody></table>
    <h4 className="font-semibold text-sm mt-4">Knockout / final</h4>
    {(state.knockoutState?.bracket||[]).length? (state.knockoutState.bracket.map(m=><p key={m.id} className="text-xs my-1">
-    {m.stage} · {m.id}: {m.pair1?.player1?.name} / {m.pair1?.player2?.name} v {m.pair2?.player1?.name} / {m.pair2?.player2?.name} — {m.result?`${m.result.scoreA}–${m.result.scoreB}`:'___ – ___'}
+    {m.stage} · {m.id}: {personDisplayName(m.pair1?.player1?.name)} / {personDisplayName(m.pair1?.player2?.name)} v {personDisplayName(m.pair2?.player1?.name)} / {personDisplayName(m.pair2?.player2?.name)} — {m.result?`${m.result.scoreA}–${m.result.scoreB}`:'___ – ___'}
    </p>)):<p className="text-xs">Bracket pending qualification. Reserve scorecards for semifinals and final.</p>}
    {state.rehearsal&&<p className="font-bold">REHEARSAL ONLY — NOT OFFICIAL RESULTS</p>}
    <h4 className="font-semibold text-sm mt-4">Medal winners</h4><MedalPodium tournament={tournament} bracket={state.knockoutState?.bracket||[]}/>
-   {['Silver','Gold','Bronze'].map(label=>{const m=state.knockoutState?.bracket?.find(m=>m.stage===(label==='Bronze'?'3rd':'Final')&&m.result);const pair=m&&( (m.result.winner==='A')!==(label==='Silver')?m.pair1:m.pair2);return <p key={label} className="text-xs">{label}: {pair?pair.player1.name+' / '+pair.player2.name:'Pending'}</p>})}
+   {['Silver','Gold','Bronze'].map(label=>{const m=state.knockoutState?.bracket?.find(m=>m.stage===(label==='Bronze'?'3rd':'Final')&&m.result);const pair=m&&( (m.result.winner==='A')!==(label==='Silver')?m.pair1:m.pair2);return <p key={label} className="text-xs">{label}: {pair?personDisplayName(pair.player1.name)+' / '+personDisplayName(pair.player2.name):'Pending'}</p>})}
    <h4 className="font-semibold text-sm mt-4">Recovery instructions</h4>
    <p className="text-xs">Record match ID, round, teams, scores, scorer and local completion time. After reconnection, refresh the authoritative server state, compare revision and results, reconcile discrepancies with the host, and enter each missing result once. Never overwrite an existing confirmed result without audit.</p>
    <TournivalFooter/><style>{`.tv-print-pack h4{background:#0b2e59;color:white;padding:8px;margin-top:16px}.tv-print-pack th{background:#d8effc;color:#0b2e59;padding:6px}.tv-print-pack td{padding:5px;border-bottom:1px solid #bad0df}.tv-print-pack table{font-size:11px}.tv-print-pack tr{break-inside:avoid} @media print{ @page{size:A4;margin:12mm} body{background:white!important;color:black!important;print-color-adjust:exact;-webkit-print-color-adjust:exact} body *{visibility:hidden} .tv-print-pack,.tv-print-pack *{visibility:visible} .tv-print-pack{position:absolute;left:0;top:0;width:100%;margin:0} button{display:none!important} table{width:100%;border-collapse:collapse}th,td{padding:3px;border-bottom:1px solid #ccc}section{break-inside:avoid} }`}</style>

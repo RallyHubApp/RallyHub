@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -98,8 +99,8 @@ function KnockoutMatchCard({ match, onSave, disabled }) {
   const [scoreB, setScoreB] = useState(match.result?.scoreB ?? '');
   const [editing, setEditing] = useState(!match.result);
 
-  const pair1Name = match.pair1 ? `${match.pair1.player1.name} & ${match.pair1.player2.name}` : 'TBD';
-  const pair2Name = match.pair2 ? `${match.pair2.player1.name} & ${match.pair2.player2.name}` : 'TBD';
+  const pair1Name = match.pair1 ? `${personDisplayName(match.pair1.player1.name)} & ${personDisplayName(match.pair1.player2.name)}` : 'TBD';
+  const pair2Name = match.pair2 ? `${personDisplayName(match.pair2.player1.name)} & ${personDisplayName(match.pair2.player2.name)}` : 'TBD';
   const canSave = scoreA !== '' && scoreB !== '' && Number(scoreA) !== Number(scoreB);
 
   const handleSave = () => {
@@ -185,7 +186,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
     return () => clearInterval(interval);
   }, [onRefresh]);
 
-  const playerMap = Object.fromEntries(players.map(p => [p.id, p.full_name || p.id]));
+  const playerMap = Object.fromEntries(players.map(p => [p.id, personDisplayName(p.full_name) || p.id]));
   const currentRound = state?.currentRound || 1;
   const totalRounds = state?.rounds?.length || 1;
   const round = state?.rounds?.[currentRound - 1];
@@ -434,7 +435,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
                   <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
                     {(p.name || '?')[0]}
                   </div>
-                  <span className="text-xs font-medium text-foreground truncate">{p.name}</span>
+                  <span className="text-xs font-medium text-foreground truncate">{personDisplayName(p.name)}</span>
                 </div>
                 <span className="text-xs text-muted-foreground text-center">{p.played}</span>
                 <span className="text-xs text-primary font-semibold text-center">{p.wins}</span>
@@ -470,7 +471,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
               {state.knockoutState.pairs.map((pair, i) => (
                 <div key={i} className="flex items-center gap-3 text-xs">
                   <Badge variant="outline" className="text-[10px] shrink-0">S{pair.seed}</Badge>
-                  <span className="text-foreground flex-1 truncate">{pair.player1.name} & {pair.player2.name}</span>
+                  <span className="text-foreground flex-1 truncate">{personDisplayName(pair.player1.name)} & {personDisplayName(pair.player2.name)}</span>
                 </div>
               ))}
             </div>
@@ -508,26 +509,26 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
               <Trophy className="w-10 h-10 text-primary mx-auto" />
               <div>
                 <p className="text-lg font-bold text-foreground">🏆 Champions!</p>
-                <p className="text-primary font-semibold mt-1">{champion.player1.name} & {champion.player2.name}</p>
+                <p className="text-primary font-semibold mt-1">{personDisplayName(champion.player1.name)} & {personDisplayName(champion.player2.name)}</p>
               </div>
               {(runnerUp || third || fourth) && (
                 <div className="border-t border-border/50 pt-3 space-y-2">
                   {runnerUp && (
                     <div className="flex items-center justify-center gap-2 text-sm">
                       <span className="text-lg">🥈</span>
-                      <span className="text-foreground font-medium">{runnerUp.player1.name} & {runnerUp.player2.name}</span>
+                      <span className="text-foreground font-medium">{personDisplayName(runnerUp.player1.name)} & {personDisplayName(runnerUp.player2.name)}</span>
                     </div>
                   )}
                   {third && (
                     <div className="flex items-center justify-center gap-2 text-sm">
                       <span className="text-lg">🥉</span>
-                      <span className="text-foreground font-medium">{third.player1.name} & {third.player2.name}</span>
+                      <span className="text-foreground font-medium">{personDisplayName(third.player1.name)} & {personDisplayName(third.player2.name)}</span>
                     </div>
                   )}
                   {fourth && (
                     <div className="flex items-center justify-center gap-2 text-sm">
                       <span className="text-muted-foreground font-medium">4th</span>
-                      <span className="text-muted-foreground">{fourth.player1.name} & {fourth.player2.name}</span>
+                      <span className="text-muted-foreground">{personDisplayName(fourth.player1.name)} & {personDisplayName(fourth.player2.name)}</span>
                     </div>
                   )}
                 </div>

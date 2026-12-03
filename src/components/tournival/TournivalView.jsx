@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import {reviewQualification} from '@/lib/tournivalQualificationReview';
@@ -158,7 +159,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
                 <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">
                   {(p.full_name || '?')[0]}
                 </div>
-                <span className="text-xs text-foreground flex-1 truncate">{p.full_name}</span>
+                <span className="text-xs text-foreground flex-1 truncate">{personDisplayName(p.full_name)}</span>
                 {isAdmin && (
                   <Button size="sm" variant="ghost"
                     className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
@@ -260,7 +261,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
 
   const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
   const selected=rows.filter(r=>eligible(r)&&r.checkedIn&&r.playerId);
-  const players=selected.map(r=>({id:r.playerId,full_name:r.name}));
+  const players=selected.map(r=>({id:r.playerId,full_name:personDisplayName(r.name)}));
   const change=(id,patch)=>setRows(old=>old.map(r=>r.id===id?{...r,...patch}:r));
   return <div className="space-y-3">
     <section className="relative z-10 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
@@ -269,7 +270,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       <Button variant="outline" onClick={()=>remove(true)}>Delete rehearsal</Button>{' '}
       <Button variant="outline" onClick={()=>{setDiagnostics(v=>!v);setGuide(false)}}>{diagnostics?"Hide diagnostics":"Review diagnostics"}</Button>
       <Button variant="outline" onClick={()=>{setGuide(v=>!v);setDiagnostics(false)}}>{guide?"Collapse acceptance journey":"Expand acceptance journey · "+steps.filter(([id])=>checks[id]?.status==="pass").length+"/12 passed"}</Button>
-      {started&&<div className="flex flex-wrap gap-2 mt-2"><a className="underline" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+props.tournament.id+'/hall'}>Open rehearsal spectator display</a><select aria-label="Open rehearsal player preview" value="" onChange={e=>{if(e.target.value)window.open('/tournival/rehearsal/'+props.tournament.id+'/player/'+encodeURIComponent(e.target.value),'_blank','noopener,noreferrer')}}><option value="">Open rehearsal player link…</option>{players.map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>}
+      {started&&<div className="flex flex-wrap gap-2 mt-2"><a className="underline" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+props.tournament.id+'/hall'}>Open rehearsal spectator display</a><select aria-label="Open rehearsal player preview" value="" onChange={e=>{if(e.target.value)window.open('/tournival/rehearsal/'+props.tournament.id+'/player/'+encodeURIComponent(e.target.value),'_blank','noopener,noreferrer')}}><option value="">Open rehearsal player link…</option>{players.map(p=><option key={p.id} value={p.id}>{personDisplayName(p.full_name)}</option>)}</select></div>}
       {guide&&<section className="bg-white text-slate-900 rounded-lg p-3 space-y-2"><h3 className="font-bold text-lg">Acceptance journey · {steps.filter(([id])=>checks[id]?.status==='pass').length}/{steps.length} passed</h3>
       {steps.map(([id,label],i)=><div key={id} className={"rounded border p-3 "+(checks[id]?.status==="pass"?"bg-green-100 border-green-400":checks[id]?.status==="fail"?"bg-red-100 border-red-400":"bg-white border-slate-200")}><p className="font-semibold">{i+1}. {label}</p><p className="text-sm font-bold">{checks[id]?.status==="pass"?"✓ PASSED":checks[id]?.status==="fail"?"✗ FAILED":"Not tested"} {checks[id]?.notes||""}</p><div className="flex gap-2"><Button size="sm" disabled={rehearsalSaving} onClick={()=>recordCheck(id,'pass')}>Pass</Button><Button size="sm" disabled={rehearsalSaving} variant="outline" onClick={()=>recordCheck(id,'fail')}>Fail</Button></div></div>)}
       <label className="block text-sm">Evidence / issue for next recorded check<textarea className="block w-full border rounded p-2" value={notes} onChange={e=>setNotes(e.target.value)}/></label><Button onClick={()=>setGuide(false)}>Collapse acceptance journey</Button></section>}{' '}
@@ -332,7 +333,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     setActiveTab('scores');
   }, [hasFixtures, groupStageComplete, hasKnockout]);
 
-  const playerMap = Object.fromEntries([...players.map(p => [p.id, p.full_name || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,r.name])]);
+  const playerMap = Object.fromEntries([...players.map(p => [p.id, personDisplayName(p.full_name) || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,personDisplayName(r.name)])]);
 
   const savingRef=useRef(false);
   const saveState = async (newState, {correctionReason=''} = {}) => {

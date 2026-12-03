@@ -1,3 +1,4 @@
+import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import MedalPodium from './MedalPodium';
 import React, { useState } from 'react';
 import TournivalMatchClock from './TournivalMatchClock';
@@ -25,7 +26,7 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
     <div className="p-3 space-y-3">
     <TournivalMatchClock startedAt={match.actualMatchStartedAt} finishedAt={match.finishedAt}/>
     {[match.pair1,match.pair2].map((pair,i)=><div key={i} className={cn('grid grid-cols-[minmax(0,1fr)_72px] items-center gap-2 rounded-lg p-2',winner===(i?'B':'A')?'bg-green-100 text-green-900 border border-green-500':'bg-secondary')}>
-      <div><p className="text-xs">Pair {i+1} · Seed {pair?.seed}</p><p className="font-bold">{pair?.player1.name}</p><p className="font-bold">{pair?.player2.name}</p>{winner===(i?'B':'A')&&<p className="text-xs font-bold flex gap-1"><Trophy size={14}/> WINNERS</p>}</div>
+      <div><p className="text-xs">Pair {i+1} · Seed {pair?.seed}</p><p className="font-bold">{personDisplayName(pair?.player1.name)}</p><p className="font-bold">{personDisplayName(pair?.player2.name)}</p>{winner===(i?'B':'A')&&<p className="text-xs font-bold flex gap-1"><Trophy size={14}/> WINNERS</p>}</div>
       {result&&!editing?<strong className="text-xl text-center">{i?result.scoreB:result.scoreA}</strong>:<Input aria-label={'Pair '+(i+1)+' score'} type="text" inputMode="numeric" maxLength={2} value={scores[i]} disabled={!isAdmin||(!started&&!editing)||busy} onChange={e=>{const v=e.target.value;if(/^\d{0,2}$/.test(v)&&(v===''||Number(v)<=(matchFormat==='first_11_by1'?11:99)))setScores(old=>old.map((x,j)=>i===j?v:x))}} className="h-12 text-lg font-bold text-center"/>}
     </div>)}
     {isAdmin&&!result&&(!started?<Button className="w-full" disabled={busy} onClick={()=>run(()=>onStartMatch(match.id,court))}>Start Match</Button>:<Button className="w-full" disabled={!valid||busy} onClick={()=>run(()=>onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner}))}>Save Score &amp; End Match</Button>)}
@@ -67,7 +68,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
             <div key={i} className="flex items-center gap-3 text-xs">
               <Badge variant="outline" className="text-[10px] shrink-0">S{pair.seed}</Badge>
               <span className="text-foreground flex-1 truncate">
-                {pair.player1.name} & {pair.player2.name}
+                {personDisplayName(pair.player1.name)} & {personDisplayName(pair.player2.name)}
               </span>
             </div>
           ))}
