@@ -69,11 +69,17 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
     return () => { cancelled = true; };
   }, [open, token, step]);
 
-  const handleLogin = async () => {
+  const handleLogin = async (event) => {
+    event.preventDefault();
+    const credentials = new FormData(event.currentTarget);
+    const loginEmail = String(credentials.get('username') || '').trim();
+    const loginPassword = String(credentials.get('password') || '');
+    if (!loginEmail || !loginPassword || loading) return;
+    try { localStorage.setItem('rallyhub_spond_email', loginEmail); } catch {}
     setError('');
     setLoading(true);
     try {
-      const res = await base44.functions.invoke('spondIntegrationWorking', { action: 'login', spondEmail: email, spondPassword: password });
+      const res = await base44.functions.invoke('spondIntegrationWorking', { action: 'login', spondEmail: loginEmail, spondPassword: loginPassword });
       if (res.data?.token) {
         setToken(res.data.token);
         sessionStorage.setItem('rallyhub_spond_token', res.data.token);
@@ -254,7 +260,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
 
         {/* ── LOGIN ── */}
         {step === 'login' && (
-          <div className="space-y-4">
+          <form className="space-y-4" autoComplete="on" onSubmit={handleLogin}>
             <p className="text-xs text-muted-foreground">
               Sign in with your Spond account to access your groups and events.
             </p>
@@ -263,8 +269,8 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
                 <label htmlFor="spond-import-email" className="text-xs text-muted-foreground block mb-1">Spond Email</label>
                 <Input
                   id="spond-import-email" name="username" autoComplete="username" type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
+                  defaultValue={localStorage.getItem('rallyhub_spond_email') || ''}
+                  required
                   placeholder="you@example.com"
                   className="bg-secondary border-input"
                 />
@@ -273,23 +279,21 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
                 <label htmlFor="spond-import-password" className="text-xs text-muted-foreground block mb-1">Spond Password</label>
                 <PasswordInput
                   id="spond-import-password" name="password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  required
                   placeholder="••••••••"
                   className="bg-secondary border-input"
                   autoComplete="current-password"
-                  onKeyDown={e => e.key === 'Enter' && handleLogin()}
                 />
               </div>
             </div>
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={handleClose}>Cancel</Button>
-              <Button onClick={handleLogin} disabled={loading || !email || !password} className="bg-primary text-primary-foreground">
+              <Button type="button" variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button type="submit" disabled={loading} className="bg-primary text-primary-foreground">
                 {loading ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <LogIn className="w-4 h-4 mr-1" />}
                 Connect Spond
               </Button>
             </div>
-          </div>
+          </form>
         )}
 
         {/* ── SELECT GROUP ── */}
