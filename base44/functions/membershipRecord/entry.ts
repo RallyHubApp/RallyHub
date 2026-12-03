@@ -255,7 +255,7 @@ async function sportingHistory(base44:any,tenantId:string,clubId:string,playerId
     if(t.format!=='Tournival'||t.status!=='Completed'||t.counts_toward_leaderboard!==true||String(t.host_club_id)!==String(clubId))continue;
     for(const m of await tournivalMatches(base44,t,tenantId)){
       const inA=m.teamA.includes(String(playerId));if(!inA&&!m.teamB.includes(String(playerId)))continue;
-      history.push({id:m.id,competition_type:'Tournival',competition_id:t.id,competition_name:t.name||'Tournival',date:t.end_date||t.start_date||t.created_date||null,round:m.round,court:m.court,stage:m.stage,result:m.winner===(inA?'A':'B')?'win':'loss',score_for:inA?m.scoreA:m.scoreB,score_against:inA?m.scoreB:m.scoreA,partner_names:(inA?m.teamA:m.teamB).filter(x=>x!==String(playerId)).map(x=>tvNames.get(x)||'Player'),opponent_names:(inA?m.teamB:m.teamA).map(x=>tvNames.get(x)||'Player')});
+      history.push({id:m.id,competition_type:'Tournival',competition_id:t.id,competition_name:t.name||'Tournival',date:t.end_date||t.start_date||t.created_date||null,round:m.round,court:m.court,stage:m.stage,medal:m.stage==='Final'?(m.winner===(inA?'A':'B')?'Gold':'Silver'):m.stage==='3rd'&&m.winner===(inA?'A':'B')?'Bronze':null,result:m.winner===(inA?'A':'B')?'win':'loss',score_for:inA?m.scoreA:m.scoreB,score_against:inA?m.scoreB:m.scoreA,partner_names:(inA?m.teamA:m.teamB).filter(x=>x!==String(playerId)).map(x=>tvNames.get(x)||'Player'),opponent_names:(inA?m.teamB:m.teamA).map(x=>tvNames.get(x)||'Player')});
     }
   }
 

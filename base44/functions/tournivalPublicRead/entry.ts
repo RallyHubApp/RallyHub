@@ -43,7 +43,7 @@ Deno.serve(async(req)=>{
    knockoutState:state.knockoutState?{
     currentStage:state.knockoutState.currentStage,
     bracket:(state.knockoutState.bracket||[]).map((m:any)=>({
-     id:m.id,label:m.label,stage:m.stage,court:m.court,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,pair1:publicPair(m.pair1),pair2:publicPair(m.pair2),result:m.result
+     id:m.id,label:m.label,stage:m.stage,court:m.court,actualMatchStartedAt:m.actualMatchStartedAt,finishedAt:m.finishedAt,pair1:publicPair(m.pair1),pair2:publicPair(m.pair2),liveScore:m.refereeScore?{scoreA:m.refereeScore.scoreA,scoreB:m.refereeScore.scoreB}:null,result:m.result
     }))
    }:null
   };

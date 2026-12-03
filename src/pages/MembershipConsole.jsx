@@ -1682,7 +1682,7 @@ export default function MembershipConsole() {
 
                 <TabsContent value="history" className="pt-4 space-y-2">
                   {!(detail.sportingHistory || []).length ? <p className="text-sm text-muted-foreground">No linked competition history yet.</p> :
-                    detail.sportingHistory.slice(0, 100).map(item => <div key={item.id} className="rounded-lg border p-3"><div className="flex justify-between gap-2"><div><p className="text-sm font-semibold">{item.competition_name}</p><p className="text-xs text-muted-foreground">{item.competition_type} · {item.date ? String(item.date).slice(0, 10) : '—'} · Round {item.round ?? '—'}</p></div><Badge variant="outline">{label(item.result)}</Badge></div><p className="text-xs mt-2">{item.score_for}–{item.score_against}{item.partner_names?.length ? ` · Partner: ${item.partner_names.join(', ')}` : ''}</p></div>)}
+                    detail.sportingHistory.slice(0, 100).map(item => <div key={item.id} className="rounded-lg border p-3"><div className="flex justify-between gap-2"><div><p className="text-sm font-semibold">{item.competition_name}</p><p className="text-xs text-muted-foreground">{item.competition_type} · {item.date ? String(item.date).slice(0, 10) : '—'} · {item.stage||('Round '+(item.round??'—'))}{item.medal?' · '+item.medal+' medal':''}</p></div><Badge variant="outline">{label(item.result)}</Badge></div><p className="text-xs mt-2">{item.score_for}–{item.score_against}{item.partner_names?.length ? ` · Partner: ${item.partner_names.join(', ')}` : ''}</p></div>)}
                 </TabsContent>
               </Tabs>
             </div>
