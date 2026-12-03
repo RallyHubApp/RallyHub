@@ -1,0 +1,6 @@
+import React,{useEffect,useState} from 'react';
+export default function PrizeDrum({names=[],winner,number,spinning=false}){
+ const [index,setIndex]=useState(0);
+ useEffect(()=>{if(!spinning)return;const t=setInterval(()=>setIndex(i=>i+1),140);return()=>clearInterval(t)},[spinning]);
+ return <section role="status" className="rounded-3xl border-2 border-amber-500/35 bg-amber-500/5 p-5 text-center"><p className="text-sm font-black uppercase tracking-widest">Names out of the hat · Prize {number}</p>{spinning?<><div className="relative mx-auto mt-4 h-64 w-64 rounded-full border-8 border-secondary bg-card grid place-items-center overflow-hidden"><div className="absolute inset-3 rounded-full border-4 border-dashed border-primary motion-safe:animate-spin"/><div className="absolute inset-9 rounded-full border bg-background grid place-items-center p-3"><p className="text-xl font-black break-words">{names.length?names[index%names.length]:'🎟'}</p></div></div><p className="mt-4 text-2xl font-black">Drum spinning…</p></>:<div className="py-6"><p className="text-4xl">🎉 🏆 🎉</p><p className="text-xl font-bold mt-2">Congratulations!</p><p className="text-4xl font-black mt-2">{winner}</p></div>}</section>
+}
