@@ -581,7 +581,7 @@ export default function MyProfile() {
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">{m.competition_name || m.competition_type}</p>
                         <p className="text-xs text-muted-foreground truncate">
-                          {m.competition_type} {m.round != null ? `· Round ${m.round}` : ''} {m.court != null ? `· Court ${m.court}` : ''}
+                          {m.competition_type} {m.stage ? '· '+m.stage : ''} {m.medal ? '· '+m.medal+' medal' : ''} {m.round != null ? `· Round ${m.round}` : ''} {m.court != null ? `· Court ${m.court}` : ''}
                         </p>
                         <p className="text-xs text-muted-foreground truncate mt-0.5">vs {(m.opponent_names || []).join(' & ') || '—'}{m.partner_names?.length ? ` · with ${m.partner_names.join(' & ')}` : ''}</p>
                       </div>
