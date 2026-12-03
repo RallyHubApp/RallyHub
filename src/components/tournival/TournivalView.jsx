@@ -642,7 +642,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {!rehearsal && activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
       {!rehearsal && activeTab === 'communications' && isAdmin && <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament} />}
       {!rehearsal && activeTab === 'registrations' && isAdmin && <TournivalRegistrations tournament={tournament} isAdmin={isAdmin} />}
-      {activeTab === 'print' && state && <TournivalPrintPack tournament={tournament} state={state} playerMap={playerMap} currentRevision={state.revision} />}
+      {activeTab === 'print' && state && <TournivalPrintPack allowPrivate={isAdmin} tournament={tournament} state={state} playerMap={playerMap} currentRevision={state.revision} />}
       {activeTab === 'hall' && state && <TournivalHall tournament={tournament} state={state} playerMap={playerMap} />}
 
       {activeTab === 'setup' && (

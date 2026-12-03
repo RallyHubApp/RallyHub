@@ -1,56 +1,40 @@
-import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
-import React from 'react';
+import React,{useState,useEffect} from 'react';
+import {createPortal} from 'react-dom';
 import {Button} from '@/components/ui/button';
-import {TournivalBrand,TournivalFooter,MedalPodium} from './TournivalHall';
-import {Printer} from 'lucide-react';
+import {base44} from '@/api/base44Client';
+import InterclubPrintPack,{Page,Footer,RallyHubBrand,ScriptTagline,PrintQr,RuleCard,wifiQrValue} from '@/components/clubchallenge/InterclubPrintPack';
+import {displayNameMap,personDisplayName} from '@/lib/personDisplayName.mjs';
 import {computeLeaderboard} from '@/lib/tournivalEngine';
-
-/** A4 operational pack, sourced from the actual confirmed fixture/scores snapshot. */
-export default function TournivalPrintPack({tournament,state,playerMap={},currentRevision}) {
+const chunk=(a,n)=>Array.from({length:Math.ceil(a.length/n)},(_,i)=>a.slice(i*n,(i+1)*n));
+export default function TournivalPrintPack({tournament,state,playerMap={},currentRevision,allowPrivate=false}){
+ const [selected,setSelected]=useState(['score']),[preview,setPreview]=useState(false),[status,setStatus]=useState(''),[venue,setVenue]=useState(null);
+ useEffect(()=>{let alive=true;if(allowPrivate&&tournament.tenant_id&&tournament.host_club_id)base44.entities.Venue.filter({tenant_id:tournament.tenant_id,club_id:tournament.host_club_id,status:'active'},'name',100).then(v=>{if(alive)setVenue(v.find(x=>x.id===tournament.venue_id)||v.find(x=>x.name===tournament.location)||null)}).catch(()=>{});return()=>{alive=false}},[allowPrivate,tournament.tenant_id,tournament.host_club_id,tournament.venue_id,tournament.location]);
  if(!state)return null;
- const revision=Number(state.revision||0);
- const stale=currentRevision!==undefined && currentRevision!==null && Number(currentRevision)!==revision;
- const rounds=state.rounds||[];
- playerMap=displayNameMap(playerMap);
- const leaderboard=computeLeaderboard(state.playerIds||[],rounds,state.results||{},playerMap,state.seedOrder||state.playerIds);
- const generatedAt=new Date().toLocaleString('en-IE');
- return <article className="tv-print-pack bg-white text-[#0b2e59] rounded-xl p-5 print:p-0">
-   <div className="flex items-center justify-between gap-2 print:hidden">
-     <h3 className="font-semibold">Tournival Operational Print Pack</h3>
-     <Button variant="outline" onClick={()=>window.print()}><Printer className="w-4 h-4 mr-2"/>Print A4 Pack</Button>
-   </div>
-   {stale&&<p role="alert" className="font-bold text-destructive">STALE PACK — regenerate against the current event revision before use.</p>}
-   <TournivalBrand tournament={tournament} title="Operational print pack"/>{state.rehearsal&&<p className="font-bold text-amber-900 bg-amber-100 p-2">REHEARSAL ONLY — NOT OFFICIAL RESULTS</p>}<div className="my-3 text-xs"><strong>{tournament.name||'Tournival'}</strong> · {tournament.location||'Venue pending'} · {tournament.start_date||'Date pending'} · Rev {revision} · Generated {generatedAt}</div>
-   <div className="text-xs mb-3">Format: {state.matchFormat} · {state.numCourts} courts · {state.numRounds} qualification rounds · Final mandatory · Venue booking {state.venueMinutes||'not set'} min</div>
-   <h4 className="font-semibold text-sm mt-4">Roster and check-in</h4>
-   <table className="w-full text-xs border-collapse"><thead><tr><th className="text-left">Player</th><th>Present</th><th>Notes</th></tr></thead>
-    <tbody>{(state.playerIds||[]).map(id=><tr key={id} className="border-t border-border"><td>{playerMap[id]||id}</td><td className="text-center">□</td><td>________________</td></tr>)}</tbody></table>
-   <h4 className="font-semibold text-sm mt-4">Master score sheet — qualification fixtures (courts allocated dynamically)</h4>
-   {rounds.map(round=><section key={round.roundNumber} className="my-3 break-inside-avoid">
-    <h5 className="font-semibold text-xs">Round {round.roundNumber}</h5>
-    <table className="w-full text-xs border-collapse"><thead><tr><th>Match ID</th><th>Team A</th><th>Team B</th><th>Physical court</th><th>Score</th></tr></thead>
-    <tbody>{round.courts.map((court,i)=>{
-      const result=state.results?.[round.roundNumber]?.[court.courtNumber];
-      return <tr key={i} className="border-t border-border">
-       <td>Q:{round.roundNumber}:{i+1}</td><td>{court.teamA.map(p=>playerMap[p]||p).join(' / ')}</td>
-       <td>{court.teamB.map(p=>playerMap[p]||p).join(' / ')}</td>
-       <td>{state.matches?.find(m=>m.round===round.roundNumber&&m.order===i)?.completedCourt||"____"}</td><td>{result?`${result.scoreA}–${result.scoreB}`:'___ – ___'}</td>
-      </tr>;
-    })}</tbody></table>
-   </section>)}
-   <h4 className="font-semibold text-sm mt-4">Qualification standings</h4>
-   <table className="w-full text-xs"><thead><tr><th>Rank</th><th>Player</th><th>Wins</th><th>Points diff</th><th>Points</th></tr></thead>
-    <tbody>{leaderboard.map((row,i)=><tr key={row.id} className="border-t border-border">
-      <td>{i+1}</td><td>{row.name}</td><td>{row.wins}</td><td>{row.diff}</td><td>{row.points}</td></tr>)}</tbody></table>
-   <h4 className="font-semibold text-sm mt-4">Knockout / final</h4>
-   {(state.knockoutState?.bracket||[]).length? (state.knockoutState.bracket.map(m=><p key={m.id} className="text-xs my-1">
-    {m.stage} · {m.id}: {personDisplayName(m.pair1?.player1?.name)} / {personDisplayName(m.pair1?.player2?.name)} v {personDisplayName(m.pair2?.player1?.name)} / {personDisplayName(m.pair2?.player2?.name)} — {m.result?`${m.result.scoreA}–${m.result.scoreB}`:'___ – ___'}
-   </p>)):<p className="text-xs">Bracket pending qualification. Reserve scorecards for semifinals and final.</p>}
-   {state.rehearsal&&<p className="font-bold">REHEARSAL ONLY — NOT OFFICIAL RESULTS</p>}
-   <h4 className="font-semibold text-sm mt-4">Medal winners</h4><MedalPodium tournament={tournament} bracket={state.knockoutState?.bracket||[]}/>
-   {['Silver','Gold','Bronze'].map(label=>{const m=state.knockoutState?.bracket?.find(m=>m.stage===(label==='Bronze'?'3rd':'Final')&&m.result);const pair=m&&( (m.result.winner==='A')!==(label==='Silver')?m.pair1:m.pair2);return <p key={label} className="text-xs">{label}: {pair?personDisplayName(pair.player1.name)+' / '+personDisplayName(pair.player2.name):'Pending'}</p>})}
-   <h4 className="font-semibold text-sm mt-4">Recovery instructions</h4>
-   <p className="text-xs">Record match ID, round, teams, scores, scorer and local completion time. After reconnection, refresh the authoritative server state, compare revision and results, reconcile discrepancies with the host, and enter each missing result once. Never overwrite an existing confirmed result without audit.</p>
-   <TournivalFooter/><style>{`.tv-print-pack h4{background:#0b2e59;color:white;padding:8px;margin-top:16px}.tv-print-pack th{background:#d8effc;color:#0b2e59;padding:6px}.tv-print-pack td{padding:5px;border-bottom:1px solid #bad0df}.tv-print-pack table{font-size:11px}.tv-print-pack tr{break-inside:avoid} @media print{ @page{size:A4;margin:12mm} body{background:white!important;color:black!important;print-color-adjust:exact;-webkit-print-color-adjust:exact} body *{visibility:hidden} .tv-print-pack,.tv-print-pack *{visibility:visible} .tv-print-pack{position:absolute;left:0;top:0;width:100%;margin:0} button{display:none!important} table{width:100%;border-collapse:collapse}th,td{padding:3px;border-bottom:1px solid #ccc}section{break-inside:avoid} }`}</style>
- </article>;
+ const names=displayNameMap(playerMap),name=id=>names[id]||'Player',pair=p=>[p?.player1?.name,p?.player2?.name].filter(Boolean).map(personDisplayName).join(' & ')||'Pending';
+ const rounds=state.rounds||[],ids=state.playerIds||[],bracket=state.knockoutState?.bracket||[],winners=state.spotPrize?.winners||[];
+ const fixtures=rounds.flatMap(r=>r.courts.map((c,i)=>{const m=state.matches?.find(m=>m.round===r.roundNumber&&m.order===i);return {id:'Q'+r.roundNumber+'.'+(i+1),round:r.roundNumber,a:c.teamA.map(name).join(' & '),b:c.teamB.map(name).join(' & '),court:m?.completedCourt||m?.court,result:m?.result||state.results?.[r.roundNumber]?.[c.courtNumber]}}));
+ const knockout=bracket.map(m=>({id:m.stage+' '+m.id,a:pair(m.pair1),b:pair(m.pair2),court:m.court,result:m.result}));
+ const final=bracket.find(m=>m.stage==='Final'&&m.result),third=bracket.find(m=>m.stage==='3rd'&&m.result);
+ const options=[['score','Master Score Sheet','Landscape'],['schedule','Master Fixture Schedule','Portrait'],['checkin','Player Check-In','Portrait'],...(allowPrivate?[['seed','Private Host Seeding','Portrait']]:[]),['brief','Event Briefing & Rules','Portrait'],['knockout','Knockout Score Sheet','Landscape'],['standings','Qualification Standings','Portrait'],...(final&&third?[['final','Final Results & Medals','Portrait']]:[]),...(winners.length?[['prizes','Spot Prize Winners','Portrait']]:[])];
+ const active=selected.filter(k=>options.some(o=>o[0]===k));
+ const ranking=computeLeaderboard(ids,rounds,state.results||{},names,state.seedOrder||ids);
+ const page=(title,body,land=false,key=title)=><Page key={key} className={land?'rhpp-score-page tvp-page':'tvp-page'}><header className="rhpp-header"><RallyHubBrand/><div className="rhpp-heading"><div className="rhpp-kicker">TOURNIVAL</div><h1>{tournament.name}</h1><h2>{title}</h2><p>{tournament.location} │ {tournament.start_date}</p></div><ScriptTagline/></header>{state.rehearsal&&<div className="rhpp-roster-note rhpp-host-note">REHEARSAL ONLY — NOT OFFICIAL RESULTS</div>}{body}<Footer scoreSheet={land}/></Page>;
+ const table=(heads,rows)=><table className="tvp-table"><thead><tr>{heads.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>;
+ const scores=(items,title)=>chunk(items,12).map((rs,i)=>page(title+' · '+(i+1),<><p className="tvp-note">Record actual court and score. Match numbers are not court numbers.</p>{table(['Match','Pair A','Score A','Score B','Pair B','Court'],rs.map(m=>[m.id,m.a,<span className="tvp-box">{m.result?.scoreA}</span>,<span className="tvp-box">{m.result?.scoreB}</span>,m.b,m.court||'____']))}<div className="rhpp-score-bottom"><div className="rhpp-notes-box"><strong>Notes</strong><i/><i/><i/></div><div className="rhpp-reminders"><strong>Quick Reminders</strong><ul><li>Keep this sheet as paper backup.</li><li>Reconcile confirmed results before entering missing scores.</li></ul></div></div></>,true,title+i));
+ const pages=<div className="rhpp-root tvp-root"><InterclubPrintPack event={{planned_rounds:1,courts:4}} tournament={tournament} sections={{}}/><style>{`
+ .tvp-table{width:100%;border-collapse:collapse;font-size:10pt}.tvp-table th{background:#07558d;color:white;padding:2mm;text-align:left}.tvp-table td{border:.25mm solid #9eb8cb;padding:1.2mm 2mm;line-height:1.1}.tvp-box{display:inline-flex;width:8mm;height:6mm;border:.4mm solid #52728d;align-items:center;justify-content:center;font-weight:bold}.tvp-note{font-size:9pt;margin:2mm 0}.tvp-page .rhpp-footer-row{grid-template-columns:55mm 1fr 55mm}.tvp-page .rhpp-footer-copy{font-size:6pt}.tvp-page .rhpp-footer-tagline{font-size:7pt}.tvp-page .rhpp-footer-powered{font-size:7pt}.tvp-page .rhpp-header{flex:none}.tvp-page .rhpp-court-body{font-size:9pt;height:23mm}.tvp-page .rhpp-court-head{font-size:9pt}.tvp-page .rhpp-score-bottom{flex:none}.tvp-print-host{display:none}
+ @media print{body.tvp-printing > *:not(.tvp-print-host){display:none!important}body.tvp-printing > .tvp-print-host{display:block!important}.tvp-print-host .rhpp-page{margin:0!important}}
+ `}</style>
+ {active.includes('score')&&scores(fixtures,'Master Score Sheet')}
+ {active.includes('schedule')&&rounds.flatMap(r=>chunk(fixtures.filter(m=>m.round===r.roundNumber),8).map((ms,i)=>page('Master Fixture Schedule · Round '+r.roundNumber,<><p className="tvp-note">Wait for your court call.</p><div className="rhpp-round-block"><div className="rhpp-round-band">Round {r.roundNumber}</div><div className="rhpp-court-grid">{ms.map(m=><div key={m.id} className="rhpp-court-card"><div className="rhpp-court-head">{m.id}</div><div className="rhpp-court-body"><div>{m.a}</div><em>vs</em><div>{m.b}</div></div></div>)}</div></div></>,false,'schedule'+r.roundNumber+'-'+i)))}
+ {active.includes('checkin')&&chunk(ids.slice().sort((a,b)=>name(a).localeCompare(name(b))),24).map((rs,i)=>page('Player Check-In · Alphabetical',table(['Player','Present','Notes'],rs.map(id=>[name(id),'□',''])),false,'check'+i))}
+ {active.includes('seed')&&chunk(state.seedOrder||[],24).map((rs,i)=>page('Private Host Seeding',<><div className="rhpp-roster-note rhpp-host-note">CONFIDENTIAL — HOST ONLY</div>{table(['Seed','Player'],rs.map((id,j)=>[i*24+j+1,name(id)]))}</>,false,'seed'+i))}
+ {active.includes('brief')&&page('Event Briefing & Rules',<><div className="rhpp-rule-columns"><RuleCard n="1" title="Format"><ul><li>{state.numCourts} courts · {rounds.length} qualification rounds</li><li>{state.matchFormat}</li><li>Dynamic court allocation</li></ul></RuleCard><RuleCard n="2" title="Etiquette"><ul><li>Be ready when called.</li><li>Report scores promptly.</li><li>Stop for stray balls; respect line calls.</li></ul></RuleCard><RuleCard n="3" title="Knockout"><ul><li>Follow the confirmed draw.</li><li>Final and bronze play-off determine medals.</li></ul></RuleCard><RuleCard n="4" title="Connection loss"><ul><li>Record scores on paper.</li><li>Reconnect using your personal link.</li></ul></RuleCard></div>{venue?.wifi_ssid&&venue?.wifi_password?<div className="rhpp-public-links"><div className="rhpp-public-card rhpp-wifi-card"><div className="rhpp-public-qr"><PrintQr value={wifiQrValue(venue.wifi_ssid,venue.wifi_password)} label="Venue Wi-Fi QR"/></div><div><h3>Venue Wi-Fi</h3><p>{venue.wifi_ssid}</p><small>Scan to connect.</small></div></div></div>:<p className="tvp-note">Venue Wi-Fi QR not available.</p>}</>)}
+ {active.includes('knockout')&&scores(knockout.length?knockout:Array.from({length:8},(_,i)=>({id:i<4?'QF '+(i+1):i<6?'SF '+(i-3):i===6?'Final':'Bronze',a:'Pending',b:'Pending'})),'Knockout Score Sheet')}
+ {active.includes('standings')&&chunk(ranking,24).map((rs,i)=>page('Qualification Standings',table(['Rank','Player','Wins','Diff','Points'],rs.map((r,j)=>[i*24+j+1,r.name,r.wins,r.diff,r.points])),false,'rank'+i))}
+ {active.includes('final')&&final&&third&&page('Final Results & Medals',<>{table(['Medal','Players'],[['Gold',pair(final.result.winner==='A'?final.pair1:final.pair2)],['Silver',pair(final.result.winner==='A'?final.pair2:final.pair1)],['Bronze',pair(third.result.winner==='A'?third.pair1:third.pair2)]])}{table(['Match','Pair A','Score','Pair B'],knockout.filter(m=>m.id.startsWith('Final')||m.id.startsWith('3rd')).map(m=>[m.id,m.a,m.result.scoreA+' – '+m.result.scoreB,m.b]))}</>)}
+ {active.includes('prizes')&&chunk(winners,24).map((rs,i)=>page('Spot Prize Winners',table(['Prize','Winner'],rs.map((w,j)=>[i*24+j+1,name(w.playerId)])),false,'prize'+i))}
+ </div>;
+ const print=()=>{setStatus('Opening print dialog…');document.body.classList.add('tvp-printing');const done=()=>{document.body.classList.remove('tvp-printing');setStatus('Print dialog closed');window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);requestAnimationFrame(()=>window.print())};
+ return <div className="space-y-4"><h2 className="text-xl font-bold">Tournival Print Centre</h2><p>Choose A4 documents to preview or print.</p>{options.map(([k,label,orientation])=><label key={k} className="flex items-center gap-3 border rounded-xl p-3"><input type="checkbox" checked={selected.includes(k)} onChange={e=>{setStatus('');setSelected(s=>e.target.checked?[...s,k]:s.filter(x=>x!==k))}}/><strong>{label}</strong><span className="ml-auto text-sm">{orientation}</span></label>)}<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>setSelected(options.filter(o=>o[0]!=='seed').map(o=>o[0]))}>Select all public sheets</Button><Button disabled={!active.length} onClick={()=>setPreview(v=>!v)}>{preview?'Hide preview':'Preview selected sheets'}</Button><Button disabled={!active.length} onClick={print}>Print selected sheets</Button></div><p role="status">{status}</p>{preview&&<div className="overflow-auto border">{pages}</div>}{createPortal(<div className="tvp-print-host">{pages}</div>,document.body)}</div>;
 }
