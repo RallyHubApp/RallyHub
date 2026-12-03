@@ -333,6 +333,34 @@ export default function KotcV2SessionView({ tournament, players, queryClient, se
   const toggleBench=id=>setBenchIds(prev=>prev.includes(id)?prev.filter(x=>x!==id):(prev.length<requiredBench?[...prev,id]:prev));
   const currentRound=rounds.filter(r=>Number(r.round_number)===Number(session?.current_round_number)).sort((a,b)=>Number(b.proposal_revision||0)-Number(a.proposal_revision||0))[0]||null;const currentSlots=slots.filter(s=>s.round_id===currentRound?.id);const currentMatches=matches.filter(m=>m.round_id===currentRound?.id).sort((a,b)=>Number(a.ladder_court_rank)-Number(b.ladder_court_rank));
   const refreshPlayerScores=async()=>{if(!session?.id||refreshingPlayerScores)return;try{setRefreshingPlayerScores(true);const res=await base44.functions.invoke('getKotcV2State',{sessionId:session.id,liveScoresOnly:true});const payload=res.data;if(!payload?.matches)throw new Error('Player scores could not be loaded.');const byId=new Map(payload.matches.map(m=>[m.id,m]));queryClient?.setQueryData(['kotc-v2-state',stateKey],old=>{if(!old)return old;return{...old,session:payload.session?{...old.session,...payload.session}:old.session,matches:(old.matches||[]).map(m=>byId.has(m.id)?{...m,...byId.get(m.id)}:m)};});const resolved=payload.matches.filter(m=>RESOLVED.has(m.status)).length;toast.success(`Player scores refreshed · ${resolved}/${payload.matches.length} saved`);}catch(e){toast.error(`Could not refresh player scores: ${errMsg(e)}`);}finally{setRefreshingPlayerScores(false);}};
+  // Bounded, non-overlapping score-only synchronisation; never blocks host controls.
+  useEffect(()=>{
+    if(!session?.id||currentRound?.status!=='started'||session.status!=='in_progress')return;
+    let stopped=false,timer,delay=12000;
+    const tick=async()=>{
+      try{
+        if(document.visibilityState==='visible'){
+          const {data:payload}=await base44.functions.invoke('getKotcV2State',{sessionId:session.id,liveScoresOnly:true});
+          if(!payload?.matches)throw Error('Missing scores');
+          if(!stopped){
+            const byId=new Map(payload.matches.map(m=>[m.id,m]));
+            queryClient.setQueryData(['kotc-v2-state',stateKey],old=>{
+              if(!old||old.session?.current_round_id!==payload.session?.current_round_id)return old;
+              return {...old,matches:(old.matches||[]).map(m=>{
+                const next=byId.get(m.id);
+                // Only merge confirmed results; leave in-progress drafts and locks alone.
+                return next&&RESOLVED.has(next.status)&&Number(next.revision||0)>Number(m.revision||0)?{...m,...next}:m;
+              })};
+            });
+          }
+          delay=12000;
+        }
+      }catch{delay=Math.min(delay*2,60000);}
+      finally{if(!stopped)timer=setTimeout(tick,delay);}
+    };
+    timer=setTimeout(tick,12000+Math.random()*2000);
+    return()=>{stopped=true;clearTimeout(timer);};
+  },[session?.id,session?.status,currentRound?.id,currentRound?.status,stateKey,queryClient]);
   const activeRoundIds=new Set(currentSlots.map(s=>String(s.participant_id)));const currentBench=participants.filter(p=>['registered','confirmed','present','leaving_early','voluntary_rest'].includes(p.status)&&!activeRoundIds.has(String(p.id)));const allResolved=currentMatches.length>0&&currentMatches.every(m=>RESOLVED.has(m.status));const unresolved=currentMatches.filter(m=>!RESOLVED.has(m.status));const scoreTouched=currentMatches.some(m=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at);const savedCount=currentMatches.length-unresolved.length;
   const hostGuide=useMemo(()=>{
     if(!session||!currentRound)return null;
