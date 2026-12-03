@@ -1,4 +1,5 @@
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
+import {LivePrizeScreen} from '@/components/tournival/PrizeDrum';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import React,{useEffect,useState,useRef} from 'react';
 import {useParams} from 'react-router-dom';
@@ -65,6 +66,7 @@ export default function PublicTournivalPlayer({previewData=null}){
     <span className="text-xs font-extrabold tracking-wider text-blue-800">PERSONAL LINK</span>
     <span className="text-xs text-[#314563]">{data.finalised?'Tournament completed':'Read-only tournament updates'}</span>
    </div>
+   {data.spotPrizeLive?<LivePrizeScreen winners={data.spotPrizeWinners} names={displayNameMap(data.displayNames)} playerId={player?.id}/>:<>
    {effectiveTab==="registration"&&<section className="glass rounded-xl p-5"><h1 className="text-xl font-bold">{data.event.name}</h1>
     <p className="mt-2 flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 shrink-0"/> {dateText}</p>
     <p className="mt-1 flex items-center gap-2 text-sm"><Clock3 className="h-4 w-4 shrink-0"/> {data.event.startTime||'Time to be confirmed'}{data.event.endTime?'–'+data.event.endTime:''}</p>
@@ -95,6 +97,7 @@ export default function PublicTournivalPlayer({previewData=null}){
     <p className="text-xs text-muted-foreground">{stageIndex===0?'Your tournament details will appear here when the organiser publishes the next stage. Keep this link for updates.':'Updates will appear here as the event progresses.'}</p>
    </section>}
    {['fixtures','live','knockout','results'].includes(effectiveTab)&&<PlayerSport data={data} tab={effectiveTab} error={error}/>}
+   </>}
    <p className="text-xs text-[#314563]">Personal link — do not share. Updates are read-only and do not affect scores.</p>
    {!previewData&&<Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setRefreshCounter(x=>x+1)}}>Refresh my information</Button>}
   </>}

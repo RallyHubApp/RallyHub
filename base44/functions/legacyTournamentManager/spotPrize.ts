@@ -11,6 +11,7 @@ export function prizePool(state:any){
 export function nextPrize(state:any,body:any){
  const {roster,medals}=prizePool(state);
  const old=state.spotPrize||{excluded:[],winners:[]};
+ if(body.action==='start'||body.action==='finish')return {...old,live:body.action==='start'};
  if(body.action==='configure'&&!Array.isArray(body.excluded))throw Error('Invalid exclusions');
  if(body.action==='configure')return {...old,excluded:[...new Set<string>(body.excluded||[])].filter(id=>roster.includes(id)&&!medals.includes(id))};
  if(body.action!=='draw'||!body.operationId)throw Error('Invalid draw request');
@@ -19,5 +20,5 @@ export function nextPrize(state:any,body:any){
  if(!pool.length)throw Error('No eligible players remain');
  const a=new Uint32Array(1),limit=Math.floor(4294967296/pool.length)*pool.length;
  do{crypto.getRandomValues(a)}while(a[0]>=limit);
- return {...old,winners:[...old.winners,{playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString()}]};
+ return {...old,live:true,winners:[...old.winners,{playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString(),revealAt:new Date(Date.now()+10000).toISOString()}]};
 }
