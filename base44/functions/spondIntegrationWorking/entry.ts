@@ -446,7 +446,7 @@ Deno.serve(async (req) => {
     return Response.json({ token });
   }
 
-  // Scoped club connection: never return Spond bearer tokens to delegated users.
+  // Scoped club connection: never return Spond bearer ****** to delegated users.
   let effectiveSpondToken=spondToken;
   let effectiveAction=action;
   if (String(action||'').startsWith('club_')) {
