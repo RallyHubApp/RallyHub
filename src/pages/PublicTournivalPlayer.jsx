@@ -40,7 +40,8 @@ export default function PublicTournivalPlayer({previewData=null}){
  const player=data?.player,upcoming=data?.matches?.find(m=>m.status==='playing')||data?.matches?.find(m=>['waiting','scheduled'].includes(m.status));
  const stageIndex=['registration','fixtures','live','knockout','results'].indexOf(data?.stage||'registration');
  const available=['registration','fixtures','live','knockout','results'];
- const effectiveTab=['venue','info'].includes(activeTab)||(available.includes(activeTab)&&available.indexOf(activeTab)<=Math.max(0,stageIndex))?activeTab:'registration';
+ const hasResults=stageIndex>=2&&!!data?.allMatches?.some(m=>m.result);
+ const effectiveTab=['venue','info'].includes(activeTab)||(activeTab==='results'&&hasResults)||(available.includes(activeTab)&&available.indexOf(activeTab)<=Math.max(0,stageIndex))?activeTab:'registration';
  const mapLink=data?.event?.mapUrl||'';
  const rawPhone=data?.event?.contactPhone||'';
  const tel=rawPhone.replace(/[^+0-9]/g,'');
@@ -57,7 +58,7 @@ export default function PublicTournivalPlayer({previewData=null}){
     opponents:labels(other),side:ownA?'A':'B'};
  };
 
- return <BrandedPlayerFrame event={data?.event} stage={data?.stage||'registration'} activeTab={effectiveTab} onTab={setActiveTab}>
+ return <BrandedPlayerFrame event={data?.event} stage={data?.stage||'registration'} hasResults={hasResults} activeTab={effectiveTab} onTab={setActiveTab}>
   {error&&<p role="alert" className="text-amber-600">Updates delayed. {data?'Last confirmed information shown; follow host instructions.':error}</p>}
   {loading?<p>Loading your tournament…</p>:data&&<>
    <div className="flex flex-wrap justify-between gap-1 px-1 py-1">
