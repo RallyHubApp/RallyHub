@@ -34,15 +34,15 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
  const projected=Math.max(now,bookedStart??now)+(timing.estimatedRemainingMinutes+knockoutMinutes)*60000;
  const buffer=deadline?Math.floor((Date.parse(deadline)-projected)/60000):null;
  const status=buffer===null?'Deadline not set':buffer<0?'Behind schedule':buffer<=10?'At risk':'On track';
- if(compact)return <section className="rounded-lg border p-2 space-y-1" aria-label="Tournament Time Tracker">
-  <div className="flex flex-wrap justify-between gap-2"><strong>Tournament Time Tracker · {rehearsal?'Simulated clock':'Live clock'} {clockText(now)} · Venue closes {deadline?clockText(Date.parse(deadline)):'—'}</strong><strong className={buffer===null?'text-muted-foreground':buffer<0?'text-red-700':buffer<=10?'text-amber-700':'text-green-700'}>● {status}</strong></div>
-  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-   <div>Venue remaining<strong className="block">{deadline?Math.max(0,Math.ceil((Date.parse(deadline)-Math.max(now,bookedStart??now))/60000))+' min':'—'}</strong></div>
-   <div>Projected finish<strong className="block">{clockText(projected)}</strong></div>
-   <div>Time buffer<strong className="block">{buffer===null?'—':buffer+' min'}</strong></div>
-   <div>{timed?'Fixed round duration':'Average match'}<strong className="block">{average.toFixed(1)} min {timed?'fixed':actual?'actual':'estimated'}</strong></div>
+ if(compact)return <section className="rounded-lg border p-4 space-y-3" aria-label="Tournament Time Tracker">
+  <div className="flex flex-wrap items-center justify-between gap-2 text-base"><strong>Tournament Time Tracker · {rehearsal?'Simulated clock':'Live clock'} {clockText(now)} · Venue closes {deadline?clockText(Date.parse(deadline)):'—'}</strong><strong className={buffer===null?'text-muted-foreground':buffer<0?'text-red-700':buffer<=10?'text-amber-700':'text-green-700'}>● {status}</strong></div>
+  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+   <div>Venue remaining<strong className="block text-2xl font-bold tabular-nums leading-tight">{deadline?Math.max(0,Math.ceil((Date.parse(deadline)-Math.max(now,bookedStart??now))/60000))+' min':'—'}</strong></div>
+   <div>Projected finish<strong className="block text-2xl font-bold tabular-nums leading-tight">{clockText(projected)}</strong></div>
+   <div>Time buffer<strong className="block text-2xl font-bold tabular-nums leading-tight">{buffer===null?'—':buffer+' min'}</strong></div>
+   <div>{timed?'Fixed round duration':'Average match'}<strong className="block text-2xl font-bold tabular-nums leading-tight">{average.toFixed(1)} min <span className="text-sm font-medium">{timed?'fixed':actual?'actual':'estimated'}</span></strong></div>
   </div>
-  <p className="text-xs">Elapsed {timing.elapsedMinutes??0} min · Qualification {timing.completed}/{timing.total} · {timing.active} active courts</p>
+  <p className="text-sm">Elapsed {timing.elapsedMinutes??0} min · Qualification {timing.completed}/{timing.total} · {timing.active} active courts</p>
  </section>;
  const saveDeadline=async()=>{
   if(!isAdmin||saving)return;
