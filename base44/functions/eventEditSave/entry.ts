@@ -79,6 +79,16 @@ Deno.serve(async req=>{try{
     duplicate:true,existingEventId:duplicate.id,existingEventName:duplicate.name,
   },{status:409});
 
+  if(existing?.format==='Tournival'&&Object.prototype.hasOwnProperty.call(updates,'event_capacity')){
+    const capacity=updates.event_capacity;
+    if(!Number.isInteger(capacity)||capacity<4)return Response.json({error:'Tournival capacity must be a whole number of at least four.'},{status:400});
+    if(capacity<Number(existing.tournival_reserved_count||0))return Response.json({error:'Capacity cannot be lower than reserved places.'},{status:409});
+    updates.max_players=capacity;
+    const saved=await b.asServiceRole.entities.Tournament.updateMany({id,tournival_reserved_count:existing.tournival_reserved_count??null},{$set:updates});
+    if(saved.updated!==1)return Response.json({error:'Registrations changed while saving. Refresh and retry.'},{status:409});
+    const rows=await b.asServiceRole.entities.Tournament.filter({id},'-created_date',1);
+    return Response.json({success:true,event:rows[0]});
+  }
   if(existing){
     const saved=await b.asServiceRole.entities.Tournament.update(id,updates);
     return Response.json({success:true,event:saved});
