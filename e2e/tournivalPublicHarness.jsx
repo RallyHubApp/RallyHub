@@ -40,7 +40,7 @@ const responses={
  tournivalPlayerPortal:()=>({success:true,stage:'live',event,player:{id:'p0',name:'Test Player 1',registrationStatus:'confirmed',
   paymentStatus:'paid',checkedIn:true},displayNames:names,matches:[{id:'Q1',round:1,court:1,status:'completed',
   teamA:['p0','p1'],teamB:['p2','p3'],result:{scoreA:8,scoreB:5}},{id:'Q2',round:2,court:null,status:'waiting',teamA:['p0','p4'],teamB:['p5','p6']},...(new URLSearchParams(location.search).has('waiting')?[]:[{id:'Q3',round:3,court:3,status:'playing',teamA:['p0','p7'],teamB:['p8','p9']}])],
- allMatches:[{id:"Q1",round:1,court:1,status:"completed",teamA:["p0","p1"],teamB:["p2","p3"],result:{scoreA:8,scoreB:5,winner:"A"}},...(new URLSearchParams(location.search).has("waiting")?[]:[{id:"Q3",round:3,court:3,status:"called",teamA:["p0","p7"],teamB:["p8","p9"]}])],bracket:[],knockout:[],revision:4}),
+ allMatches:[{id:"Q2",round:2,status:"waiting",teamA:["p0","p4"],teamB:["p5","p6"]},{id:"Q1",round:1,court:1,status:"completed",teamA:["p0","p1"],teamB:["p2","p3"],result:{scoreA:8,scoreB:5,winner:"A"}},...(new URLSearchParams(location.search).has("waiting")?[]:[{id:"Q3",round:3,court:3,status:"called",teamA:["p0","p7"],teamB:["p8","p9"]}])],bracket:[],knockout:[],revision:4}),
  tournivalPublicRead:body=>body.clientRevision===4?{success:true,unchanged:true,revision:4}:
  {success:true,event,state,playerMap:names,revision:4}
 };
