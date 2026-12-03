@@ -17,6 +17,7 @@ for(const viewport of [{width:390,height:844},{width:1280,height:800}]) {
  test(`Tournival personalised player link ${viewport.width}px`,async({page})=>{
   await page.setViewportSize(viewport);
   await page.goto('/e2e/tournivalPublicHarness.html?kind=player');
+  await expect(page.getByText('PERSONAL LINK',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'My Event',exact:true}).click();
   await expect(page.getByText('Test Player 1',{exact:true})).toBeVisible();
   await expect(page.getByText('Payment: paid')).toBeVisible();
