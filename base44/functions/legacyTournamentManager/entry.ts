@@ -1,3 +1,4 @@
+import {eventContacts} from './eventContacts.ts';
 import {nextPrize,prizePool} from './spotPrize.ts';
 import {playerSport} from './playerSport.ts';
 import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} from './rehearsalStorage.ts';
@@ -678,6 +679,7 @@ Deno.serve(async (req) => {
       return Response.json({ success: true, player: { id: player.id, full_name: player.full_name } });
     }
 
+    if(action==='tournival_contacts'){if(String(tournament.format).toLowerCase()!=='tournival')return Response.json({error:'Invalid event'},{status:400});return Response.json({success:true,contacts:await eventContacts(base44.asServiceRole.entities,tournament)});}
     if (action === 'create_tournival_host_link') {
       if (String(tournament.format).toLowerCase() !== 'tournival')
         return Response.json({error:'Not a Tournival tournament'},{status:400});
@@ -687,10 +689,11 @@ Deno.serve(async (req) => {
       const token='th_'+Array.from(random,b=>b.toString(16).padStart(2,'0')).join('');
       const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
       const tokenHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-      const expiresAt=new Date(Date.now()+72*60*60*1000).toISOString();
+      const eventEnd=Date.parse(String(tournament.start_date).slice(0,10)+"T"+(tournament.event_end_time||"23:59")+":00Z");
+      const expiresAt=new Date(Math.max(Date.now()+72*3600000,Number.isFinite(eventEnd)?eventEnd+12*3600000:0)).toISOString();
       await base44.asServiceRole.entities.TournivalAccessToken.create({
         tenant_id:tournament.tenant_id,club_id:tournament.host_club_id||tournament.tenant_id,
-        tournament_id:tournament.id,token_hash:tokenHash,token_type:'host',host_name:hostName,
+        tournament_id:tournament.id,token_hash:tokenHash,token_type:'host',host_name:hostName,safety_reporting_enabled:true,
         created_at:new Date().toISOString(),expires_at:expiresAt,created_by_user_id:user.id
       });
       await audit(base44,user,tournament,'tournival_delegated_host_link_created',{expiresAt});

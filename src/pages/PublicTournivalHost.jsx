@@ -1,3 +1,5 @@
+import ParticipantContacts from '@/components/tournival/ParticipantContacts';
+import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import TournivalKnockout from '@/components/tournival/TournivalKnockout';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -82,7 +84,7 @@ export default function PublicTournivalHost(){
     </div>
    </div>
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-   {!state?<p>Loading secure host control…</p>:<>
+   {snapshot&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={{source:'tournival',token}} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
     <nav className="flex overflow-x-auto gap-2" aria-label="Host sections">{views.map(([key,label])=>
       <Button key={key} variant={tab===key?'default':'outline'} size="sm" onClick={()=>setTab(key)}>{label}</Button>)}</nav>
     {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy}/>}

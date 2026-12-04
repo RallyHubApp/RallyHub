@@ -1,3 +1,4 @@
+import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
@@ -601,7 +602,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         <div className="flex flex-wrap gap-1">
           {rehearsal&&hasFixtures&&!hasKnockout&&<Button size="sm" variant="outline" aria-expanded={utility==='roster'} onClick={()=>setUtility(v=>v==='roster'?'':'roster')}>Roster Changes</Button>}
           {hasFixtures&&<Button size="sm" variant="outline" aria-expanded={utility==='fairness'} onClick={()=>setUtility(v=>v==='fairness'?'':'fairness')}>Fairness Check</Button>}
-          {isAdmin&&rehearsal&&<Button size="sm" variant="outline" aria-expanded={utility==='safety'} onClick={()=>setUtility(v=>v==='safety'?'':'safety')}>Health & Safety</Button>}
+          {isAdmin&&!rehearsal&&<Button size="sm" onClick={()=>setUtility(v=>v==='contacts'?'':'contacts')}>Participant Contacts</Button>}{isAdmin&&<Button size="sm" variant="outline" aria-expanded={utility==='safety'} onClick={()=>setUtility(v=>v==='safety'?'':'safety')}>Health & Safety</Button>}
         </div>
         {utility==='fairness'&&hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>}
       </section>
@@ -613,7 +614,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         <Button disabled={!outgoing||!incoming} onClick={async()=>{try{await saveState(replaceRehearsalPlayer(state,outgoing,incoming));setOutgoing('');setIncoming('');setReplacementError('');}catch(e){setReplacementError(e.message)}}}>Replace in future fixtures</Button>
         {replacementError&&<p role="alert">{replacementError}</p>}
       </section>}
-      {utility==='safety'&&isAdmin&&rehearsal&&<SafetyHostPanel rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
+      {utility==='contacts'&&isAdmin&&!rehearsal&&<ParticipantContacts load={async()=>(await base44.functions.invoke('legacyTournamentManager',{tournamentId:tournament.id,action:'tournival_contacts'})).data}/>}{utility==='safety'&&isAdmin&&<SafetyHostPanel safetyContext={rehearsal?null:{source:'tournival',tournamentId:tournament.id}} rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
       {/* Tab content */}
       {!rehearsal && activeTab === 'players' && (
         <PlayerPanel

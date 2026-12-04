@@ -1,3 +1,4 @@
+import {eventContacts} from './eventContacts.ts';
 import {knockoutOperation} from './knockoutOperation.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
 import {validateTournivalStateTransition} from './tournivalStateValidation.ts';
@@ -28,9 +29,11 @@ Deno.serve(async(req)=>{
   }))?.[0];
   if(!tournament||String(tournament.format).toLowerCase()!=='tournival')
    return Response.json({error:'Tournival unavailable'},{status:404});
+  if(action==='contacts')return Response.json({success:true,contacts:await eventContacts(base44.asServiceRole.entities,tournament)});
   const sessions=await base44.asServiceRole.entities.TournivalSession.filter({
    tournament_id:tournament.id,tenant_id:tournament.tenant_id
   },'-created_at',5);
+  if(action==='get'&&!sessions?.length)return Response.json({success:true,event:{id:tournament.id,name:tournament.name,location:tournament.location},hostName:link.host_name,state:null});
   if(sessions?.length!==1)return Response.json({error:'Tournival session not ready or requires reconciliation'},{status:409});
   const session=sessions[0];
   if(session.rehearsal)return Response.json({error:'Delegated live host access cannot control rehearsal'},{status:409});
