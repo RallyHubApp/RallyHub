@@ -1,0 +1,12 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {MemoryRouter,Routes,Route} from 'react-router-dom';
+import {AppearanceProvider} from '../src/lib/AppearanceContext.jsx';
+import {base44} from '../src/api/base44Client.js';
+import Host from '../src/pages/PublicTournivalHost.jsx';
+import Hall from '../src/pages/PublicTournivalHall.jsx';
+import Player from '../src/pages/PublicTournivalPlayer.jsx';
+import '../src/index.css';
+base44.functions.invoke=async(name,body)=>{const r=await fetch('/__medal_sim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,body})});const data=await r.json();if(!r.ok)throw Object.assign(Error(data.error),{status:r.status});return {data}};
+const kind=new URLSearchParams(location.search).get('kind');
+createRoot(document.getElementById('root')).render(<AppearanceProvider><MemoryRouter initialEntries={['/'+kind]}><Routes><Route path="/host/:token" element={<Host/>}/><Route path="/hall" element={<Hall/>}/><Route path="/player/:token" element={<Player/>}/></Routes></MemoryRouter></AppearanceProvider>);
