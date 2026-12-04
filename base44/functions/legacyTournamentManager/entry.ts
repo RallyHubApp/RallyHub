@@ -1007,7 +1007,16 @@ Deno.serve(async (req) => {
 
       if (current?.rounds?.length && JSON.stringify(next.rounds) !== JSON.stringify(current.rounds)) {
         const recorded = Object.values(current.results || {}).some((round:any) => Object.keys(round || {}).length);
-        if (recorded) return Response.json({ error: 'Draw cannot be replaced after results are recorded' }, { status: 409 });
+        if(recorded){
+          const priorMatches=current.matches||[],nextMatches=next.matches||[];
+          const safeSubstitution=clean(body.correctionReason,500).startsWith('Roster substitution: ')&&priorMatches.length>0&&priorMatches.length===nextMatches.length&&current.rounds.length===next.rounds.length&&current.rounds.every((r:any,i:number)=>r.courts.length===next.rounds[i].courts.length&&r.courts.every((c:any,j:number)=>{
+            const old=priorMatches.find((m:any)=>m.round===r.roundNumber&&m.order===j),updated=nextMatches.find((m:any)=>m.id===old?.id),nc=next.rounds[i].courts[j];
+            if(!old||!updated)return false;
+            if(old.status!=='waiting')return JSON.stringify(old)===JSON.stringify(updated)&&JSON.stringify(c)===JSON.stringify(nc);
+            return updated.status==='waiting'&&JSON.stringify(nc.teamA)===JSON.stringify(updated.teamA)&&JSON.stringify(nc.teamB)===JSON.stringify(updated.teamB);
+          }));
+          if(!safeSubstitution)return Response.json({error:'Draw cannot be replaced after results are recorded'},{status:409});
+        }
       }
       const permittedStatus = ['Draft', 'Registration Open', 'In Progress', 'Completed', 'Cancelled'];
       const mappedStatus = body.status === 'Group Complete' ? 'In Progress' : body.status;
