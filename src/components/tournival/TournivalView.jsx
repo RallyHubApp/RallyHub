@@ -1,3 +1,4 @@
+import TournivalHostManagement from './TournivalHostManagement';
 import SafetyPrintableReport from '@/components/safety/SafetyPrintableReport';
 import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
@@ -85,22 +86,6 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
       setTimeout(()=>setLinkCopied(false),2000);
     }catch(e){toast.error(e?.message||'Unable to copy registration link');}
   };
-  const [hostLinks,setHostLinks]=useState(null);
-  const loadHosts=async()=>{try{const r=await base44.functions.invoke('legacyTournamentManager',{tournamentId:tournament.id,action:'list_tournival_host_links'});if(!r.data?.success)throw Error(r.data?.error||'Unable to load hosts');setHostLinks(r.data.hosts);}catch(e){toast.error(e.message);}};
-  const revokeHost=async id=>{if(!window.confirm('Revoke this individual host link?'))return;try{const r=await base44.functions.invoke('legacyTournamentManager',{tournamentId:tournament.id,action:'revoke_tournival_host_links',hostLinkId:id});if(!r.data?.success)throw Error(r.data?.error||'Revocation failed');await loadHosts();}catch(e){toast.error(e.message);}};
-  const handleCopyHost = async () => {
-    const hostName=window.prompt('Name of the host receiving this individual link');if(!hostName?.trim())return;
-    try{
-      const response=await base44.functions.invoke('legacyTournamentManager',{
-        tournamentId:tournament.id,action:'create_tournival_host_link',hostName
-      });
-      if(!response?.data?.success)throw Error(response?.data?.error||'Host link not available');
-      await navigator.clipboard.writeText(`${window.location.origin}${response.data.path}`);
-      setHostCopied(true);if(hostLinks)await loadHosts();
-      toast.success('Delegated Tournival host link copied. Valid for 72 hours.');
-      setTimeout(()=>setHostCopied(false),2000);
-    }catch(e){toast.error(e?.message||'Unable to issue delegated host link');}
-  };
   const handleCopyShare = () => {
     const url = `${window.location.origin}/tournival/live/${tournament.id}`;
     navigator.clipboard.writeText(url).then(() => {
@@ -111,7 +96,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
 
   return (
     <div className="space-y-4">
-      {isAdmin&&<section className="glass rounded-xl p-3 space-y-2"><Button variant="outline" size="sm" onClick={loadHosts}>Manage host links</Button>{hostLinks?.map(h=><div key={h.id} className="flex items-center justify-between gap-2"><div><strong>{h.name}</strong><p className="text-xs">{h.revokedAt?'Revoked':Date.parse(h.expiresAt)<=Date.now()?'Expired':'Active until '+new Date(h.expiresAt).toLocaleString()}</p></div>{!h.revokedAt&&Date.parse(h.expiresAt)>Date.now()&&<Button size="sm" variant="outline" onClick={()=>revokeHost(h.id)}>Revoke</Button>}</div>)}</section>}
+
       {/* Stats */}
       <div className="glass rounded-xl p-4">
         <div className="flex items-center justify-between mb-3">
@@ -126,9 +111,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
             <Button variant="outline" size="sm" className={cn('text-xs gap-1', shareCopied && 'text-accent border-accent/40')} onClick={handleCopyShare}>
               {shareCopied ? <><Check className="w-3 h-3" /> Copied!</> : <><Link2 className="w-3 h-3" /> Live View</>}
             </Button>
-            {isAdmin&&<Button variant="outline" size="sm" className="text-xs" onClick={handleCopyHost}>
-              <Link2 className="w-3 h-3"/> {hostCopied?'Host link copied':'Host Link'}
-            </Button>}
+
           </div>
         </div>
 
@@ -597,6 +580,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
         <div className="flex flex-wrap gap-1">
           {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab("player-preview");setUtility("")}}>Player Link Preview</Button>}
+          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('hosts');setUtility('')}}>Manage Hosts</Button>}
+          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('registrations');setUtility('')}}>Roster Management</Button>}
           {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}
           {isAdmin&&state?.status==='Completed'&&<Button size="sm" onClick={()=>setActiveTab('spotprize')}>Spot Prize Draw</Button>}{visibleTabs.map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
           {isAdmin&&!rehearsal&&<Button size="sm" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
@@ -620,6 +605,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {utility==='contacts'&&isAdmin&&!rehearsal&&<ParticipantContacts load={async()=>(await base44.functions.invoke('legacyTournamentManager',{tournamentId:tournament.id,action:'tournival_contacts'})).data}/>}{utility==='safety'&&isAdmin&&<SafetyHostPanel safetyContext={rehearsal?null:{source:'tournival',tournamentId:tournament.id}} rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
       {utility==='safety'&&isAdmin&&!rehearsal&&<section className="rounded-xl border p-3 space-y-2"><h3 className="font-semibold">Confidential incident reports</h3><Button onClick={async()=>{setIncidentSelected(null);setIncidentReports([]);setIncidentError('');try{const r=await base44.functions.invoke('clubSafety',{source:'tournival',tournamentId:tournament.id,action:'event_reports'});if(!r.data?.success)throw Error('Reports unavailable');setIncidentReports(r.data.rows);if(!r.data.rows.length)setIncidentError('No submitted reports.')}catch(e){setIncidentError(e.message)}}}>Load submitted reports</Button>{incidentError&&<p role="status">{incidentError}</p>}{incidentReports.map(r=><Button key={r.id} variant="outline" onClick={()=>setIncidentSelected(r)}>{r.type} · {new Date(r.incident_at).toLocaleString()}</Button>)}{incidentSelected&&<><div id="safety-print-report"><SafetyPrintableReport record={incidentSelected}/></div><style>{'@media print {body * {visibility:hidden} #safety-print-report, #safety-print-report * {visibility:visible} #safety-print-report {position:absolute;left:0;top:0;width:100%}}'}</style><Button onClick={()=>window.print()}>Print / save confidential PDF</Button></>}</section>}
       {/* Tab content */}
+      {!rehearsal&&isAdmin&&activeTab==='hosts'&&<TournivalHostManagement tournament={tournament} candidates={allPlayers||players}/>} 
       {!rehearsal && activeTab === 'players' && (
         <PlayerPanel
           players={players}
