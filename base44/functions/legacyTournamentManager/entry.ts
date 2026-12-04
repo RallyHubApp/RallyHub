@@ -156,6 +156,21 @@ Deno.serve(async (req) => {
         await store.update(record.id,{replay_step:body.step});
         return Response.json({success:true,step:body.step});
       }
+      if(action==='rehearsal_prepare_gold'){
+        if(!record)return Response.json({error:'Start rehearsal first'},{status:404});
+        const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
+        if(!state?.rehearsal)return Response.json({error:'Rehearsal state required'},{status:409});
+        const rows=payload.rows||[],ids=state.playerIds||[];
+        const people=ids.map((id:any)=>({id,name:rows.find((r:any)=>r.playerId===id)?.name||'Rehearsal player'}));
+        if(people.length<4)return Response.json({error:'Four rehearsal players required'},{status:400});
+        const existing=state.knockoutState?.bracket?.find((m:any)=>m.stage==='Final');
+        const pair1=existing?.pair1||{player1:people[0],player2:people[1]},pair2=existing?.pair2||{player1:people[2],player2:people[3]};
+        const final={id:existing?.id||'acceptance_gold',stage:'Final',label:'Gold Final',pair1,pair2,court:1,actualMatchStartedAt:Date.now(),result:null,refereeScore:{scoreA:0,scoreB:0,revision:0,history:[]}};
+        const next={...state,status:'In Progress',matchFormat:'first_11_by1',knockoutMatchFormat:'first_11_by1',knockoutState:{pairs:[pair1,pair2],bracket:[final],currentStage:'Final'},revision:(state.revision||0)+1};
+        const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,state:next}),revision:record.revision+1,hall_scenario:null,replay_step:null}});
+        if(changed.updated!==1)return Response.json({error:'Rehearsal changed; retry'},{status:409});
+        return Response.json({success:true,playerId:pair1.player1.id});
+      }
       if(action==='rehearsal_referee'){
         if(!record)return Response.json({error:'Start rehearsal first'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
