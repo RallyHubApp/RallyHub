@@ -699,6 +699,20 @@ Deno.serve(async (req) => {
       for(const person of people)if(action!=='tournival_roster_candidates'&&memberIds.has(String(person.id))&&person.full_name&&!candidates.has(String(person.id)))candidates.set(String(person.id),{id:String(person.id),full_name:person.full_name});
       return Response.json({success:true,people:[...candidates.values()].sort((a,b)=>a.full_name.localeCompare(b.full_name))});
     }
+    if(action==='appoint_tournival_host'){
+      const e=base44.asServiceRole.entities;
+      const person=(await e.Person.filter({id:body.personId,tenant_id:tournament.tenant_id}))[0];
+      const members=await e.ClubMembership.filter({tenant_id:tournament.tenant_id,club_id:tournament.host_club_id,person_id:body.personId});
+      if(!person||!members.some((m:any)=>!['inactive','former_member','archived','suspended'].includes(String(m.membership_status||'').toLowerCase())))return Response.json({error:'Active club membership required'},{status:403});
+      const email=String(person.primary_email||'').trim().toLowerCase();
+      const target=email?(await e.User.filter({email}))[0]:null;
+      if(!target)return Response.json({error:'No linked RallyHub account for '+person.full_name},{status:409});
+      const existing=await e.TournivalAccessToken.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id,token_type:'host_account',host_user_id:target.id});
+      if(existing.some((l:any)=>!l.revoked_at&&Date.parse(l.expires_at)>Date.now()))return Response.json({success:true});
+      const end=Date.parse(String(tournament.start_date).slice(0,10)+'T'+(tournament.event_end_time||'23:59')+':00Z');
+      await e.TournivalAccessToken.create({tenant_id:tournament.tenant_id,club_id:tournament.host_club_id,tournament_id:tournament.id,token_type:'host_account',host_user_id:target.id,host_name:person.full_name,created_by_user_id:user.id,created_at:new Date().toISOString(),expires_at:new Date(Math.max(Date.now()+72*3600000,Number.isFinite(end)?end+12*3600000:0)).toISOString(),safety_reporting_enabled:true});
+      return Response.json({success:true});
+    }
     if (action === 'create_tournival_host_link') {
       if (String(tournament.format).toLowerCase() !== 'tournival')
         return Response.json({error:'Not a Tournival tournament'},{status:400});
@@ -731,17 +745,17 @@ Deno.serve(async (req) => {
       return Response.json({success:true,path:`/tournival/host/${token}`,expiresAt});
     }
     if(action==='list_tournival_host_links'){
- const links=await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id,token_type:'host'},'-created_at',100);
- return Response.json({success:true,hosts:links.map((l:any)=>({id:l.id,name:l.host_name||'Unnamed legacy host',expiresAt:l.expires_at,revokedAt:l.revoked_at}))});
+ const links=await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id,},'-created_at',100);
+ return Response.json({success:true,hosts:links.filter((l:any)=>['host','host_account'].includes(l.token_type)).map((l:any)=>({id:l.id,name:l.host_name||'Unnamed legacy host',expiresAt:l.expires_at,revokedAt:l.revoked_at}))});
  }
     if (action === 'revoke_tournival_host_links') {
       if(String(tournament.format).toLowerCase()!=='tournival')
         return Response.json({error:'Not a Tournival tournament'},{status:400});
       const links=await base44.asServiceRole.entities.TournivalAccessToken.filter({
-        tournament_id:tournament.id,tenant_id:tournament.tenant_id,token_type:'host'
+        tournament_id:tournament.id,tenant_id:tournament.tenant_id
       },'-created_at',100);
       const now=new Date().toISOString();
-      const targets=(links||[]).filter((link:any)=>!link.revoked_at&&(!body.hostLinkId||link.id===body.hostLinkId));
+      const targets=(links||[]).filter((link:any)=>['host','host_account'].includes(link.token_type)&&!link.revoked_at&&(!body.hostLinkId||link.id===body.hostLinkId));
       if(body.hostLinkId&&!targets.length)return Response.json({error:'Active host link not found'},{status:404});
       for(const link of targets)await base44.asServiceRole.entities.TournivalAccessToken.update(link.id,{revoked_at:now});
       await audit(base44,user,tournament,'tournival_delegated_host_links_revoked',{count:targets.length});

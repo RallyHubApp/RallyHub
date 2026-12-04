@@ -22,11 +22,17 @@ Deno.serve(async req=>{
  const token=typeof body.token==='string'?body.token:'';
  let link:any=null;
  if(token){
+ if(token.startsWith('event_')){
+ if(!user)return fail('Authentication required',401);
+ const grants=await e.TournivalAccessToken.filter({tournament_id:token.slice(6),token_type:'host_account',host_user_id:user.id});
+ link=grants.find(l=>!l.revoked_at&&Date.parse(l.expires_at)>Date.now());
+ }else{
  if(!/^th_[0-9a-f]{48}$/.test(token))return fail('Invalid host link',403);
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
  const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
  const links=await e.TournivalAccessToken.filter({token_hash:hash,token_type:'host'},'-created_at',5);
  link=links?.find(l=>!l.revoked_at&&Date.parse(l.expires_at)>Date.now());
+ }
  if(!link)return fail('Host link expired or revoked',403);
  }else if(!user)return fail('Authentication required',401);
  const event=(await e.Tournament.filter(link?{id:link.tournament_id,tenant_id:link.tenant_id}:{id:body.tournamentId,tenant_id:user.active_tenant_id}))?.[0];

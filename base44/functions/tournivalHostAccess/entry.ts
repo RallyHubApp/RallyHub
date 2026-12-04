@@ -17,11 +17,15 @@ Deno.serve(async(req)=>{
  try{
   const body=await req.json().catch(()=>({}));
   const token=clean(body.token,120),action=clean(body.action||'get',30);
-  if(!/^th_[0-9a-f]{48}$/.test(token))return Response.json({error:'Invalid delegated host link'},{status:404});
   const base44=createClientFromRequest(req);
-  const links=await base44.asServiceRole.entities.TournivalAccessToken.filter({
-   token_hash:await hash(token),token_type:'host'
-  },'-created_at',5);
+  let links:any[]=[];
+  if(token.startsWith('event_')){
+   const user=await base44.auth.me().catch(()=>null);
+   if(!user)return Response.json({error:'Sign in to RallyHub to access host controls'},{status:401});
+   links=await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:token.slice(6),token_type:'host_account',host_user_id:user.id});
+  }else if(/^th_[0-9a-f]{48}$/.test(token)){
+   links=await base44.asServiceRole.entities.TournivalAccessToken.filter({token_hash:await hash(token),token_type:'host'},'-created_at',5);
+  }
   const link=links?.find((l:any)=>!l.revoked_at&&(!l.expires_at||Date.parse(l.expires_at)>Date.now()));
   if(!link)return Response.json({error:'Host link expired or revoked'},{status:403});
   const tournament=(await base44.asServiceRole.entities.Tournament.filter({
