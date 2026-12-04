@@ -680,6 +680,25 @@ Deno.serve(async (req) => {
     }
 
     if(action==='tournival_contacts'){if(String(tournament.format).toLowerCase()!=='tournival')return Response.json({error:'Invalid event'},{status:400});return Response.json({success:true,contacts:await eventContacts(base44.asServiceRole.entities,tournament)});}
+    if(action==='tournival_host_candidates'){
+      if(String(tournament.format).toLowerCase()!=='tournival'||!tournament.host_club_id)return Response.json({error:'Club Tournival required'},{status:400});
+      const e=base44.asServiceRole.entities, scope={tenant_id:tournament.tenant_id,club_id:tournament.host_club_id};
+      const readAll=async(entity:any,filter:any)=>{const rows:any[]=[];for(let skip=0;;skip+=200){const page=await entity.filter(filter,'id',200,skip);if(!page.length)return rows;if(page.some((p:any)=>rows.some(r=>r.id===p.id)))throw Error('Directory pagination returned duplicate records');rows.push(...page);if(page.length<200)return rows;}};
+      const [players,members]=await Promise.all([readAll(e.Player,scope),readAll(e.ClubMembership,scope)]);
+      const memberIds=new Set(members.filter(m=>!['inactive','former_member','archived','suspended'].includes(String(m.membership_status||'').toLowerCase())).map(m=>String(m.person_id)));
+      const roster=new Set(tournament.player_ids||[]);
+      const people=await readAll(e.Person,{tenant_id:tournament.tenant_id});
+      const byId=new Map(people.map(p=>[String(p.id),p]));
+      const candidates=new Map<string,any>();
+      for(const p of players){
+        if(String(p.status||'Active').toLowerCase()!=='active'||['archived','suspended'].includes(String(p.relationship_status||'').toLowerCase()))continue;
+        if(!memberIds.has(String(p.person_id))&&!roster.has(p.id))continue;
+        const person=byId.get(String(p.person_id)), name=String(person?.full_name||p.full_name||'').trim();
+        if(name)candidates.set(String(p.person_id||p.id),{id:String(p.person_id||p.id),full_name:name});
+      }
+      for(const person of people)if(memberIds.has(String(person.id))&&person.full_name)candidates.set(String(person.id),{id:String(person.id),full_name:person.full_name});
+      return Response.json({success:true,people:[...candidates.values()].sort((a,b)=>a.full_name.localeCompare(b.full_name))});
+    }
     if (action === 'create_tournival_host_link') {
       if (String(tournament.format).toLowerCase() !== 'tournival')
         return Response.json({error:'Not a Tournival tournament'},{status:400});
