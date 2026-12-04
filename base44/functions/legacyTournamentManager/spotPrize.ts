@@ -20,5 +20,5 @@ export function nextPrize(state:any,body:any){
  if(!pool.length)throw Error('No eligible players remain');
  const a=new Uint32Array(1),limit=Math.floor(4294967296/pool.length)*pool.length;
  do{crypto.getRandomValues(a)}while(a[0]>=limit);
- return {...old,live:true,winners:[...old.winners,{playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString(),revealAt:new Date(Date.now()+10000).toISOString()}]};
+ return {...old,live:true,winners:[...old.winners,{playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString(),revealAt:new Date(Date.now()+4000).toISOString()}]};
 }

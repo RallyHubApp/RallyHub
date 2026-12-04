@@ -10,9 +10,10 @@ export function hallScenario(state,index,startedAt=Date.now()){
  let matches=(state.matches||[]).map(m=>({...m,status:'waiting',court:null,result:null,actualMatchStartedAt:null,finishedAt:null}));
  matches=scheduleTournivalCourts(matches,{courts:state.numCourts||4}).matches;
  matches=matches.map(m=>m.status==='playing'?{...m,actualMatchStartedAt:index===8?null:startedAt}:m);
- if(index===2){const m=matches.find(m=>m.status==='playing');const saved=state.matches.find(x=>x.id===m?.id);if(m&&saved?.result)matches=matches.map(x=>x.id===m.id?{...x,status:'completed',result:saved.result,finishedAt:startedAt}:x);}
+ if(index===2){const m=matches.find(m=>m.status==='playing');const saved=state.matches.find(x=>x.id===m?.id);if(m&&saved?.result)matches=matches.map(x=>x.id===m.id?{...x,status:'completed',court:null,completedCourt:x.court,result:saved.result,finishedAt:startedAt}:x);}
+ if(index===2)matches=scheduleTournivalCourts(matches,{courts:state.numCourts||4}).matches;
  return {...base,matches,knockoutState:null};
  }
  const stages=index===3?['QF']:index===4?['SF']:['Final','3rd'];
- return {...base,knockoutState:{...state.knockoutState,bracket:bracket.filter(m=>stages.includes(m.stage)).map((m,i)=>({...m,court:m.court||i+1,result:null,actualMatchStartedAt:startedAt}))}};
+ return {...base,knockoutState:{...state.knockoutState,bracket:bracket.filter(m=>stages.includes(m.stage)|| (index>=4&&m.stage==='QF') || (index>=5&&m.stage==='SF')).map((m,i)=>stages.includes(m.stage)?({...m,court:m.court||((i%4)+1),result:null,actualMatchStartedAt:startedAt}):m)}};
 }

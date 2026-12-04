@@ -358,3 +358,17 @@ body,
 .hall-screen .hall-court-grid article > div:first-child,.hall-screen .hall-upcoming article > div:first-child {padding:5px 12px;}
 .hall-screen .hall-court-grid article > div:nth-child(2),.hall-screen .hall-upcoming article > div:nth-child(2) {padding:5px 12px;}
 .hall-screen .hall-upcoming article p {font-size:clamp(14px,2.2vh,24px);}
+.hall-screen .hall-awards [data-testid="tournival-podium"] {flex:1;display:flex;flex-direction:column;min-height:0;}
+.hall-screen .hall-awards [data-testid="tournival-podium"] > section {flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0;padding:clamp(6px,1.5vh,20px);}
+.hall-screen .hall-awards [data-testid="tournival-podium"] > section > div {width:100%;max-width:90%;align-items:end;}
+.hall-screen .hall-awards [data-podium-rank] {height:auto;min-height:0;overflow:visible;}
+.hall-screen .hall-awards [data-podium-rank] > div:first-child {gap:clamp(3px,1vh,12px);padding:clamp(4px,1vh,14px);}
+.hall-screen .hall-awards [data-podium-rank] > div:last-child {flex-shrink:0;line-height:1;font-size:clamp(24px,5vh,60px);padding:1vh;}
+.hall-screen .hall-awards [data-podium-rank="1"] > div:first-child {min-height:32vh;}
+.hall-screen .hall-awards [data-podium-rank="2"] > div:first-child {min-height:28vh;}
+.hall-screen .hall-awards [data-podium-rank="3"] > div:first-child {min-height:24vh;}
+.hall-screen .hall-awards [data-podium-rank] h3 {font-size:clamp(20px,4vh,46px);}
+.hall-screen .hall-awards [data-podium-rank] p {font-size:clamp(16px,2.7vh,32px);}
+.hall-screen .hall-lower {min-height:0;}
+.hall-screen .hall-court-grid article > div:last-child {padding-bottom:4px;}
+.hall-screen .hall-court-grid article span {font-size:clamp(14px,2.5vh,30px);}
