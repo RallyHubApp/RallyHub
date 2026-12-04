@@ -680,7 +680,7 @@ Deno.serve(async (req) => {
     }
 
     if(action==='tournival_contacts'){if(String(tournament.format).toLowerCase()!=='tournival')return Response.json({error:'Invalid event'},{status:400});return Response.json({success:true,contacts:await eventContacts(base44.asServiceRole.entities,tournament)});}
-    if(action==='tournival_host_candidates'){
+    if(['tournival_host_candidates','tournival_roster_candidates'].includes(action)){
       if(String(tournament.format).toLowerCase()!=='tournival'||!tournament.host_club_id)return Response.json({error:'Club Tournival required'},{status:400});
       const e=base44.asServiceRole.entities, scope={tenant_id:tournament.tenant_id,club_id:tournament.host_club_id};
       const readAll=async(entity:any,filter:any)=>{const rows:any[]=[];for(let skip=0;;skip+=200){const page=await entity.filter(filter,'id',200,skip);if(!page.length)return rows;if(page.some((p:any)=>rows.some(r=>r.id===p.id)))throw Error('Directory pagination returned duplicate records');rows.push(...page);if(page.length<200)return rows;}};
@@ -692,11 +692,11 @@ Deno.serve(async (req) => {
       const candidates=new Map<string,any>();
       for(const p of players){
         if(String(p.status||'Active').toLowerCase()!=='active'||['archived','suspended'].includes(String(p.relationship_status||'').toLowerCase()))continue;
-        if(!memberIds.has(String(p.person_id))&&!roster.has(p.id))continue;
+        if(!memberIds.has(String(p.person_id))&&(action==='tournival_roster_candidates'||!roster.has(p.id)))continue;
         const person=byId.get(String(p.person_id)), name=String(person?.full_name||p.full_name||'').trim();
-        if(name)candidates.set(String(p.person_id||p.id),{id:String(p.person_id||p.id),full_name:name});
+        if(name&&!candidates.has(String(p.person_id||p.id)))candidates.set(String(p.person_id||p.id),{id:String(p.person_id||p.id),player_id:p.id,full_name:name});
       }
-      for(const person of people)if(memberIds.has(String(person.id))&&person.full_name)candidates.set(String(person.id),{id:String(person.id),full_name:person.full_name});
+      for(const person of people)if(action!=='tournival_roster_candidates'&&memberIds.has(String(person.id))&&person.full_name&&!candidates.has(String(person.id)))candidates.set(String(person.id),{id:String(person.id),full_name:person.full_name});
       return Response.json({success:true,people:[...candidates.values()].sort((a,b)=>a.full_name.localeCompare(b.full_name))});
     }
     if (action === 'create_tournival_host_link') {
@@ -997,8 +997,20 @@ Deno.serve(async (req) => {
       if (Number(current?.revision || 0) !== expectedRevision) {
         return Response.json({ error: 'Stale Tournival state. Refresh and reconcile before retrying.', currentRevision: current?.revision || 0 }, { status: 409 });
       }
+      const eligibleIds=new Set(tournament.player_ids||[]);
+      const additions=(next.playerIds||[]).filter((id:string)=>!eligibleIds.has(id));
+      if(additions.length){
+        if(!clean(body.correctionReason,500).startsWith('Roster substitution: '))return Response.json({error:'New sporting roster player requires a substitution'},{status:409});
+        for(const id of additions){
+          const p=await base44.asServiceRole.entities.Player.get(id);
+          if(!p||p.tenant_id!==tournament.tenant_id||p.club_id!==tournament.host_club_id||String(p.status||'').toLowerCase()!=='active')return Response.json({error:'Replacement must be an active club player'},{status:409});
+          const memberships=await base44.asServiceRole.entities.ClubMembership.filter({tenant_id:tournament.tenant_id,club_id:tournament.host_club_id,person_id:p.person_id});
+          if(!memberships.some((m:any)=>!['inactive','former_member','archived','suspended'].includes(String(m.membership_status||'').toLowerCase())))return Response.json({error:'Replacement must be a club member'},{status:409});
+          eligibleIds.add(id);
+        }
+      }
       const transition=validateTournivalStateTransition(current,next,{
-        playerIds:Array.isArray(tournament.player_ids)?tournament.player_ids:[],
+        playerIds:[...eligibleIds],
         correctionReason:clean(body.correctionReason,500)
       });
       if(!transition.valid)return Response.json({error:(transition as any).error},{status:409});
@@ -1053,6 +1065,7 @@ Deno.serve(async (req) => {
       // authoritative sporting record; a failed projection can be repaired.
       await base44.asServiceRole.entities.Tournament.update(tournament.id, {
         tournival_state: JSON.stringify(next),
+        ...(additions.length?{player_ids:[...eligibleIds]}:{}),
         ...(mappedStatus === undefined ? {} : { status: mappedStatus }),
       });
       await audit(base44, user, tournament, 'tournival_state_updated', {

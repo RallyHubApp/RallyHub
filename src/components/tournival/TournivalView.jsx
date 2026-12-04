@@ -630,7 +630,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         }}
       />}
 
-      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement state={state} players={players} allPlayers={allPlayers||players} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer}/>}
+      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement tournament={tournament} state={state} players={players} allPlayers={allPlayers||players} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer}/>}
       {!rehearsal && activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
       {activeTab === 'statistics' && state && <TournivalStatistics state={state} playerMap={playerMap} />}
       {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}
