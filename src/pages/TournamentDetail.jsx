@@ -110,7 +110,7 @@ export default function TournamentDetail() {
       if (!tournamentId) return [];
       return base44.entities.Match.filter({ tournament_id: tournamentId }, 'round', 200);
     },
-    enabled: !!tournamentId
+    enabled: !!tournamentId && !!tournament && tournament.format !== 'Tournival'
   });
 
   const { data: headerChallengeEvent = null } = useQuery({

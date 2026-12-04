@@ -4,7 +4,7 @@ import {Button} from '@/components/ui/button';
 import {base44} from '@/api/base44Client';
 import {useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
-import {checkInRequest} from './checkInRequest.mjs';
+import {registrationRead,checkInRequest} from './checkInRequest.mjs';
 import PublicTournivalPlayer from '@/pages/PublicTournivalPlayer';
 
 export default function TournivalRegistrations({tournament,isAdmin}) {
@@ -27,12 +27,12 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
   setReminder(null);
   try{
    setLoading(true);setError('');
-   const data=await invoke({action:'tournival_registrations'});
+   const data=await registrationRead(tournament.id,invoke);
    setRows(data.registrations||[]);
    setCapacity(Number.isInteger(data.capacity)&&data.capacity>0?data.capacity:null);
   }catch(e){setError(e.message||'Cannot load registrations');}
   finally{setLoading(false);}
- },[invoke]);
+ },[invoke,tournament.id]);
  useEffect(()=>{refresh();},[refresh]);
  const act=async(row,action,more={})=>{
   if(working||checkInBusy.current)return;
@@ -48,10 +48,10 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
    const data=await invoke({action,registrationId:row.id,...more});
    toast.success(data.message||'Registration updated');
    await refresh();
-   await queryClient.invalidateQueries();
+   await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
   }catch(e){setError(Number(e?.response?.status??e?.status)===429?'Check-in temporarily rate limited. Refresh or retry shortly.':e.message||'Action failed');}finally{checkInBusy.current=false;setWorking(null);}
  };
- const add=async()=>{if(working||!selected)return;try{setWorking('add');setError('');const result=await invoke({action:'tournival_manual_add',playerId:selected,paymentMode:'complimentary'});setPersonalPath(result.personalPath||'');setAdding(false);setSelected('');await refresh();await queryClient.invalidateQueries();toast.success('Player registered');}catch(e){setError(e.message);}finally{setWorking(null);}};
+ const add=async()=>{if(working||!selected)return;try{setWorking('add');setError('');const result=await invoke({action:'tournival_manual_add',playerId:selected,paymentMode:'complimentary'});setPersonalPath(result.personalPath||'');setAdding(false);setSelected('');await refresh();await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});toast.success('Player registered');}catch(e){setError(e.message);}finally{setWorking(null);}};
  const find=async()=>{try{setSelected('');setChoices((await invoke({action:'tournival_manual_search',search})).players||[]);}catch(e){setError(e.message);}};
  const [invite,setInvite]=useState('');
  const prepareInvite=async()=>{
@@ -62,7 +62,7 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
   }catch(e){setError(e.message);}
  };
  const prepareTransfer=async row=>{try{setError('');setDestination('');setTargets((await invoke({action:'tournival_transfer_targets'})).targets||[]);setTransfer(row);}catch(e){setError(e.message);}};
- const confirmTransfer=async()=>{if(!transfer||!destination||working)return;try{setWorking(transfer.id);setError('');const data=await invoke({action:'tournival_transfer',registrationId:transfer.id,targetTournamentId:destination});setTransfer(null);await refresh();await queryClient.invalidateQueries();toast.success(data.message||'Player transferred');}catch(e){setError(e.message);}finally{setWorking(null);}};
+ const confirmTransfer=async()=>{if(!transfer||!destination||working)return;try{setWorking(transfer.id);setError('');const data=await invoke({action:'tournival_transfer',registrationId:transfer.id,targetTournamentId:destination});setTransfer(null);await refresh();await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});toast.success(data.message||'Player transferred');}catch(e){setError(e.message);}finally{setWorking(null);}};
  const requestPayment=async row=>{
   if(working)return;
   setWorking(row.id);setError('');
