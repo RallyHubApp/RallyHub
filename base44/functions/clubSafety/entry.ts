@@ -36,6 +36,7 @@ Deno.serve(async req=>{
  const actor=link?delegatedSafetyActor(link,event,session):((await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin?user.id:null);
  if(!actor)return fail('Safety host permission required',403);
  const venue=event.venue_id?(await e.Venue.filter({...scope,id:event.venue_id}))?.[0]:null;
+ if(body.action==='event_reports'){if(link)return fail('Administrator required',403);const rows=await e.SafetyIncident.filter({...scope,session_id:event.id,source:'tournival',status:'submitted'},'-incident_at',100);return Response.json({success:true,rows});}
  if(body.action==='context'){
  const profile=venue?(await e.SafetyVenueProfile.filter({...scope,venue_id:venue.id}))?.[0]:null;
  return Response.json({success:true,venue:venue?{id:venue.id,name:venue.name,address:venue.address}:null,profile:profile?.verified_at?{eircode:profile.eircode,aed_location:profile.aed_location,ambulance_access:profile.ambulance_access,kit_location:profile.kit_location}:null});

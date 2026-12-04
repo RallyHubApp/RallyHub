@@ -1,3 +1,4 @@
+import SafetyPrintableReport from '@/components/safety/SafetyPrintableReport';
 import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
@@ -305,6 +306,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [activeTab, setActiveTab] = useState('setup');
   const [xlsxOpen, setXlsxOpen] = useState(false);
   const [utility, setUtility] = useState('');
+  const [incidentReports,setIncidentReports]=useState([]),[incidentSelected,setIncidentSelected]=useState(null),[incidentError,setIncidentError]=useState('');
 
   // Parse state from tournament
   const liveState = useMemo(() => {
@@ -615,6 +617,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         {replacementError&&<p role="alert">{replacementError}</p>}
       </section>}
       {utility==='contacts'&&isAdmin&&!rehearsal&&<ParticipantContacts load={async()=>(await base44.functions.invoke('legacyTournamentManager',{tournamentId:tournament.id,action:'tournival_contacts'})).data}/>}{utility==='safety'&&isAdmin&&<SafetyHostPanel safetyContext={rehearsal?null:{source:'tournival',tournamentId:tournament.id}} rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
+      {utility==='safety'&&isAdmin&&!rehearsal&&<section className="rounded-xl border p-3 space-y-2"><h3 className="font-semibold">Confidential incident reports</h3><Button onClick={async()=>{setIncidentSelected(null);setIncidentReports([]);setIncidentError('');try{const r=await base44.functions.invoke('clubSafety',{source:'tournival',tournamentId:tournament.id,action:'event_reports'});if(!r.data?.success)throw Error('Reports unavailable');setIncidentReports(r.data.rows);if(!r.data.rows.length)setIncidentError('No submitted reports.')}catch(e){setIncidentError(e.message)}}}>Load submitted reports</Button>{incidentError&&<p role="status">{incidentError}</p>}{incidentReports.map(r=><Button key={r.id} variant="outline" onClick={()=>setIncidentSelected(r)}>{r.type} · {new Date(r.incident_at).toLocaleString()}</Button>)}{incidentSelected&&<><div id="safety-print-report"><SafetyPrintableReport record={incidentSelected}/></div><style>{'@media print {body * {visibility:hidden} #safety-print-report, #safety-print-report * {visibility:visible} #safety-print-report {position:absolute;left:0;top:0;width:100%}}'}</style><Button onClick={()=>window.print()}>Print / save confidential PDF</Button></>}</section>}
       {/* Tab content */}
       {!rehearsal && activeTab === 'players' && (
         <PlayerPanel
