@@ -9,7 +9,7 @@ export default function PublicTournivalHall(){
  const {id}=useParams(),[view,setView]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const lastRequest=useRef(0),inFlight=useRef(false),rev=useRef(null),retries=useRef(0),[manual,setManual]=useState(0);
  useEffect(()=>{
-  let mounted=true,timer;
+  let mounted=true,timer,medals=false;
   const refresh=async()=>{
    if(inFlight.current){timer=setTimeout(refresh,1000);return;}
    inFlight.current=true;lastRequest.current=Date.now();
@@ -22,6 +22,7 @@ export default function PublicTournivalHall(){
     if(data.error)throw Error(data.error);
     if(!data.unchanged){
      rev.current=data.revision??null;
+     const bracket=data.state?.knockoutState?.bracket||[];medals=bracket.some(m=>['Final','3rd'].includes(m.stage)&&m.actualMatchStartedAt&&!m.result);
      setView({event:data.event,state:data.state,playerMap:data.playerMap});
     }
     retries.current=0;setError('');setLoading(false);
@@ -30,8 +31,8 @@ export default function PublicTournivalHall(){
    }
    finally{inFlight.current=false;}
    if(mounted){
-    const delay=retries.current?Math.min(120000,15000*2**retries.current):(document.hidden?90000:30000);
-    timer=setTimeout(refresh,delay+Math.floor(Math.random()*8000));
+    const delay=retries.current?Math.min(120000,15000*2**retries.current):(document.hidden?90000:medals?2000:10000);
+    timer=setTimeout(refresh,delay+Math.floor(Math.random()*(medals&&!retries.current?500:2000)));
    }
   };
   timer=setTimeout(refresh,manual?0:Math.floor(Math.random()*5000));
