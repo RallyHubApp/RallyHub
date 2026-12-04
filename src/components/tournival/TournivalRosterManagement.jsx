@@ -2,14 +2,14 @@ import {replaceQualificationPlayer} from '@/lib/tournivalRosterRehearsal';
 import {base44} from '@/api/base44Client';
 import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
-export default function TournivalRosterManagement({tournament,state,players,allPlayers,onSaveState,onAddPlayer,onRemovePlayer}){
+export default function TournivalRosterManagement({tournament,state,players,allPlayers,onSaveState,onAddPlayer,onRemovePlayer,onReplaceBeforeDraw}){
  const [id,setId]=useState(''),[search,setSearch]=useState(''),[incoming,setIncoming]=useState(''),[mode,setMode]=useState('replace'),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [directory,setDirectory]=useState([]),[directoryError,setDirectoryError]=useState(''),[reason,setReason]=useState('no-show');
  useEffect(()=>{base44.functions.invoke('legacyTournamentManager',{action:'tournival_roster_candidates',tournamentId:tournament.id}).then(r=>{if(r.data?.error)throw Error(r.data.error);setDirectory((r.data?.people||[]).map(p=>({...p,id:p.player_id})));}).catch(e=>setDirectoryError(e.message));},[tournament.id]);
  const roster=state?.playerIds||players.map(p=>p.id), names=Object.fromEntries([...directory,...allPlayers,...players].map(p=>[p.id,p.full_name]));
  const drawn=!!state?.rounds?.length;
  const apply=async()=>{setBusy(true);setMessage('');try{
- if(!drawn){if(mode==='replace'){await onAddPlayer(names[incoming]);await onRemovePlayer(id);}else if(mode==='add')await onAddPlayer(names[incoming]);else if(mode==='remove')await onRemovePlayer(id);else throw Error('Generate fixtures before applying availability controls.');}
+ if(!drawn){if(mode==='replace'){await onReplaceBeforeDraw(id,incoming);}else if(mode==='add')await onAddPlayer(names[incoming]);else if(mode==='remove')await onRemovePlayer(id);else throw Error('Generate fixtures before applying availability controls.');}
  else {if(state.knockoutState)throw Error('Qualification roster changes are closed after knockout begins.');
  if(!roster.includes(id))throw Error('Select a roster player.');
  if(mode==='reinstate'&&(state.withdrawnPlayerIds||[]).includes(id))throw Error('A permanently replaced player cannot be reinstated automatically.');

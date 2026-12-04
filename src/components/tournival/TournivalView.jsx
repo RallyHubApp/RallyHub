@@ -630,7 +630,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         }}
       />}
 
-      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement tournament={tournament} state={state} players={players} allPlayers={allPlayers||players} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer}/>}
+      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement tournament={tournament} state={state} players={players} allPlayers={allPlayers||players} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer} onReplaceBeforeDraw={async(outgoing,incoming)=>{const ids=tournament.player_ids||[];if(!ids.includes(outgoing)||ids.includes(incoming))throw Error('Invalid replacement');await base44.entities.Tournament.update(tournament.id,{player_ids:ids.map(id=>id===outgoing?incoming:id)});await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});}}/>}
       {!rehearsal && activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
       {activeTab === 'statistics' && state && <TournivalStatistics state={state} playerMap={playerMap} />}
       {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}
