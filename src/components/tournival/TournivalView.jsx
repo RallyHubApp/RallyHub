@@ -596,23 +596,36 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   return (
     <div className="space-y-4">
       {!rehearsal&&<div role="status" className="sticky top-0 z-40 rounded-lg border border-red-500 bg-red-100 text-red-950 p-3 font-bold">LIVE TOURNAMENT MODE — Changes affect actual tournament records.</div>}
-      <section className="rounded-xl border bg-card p-3 space-y-2" data-testid="tournival-host-controls">
-        <h2 className="font-bold text-lg">Tournival Host Control Centre</h2>
-        <p className="text-xs text-muted-foreground">{tournament.name} · {players.length} players · {state?.numCourts || 'Not configured'} courts</p>
+      <section className="rounded-2xl border bg-card p-3 md:p-4 space-y-4 shadow-sm" data-testid="tournival-host-controls">
+        <header className="rounded-xl bg-[#0C3048] text-white p-4 md:p-6">
+          <div className="flex items-center gap-2 text-amber-300 text-xs font-bold tracking-widest"><Trophy size={18}/> RALLYHUB / TOURNIVAL</div>
+          <h2 className="font-bold text-2xl mt-2">Tournival Host Control Centre</h2>
+          <p className="text-lg font-semibold">{tournament.name}</p>
+          <p className="text-sm text-slate-300">{tournament.location}</p>
+          <div className="grid grid-cols-3 gap-3 mt-4 border-t border-white/20 pt-3">
+            <div><p className="text-xs text-slate-300">Players</p><strong className="text-2xl">{players.length}</strong></div>
+            <div><p className="text-xs text-slate-300">Courts</p><strong className="text-2xl">{state?.numCourts||'—'}</strong></div>
+            <div><p className="text-xs text-slate-300">Stage</p><strong className="text-sm">{state?.status||'Setup'}</strong></div>
+          </div>
+        </header>
+        {rehearsal&&<div role="status" className="rounded-lg bg-amber-100 text-amber-950 p-3 font-bold">REHEARSAL MODE — NO LIVE RESULTS</div>}
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
-        <div className="flex flex-wrap gap-1">
-          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab("player-preview");setUtility("")}}>Player Link Preview</Button>}
-          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('hosts');setUtility('')}}>Manage Hosts</Button>}
-          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('operational-roster');setUtility('')}}>Roster Management</Button>}
-          {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}
-          {isAdmin&&state?.status==='Completed'&&<Button size="sm" onClick={()=>setActiveTab('spotprize')}>Spot Prize Draw</Button>}{visibleTabs.map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+        <div className="flex flex-wrap gap-2" aria-label="Match day controls">
+{visibleTabs.filter(t=>['scores','fixtures','standings','knockout'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}><tab.icon size={16} className="mr-1"/>{tab.label}</Button>)}
+{isAdmin&&<Button size="sm" variant="outline" aria-expanded={utility==='safety'} onClick={()=>setUtility(v=>v==='safety'?'':'safety')}>Health & Safety</Button>}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+<details className="rounded-xl border bg-card p-3" open={['registrations'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">People & Access</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['registrations'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('hosts');setUtility('')}}>Manage Hosts</Button>}          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('operational-roster');setUtility('')}}>Roster Management</Button>}          {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}</div></details><details className="rounded-xl border bg-card p-3" open={['communications', 'announcements'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Communications</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['communications', 'announcements'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+</div></details><details className="rounded-xl border bg-card p-3" open={['hall', 'print', 'statistics'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Displays & Reports</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['hall', 'print', 'statistics'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab("player-preview");setUtility("")}}>Player Link Preview</Button>}</div></details><details className="rounded-xl border bg-card p-3" open={['setup', 'timing'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Event Setup</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['setup', 'timing'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+          {isAdmin&&state?.status==='Completed'&&<Button size="sm" onClick={()=>setActiveTab('spotprize')}>Spot Prize Draw</Button>}</div></details><details className="rounded-xl border bg-card p-3" open={['rehearsal', 'dupr'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Testing & Administration</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['rehearsal', 'dupr'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
           {isAdmin&&!rehearsal&&<Button size="sm" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
-        </div>
+</div></details></div>
         {rosterError&&<p role="alert">{rosterError}</p>}
         <div className="flex flex-wrap gap-1">
           {rehearsal&&hasFixtures&&!hasKnockout&&<Button size="sm" variant="outline" aria-expanded={utility==='roster'} onClick={()=>setUtility(v=>v==='roster'?'':'roster')}>Roster Changes</Button>}
           {hasFixtures&&<Button size="sm" variant="outline" aria-expanded={utility==='fairness'} onClick={()=>setUtility(v=>v==='fairness'?'':'fairness')}>Fairness Check</Button>}
-          {isAdmin&&!rehearsal&&<Button size="sm" onClick={()=>setUtility(v=>v==='contacts'?'':'contacts')}>Participant Contacts</Button>}{isAdmin&&<Button size="sm" variant="outline" aria-expanded={utility==='safety'} onClick={()=>setUtility(v=>v==='safety'?'':'safety')}>Health & Safety</Button>}
+          {isAdmin&&!rehearsal&&<Button size="sm" onClick={()=>setUtility(v=>v==='contacts'?'':'contacts')}>Participant Contacts</Button>}
         </div>
         {utility==='fairness'&&hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>}
       </section>
