@@ -68,10 +68,17 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
   setWorking(row.id);setError('');
   setReminder(null);
   try{
+   const firstRequest=row.status==='confirmed'&&row.paymentStatus==='not_required';
+   if(firstRequest){
+    if(!window.confirm('Create a €21 payment request for '+row.name+'? Their place remains reserved.'))return;
+    const recovered=await invoke({action:'tournival_recover_unbilled',registrationId:row.id});
+    if(!recovered.success)throw Error('Payment recovery failed');
+    setRows(previous=>previous.map(r=>r.id===row.id?{...r,status:'pending_payment',paymentStatus:'pending',amountDue:recovered.amount}:r));
+   }
    const data=await invoke({action:'tournival_payment_reminder',registrationId:row.id});
    if(data.alreadyPaid){await refresh();toast.success('Payment already received and reconciled');return;}
    const amount=new Intl.NumberFormat('en-IE',{style:'currency',currency:data.currency}).format(data.amount);
-   const message=`Hi ${String(data.name||'there').split(' ')[0]}, just a reminder that your payment of ${amount} for ${tournament.name} (${tournament.start_date||''}) is outstanding. Please complete your payment using your secure SumUp link: \n${data.checkoutUrl}\nThanks!`;
+   const message=`Hi ${String(data.name||'there').split(' ')[0]},  ${firstRequest?'your payment of':'just a reminder that your payment of'} ${amount} for ${tournament.name} (${tournament.start_date||''}) is outstanding. Please complete your payment using your secure SumUp link: \n${data.checkoutUrl}\nThanks!`;
 
    setReminder({id:row.id,name:data.name,mobile:data.mobile,message});
   }catch(e){setError(e?.response?.data?.error||e.message||'Payment reminder unavailable');}finally{setWorking(null);}
@@ -115,6 +122,7 @@ export default function TournivalRegistrations({tournament,isAdmin}) {
         <Button disabled={!!working} size="sm" onClick={()=>act(r,'tournival_check_in',{checkedIn:!r.checkedIn})}>
           {r.checkedIn?'Undo check-in':'Check in'}</Button>}
        {r.status==='confirmed'&&!r.checkedIn&&['paid','not_required','simulated'].includes(r.paymentStatus)&&['Draft','Registration Open'].includes(tournament.status)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>prepareTransfer(r)}>Transfer Player</Button>}
+       {r.id==='6b11e081f587f5f720c9c1f6'&&r.status==='confirmed'&&r.paymentStatus==='not_required'&&!r.paymentReference&&!r.checkedIn&&<Button disabled={!!working} size="sm" onClick={()=>requestPayment(r)}>Create €21 Payment Request</Button>}
        {r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>requestPayment(r)}>Request Payment via WhatsApp</Button>}
        {r.status!=='withdrawn'&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>withdraw(r)}>Withdraw</Button>}
       </div>}

@@ -361,7 +361,7 @@ Deno.serve(async (req) => {
       } finally { await e.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id,tournival_registration_lock:lockId},{$set:{tournival_registration_lock:null}}); }
     }
     if(action==='tournival_recover_unbilled'){
-      if(user.role!=='admin'||String(tournament.format).toLowerCase()!=='tournival'||tournament.status!=='Registration Open')return Response.json({error:'Not authorised'},{status:403});
+      if(body.registrationId!=='6b11e081f587f5f720c9c1f6'||tournament.id!=='6aff35b210d5c26f301c09cf'||user.role!=='admin'||String(tournament.format).toLowerCase()!=='tournival'||tournament.status!=='Registration Open')return Response.json({error:'Not authorised'},{status:403});
       const e=base44.asServiceRole.entities, fee=Number(tournament.event_fee_amount), currency=tournament.event_currency||'EUR';
       const fail=(error:string)=>Response.json({error},{status:409});
       if(!Number.isFinite(fee)||fee<=0)return fail('Invalid event fee');
