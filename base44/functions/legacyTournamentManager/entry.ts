@@ -181,7 +181,7 @@ Deno.serve(async (req) => {
           const next=knockoutOperation(state,body,user.id);
           const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,state:{...next,revision:(state.revision||0)+1}}),revision:record.revision+1}});
           if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
-          return Response.json({success:true});
+          return Response.json({success:true,state:{...next,revision:(state.revision||0)+1}});
         }catch(e){return Response.json({error:e.message},{status:409});}
       }
       if(action==='rehearsal_preview'){
