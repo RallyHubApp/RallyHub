@@ -18,26 +18,34 @@ Deno.serve(async req=>{
  if(!user&&body.source!=='tournival')return fail('Authentication required',401);
  if(body.source==='tournival'){
  const token=typeof body.token==='string'?body.token:'';
+ let link:any=null;
+ if(token){
  if(!/^th_[0-9a-f]{48}$/.test(token))return fail('Invalid host link',403);
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
  const hash=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
  const links=await e.TournivalAccessToken.filter({token_hash:hash,token_type:'host'},'-created_at',5);
- const link=links?.find(l=>!l.revoked_at&&(!l.expires_at||Date.parse(l.expires_at)>Date.now()));
+ link=links?.find(l=>!l.revoked_at&&Date.parse(l.expires_at)>Date.now());
  if(!link)return fail('Host link expired or revoked',403);
- const event=(await e.Tournament.filter({id:link.tournament_id,tenant_id:link.tenant_id}))?.[0];
+ }else if(!user)return fail('Authentication required',401);
+ const event=(await e.Tournament.filter(link?{id:link.tournament_id,tenant_id:link.tenant_id}:{id:body.tournamentId,tenant_id:user.active_tenant_id}))?.[0];
  if(!event||String(event.format).toLowerCase()!=='tournival'||!event.host_club_id)return fail('Tournival unavailable',404);
- const sessions=await e.TournivalSession.filter({tournament_id:event.id,tenant_id:event.tenant_id},'-created_at',5);
- if(sessions?.length!==1||sessions[0].rehearsal)return fail('Live session unavailable',409);
- if(['reserve','submit'].includes(body.action)){
- if(!writesEnabled())return fail('Safety writes disabled',409);
  const scope={tenant_id:event.tenant_id,club_id:event.host_club_id};
- const actor=delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin?user.id:null);
+ const session={id:event.id,venue_id:event.venue_id,rehearsal:false};
+ const actor=link?delegatedSafetyActor(link,event,session):((await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin?user.id:null);
  if(!actor)return fail('Safety host permission required',403);
- try{return Response.json(await handleSubmission(e.SafetyIncident,scope,{id:sessions[0].id,venue_id:event.venue_id},actor,body,e.SafetyKitItem));}catch(err){return fail(err.message,409);}
+ const venue=event.venue_id?(await e.Venue.filter({...scope,id:event.venue_id}))?.[0]:null;
+ if(body.action==='context'){
+ const profile=venue?(await e.SafetyVenueProfile.filter({...scope,venue_id:venue.id}))?.[0]:null;
+ return Response.json({success:true,venue:venue?{id:venue.id,name:venue.name,address:venue.address}:null,profile:profile?.verified_at?{eircode:profile.eircode,aed_location:profile.aed_location,ambulance_access:profile.ambulance_access,kit_location:profile.kit_location}:null});
  }
- if(body.action==='stock_options'){const scope={tenant_id:event.tenant_id,club_id:event.host_club_id};if(!delegatedSafetyActor(link,event,sessions[0])&&!(user&&(await readCccAccess(sdk,user,scope.tenant_id,scope.club_id)).admin))return fail('Safety host permission required',403);return Response.json({success:true,items:(await e.SafetyKitItem.filter(scope,'item_name',100)).map(i=>({id:i.id,name:i.item_name,kit:i.kit_id,quantity:i.quantity}))});}
- if(body.action==='validate'){const errors=validateReport(body);if(!event.venue_id)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!(delegatedSafetyActor(link,event,sessions[0])||(user&&(await readCccAccess(sdk,user,event.tenant_id,event.host_club_id)).admin))});}
- return fail('Action unavailable pending security acceptance',409);
+ if(body.action==='stock_options')return Response.json({success:true,items:venue?(await e.SafetyKitItem.filter({...scope,venue_id:venue.id},'item_name',100)).map(i=>({id:i.id,name:i.item_name,kit:i.kit_id,quantity:i.quantity})):[]});
+ if(body.action==='validate'){const errors=validateReport(body);if(!venue)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!venue});}
+ if(['reserve','submit'].includes(body.action)){
+ if(!writesEnabled()||!venue)return fail('Safety writes disabled or venue unavailable',409);
+ for(const item of body.stockItems||[]){if(!(await e.SafetyKitItem.filter({...scope,venue_id:venue.id,id:item.itemId})).length)return fail('Stock item outside event venue',403);}
+ try{return Response.json(await handleSubmission(e.SafetyIncident,scope,session,actor,body,e.SafetyKitItem));}catch(err){return fail(err.message,409);}
+ }
+ return fail('Unsupported safety action',400);
  }
  if(body.action==='admin_host_links'){
  const scope={tenant_id:user.active_tenant_id,club_id:user.active_club_id};
