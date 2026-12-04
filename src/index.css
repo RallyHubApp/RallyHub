@@ -337,3 +337,17 @@ body,
 .glow-green-sm {
   box-shadow: 0 0 10px rgba(34, 197, 94, 0.2);
 }
+/* Standalone spectator presentation; no effect on host, player or print views. */
+.hall-screen > header {flex-shrink:0;padding-bottom:8px;}
+.hall-screen > header img {height:clamp(54px,10vh,110px);width:clamp(54px,10vh,110px);}
+.hall-screen > header h1 {font-size:clamp(24px,4vh,48px);}
+.hall-screen .hall-prize > section {background:linear-gradient(135deg,#09264a,#12566b);color:white;border:3px solid #facc15;padding:clamp(8px,2vh,28px);}
+.hall-screen .hall-prize > section > div > p:last-child {font-size:clamp(36px,8vh,100px);line-height:1.05;color:#fde68a;}
+.hall-screen .hall-prize > section > div {padding:clamp(4px,2vh,24px) 0;}
+.hall-screen article > div:nth-child(2) {padding:clamp(6px,1.8vh,24px);}
+.hall-screen [data-testid="tournival-podium"] {padding:4px;}
+.hall-screen [data-podium-rank] {min-height:0;height:40vh;}
+.hall-screen [data-podium-rank="2"] {height:35vh;}
+.hall-screen [data-podium-rank="3"] {height:30vh;}
+.hall-screen [data-podium-rank] svg {max-height:13vh;}
+.hall-screen [data-testid="tournival-podium"] h2 {font-size:clamp(20px,3vh,36px);}
