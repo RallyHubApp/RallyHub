@@ -72,7 +72,7 @@ export default function PublicTournivalHost(){
 
  const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===refereeId);
- if(refereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{setRefereeId('');setTab('knockout')}} onAction={(kind,side)=>knockout(kind,refereeId,{side,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
+ if(refereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat)=>knockout(kind,refereeId,{side,matchFormat,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
  const views=[
   ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']

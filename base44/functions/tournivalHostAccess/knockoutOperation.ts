@@ -3,13 +3,14 @@ export function knockoutOperation(state:any,body:any,actor:string){
  const bracket=structuredClone(k.bracket),m=bracket.find((x:any)=>x.id===body.matchId);
  if(!m||m.result||!(m.stage===k.currentStage||(k.currentStage==='Final'&&m.stage==='3rd')))throw Error('Match not available');
  const now=Date.now();
- const format=state.knockoutMatchFormat||state.matchFormat||'first_11_by1';
- const winning=(a:number,b:number)=>{const hi=Math.max(a,b),lo=Math.min(a,b);return format==='first_11_by2'?hi>=11&&hi-lo>=2&&(hi===11||hi-lo===2):format==='first_11_by1'?hi===11&&lo<11:false;};
+ let format=m.matchFormat||state.knockoutMatchFormat||state.matchFormat||'first_11_by1';
+ const winning=(a:number,b:number)=>{const f=/^first_(11|15|21)_by([12])$/.exec(format);if(!f)return false;const hi=Math.max(a,b),lo=Math.min(a,b),target=Number(f[1]),margin=Number(f[2]);return hi>=target&&hi-lo>=margin;};
  if(body.kind==='start'){
  const court=Number(body.court);if(!Number.isInteger(court)||court<1||court>state.numCourts||m.actualMatchStartedAt||bracket.some((x:any)=>x.id!==m.id&&!x.result&&x.court===court&&x.actualMatchStartedAt))throw Error('Court unavailable');
  m.court=court;m.actualMatchStartedAt=now;
  }else if(['claim','release','point','minus','undo','confirm'].includes(body.kind)){
- if(!['first_11_by1','first_11_by2'].includes(format))throw Error('Referee mode requires a points-based medal match');
+ if(body.kind==='claim'&&body.matchFormat){if(!/^first_(11|15|21)_by[12]$/.test(body.matchFormat))throw Error('Invalid match format');if(m.refereeScore?.history?.length||m.refereeScore?.actor){if(body.matchFormat!==format)throw Error('Match format locked');}else{format=body.matchFormat;m.matchFormat=format;}}
+ if(!/^first_(11|15|21)_by[12]$/.test(format))throw Error('Referee mode requires a points-based medal match');
  if(!['Final','3rd'].includes(m.stage)||!m.actualMatchStartedAt)throw Error('Start medal match first');
  const r=m.refereeScore||{scoreA:0,scoreB:0,revision:0,history:[]};
  if(Number(body.matchRevision)!==r.revision)throw Error('Referee score changed; refresh');
@@ -18,7 +19,7 @@ export function knockoutOperation(state:any,body:any,actor:string){
  else {
  if(r.actor!==actor)throw Error('Claim referee duty first');
  if(body.kind==='release')r.actor=null;
- if(body.kind==='point'){if(!['A','B'].includes(body.side))throw Error('Invalid side');const hi=Math.max(r.scoreA,r.scoreB),lo=Math.min(r.scoreA,r.scoreB),by2=format==='first_11_by2';if(hi>=11&&hi-lo>=(by2?2:1))throw Error('Winning score reached; confirm or undo');r.history.push(body.side);r['score'+body.side]++;}
+ if(body.kind==='point'){if(!['A','B'].includes(body.side))throw Error('Invalid side');if(winning(r.scoreA,r.scoreB))throw Error('Winning score reached; confirm or undo');r.history.push(body.side);r['score'+body.side]++;}
  if(body.kind==='minus'){const side=body.side;if(!['A','B'].includes(side)||r['score'+side]<=0)throw Error('No point to subtract');const i=r.history.lastIndexOf(side);if(i<0)throw Error('Point history unavailable');r.history.splice(i,1);r['score'+side]--;}
  if(body.kind==='undo'){const side=r.history.pop();if(!side)throw Error('No point to undo');r['score'+side]--;}
  if(body.kind==='confirm'){if(!winning(r.scoreA,r.scoreB))throw Error('Winning score not reached');r.submittedAt=now;m.result={scoreA:r.scoreA,scoreB:r.scoreB,winner:r.scoreA>r.scoreB?'A':'B'};m.finishedAt=now;}
