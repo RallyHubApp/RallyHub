@@ -1,0 +1,18 @@
+import {scheduleTournivalCourts} from './tournivalScheduler.js';
+export const hallScenarios=['Welcome','Qualification — four courts','Qualification — court turnover','Quarter-finals','Semi-finals','Final and bronze','Medal ceremony','Spot prize draw'];
+export function hallScenario(state,index){
+ if(index==null)return state;
+ const bracket=state.knockoutState?.bracket||[];
+ const base={...state,spotPrize:{...state.spotPrize,live:false,winners:[]}};
+ if(index===7)return {...state,spotPrize:{...state.spotPrize,live:true}};
+ if(index===6)return base;
+ if(index<=2){
+ let matches=(state.matches||[]).map(m=>({...m,status:'waiting',court:null,result:null,actualMatchStartedAt:null,finishedAt:null}));
+ matches=scheduleTournivalCourts(matches,{courts:state.numCourts||4}).matches;
+ matches=matches.map(m=>m.status==='playing'?{...m,actualMatchStartedAt:Date.now()}:m);
+ if(index===2){const m=matches.find(m=>m.status==='playing');const saved=state.matches.find(x=>x.id===m?.id);if(m&&saved?.result)matches=matches.map(x=>x.id===m.id?{...x,status:'completed',result:saved.result,finishedAt:Date.now()}:x);}
+ return {...base,matches,knockoutState:null};
+ }
+ const stages=index===3?['QF']:index===4?['SF']:['Final','3rd'];
+ return {...base,knockoutState:{...state.knockoutState,bracket:bracket.filter(m=>stages.includes(m.stage)).map((m,i)=>({...m,court:m.court||i+1,result:null,actualMatchStartedAt:Date.now()}))}};
+}

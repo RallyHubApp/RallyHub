@@ -37,13 +37,13 @@ export default function PublicTournivalHall(){
   timer=setTimeout(refresh,manual?0:Math.floor(Math.random()*5000));
   return()=>{mounted=false;clearTimeout(timer);};
  },[id,manual]);
- return <main className="min-h-screen bg-background text-foreground p-4">
-  <div className="max-w-screen-2xl mx-auto space-y-4">
+ return <main className="h-[100dvh] overflow-hidden bg-background text-foreground">
+  <div className="w-full h-full">
 
-   {loading?<p>Loading Live Hall…</p>:view?<TournivalHall tournament={view.event} state={view.state} playerMap={view.playerMap||{}} />:null}
+   {loading?<p>Loading Live Hall…</p>:view?<TournivalHall tournament={view.event} state={view.state} playerMap={view.playerMap||{}} standalone />:null}
    {error&&<p className="bg-amber-100 text-amber-950 p-3 font-bold" role="alert">Connection interrupted — showing last confirmed state. {error}</p>}
-   <Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setManual(n=>n+1)}}>Refresh confirmed scores</Button>
-   <p className="text-xs text-muted-foreground">Read-only spectator view. Only confirmed scores and published sporting details are displayed.</p>
+   <Button className="fixed top-1 right-1 opacity-0 focus:opacity-100 hover:opacity-100" variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setManual(n=>n+1)}}>Refresh confirmed scores</Button>
+   
   </div>
  </main>;
 }

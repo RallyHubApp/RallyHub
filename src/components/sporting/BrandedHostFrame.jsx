@@ -5,7 +5,7 @@ import { BookOpen, Grid2X2, Menu, Play, Users, ChartNoAxesColumn, LogOut, Shield
 // Presentation only: shared by sporting host flows. The caller retains its own sporting commands.
 const CLARE_TENANT='6a9b7790bc4a8d299938bda9';
 const CLARE_LOGO='https://rallyhub.ie/email-templates/clare-interclub/clare-logo-transparent.png';
-const RALLYHUB_REVERSE_LOGO='https://base44.app/api/apps/6a01dc00702b7dd2a2978c28/files/mp/public/6a01dc00702b7dd2a2978c28/85b0612d8_rallyhub-1fa08c810cc2f349fd52.png';
+export const RALLYHUB_REVERSE_LOGO='https://base44.app/api/apps/6a01dc00702b7dd2a2978c28/files/mp/public/6a01dc00702b7dd2a2978c28/85b0612d8_rallyhub-1fa08c810cc2f349fd52.png';
 /** @type {[string,string,import('lucide-react').LucideIcon][]} */
 const playerIcons={live:Play,results:Trophy,my_access:UserRound,players:Users,rounds:Grid2X2,scores:ChartNoAxesColumn,event_info:Info,help:HelpCircle};
 const actions=[['run','Run',Play],['players','Players',Users],['courts','Courts',Grid2X2],['scores','Scores',ChartNoAxesColumn],['more','More',Menu],['guide','Guide',BookOpen]];

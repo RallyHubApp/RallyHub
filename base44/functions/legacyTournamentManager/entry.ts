@@ -144,6 +144,11 @@ Deno.serve(async (req) => {
       const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
+      if(action==='rehearsal_hall_scenario'){
+        if(!record||!Number.isInteger(body.step)||body.step<0||body.step>7)return Response.json({error:'Invalid hall scenario'},{status:400});
+        await store.update(record.id,{hall_scenario:body.step});
+        return Response.json({success:true,step:body.step});
+      }
       if(action==='rehearsal_replay_step'){
         if(!record||!Number.isInteger(body.step)||body.step<0||body.step>500)return Response.json({error:'Invalid replay step'},{status:400});
         await store.update(record.id,{replay_step:body.step});
@@ -156,7 +161,7 @@ Deno.serve(async (req) => {
         const rows=payload.rows||[],playerMap=Object.fromEntries(rows.map((r:any)=>[r.playerId,r.name]));
         const club=tournament.host_club_id?(await base44.asServiceRole.entities.Club.filter({id:tournament.host_club_id,tenant_id:tournament.tenant_id}))[0]:null;
         const event={host_club_id:tournament.host_club_id,name:tournament.name+' — REHEARSAL',venue:tournament.location,date:tournament.start_date,host_club:club?{name:club.name,logo_url:club.logo_url,primary_colour:club.primary_colour,secondary_colour:club.secondary_colour}:null};
-        if(body.view==='hall')return Response.json({preview:{tournament:event,state,playerMap}});
+        if(body.view==='hall')return Response.json({preview:{tournament:event,state,playerMap,hallScenario:record.hall_scenario??null}});
         const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
         const stage=state.status==='Completed'?'results':state.knockoutState?'knockout':'live';

@@ -11,6 +11,7 @@
     "club_id": {
       "type": "string"
     },
+    "hall_scenario":{"type":"number"},
     "replay_step": {"type":"number"},
     "revision": {
       "type": "number"
