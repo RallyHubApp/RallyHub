@@ -1,3 +1,4 @@
+import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScorer';
 import ParticipantContacts from '@/components/tournival/ParticipantContacts';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import TournivalKnockout from '@/components/tournival/TournivalKnockout';
@@ -63,12 +64,15 @@ export default function PublicTournivalHost(){
  try{await reliableTournivalSave(invoke,{action:'knockout',kind,matchId,...details,expectedRevision:current.revision||0,operationId});await refresh();return;}
  catch(e){const status=e.response?.status||e.status;const latest=await refresh();const m=latest.state.knockoutState?.bracket.find(x=>x.id===matchId);
  if(latest.state.lastOperationId===operationId||latest.state.refereeOperations?.includes(operationId))return;
- if(status!==409||!['claim','release','point','undo','confirm'].includes(kind)||!m||m.result||(m.refereeScore?.revision||0)!==details.matchRevision||attempt===4)throw e;
+ if(status!==409||!['claim','release','point','minus','undo','confirm'].includes(kind)||!m||m.result||(m.refereeScore?.revision||0)!==details.matchRevision||attempt===4)throw e;
  }
  }
  }finally{busyRef.current=false;setBusy(false);}
  };
 
+ const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
+ const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===refereeId);
+ if(refereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{setRefereeId('');setTab('knockout')}} onAction={(kind,side)=>knockout(kind,refereeId,{side,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
  const views=[
   ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
@@ -89,7 +93,7 @@ export default function PublicTournivalHost(){
       <Button key={key} variant={tab===key?'default':'outline'} size="sm" onClick={()=>setTab(key)}>{label}</Button>)}</nav>
     {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy}/>}
     {tab==='knockout'&&<TournivalKnockout key={state.revision} tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
-    {tab==='knockout'&&state.knockoutState?.bracket.filter(m=>['Final','3rd'].includes(m.stage)&&m.actualMatchStartedAt&&!m.result).map(m=>{const r=m.refereeScore||{scoreA:0,scoreB:0,revision:0};const act=(kind,side)=>knockout(kind,m.id,{side,matchRevision:r.revision}).catch(e=>setError(e.message));return <section key={m.id} className="glass rounded-xl p-4 space-y-3"><h2 className="font-bold">{m.stage==='Final'?'Final':'Bronze playoff'} · Referee scoring</h2><div className="grid grid-cols-2 gap-3 text-center">{[m.pair1,m.pair2].map((pair,i)=><div key={i}>{[pair?.player1,pair?.player2].map((p,j)=><p key={j} className="font-bold">{p?.name||playerMap[p?.id]||"Participant"}</p>)}<strong className="text-6xl font-black tabular-nums">{i?r.scoreB:r.scoreA}</strong></div>)}</div><div className="flex flex-wrap gap-2">{[['claim','Claim referee duty'],['point','Pair A +1','A'],['point','Pair B +1','B'],['undo','Undo point'],['confirm','Submit official result'],['release','Release duty']].map(([kind,label,side])=><Button key={label} disabled={busy||!!r.submittedAt} onClick={()=>act(kind,side)}>{label}</Button>)}</div></section>})}
+    {tab==='knockout'&&state.knockoutState?.bracket.filter(m=>['Final','3rd'].includes(m.stage)&&!m.result).map(m=><Button key={m.id} className="min-h-12" disabled={!m.actualMatchStartedAt||busy} onClick={()=>setRefereeId(m.id)}>{m.stage==='Final'?'Final':'Bronze playoff'} — Referee Scoring</Button>)}
     {tab==='timing'&&<TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={!busy}/>}
     {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!busy}/>}
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}

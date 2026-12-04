@@ -695,6 +695,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
       {activeTab==='spotprize'&&isAdmin&&<TournivalSpotPrize tournament={tournament} rehearsal={rehearsal} playerMap={playerMap}/>}
       {activeTab==='knockout'&&isAdmin&&state?.status!=='Completed'&&state?.knockoutState?.bracket.some(m=>m.stage==='Final'&&m.result)&&state.knockoutState.bracket.some(m=>m.stage==='3rd'&&m.result)&&<Button onClick={()=>saveState({...state,status:'Completed'}).catch(e=>toast.error(e.message))}>Finalise tournament</Button>}
+      {activeTab==='knockout'&&!rehearsal&&state?.knockoutState?.bracket.filter(m=>['Final','3rd'].includes(m.stage)&&!m.result).map(m=><Button key={m.id} disabled={!m.actualMatchStartedAt} onClick={()=>window.open('/tournival/host/event_'+tournament.id+'?referee='+encodeURIComponent(m.id),'_blank','noopener,noreferrer')}>{m.stage==='Final'?'Final':'Bronze playoff'} — Referee Scoring</Button>)}
       {activeTab === 'knockout' && state?.knockoutState && (
         <TournivalKnockout
           tournament={tournament}
