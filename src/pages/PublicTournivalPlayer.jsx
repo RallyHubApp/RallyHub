@@ -31,7 +31,7 @@ export default function PublicTournivalPlayer({previewData=null}){
      timeout=setTimeout(load,(document.hidden?90000:5000)+Math.floor(Math.random()*1000));
     }catch(e){
      if(!mounted)return;
-     setError(e?.message||'Cannot retrieve player information');setLoading(false);
+     setError(/429|rate.limit/i.test(e?.message||'')?'Connection busy — retrying automatically':e?.message||'Cannot retrieve player information');setLoading(false);
      failures++;timeout=setTimeout(load,Math.min(180000,30000*2**Math.min(failures,3))+Math.floor(Math.random()*10000));
     }finally{inFlight.current=false;}
   }

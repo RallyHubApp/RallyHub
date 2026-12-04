@@ -9,11 +9,11 @@ import TournivalHall from '@/components/tournival/TournivalHall';
 import PublicTournivalPlayer from './PublicTournivalPlayer';
 export default function TournivalRehearsalPreview(){
  const {id,view,playerId}=useParams(),[data,setData]=useState(null),[error,setError]=useState('');
- useEffect(()=>{let alive=true,timer,delay=8000;async function load(){try{if(document.hidden||scoring.current){delay=8000;return;}
+ useEffect(()=>{let alive=true,timer,delay=12000;async function load(){try{if(document.hidden||scoring.current){delay=12000;return;}
  const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:id,view,playerId});
  if(!r.data?.preview)throw Error(r.data?.error||'Rehearsal unavailable');
- if(alive){setData(old=>old?.state?.revision>r.data.preview?.state?.revision?old:r.data.preview);delay=8000;if(!pending.current)setStep(r.data.preview.replayStep??null);setError('');}
- }catch(e){if(alive){setError('Connection temporarily interrupted — retrying');delay=Math.min(60000,Math.max(15000,delay*2));}}finally{if(alive)timer=setTimeout(load,delay+Math.floor(Math.random()*1000));}}load();return()=>{alive=false;clearTimeout(timer)}},[id,view,playerId]);
+ if(alive){setData(old=>old?.state?.revision>r.data.preview?.state?.revision?old:r.data.preview);delay=12000;if(!pending.current)setStep(r.data.preview.replayStep??null);setError('');}
+ }catch(e){if(alive){setError('Connection temporarily interrupted — retrying');delay=Math.min(60000,Math.max(15000,delay*2));}}finally{if(alive)timer=setTimeout(load,delay+Math.floor(Math.random()*3000));}}load();return()=>{alive=false;clearTimeout(timer)}},[id,view,playerId]);
  const scoring=useRef(false);
  const [scoreBusy,setScoreBusy]=useState(false);
  const acceptance=new URLSearchParams(location.search).get('acceptance')==='1';
@@ -36,7 +36,7 @@ export default function TournivalRehearsalPreview(){
  if(view==='referee'||view==='host'){
   const m=data?.state?.knockoutState?.bracket.find(x=>x.stage==='Final');
   if(!m)return <p>{error||'Start the Gold Final in the saved rehearsal first.'}</p>;
-  if(view==='host')return <main className="p-3"><p className="font-bold text-amber-700">REHEARSAL ONLY — host view</p><TournivalKnockout key={data.state.revision} tournament={data.tournament} knockoutState={data.state.knockoutState} isAdmin={false} matchFormat={data.state.matchFormat}/></main>;
+  if(view==='host')return <main className="p-3"><p className="font-bold text-amber-700">REHEARSAL ONLY — host view</p><TournivalKnockout tournament={data.tournament} knockoutState={data.state.knockoutState} isAdmin={false} matchFormat={data.state.matchFormat}/></main>;
   return <><p className="text-center font-bold bg-amber-100 text-amber-950">REHEARSAL ONLY — Gold Final</p><TournivalRefereeScorer match={m} busy={scoreBusy} error={error} onExit={()=>location.href='/tournival/rehearsal/'+id+'/host'} defaultFormat={data.state.knockoutMatchFormat||data.state.matchFormat} onAction={async(kind,side,matchFormat)=>{scoring.current=true;setScoreBusy(true);try{const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_referee',tournamentId:id,matchId:m.id,kind,side,matchFormat,matchRevision:m.refereeScore?.revision||0});if(!r.data?.success)throw Error(r.data?.error||'Score save failed');setData(old=>({...old,state:r.data.state}));setError('')}finally{scoring.current=false;setScoreBusy(false)}}}/></>;
  }
  if(view==='hall')return controller?<main className="p-6 space-y-4"><h1 className="text-2xl font-bold">Hall scenario controller</h1><a target="_blank" rel="noreferrer" href={window.location.pathname}>Open spectator screen</a><div className="flex gap-2"><button onClick={()=>selectHall(hallOrder[Math.max(0,hallPosition-1)])}>Previous</button><button onClick={()=>selectHall(hallOrder[Math.min(8,hallPosition+1)])}>Next</button><button onClick={()=>setAuto(v=>!v)}>{auto?"Pause":"Auto play"}</button></div><div className="flex flex-wrap gap-2">{hallOrder.map((i,pos)=><button key={i} className={'border rounded p-3 '+(hallIndex===i?'bg-blue-700 text-white':'')} onClick={()=>selectHall(i)}>{pos+1}. {hallScenarios[i]}</button>)}</div>{error&&<p role="alert">{error}</p>}</main>:data?<><div className="bg-amber-100 text-amber-950 text-center font-bold">REHEARSAL ONLY — Hall display</div><TournivalHall {...data} standalone scenario={acceptance?null:hallIndex} state={acceptance?data.state:hallScenario(data.state,hallIndex,hallStarted)}/></>:<p>{error||'Loading rehearsal…'}</p>;

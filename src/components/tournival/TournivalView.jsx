@@ -209,6 +209,25 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const [guide,setGuide]=useState(false);
   const [checks,setChecks]=useState(resume?.checks||{});
   const [notes,setNotes]=useState('');
+  React.useEffect(()=>{
+    if(!started||!resume?.state?.knockoutState)return;
+    let alive=true,timer,delay=12000;
+    async function sync(){
+      try{
+        if(document.hidden||writeRef.current)return;
+        const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});
+        const record=r.data?.record;
+        if(alive&&!writeRef.current&&record&&record.revision>(recordRef.current?.revision||0)){
+          const payload=JSON.parse(record.payload_json);
+          recordRef.current=record;setResume(payload);sessionStorage.setItem(progressKey,JSON.stringify(payload));
+        }
+        delay=12000;
+      }catch{delay=Math.min(60000,delay*2)}
+      finally{if(alive)timer=setTimeout(sync,delay+Math.random()*2000)}
+    }
+    timer=setTimeout(sync,delay);return()=>{alive=false;clearTimeout(timer)};
+  },[started,!!resume?.state?.knockoutState,props.tournament.id]);
+
   const steps=[
     ['setup','Confirm roster, seed order, four courts and match format'],
     ['allocation','Check initial court calls, eligible players and available courts'],
@@ -285,6 +304,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
 }
 function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress }) {
   const [localState,setLocalState]=useState(()=>rehearsal?resumeState||null:null);
+  React.useEffect(()=>{if(rehearsal&&resumeState)setLocalState(old=>(resumeState.revision||0)>(old?.revision||0)?resumeState:old)},[rehearsal,resumeState]);
   const [outgoing,setOutgoing]=useState('');
   const [incoming,setIncoming]=useState('');
   const [replacementError,setReplacementError]=useState('');
