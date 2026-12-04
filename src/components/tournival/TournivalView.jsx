@@ -1,3 +1,4 @@
+import TournivalRosterManagement from './TournivalRosterManagement';
 import TournivalHostManagement from './TournivalHostManagement';
 import SafetyPrintableReport from '@/components/safety/SafetyPrintableReport';
 import ParticipantContacts from './ParticipantContacts';
@@ -581,7 +582,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         <div className="flex flex-wrap gap-1">
           {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab("player-preview");setUtility("")}}>Player Link Preview</Button>}
           {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('hosts');setUtility('')}}>Manage Hosts</Button>}
-          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('registrations');setUtility('')}}>Roster Management</Button>}
+          {isAdmin&&!rehearsal&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('operational-roster');setUtility('')}}>Roster Management</Button>}
           {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}
           {isAdmin&&state?.status==='Completed'&&<Button size="sm" onClick={()=>setActiveTab('spotprize')}>Spot Prize Draw</Button>}{visibleTabs.map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
           {isAdmin&&!rehearsal&&<Button size="sm" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
@@ -629,6 +630,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         }}
       />}
 
+      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement state={state} players={players} allPlayers={allPlayers||players} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer}/>}
       {!rehearsal && activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
       {activeTab === 'statistics' && state && <TournivalStatistics state={state} playerMap={playerMap} />}
       {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}
