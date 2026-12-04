@@ -17,9 +17,18 @@ export function forecastTournivalProgress({
  const finished=completed.length;
  const total=matches.length;
  const remaining=total-finished;
- const queuedWorkMinutes=waiting.length*(duration+change);
- const playingWorkMinutes=playing.reduce((sum,m)=>sum+(timed&&Number.isFinite(m.actualMatchStartedAt??(m.calledAt==null?m.startedAt:null))?Math.max(0,duration-Math.max(0,wallNow-(m.actualMatchStartedAt??m.startedAt))/60000):duration),0);
- const residualMinutes=Math.ceil((queuedWorkMinutes+playingWorkMinutes)/maxCourts);
+ // Assign indivisible matches to court availability, rather than averaging work.
+ const loads=Array(maxCourts).fill(0);
+ for(let i=0;i<playing.length;i++){
+   const m=playing[i],start=m.actualMatchStartedAt??(m.calledAt==null?m.startedAt:null);
+   const elapsed=Number.isFinite(start)?Math.max(0,wallNow-start)/60000:0;
+   loads[i%maxCourts]+=timed?Math.max(0,duration-elapsed):duration;
+ }
+ for(const m of waiting){
+   const i=loads.indexOf(Math.min(...loads));
+   loads[i]+=duration+change;
+ }
+ const residualMinutes=Math.ceil(Math.max(...loads));
  const atMs=Number(now);
  const forecastAt=new Date(atMs+residualMinutes*60000).toISOString();
  const venueMs=venueEndAt?Date.parse(venueEndAt):NaN;
@@ -58,7 +67,10 @@ export function tournivalBookingClock(tournament,state,wallNow,rehearsal=false){
  const bookedEnd=end!==null&&(start===null||end>start)?end:null;
  const fallbackStart=start??(Number.isFinite(anchor)?anchor:null);
  const deadline=bookedEnd??(Number.isFinite(Date.parse(state?.venueEndAt))?Date.parse(state.venueEndAt):fallbackStart===null?null:fallbackStart+(state?.venueMinutes||180)*60000);
- const now=rehearsal&&start!==null&&Number.isFinite(anchor)?start+Math.max(0,wallNow-anchor):wallNow;
+ const finishes=[...(state?.matches||[]),...(state?.knockoutState?.bracket||[])].filter(m=>m.result||m.status==='completed').map(m=>typeof m.finishedAt==='number'?m.finishedAt:Date.parse(m.finishedAt||'')).filter(Number.isFinite);
+ const completed=state?.status==='Completed'||state?.status==='completed';
+ const effectiveWall=completed&&finishes.length?Math.max(...finishes):wallNow;
+ const now=rehearsal&&start!==null&&Number.isFinite(anchor)?start+Math.max(0,effectiveWall-anchor):effectiveWall;
  return {now,deadline:deadline===null?null:new Date(deadline).toISOString(),bookedStart:start,bookedEnd};
 }
 

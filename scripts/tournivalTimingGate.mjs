@@ -31,3 +31,11 @@ for(const minutes of [10,15]){
  assert.equal(result.estimatedRemainingMinutes,2*minutes-5+3);
 }
 console.log('TIMED FORMAT PASS: fixed 10/15 minutes, points-based averages, active remaining time, changeover and fixed booking deadline');
+for(const [n,expected] of [[1,18],[5,36],[24,108]]){
+ const r=forecastTournivalProgress({matches:Array.from({length:n},()=>({status:'waiting'})),courts:4,minutesPerMatch:15,changeoverMinutes:3,now});
+ assert.equal(r.estimatedRemainingMinutes,expected);
+}
+const finished={status:'Completed',actualStartedAt:new Date(wall).toISOString(),matches:[{status:'completed',finishedAt:wall+120*60000}]};
+assert.equal(tournivalBookingClock(event,finished,wall+86400000,true).now,tournivalBookingClock(event,finished,wall+172800000,true).now);
+assert.equal(tournivalForecastDuration({rehearsal:true,matchMinutes:15},samples).minutes,15);
+console.log('PASS indivisible court workloads, completed rehearsal clock freeze, rehearsal sample exclusion');
