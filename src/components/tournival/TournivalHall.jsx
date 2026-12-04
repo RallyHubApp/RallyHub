@@ -39,10 +39,10 @@ export default function TournivalHall({tournament,state,playerMap={},standalone=
  const ready=bracket.length?[]:queue.filter(m=>m.ready).filter((m,i,all)=>all.findIndex(x=>x.id===m.id||JSON.stringify([x.teamA,x.teamB])===JSON.stringify([m.teamA,m.teamB]))===i);
  const recent=bracket.some(m=>m.result)?bracket.filter(m=>m.result).slice(-4):matches.filter(m=>m.result).sort((a,b)=>Number(new Date(b.finishedAt||0))-Number(new Date(a.finishedAt||0))).slice(0,4);
  const screen=page===2&&recent.length?2:0;
- const label=screen===2?'Recent results':screen===1?'Next matches':'Live courts';
+ const label=screen===2?'Recent results':current.length&&current.every(m=>!m.actualMatchStartedAt)?'Proceed to court':'Live courts';
  const rows=screen===2?recent:screen===1?ready.slice(0,4):bracket.length?current.slice().sort((a,b)=>a.court-b.court):Array.from({length:state.numCourts||4},(_,i)=>current.find(m=>m.court===i+1)||{empty:true,court:i+1});
  return <><div className="flex justify-between"><h2 className="text-2xl font-black">{stage?stageNames[stage]:bracket.length?'Knockout results':'Qualification'} · {label}</h2><select aria-label="Screen rotation seconds" value={seconds} onChange={e=>setSeconds(Number(e.target.value))}>{[5,10,15,20].map(n=><option key={n} value={n}>{n}s</option>)}</select></div>
- <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 hall-court-grid">{rows.map(m=>m.empty?card('Court '+m.court,['Awaiting allocation'],[],null,'bg-slate-600','court-'+m.court):card((m.court?'Court '+m.court+' · ':'')+(stageNames[m.stage]||'Round '+m.round),m.pair1?pair(m.pair1):names(m.teamA),m.pair2?pair(m.pair2):names(m.teamB),m,m.result?'bg-slate-700':m.actualMatchStartedAt?'bg-[#15803D]':m.court?'bg-[#0C3769]':'bg-[#B45309]',m.id))}</div>
+ <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 hall-court-grid">{rows.map(m=>m.empty?card('Court '+m.court,['Awaiting allocation'],[],null,'bg-slate-600','court-'+m.court):card((m.court?'Court '+m.court+' · ':'')+(stageNames[m.stage]||'Round '+m.round),m.pair1?pair(m.pair1):names(m.teamA),m.pair2?pair(m.pair2):names(m.teamB),m,m.result?'bg-slate-700':m.actualMatchStartedAt?'bg-[#15803D]':m.court?'bg-[#166534]':'bg-[#B45309]',m.id))}</div>
  {screen===0&&!bracket.length&&ready.length>0&&<div className="shrink-0 grid grid-cols-2 gap-2 hall-upcoming">{ready.slice(0,2).map(m=>card('Round '+m.round+' · Up next',names(m.teamA),names(m.teamB),m,'bg-[#B45309]',m.id))}</div>}</>
  })()}</>}
 

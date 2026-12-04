@@ -1,15 +1,15 @@
 import {scheduleTournivalCourts} from './tournivalScheduler.js';
-export const hallScenarios=['Welcome','Qualification — four courts','Qualification — court turnover','Quarter-finals','Semi-finals','Final and bronze','Medal ceremony','Spot prize draw'];
+export const hallScenarios=['Welcome','Qualification — four courts','Qualification — court turnover','Quarter-finals','Semi-finals','Final and bronze','Medal ceremony','Spot prize draw','Initial court call-up'];
 export function hallScenario(state,index,startedAt=Date.now()){
  if(index==null)return state;
  const bracket=state.knockoutState?.bracket||[];
  const base={...state,spotPrize:{...state.spotPrize,live:false,winners:[]}};
  if(index===7)return {...state,spotPrize:{...state.spotPrize,live:true}};
  if(index===6)return base;
- if(index<=2){
+ if(index<=2||index===8){
  let matches=(state.matches||[]).map(m=>({...m,status:'waiting',court:null,result:null,actualMatchStartedAt:null,finishedAt:null}));
  matches=scheduleTournivalCourts(matches,{courts:state.numCourts||4}).matches;
- matches=matches.map(m=>m.status==='playing'?{...m,actualMatchStartedAt:startedAt}:m);
+ matches=matches.map(m=>m.status==='playing'?{...m,actualMatchStartedAt:index===8?null:startedAt}:m);
  if(index===2){const m=matches.find(m=>m.status==='playing');const saved=state.matches.find(x=>x.id===m?.id);if(m&&saved?.result)matches=matches.map(x=>x.id===m.id?{...x,status:'completed',result:saved.result,finishedAt:startedAt}:x);}
  return {...base,matches,knockoutState:null};
  }

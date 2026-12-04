@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
       if(action==='rehearsal_hall_scenario'){
-        if(!record||!Number.isInteger(body.step)||body.step<0||body.step>7)return Response.json({error:'Invalid hall scenario'},{status:400});
+        if(!record||!Number.isInteger(body.step)||body.step<0||body.step>8)return Response.json({error:'Invalid hall scenario'},{status:400});
         await store.update(record.id,{hall_scenario:body.step});
         return Response.json({success:true,step:body.step});
       }
