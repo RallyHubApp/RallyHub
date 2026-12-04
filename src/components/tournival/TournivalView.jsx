@@ -580,18 +580,21 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap,state.seedOrder||state.playerIds)
     : [];
 
-  const visibleTabs = TABS.filter(t => (!rehearsal || !['rehearsal','registrations','communications','dupr','announcements'].includes(t.id)) && (isStarted || t.id === 'setup' || ((t.id === 'rehearsal'||t.id === 'registrations'||t.id === 'communications'||t.id === 'dupr'||t.id === 'announcements') && isAdmin)) && (t.id !== 'rehearsal' && t.id !== 'registrations' && t.id !== 'communications' && t.id !== 'dupr' && t.id !== 'announcements' || isAdmin));
+  const adminTabs=['rehearsal','registrations','communications','dupr','announcements'];
+  const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(!rehearsal&&isAdmin));
+  const tabReady=t=>isStarted||t.id==='setup'||adminTabs.includes(t.id)||t.id==='hall';
+
 
   return (
     <div className="space-y-4">
       {!rehearsal&&<div role="status" className="sticky top-0 z-40 rounded-lg border border-red-500 bg-red-100 text-red-950 p-3 font-bold">LIVE TOURNAMENT MODE — Changes affect actual tournament records.</div>}
       <section className="rounded-xl border bg-card p-3 space-y-2" data-testid="tournival-host-controls">
         <h2 className="font-bold text-lg">Tournival Host Control Centre</h2>
-        <p className="text-xs text-muted-foreground">{tournament.name} · {players.length} players · {state?.numCourts || '—'} courts</p>
+        <p className="text-xs text-muted-foreground">{tournament.name} · {players.length} players · {state?.numCourts || 'Not configured'} courts</p>
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
         <div className="flex flex-wrap gap-1">
           {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}
-          {isAdmin&&state?.status==='Completed'&&<Button size="sm" onClick={()=>setActiveTab('spotprize')}>Spot Prize Draw</Button>}{visibleTabs.map(tab=><Button key={tab.id} size="sm" variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
+          {isAdmin&&state?.status==='Completed'&&<Button size="sm" onClick={()=>setActiveTab('spotprize')}>Spot Prize Draw</Button>}{visibleTabs.map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
           {isAdmin&&!rehearsal&&<Button size="sm" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
         </div>
         {rosterError&&<p role="alert">{rosterError}</p>}
