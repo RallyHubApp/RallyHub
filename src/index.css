@@ -351,3 +351,10 @@ body,
 .hall-screen [data-podium-rank="3"] {height:30vh;}
 .hall-screen [data-podium-rank] svg {max-height:13vh;}
 .hall-screen [data-testid="tournival-podium"] h2 {font-size:clamp(20px,3vh,36px);}
+.hall-screen .hall-court-grid {grid-auto-rows:minmax(0,1fr);}
+.hall-screen .hall-court-grid article {display:flex;flex-direction:column;justify-content:space-between;min-height:0;}
+.hall-screen .hall-court-grid article h3,.hall-screen .hall-upcoming article h3 {font-size:clamp(16px,2.7vh,30px);}
+.hall-screen .hall-court-grid article p,.hall-screen .hall-upcoming article p {font-size:clamp(15px,2.8vh,30px);line-height:1.15;}
+.hall-screen .hall-court-grid article > div:first-child,.hall-screen .hall-upcoming article > div:first-child {padding:5px 12px;}
+.hall-screen .hall-court-grid article > div:nth-child(2),.hall-screen .hall-upcoming article > div:nth-child(2) {padding:5px 12px;}
+.hall-screen .hall-upcoming article p {font-size:clamp(14px,2.2vh,24px);}
