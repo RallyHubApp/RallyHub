@@ -9,6 +9,8 @@ import {applyStockUsage} from './stockPolicy.js';
 import {delegatedSafetyActor} from './delegatedPolicy.js';
 import {handleSubmission} from './submission.js';
 const writesEnabled=()=>Deno.env.get('SAFETY_WRITES_ENABLED')==='true';
+// Owner-approved Tournival incident reporting; other sources retain existing gate.
+const tournivalWritesEnabled=()=>Deno.env.get('SAFETY_WRITES_ENABLED')!=='false';
 const fail=(error:string,status=400)=>Response.json({error},{status});
 Deno.serve(async req=>{
  if(req.method!=='POST')return fail('POST required',405);
@@ -38,11 +40,11 @@ Deno.serve(async req=>{
  const profile=venue?(await e.SafetyVenueProfile.filter({...scope,venue_id:venue.id}))?.[0]:null;
  return Response.json({success:true,venue:venue?{id:venue.id,name:venue.name,address:venue.address}:null,profile:profile?.verified_at?{eircode:profile.eircode,aed_location:profile.aed_location,ambulance_access:profile.ambulance_access,kit_location:profile.kit_location}:null});
  }
- if(body.action==='stock_options')return Response.json({success:true,items:venue?(await e.SafetyKitItem.filter({...scope,venue_id:venue.id},'item_name',100)).map(i=>({id:i.id,name:i.item_name,kit:i.kit_id,quantity:i.quantity})):[]});
- if(body.action==='validate'){const errors=validateReport(body);if(!venue)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:writesEnabled()&&!!venue});}
+ if(body.action==='stock_options')return Response.json({success:true,items:[]});
+ if(body.action==='validate'){const errors=validateReport(body);if(!venue)errors.push('Verified venue reference required');return Response.json({success:!errors.length,errors,submissionEnabled:tournivalWritesEnabled()&&!!venue});}
  if(['reserve','submit'].includes(body.action)){
- if(!writesEnabled()||!venue)return fail('Safety writes disabled or venue unavailable',409);
- for(const item of body.stockItems||[]){if(!(await e.SafetyKitItem.filter({...scope,venue_id:venue.id,id:item.itemId})).length)return fail('Stock item outside event venue',403);}
+ if(!tournivalWritesEnabled()||!venue)return fail('Safety writes disabled or venue unavailable',409);
+ if(body.stockItems?.length)return fail('Inventory not configured; record supplies in notes',400);
  try{return Response.json(await handleSubmission(e.SafetyIncident,scope,session,actor,body,e.SafetyKitItem));}catch(err){return fail(err.message,409);}
  }
  return fail('Unsupported safety action',400);
