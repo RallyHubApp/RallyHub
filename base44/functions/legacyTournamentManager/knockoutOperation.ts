@@ -1,0 +1,44 @@
+export function knockoutOperation(state:any,body:any,actor:string){
+ const k=state.knockoutState;if(!k||state.status==='Completed')throw Error('No active knockout');
+ const bracket=structuredClone(k.bracket),m=bracket.find((x:any)=>x.id===body.matchId);
+ if(!m||m.result||!(m.stage===k.currentStage||(k.currentStage==='Final'&&m.stage==='3rd')))throw Error('Match not available');
+ const now=Date.now();
+ const format=state.knockoutMatchFormat||state.matchFormat||'first_11_by1';
+ const winning=(a:number,b:number)=>{const hi=Math.max(a,b),lo=Math.min(a,b);return format==='first_11_by2'?hi>=11&&hi-lo>=2&&(hi===11||hi-lo===2):format==='first_11_by1'?hi===11&&lo<11:false;};
+ if(body.kind==='start'){
+ const court=Number(body.court);if(!Number.isInteger(court)||court<1||court>state.numCourts||m.actualMatchStartedAt||bracket.some((x:any)=>x.id!==m.id&&!x.result&&x.court===court&&x.actualMatchStartedAt))throw Error('Court unavailable');
+ m.court=court;m.actualMatchStartedAt=now;
+ }else if(['claim','release','point','minus','undo','confirm'].includes(body.kind)){
+ if(!['first_11_by1','first_11_by2'].includes(format))throw Error('Referee mode requires a points-based medal match');
+ if(!['Final','3rd'].includes(m.stage)||!m.actualMatchStartedAt)throw Error('Start medal match first');
+ const r=m.refereeScore||{scoreA:0,scoreB:0,revision:0,history:[]};
+ if(Number(body.matchRevision)!==r.revision)throw Error('Referee score changed; refresh');
+ if(r.submittedAt)throw Error('Submitted for organiser review');
+ if(body.kind==='claim'){if(r.actor&&r.actor!==actor)throw Error('Another referee is assigned');r.actor=actor;}
+ else {
+ if(r.actor!==actor)throw Error('Claim referee duty first');
+ if(body.kind==='release')r.actor=null;
+ if(body.kind==='point'){if(!['A','B'].includes(body.side))throw Error('Invalid side');const hi=Math.max(r.scoreA,r.scoreB),lo=Math.min(r.scoreA,r.scoreB),by2=format==='first_11_by2';if(hi>=11&&hi-lo>=(by2?2:1))throw Error('Winning score reached; confirm or undo');r.history.push(body.side);r['score'+body.side]++;}
+ if(body.kind==='minus'){const side=body.side;if(!['A','B'].includes(side)||r['score'+side]<=0)throw Error('No point to subtract');const i=r.history.lastIndexOf(side);if(i<0)throw Error('Point history unavailable');r.history.splice(i,1);r['score'+side]--;}
+ if(body.kind==='undo'){const side=r.history.pop();if(!side)throw Error('No point to undo');r['score'+side]--;}
+ if(body.kind==='confirm'){if(!winning(r.scoreA,r.scoreB))throw Error('Winning score not reached');r.submittedAt=now;m.result={scoreA:r.scoreA,scoreB:r.scoreB,winner:r.scoreA>r.scoreB?'A':'B'};m.finishedAt=now;}
+ }
+ r.revision++;m.refereeScore=r;
+ }else if(body.kind==='result'){
+ if(m.refereeScore?.actor||m.refereeScore?.history?.length)throw Error('Confirm referee score or undo points before manual entry');
+
+ if(!m.actualMatchStartedAt)throw Error('Start match first');
+ const a=Number(body.scoreA),b=Number(body.scoreB);if(!Number.isInteger(a)||!Number.isInteger(b)||Math.min(a,b)<0||a===b)throw Error('Invalid score');
+ m.result={scoreA:a,scoreB:b,winner:a>b?'A':'B'};m.finishedAt=now;
+ }else throw Error('Unknown knockout operation');
+ let stage=k.currentStage;
+ const current=bracket.filter((x:any)=>x.stage===stage);
+ if(current.length&&current.every((x:any)=>x.result)&&['QF','SF'].includes(stage)){
+ const winners=current.map((x:any)=>x.result.winner==='A'?x.pair1:x.pair2);
+ const next=stage==='QF'?'SF':'Final';
+ for(let i=0;i<winners.length;i+=2)bracket.push({id:next+'_'+i/2,stage:next,label:next+' '+(i/2+1),pair1:winners[i],pair2:winners[i+1],result:null});
+ if(next==='Final'&&current.length===2){const losers=current.map((x:any)=>x.result.winner==='A'?x.pair2:x.pair1);bracket.push({id:'3rd_0',stage:'3rd',label:'Bronze playoff',pair1:losers[0],pair2:losers[1],result:null});}
+ stage=next;
+ }
+ return {...state,knockoutState:{...k,bracket,currentStage:stage},lastKnockoutActor:actor};
+}
