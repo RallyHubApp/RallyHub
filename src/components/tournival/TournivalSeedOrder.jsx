@@ -78,7 +78,7 @@ export default function TournivalSeedOrder({
                       ref={dragProvided.innerRef}
                       {...dragProvided.draggableProps}
                       className={cn(
-                        'flex items-center gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-1 transition-all',
+                        'grid grid-cols-[auto_auto_minmax(0,1fr)] sm:flex sm:items-center gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-2 transition-all',
                         snapshot.isDragging && 'border-primary bg-primary/10 shadow-lg'
                       )}
                     >
@@ -86,21 +86,21 @@ export default function TournivalSeedOrder({
                         <GripVertical className="w-4 h-4" />
                       </div>
                       <div className="w-8 text-center text-xs font-bold text-primary">#{index + 1}</div>
-                      <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">
+                      <div className="hidden sm:flex w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">
                         {(player.full_name || '?')[0]}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-foreground truncate">{personDisplayName(player.full_name)}</p>
-                        <p className="text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>
+                        <p className="text-sm font-medium text-foreground break-words">{personDisplayName(player.full_name)}</p>
+                        <p className="hidden sm:block text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>
                       </div>
-                      {isAdmin && !locked && !confirming && <div className="flex items-center gap-1 shrink-0">
+                      {isAdmin && !locked && !confirming && <div className="col-start-3 flex items-center justify-end gap-1 shrink-0">
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
                         <select className="h-8 w-12 rounded border bg-background text-xs" aria-label={'Seed position for '+player.full_name} value={index+1} onChange={e=>movePlayer(index,Number(e.target.value)-1)}>
                           {orderedPlayers.map((_,i)=><option key={i} value={i+1}>{i+1}</option>)}
                         </select>
                       </div>}
-                      <Badge className={player.status === 'Active' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}>
+                      <Badge className={cn("hidden sm:inline-flex", player.status === 'Active' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
                         {player.status || 'Active'}
                       </Badge>
                     </div>
