@@ -57,6 +57,7 @@ Deno.serve(async(req)=>{
     }});
   }
   if(action!=='save'&&action!=='knockout')return Response.json({error:'Action not permitted for delegated host'},{status:403});
+  if(state.drawPreparedAt&&!state.actualStartedAt)return Response.json({error:'Waiting for the organiser to commence play'},{status:409});
   const expectedRevision=Number(body.expectedRevision);
   const operationId=clean(body.operationId,120);
   if(!operationId||!Number.isInteger(expectedRevision)||expectedRevision<0)

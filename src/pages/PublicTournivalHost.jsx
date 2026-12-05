@@ -89,13 +89,14 @@ export default function PublicTournivalHost(){
    </div>
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
    {snapshot&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={{source:'tournival',token}} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
+    {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
     <nav className="flex overflow-x-auto gap-2" aria-label="Host sections">{views.map(([key,label])=>
       <Button key={key} variant={tab===key?'default':'outline'} size="sm" onClick={()=>setTab(key)}>{label}</Button>)}</nav>
-    {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy}/>}
+    {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='knockout'&&<TournivalKnockout key={state.revision} tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
     {tab==='knockout'&&state.knockoutState?.bracket.filter(m=>['Final','3rd'].includes(m.stage)&&!m.result).map(m=><Button key={m.id} className="min-h-12" disabled={!m.actualMatchStartedAt||busy} onClick={()=>setRefereeId(m.id)}>{m.stage==='Final'?'Final':'Bronze playoff'} — Referee Scoring</Button>)}
-    {tab==='timing'&&<TournivalTimingMonitor state={state} onSaveState={saveState} isAdmin={!busy}/>}
-    {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!busy}/>}
+    {tab==='timing'&&<TournivalTimingMonitor tournament={event} state={state} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
+    {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}
     {tab==='print'&&<TournivalPrintPack state={state} tournament={event} playerMap={playerMap} currentRevision={state.revision}/>}
    </>}
