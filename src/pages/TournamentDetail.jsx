@@ -104,6 +104,18 @@ export default function TournamentDetail() {
     queryFn: () => base44.entities.Player.list('full_name', 500)
   });
 
+  const tournivalRoster = useQuery({
+    queryKey: ['tournament', tournamentId, 'confirmed-roster'],
+    enabled: !!tournamentId && tournament?.format === 'Tournival' && isAdmin,
+    queryFn: async () => {
+      const response = await base44.functions.invoke('legacyTournamentManager', {action:'tournival_registrations', tournamentId});
+      if(response.data?.error || !Array.isArray(response.data?.registrations)) throw new Error(response.data?.error || 'Registration roster unavailable');
+      const rows = response.data.registrations.filter(r=>r.status==='confirmed');
+      if(rows.some(r=>!r.playerId) || new Set(rows.map(r=>r.playerId)).size!==rows.length) throw new Error('Confirmed registrations contain missing or duplicate player identities');
+      return rows;
+    }
+  });
+
   const { data: matches = [] } = useQuery({
     queryKey: ['tournament-matches', tournamentId],
     queryFn: async () => {
@@ -137,7 +149,10 @@ export default function TournamentDetail() {
   const isClubChallenge = tournament.format === INTERCLUB_INTERNAL_FORMAT;
   const isFixedPartners = tournament.partnership_type === 'Fixed Partners';
   const isInterClub = tournament.inter_club;
-  const registeredPlayers = allPlayers.filter(p => tournament.player_ids?.includes(p.id));
+  const directoryPlayers = allPlayers.filter(p => tournament.player_ids?.includes(p.id));
+  const registeredPlayers = isTournival && isAdmin && tournivalRoster.data
+    ? tournivalRoster.data.map(r=>({...allPlayers.find(p=>p.id===r.playerId),id:r.playerId,full_name:r.name}))
+    : directoryPlayers;
   const availablePlayers = allPlayers.filter(p => !tournament.player_ids?.includes(p.id));
   const pairs = tournament.partner_pairs || [];
   const entryCount = isFixedPartners ? pairs.length : registeredPlayers.length;
@@ -444,7 +459,8 @@ export default function TournamentDetail() {
       )}
 
       {/* ── Tournival — dedicated view ── */}
-      {isTournival && (
+      {isTournival && isAdmin && (tournivalRoster.isPending || tournivalRoster.isError) && <div role="alert" className="rounded-lg border p-4">{tournivalRoster.isError ? 'Unable to verify confirmed roster. Retry before seeding.' : 'Loading confirmed registrations…'} <Button onClick={()=>tournivalRoster.refetch()}>Retry</Button></div>}
+      {isTournival && (!isAdmin || (!tournivalRoster.isPending && !tournivalRoster.isError)) && (
         <TournivalView
           tournament={tournament}
           players={registeredPlayers}
