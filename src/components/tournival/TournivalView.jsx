@@ -343,7 +343,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if (!hasFixtures) { setActiveTab('setup'); return; }
     if (hasKnockout) { setActiveTab('knockout'); return; }
     if (groupStageComplete) { setActiveTab('standings'); return; }
-    setActiveTab('scores');
+    setActiveTab(!rehearsal&&state?.drawPreparedAt&&!state?.actualStartedAt?'fixtures':'scores');
   }, [hasFixtures, groupStageComplete, hasKnockout]);
 
   const playerMap = Object.fromEntries([...players.map(p => [p.id, personDisplayName(p.full_name) || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,personDisplayName(r.name)])]);
@@ -407,7 +407,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       knockoutPairs,
       venueMinutes, matchMinutes, changeoverMinutes,
       rounds,
-      actualStartedAt:new Date().toISOString(),
+      ...(rehearsal?{actualStartedAt:new Date().toISOString()}:{drawPreparedAt:new Date().toISOString()}),
       matches: scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:numCourts}).matches,
       results: {},
       currentRound: 1,
@@ -588,6 +588,36 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap,state.seedOrder||state.playerIds)
     : [];
 
+  const [journeyBusy,setJourneyBusy]=useState(false);
+  const publication=tournament.tournival_player_stage||'registration';
+  const preparedOnly=!!state?.drawPreparedAt&&!state?.actualStartedAt;
+  const navigate=tab=>{setActiveTab(tab);setUtility('')};
+  const publishStage=async stage=>{
+    if(journeyBusy)return;
+    if(!window.confirm('Release '+stage+' to all existing player links?'))return;
+    setJourneyBusy(true);
+    try{
+      const r=await base44.functions.invoke('legacyTournamentManager',{action:'set_tournival_player_publishing',tournamentId:tournament.id,stage,stageOnly:true,confirmPublication:true});
+      if(!r.data?.success)throw Error(r.data?.error||'Publication failed');
+      await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+      toast.success('Player links updated');
+    }catch(e){toast.error(e.message)}finally{setJourneyBusy(false)}
+  };
+  const commence=async()=>{
+    if(journeyBusy||!window.confirm('Commence live competition now?'))return;
+    setJourneyBusy(true);
+    try{await saveState({...state,actualStartedAt:new Date().toISOString()});navigate('scores')}
+    catch(e){toast.error(e.message)}finally{setJourneyBusy(false)}
+  };
+  const nextAction= !hasFixtures ? {label:state?.seedOrderConfirmed?'Prepare qualification draw':'Confirm seed order',detail:'Rank the confirmed roster and prepare fixtures before play.',run:()=>navigate('setup')}
+    : publication==='registration'?{label:'Publish draw to players',detail:'Release qualification fixtures to existing personal links.',run:()=>publishStage('fixtures')}
+    : state?.status==='Completed'?publication==='results'?{label:'View final results',detail:'Competition complete.',run:()=>navigate('knockout')}:{label:'Publish final results',detail:'Release final standings and medals.',run:()=>publishStage('results')}
+    : preparedOnly?{label:'Commence live competition',detail:'Prepare print packs and check in players first. Start only when ready to play.',run:commence}
+    : hasKnockout?publication!=='knockout'?{label:'Release knockout to players',detail:'Knockout draw is ready.',run:()=>publishStage('knockout')}:{label:'Manage knockout & medals',detail:'Continue knockout matches and finalise results.',run:()=>navigate('knockout')}
+    : groupStageComplete?{label:'Review standings & knockout',detail:'Qualification complete. Review qualifiers before creating knockout.',run:()=>navigate('standings')}
+    : publication==='fixtures'?{label:'Release live matches and scores',detail:'Update personal links for live play.',run:()=>publishStage('live')}
+    : {label:'Manage live matches',detail:'Allocate courts and record scores.',run:()=>navigate('scores')};
+
   const adminTabs=['rehearsal','registrations','communications','dupr','announcements'];
   const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(!rehearsal&&isAdmin));
   const tabReady=t=>isStarted||t.id==='setup'||adminTabs.includes(t.id)||t.id==='hall';
@@ -609,6 +639,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           </div>
         </header>
         {rehearsal&&<div role="status" className="rounded-lg bg-amber-100 text-amber-950 p-3 font-bold">REHEARSAL MODE — NO LIVE RESULTS</div>}
+        {!rehearsal&&isAdmin&&<section className="rounded-xl border p-4 space-y-2" aria-label="Next host action">
+          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Next host action</p>
+          <p className="font-semibold">{nextAction.detail}</p>
+          <Button className="w-full sm:w-auto min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
+          {preparedOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button><Button variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button></div>}
+        </section>}
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
         <div className="flex flex-wrap gap-2" aria-label="Match day controls">
 {visibleTabs.filter(t=>['scores','fixtures','standings','knockout'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}><tab.icon size={16} className="mr-1"/>{tab.label}</Button>)}
@@ -701,7 +737,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       )}
 
       {activeTab === 'scores' && state && state.matches?.length > 0 && (
-        <TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={isAdmin} />
+        <TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
       )}
 
       {activeTab === 'scores' && state && !state.matches?.length && (

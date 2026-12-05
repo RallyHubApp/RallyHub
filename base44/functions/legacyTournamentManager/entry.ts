@@ -236,6 +236,18 @@ Deno.serve(async (req) => {
       if(['fixtures','live','knockout','results'].includes(stage)&&
          ['Draft','Registration Open'].includes(tournament.status) && stage!=='fixtures')
         return Response.json({error:'Start the event before publishing live or final sections'},{status:409});
+      if(body.stageOnly===true){
+        const raw=tournament.tournival_state;
+        const sporting=typeof raw==='string'?JSON.parse(raw):raw;
+        if(stage!=='registration'&&!sporting?.rounds?.length)return Response.json({error:'Prepare fixtures first'},{status:409});
+        if(stage==='live'&&sporting?.drawPreparedAt&&!sporting?.actualStartedAt)return Response.json({error:'Commence competition first'},{status:409});
+        if(stage==='knockout'&&!sporting?.knockoutState)return Response.json({error:'Create knockout first'},{status:409});
+        if(stage==='results'&&sporting?.status!=='Completed')return Response.json({error:'Finalise competition first'},{status:409});
+        const changed=await base44.asServiceRole.entities.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id,tournival_player_stage:tournament.tournival_player_stage??null},{$set:{tournival_player_stage:stage}});
+        if(changed.updated!==1)return Response.json({error:'Publication changed; refresh and retry'},{status:409});
+        await audit(base44,user,tournament,'tournival_player_publication_updated',{stage});
+        return Response.json({success:true,stage});
+      }
       const venue=clean(body.venue,240),mapUrl=clean(body.mapUrl,800),
         arrival=clean(body.arrivalInfo,2000),phone=clean(body.contactPhone,60);
       if(mapUrl&&!/^https:\/\/(maps\.google\.com|www\.google\.com\/maps|goo\.gl\/maps|maps\.app\.goo\.gl)\//i.test(mapUrl))

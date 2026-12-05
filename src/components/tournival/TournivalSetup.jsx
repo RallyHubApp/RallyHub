@@ -438,7 +438,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       >
         {saving
           ? <><div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> Generating Fixtures…</>
-          : <><Play className="w-4 h-4" /> {seedConfirmed ? 'Generate Fixtures & Start' : 'Confirm seed order first'}</>
+          : <><Play className="w-4 h-4" /> {seedConfirmed ? (rehearsal?'Generate Fixtures & Start':'Prepare qualification draw') : 'Confirm seed order first'}</>
         }
       </Button>
     </div>
