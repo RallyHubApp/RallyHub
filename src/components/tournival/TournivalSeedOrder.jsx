@@ -86,7 +86,7 @@ export default function TournivalSeedOrder({
                         <GripVertical className="w-4 h-4" />
                       </div>
                       <div className="w-8 text-center text-xs font-bold text-primary">#{index + 1}</div>
-                      <div className="hidden sm:flex w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">
+                      <div className="hidden sm:flex w-7 h-7 rounded-full bg-primary/10 items-center justify-center text-xs font-bold text-primary shrink-0">
                         {(player.full_name || '?')[0]}
                       </div>
                       <div className="min-w-0 flex-1">
