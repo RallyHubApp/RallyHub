@@ -18,32 +18,34 @@ test(`Full Tournival host journey ${size.width}px`,async({page})=>{
  prior=await revision();
  await page.getByText('Generate Fixtures & Start').click();
  await changed(prior);
- await page.getByRole('button',{name:'Scores',exact:true}).click();
+ await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.getByText('Continuous Tournival Court Control')).toBeVisible();
  let commits=0;
  while(commits<8) {
-  const allocate=page.getByRole('button',{name:'Allocate free courts'});
-  if(await page.locator('article').filter({has:page.getByText('Save score')}).count()===0){
+  const allocate=page.getByRole('button',{name:'Retry automatic allocation'});
+  if(await allocate.isEnabled()){
    prior=await revision();await allocate.click();await changed(prior);
   }
-  const active=page.locator('article').filter({has:page.getByText('Save score')}).first();
+  const start=page.getByRole('button',{name:'Start Match',exact:true}).first();if(await start.isVisible()){prior=await revision();await start.click();await changed(prior);}
+  const active=page.locator('article').filter({has:page.getByRole('button',{name:'Save Score & End Match'})}).first();
   await expect(active).toBeVisible();
-  await active.getByRole('spinbutton',{name:/A score/}).fill('8');
-  await active.getByRole('spinbutton',{name:/B score/}).fill('4');
+  await active.getByRole('textbox',{name:/A score/}).fill('8');
+  await active.getByRole('textbox',{name:/B score/}).fill('4');
   prior=await revision();
-  await active.getByText('Save score').click();
+  await active.getByRole('button',{name:'Save Score & End Match'}).click();
   await changed(prior);
   commits++;
  }
- await page.getByRole('button',{name:'Scores',exact:true}).click();
+ await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.getByText(/Qualification complete/)).toBeVisible();
  await page.getByTestId('tournival-host-controls').getByRole('button',{name:'Standings',exact:true}).click();
  await expect(page.getByRole('button',{name:/Create Cup|Create Knockout|Generate Cup|Cup Matches/i}).first()).toBeVisible();
  prior=await revision();
  await page.getByRole('button',{name:/Create Cup|Create Knockout|Generate Cup|Cup Matches/i}).first().click();
  await changed(prior);
- await page.getByRole('button',{name:'Cup',exact:true}).click();
+ await page.getByRole('button',{name:'Knockout',exact:true}).click();
  for(let i=0;i<4;i++){
+   const start=page.getByRole('button',{name:'Start Match',exact:true}).first();if(await start.isVisible()){prior=await revision();await start.click();await changed(prior);}
    const saveButton=page.getByRole('button',{name:'Save Result'}).first();
    await expect(saveButton).toBeVisible();
    const card=saveButton.locator('xpath=ancestor::div[contains(@class, "glass")][1]');
