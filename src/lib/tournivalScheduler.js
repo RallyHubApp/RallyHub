@@ -44,7 +44,7 @@ export function qualificationQueue(matches,{unavailable=[],restUntil={},at=Date.
   const players=ids(m), unavailableIds=players.filter(p=>blocked.has(p)||engaged.has(p)||(restUntil[p]??0)>at);
   return {...m,ready:players.length===4&&new Set(players).size===4&&!unavailableIds.length,unavailableIds,
    waitPriority:players.reduce((sum,p)=>sum+(last.get(p)||0),0)};
- }).sort((a,b)=>a.round-b.round||a.waitPriority-b.waitPriority||a.order-b.order||a.id.localeCompare(b.id));
+ }).sort((a,b)=>(a.deferredUntilRound||a.round)-(b.deferredUntilRound||b.round)||a.waitPriority-b.waitPriority||a.order-b.order||a.id.localeCompare(b.id));
 }
 export function scheduleTournivalCourts(matches, {
   courts, unavailable = [], restUntil = {}, at = Date.now(), paused = false, preferredCourt = null,
@@ -102,4 +102,32 @@ export function startTournivalMatch(matches,id,at=Date.now()){
  if(!m||m.status!=='playing')throw Error('Match must be allocated first');
  if(m.actualMatchStartedAt!=null)return matches;
  return matches.map(x=>x.id===id?{...x,actualMatchStartedAt:at,revision:x.revision+1}:x);
+}
+
+export function adjustOpeningMatches(state,{kind,matchId,court,playerId}){
+ const matches=state.matches||[], opening=matches.some(m=>m.round<=2&&m.status!=='completed');
+ if(!opening||state.knockoutState)throw Error('Opening adjustments are closed');
+ const movable=m=>m&&m.round<=2&&m.status!=='completed'&&m.actualMatchStartedAt==null;
+ const release=m=>({...m,status:'waiting',court:null,calledAt:null,startedAt:null,actualMatchStartedAt:null,revision:m.revision+1});
+ let next=matches, unavailable=[...(state.unavailablePlayerIds||[])], delayed=[...(state.delayedPlayerIds||[])];
+ const target=matches.find(m=>m.id===matchId);
+ if(kind==='move'){
+  if(!movable(target)||target.status!=='playing'||!Number.isInteger(court)||court<1||court>state.numCourts||court===target.court)throw Error('Select an unstarted match and another court');
+  const other=matches.find(m=>m.status==='playing'&&m.court===court);
+  if(other&&!movable(other))throw Error('Destination match already started or outside opening rounds');
+  next=matches.map(m=>m.id===target.id?{...m,court,revision:m.revision+1}:m.id===other?.id?{...m,court:target.court,revision:m.revision+1}:m);
+ }else if(kind==='defer'){
+  if(!movable(target))throw Error('Only unstarted opening matches can be deferred');
+  next=matches.map(m=>m.id===target.id?{...release(m),deferredUntilRound:3}:m);
+ }else if(kind==='delay'){
+  if(!state.playerIds.includes(playerId)||unavailable.includes(playerId)||matches.some(m=>m.status==='playing'&&m.actualMatchStartedAt!=null&&ids(m).includes(playerId)))throw Error('Player unavailable or already playing');
+  if(matches.some(m=>m.status==='playing'&&ids(m).includes(playerId)&&!movable(m)))throw Error('Player has a later match allocated');
+  unavailable.push(playerId);delayed.push(playerId);
+  next=matches.map(m=>m.status==='playing'&&ids(m).includes(playerId)?release(m):m);
+ }else if(kind==='arrive'){
+  if(!delayed.includes(playerId))throw Error('Player is not marked delayed');
+  delayed=delayed.filter(p=>p!==playerId);unavailable=unavailable.filter(p=>p!==playerId);
+ }else throw Error('Unknown adjustment');
+ verifyCourtIntegrity(next,state.numCourts);
+ return {...state,matches:next,unavailablePlayerIds:unavailable,delayedPlayerIds:delayed};
 }

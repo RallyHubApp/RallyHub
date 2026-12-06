@@ -4,7 +4,7 @@ import React,{useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {validateTournivalScore} from '@/lib/tournivalEngine';
-import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qualificationQueue,startTournivalMatch} from '@/lib/tournivalScheduler';
+import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qualificationQueue,startTournivalMatch,adjustOpeningMatches} from '@/lib/tournivalScheduler';
 
 /**
  * Independent asynchronous Tournival court workflow.
@@ -17,6 +17,8 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
  const [error,setError]=useState('');
  const [drafts,setDrafts]=useState({});
  const [editing,setEditing]=useState(null);
+ const [delayedPlayer,setDelayedPlayer]=useState('');
+ const [openingMatch,setOpeningMatch]=useState('');
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
@@ -83,6 +85,15 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
     <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
     <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused,matches:state.paused?scheduleTournivalCourts(matches,{courts:courtLimit,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}}).matches:matches}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
    </div>}
+  {isAdmin&&!state.knockoutState&&matches.some(m=>m.round<=2&&m.status!=='completed')&&<details className="rounded-xl border p-3 space-y-3"><summary className="font-semibold cursor-pointer">Adjust opening matches</summary>
+   <p className="text-sm">Move whole matches only. Started matches and the draw remain unchanged.</p>
+   <select aria-label="Opening match" className="w-full border rounded p-2 bg-background" value={openingMatch} onChange={e=>setOpeningMatch(e.target.value)}><option value="">Select unstarted match</option>{matches.filter(m=>m.round<=2&&m.status!=='completed'&&m.actualMatchStartedAt==null).map(m=><option key={m.id} value={m.id}>R{m.round} M{m.order+1} · {label(m.teamA)} v {label(m.teamB)}</option>)}</select>
+   <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy||!openingMatch} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'defer',matchId:openingMatch}))}>Defer match</Button>{Array.from({length:courtLimit},(_,i)=>i+1).map(court=><Button key={court} variant="outline" disabled={busy||!active.some(m=>m.id===openingMatch&&m.court!==court)} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'move',matchId:openingMatch,court}))}>Move to court {court}</Button>)}</div>
+   <select aria-label="Delayed player" className="w-full border rounded p-2 bg-background" value={delayedPlayer} onChange={e=>setDelayedPlayer(e.target.value)}><option value="">Select delayed player</option>{(state.playerIds||[]).filter(id=>!(state.unavailablePlayerIds||[]).includes(id)).map(id=><option key={id} value={id}>{playerMap[id]||id}</option>)}</select>
+   <Button disabled={busy||!delayedPlayer} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'delay',playerId:delayedPlayer}))}>Mark delayed</Button>
+   {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'arrive',playerId:id}))}>{playerMap[id]||id} arrived</Button>)}
+   <p className="text-xs">Use Retry automatic allocation after an adjustment to fill free courts.</p>
+  </details>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
