@@ -44,7 +44,7 @@ export function qualificationQueue(matches,{unavailable=[],restUntil={},at=Date.
   const players=ids(m), unavailableIds=players.filter(p=>blocked.has(p)||engaged.has(p)||(restUntil[p]??0)>at);
   return {...m,ready:players.length===4&&new Set(players).size===4&&!unavailableIds.length,unavailableIds,
    waitPriority:players.reduce((sum,p)=>sum+(last.get(p)||0),0)};
- }).sort((a,b)=>(a.deferredUntilRound||a.round)-(b.deferredUntilRound||b.round)||a.waitPriority-b.waitPriority||a.order-b.order||a.id.localeCompare(b.id));
+ }).sort((a,b)=>(a.deferredUntilRound??a.round)-(b.deferredUntilRound??b.round)||a.waitPriority-b.waitPriority||a.order-b.order||a.id.localeCompare(b.id));
 }
 export function scheduleTournivalCourts(matches, {
   courts, unavailable = [], restUntil = {}, at = Date.now(), paused = false, preferredCourt = null,
@@ -119,6 +119,9 @@ export function adjustOpeningMatches(state,{kind,matchId,court,playerId}){
  }else if(kind==='defer'){
   if(!movable(target))throw Error('Only unstarted opening matches can be deferred');
   next=matches.map(m=>m.id===target.id?{...release(m),deferredUntilRound:3}:m);
+ }else if(kind==='advance'){
+  if(!movable(target)||target.status!=='waiting')throw Error('Select a waiting opening match');
+  next=matches.map(m=>m.id===target.id?{...m,deferredUntilRound:0,revision:m.revision+1}:m);
  }else if(kind==='delay'){
   if(!state.playerIds.includes(playerId)||unavailable.includes(playerId)||matches.some(m=>m.status==='playing'&&m.actualMatchStartedAt!=null&&ids(m).includes(playerId)))throw Error('Player unavailable or already playing');
   if(matches.some(m=>m.status==='playing'&&ids(m).includes(playerId)&&!movable(m)))throw Error('Player has a later match allocated');
