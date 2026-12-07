@@ -14,7 +14,7 @@ export default function PublicTournivalPlayer({previewData=null}){
  const [refreshCounter,setRefreshCounter]=useState(0);
  const [activeTab,setActiveTab]=useState('registration');
  const lastStage=useRef(null);
- useEffect(()=>{const stage=data?.stage;if(stage&&stage!==lastStage.current){lastStage.current=stage;setActiveTab(stage==='knockout'?'live':stage);}},[data?.stage]);
+ useEffect(()=>{const stage=data?.stage;if(stage&&stage!==lastStage.current){lastStage.current=stage;setActiveTab(stage);}},[data?.stage]);
  useEffect(()=>{
   if(previewData){setData(previewData);setLoading(false);return;}
   let mounted=true,timeout,failures=0;
