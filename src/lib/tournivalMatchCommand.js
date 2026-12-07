@@ -5,6 +5,7 @@ export function applyMatchCommand(state,command){
  if(!m)throw Error('Match no longer exists');
  if(command.kind==='score'&&m.operationKey===command.operationId)return state;
  if(m.revision!==command.matchRevision)throw Error('This match changed; review its confirmed state');
+ if(state.drawPreparedAt&&!state.actualStartedAt)throw Error('Waiting for competition commencement');
  if(state.knockoutState||m.status!=='playing')throw Error('Match is not active');
  if(command.kind==='start')return {...state,matches:startTournivalMatch(matches,m.id)};
  if(command.kind!=='score')throw Error('Unknown match command');

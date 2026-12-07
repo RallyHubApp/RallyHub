@@ -215,6 +215,13 @@ Deno.serve(async (req) => {
       if(record?.last_operation_id===operation)return Response.json({record:await hydrateRehearsalRecord(record)});
       if(Number(body.expectedRevision)!==Number(record?.revision||0))return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
       const payload=body.payload;
+      const prior=record?await decodeRehearsalPayload(record.payload_json):null;
+      if(payload.state?.rounds?.length){
+        const eligible=payload.rows.filter((r:any)=>r.playerId&&r.status==='confirmed').map((r:any)=>r.playerId);
+        const guard=validateTournivalStateTransition(prior?.state,payload.state,{playerIds:eligible,correctionReason:clean(body.correctionReason,500)});
+        if(!guard.valid)return Response.json({error:(guard as any).error},{status:409});
+      }
+      if(prior?.state?.rounds?.length&&!payload.state?.rounds?.length)return Response.json({error:'Reset rehearsal explicitly before removing fixtures'},{status:409});
       if(payload.state)payload.state={...payload.state,rehearsal:true,duprEnabled:false};
       const compact=(p:any)=>({state:{revision:p?.state?.revision,matches:(p?.state?.matches||[]).filter((m:any)=>m.status==='playing').map((m:any)=>({id:m.id,court:m.court,status:m.status})),completed:p?.state?.completed??p?.state?.matches?.filter((m:any)=>m.status==='completed').length},checks:p?.checks||{}});
       const history=(record?JSON.parse(record.history_json):[]).map((h:any)=>({...h,payload:compact(h.payload)}));

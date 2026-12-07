@@ -24,7 +24,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('scores');
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
-  if(rehearsalId){if(!['get','knockout'].includes(payload.action))throw Error('This rehearsal supports medal scoring only');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
+  if(rehearsalId){if(!['get','knockout'].includes(payload.action))throw Error('Unsupported rehearsal host operation');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
   const res=await base44.functions.invoke('tournivalHostAccess',{token,...payload});
   if(res.data?.error)throw Error(res.data.error);
   return res.data||{};
