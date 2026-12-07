@@ -51,8 +51,10 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
     stageMatches[match.stage].push(match);
   }
 
+  const medalsComplete=bracket.some(m=>m.stage==='Final'&&m.result)&&bracket.some(m=>m.stage==='3rd'&&m.result);
   return (
     <div className="space-y-6">
+      {medalsComplete&&<MedalPodium bracket={bracket} tournament={tournament}/>}
       {/* Header */}
       <div className="glass rounded-xl p-4 flex items-center gap-3">
         <div className="w-9 h-9 rounded-lg bg-yellow-500/20 flex items-center justify-center">
@@ -72,7 +74,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
       </div>}
 
       {/* Stages */}
-      {STAGE_ORDER.map(stage => {
+      {STAGE_ORDER.filter(stage=>stage===currentStage).map(stage => {
         const matches = stageMatches[stage];
         if (!matches) return null;
         return (
@@ -95,8 +97,9 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
         );
       })}
 
-      {/* Pairs list */}
-      <div className="glass rounded-xl p-4">
+      <details className="glass rounded-xl p-4"><summary className="font-semibold cursor-pointer">Previous matches and seeded pairs</summary>
+      {STAGE_ORDER.filter(stage=>stage!==currentStage).map(stage=>stageMatches[stage]?.length?<section key={stage} className="space-y-2 mt-3"><h3 className="font-bold">{STAGE_LABELS[stage]}</h3><div className="grid sm:grid-cols-2 gap-3">{stageMatches[stage].map((match,i)=><KnockoutMatch key={match.id} match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||i+1} allowCorrections={allowCorrections} matchFormat={matchFormat}/>)}</div></section>:null)}
+      <div className="mt-3">
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Seeded Pairs</p>
         <div className="space-y-2">
           {pairs.map((pair, i) => (
@@ -110,7 +113,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
         </div>
       </div>
 
-      <MedalPodium bracket={bracket} tournament={tournament}/>
+      </details>
     </div>
   );
 }
