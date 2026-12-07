@@ -252,6 +252,8 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     if(writeRef.current)throw Error('Rehearsal save in progress');
     writeRef.current=true;setRehearsalSaving(true);setDiagnosticError('');
     try{
+      const latest=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});
+      if(latest.data?.record){const current=JSON.parse(latest.data.record.payload_json);if(Number(current.state?.revision||0)>Number(payload.state?.revision||0))throw Error('Rehearsal changed; reopen before saving');recordRef.current=latest.data.record;}
       const response=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_save',tournamentId:props.tournament.id,expectedRevision:recordRef.current?.revision||0,operationId:crypto.randomUUID(),kind,payload});
       if(response.data?.error||!response.data?.record)throw Error(response.data?.error||'Rehearsal save failed');
       recordRef.current=response.data.record;
@@ -394,6 +396,13 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const matchCommand=async command=>{
+    if(rehearsal){
+      const tournamentId=tournament.rehearsalEventId;
+      const load=async()=>{const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId});if(!r.data?.record)throw Error('Rehearsal record unavailable');return r.data.record;};
+      let record;
+      await persistMatchCommand(command,{read:async()=>{record=await load();return JSON.parse(record.payload_json).state;},save:async(next,expectedRevision,operationId)=>{const payload=JSON.parse(record.payload_json);return reliableTournivalSave(body=>base44.functions.invoke('legacyTournamentManager',body),{action:'rehearsal_save',tournamentId,expectedRevision:record.revision,operationId,kind:'match:'+command.kind,payload:{...payload,state:{...next,revision:expectedRevision+1,rehearsal:true,duprEnabled:false}}});}});
+      const latest=await load();setLocalState(prev=>Number(prev?.revision||0)>Number(JSON.parse(latest.payload_json).state.revision||0)?prev:JSON.parse(latest.payload_json).state);return;
+    }
     await persistMatchCommand(command,{read:async()=>{const r=await base44.functions.invoke('legacyTournamentManager',{action:'get_state',tournamentId:tournament.id});if(!r.data?.success)throw Error('Cannot read confirmed state');return JSON.parse(r.data.tournament.tournival_state);},save:(next,expectedRevision,operationId)=>reliableTournivalSave(payload=>base44.functions.invoke('legacyTournamentManager',payload),{action:'update_tournival',tournamentId:tournament.id,expectedRevision,operationId,tournival_state:JSON.stringify(next),status:'In Progress'})});
     await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
   };
@@ -747,7 +756,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       )}
 
       {activeTab === 'scores' && state && state.matches?.length > 0 && (
-        <TournivalLiveScoring state={state} playerMap={playerMap} onMatchCommand={rehearsal?undefined:matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
+        <TournivalLiveScoring state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
       )}
 
       {activeTab === 'scores' && state && !state.matches?.length && (
