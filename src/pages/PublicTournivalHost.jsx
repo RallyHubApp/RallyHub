@@ -24,7 +24,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('scores');
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
-  if(rehearsalId){if(!['get','knockout'].includes(payload.action))throw Error('Unsupported rehearsal host operation');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
+  if(rehearsalId){if(!['get','knockout','save'].includes(payload.action))throw Error('Unsupported rehearsal host operation');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':payload.action==='save'?'rehearsal_host_save':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
   const res=await base44.functions.invoke('tournivalHostAccess',{token,...payload});
   if(res.data?.error)throw Error(res.data.error);
   return res.data||{};
@@ -57,7 +57,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    throw e;
   }finally{busyRef.current=false;setBusy(false);}
  };
- const matchCommand=async command=>{if(rehearsalId){let record;await persistMatchCommand(command,{read:async()=>{const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:rehearsalId});record=r.data?.record;if(!record)throw Error('Rehearsal unavailable');return JSON.parse(record.payload_json).state;},save:(next,rev,operationId)=>reliableTournivalSave(body=>base44.functions.invoke('legacyTournamentManager',body),{action:'rehearsal_save',tournamentId:rehearsalId,expectedRevision:record.revision,operationId,kind:'match:'+command.kind,payload:{...JSON.parse(record.payload_json),state:{...next,revision:rev+1,rehearsal:true,duprEnabled:false}}})});await refresh();return;}await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});await refresh();};
+ const matchCommand=async command=>{await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});await refresh();};
  const state=snapshot?.state,playerMap=snapshot?.playerMap||{},event=snapshot?.event||{};
  const knockout=async(kind,matchId,details)=>{
  if(busyRef.current)throw Error('Save in progress');busyRef.current=true;setBusy(true);
@@ -78,7 +78,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const effectiveRefereeId=refereeId||(rehearsalId&&view==='referee'?state?.knockoutState?.bracket.find(m=>m.stage==='Final')?.id:'');
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===effectiveRefereeId);
  if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
- const views=rehearsalId?[['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[])]:[
+ const views=[
   ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
  ];

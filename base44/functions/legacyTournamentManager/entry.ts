@@ -1,3 +1,4 @@
+import {validateDelegatedTournivalHostEdit} from './rehearsalHostPermissions.ts';
 import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {knockoutOperation} from './knockoutOperation.ts';
 import {eventContacts} from './eventContacts.ts';
@@ -111,8 +112,9 @@ Deno.serve(async (req) => {
     const tournament = tournaments?.[0];
     if (!tournament) return Response.json({ error: 'Tournament not found' }, { status: 404 });
 
-    if (!(await canManageTournament(base44, user, tournament))) {
-      const rehearsalHost=['rehearsal_preview','rehearsal_referee'].includes(action)&&user?.id&&(await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:tournament.id,host_user_id:user.id,token_type:'host_account'})).some((g:any)=>!g.revoked_at&&(!g.expires_at||Date.parse(g.expires_at)>Date.now()));
+    const organiser=await canManageTournament(base44,user,tournament);
+    if (!organiser) {
+      const rehearsalHost=['rehearsal_preview','rehearsal_referee','rehearsal_host_save'].includes(action)&&user?.id&&(await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:tournament.id,host_user_id:user.id,token_type:'host_account'})).some((g:any)=>!g.revoked_at&&(!g.expires_at||Date.parse(g.expires_at)>Date.now()));
       if(!rehearsalHost)return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
     }
 
@@ -203,6 +205,24 @@ Deno.serve(async (req) => {
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
         const stage=state.playerPublicationStage||'registration';
         return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:true},displayNames:playerMap,stage,...playerSport(state,stage,pid)}});
+      }
+      if(action==='rehearsal_host_save'){
+        if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
+        const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
+        if(!state?.rehearsal||!state.actualStartedAt)return Response.json({error:'Waiting for rehearsal commencement'},{status:409});
+        const operationId=clean(body.operationId,120);
+        if(!operationId)return Response.json({error:'Operation ID required'},{status:400});
+        if(state.lastOperationId===operationId)return Response.json({success:true,duplicate:true});
+        if(Number(body.expectedRevision)!==Number(state.revision||0))return Response.json({error:'Rehearsal revision changed'},{status:409});
+        let next;try{next=JSON.parse(body.stateJson)}catch{return Response.json({error:'Invalid host payload'},{status:400});}
+        const permission=validateDelegatedTournivalHostEdit(state,next);
+        if(!permission.valid)return Response.json({error:permission.error},{status:403});
+        const guard=validateTournivalStateTransition(state,next,{playerIds:state.playerIds,correctionReason:clean(body.correctionReason,500)});
+        if(!guard.valid)return Response.json({error:(guard as any).error},{status:409});
+        next={...next,rehearsal:true,duprEnabled:false,revision:(state.revision||0)+1,lastOperationId:operationId};
+        const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,state:next}),revision:record.revision+1,last_operation_id:operationId}});
+        if(changed.updated!==1)return Response.json({error:'Rehearsal changed; retry'},{status:409});
+        return Response.json({success:true,revision:next.revision});
       }
       if(action==='rehearsal_load')return Response.json({record:await hydrateRehearsalRecord(record)});
       if(action==='rehearsal_delete'){
