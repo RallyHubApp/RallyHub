@@ -615,6 +615,7 @@ Deno.serve(async (req) => {
         ||String(a.registered_at||'').localeCompare(String(b.registered_at||'')));
       const earliest=candidates[0];
       if(!earliest)return Response.json({success:true,nothingToPromote:true});
+      if(body.registrationId&&clean(body.registrationId,120)!==earliest.id)return Response.json({error:'Waiting list changed; refresh before offering a place'},{status:409});
       const person=paid?(await base44.asServiceRole.entities.Person.filter({tenant_id:tournament.tenant_id,primary_email:String(earliest.email||'').trim().toLowerCase()},'-updated_date',5))?.[0]:null;
       if(paid&&!person)return Response.json({error:'Player payment identity requires reconciliation'},{status:409});
       const capacity=Number(tournament.max_players||32);

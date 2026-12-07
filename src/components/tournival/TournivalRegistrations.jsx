@@ -64,7 +64,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
  };
  const prepareTransfer=async row=>{try{setError('');setDestination('');setTargets((await invoke({action:'tournival_transfer_targets'})).targets||[]);setTransfer(row);}catch(e){setError(e.message);}};
  const confirmTransfer=async()=>{if(!transfer||!destination||working)return;try{setWorking(transfer.id);setError('');const data=await invoke({action:'tournival_transfer',registrationId:transfer.id,targetTournamentId:destination});setTransfer(null);await refresh();await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});toast.success(data.message||'Player transferred');}catch(e){setError(e.message);}finally{setWorking(null);}};
- const requestPayment=async row=>{
+ const requestPayment=async (row,offer=false)=>{
   if(working)return;
   setWorking(row.id);setError('');
   setReminder(null);
@@ -79,10 +79,24 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
    const data=await invoke({action:'tournival_payment_reminder',registrationId:row.id});
    if(data.alreadyPaid){await refresh();toast.success('Payment already received and reconciled');return;}
    const amount=new Intl.NumberFormat('en-IE',{style:'currency',currency:data.currency}).format(data.amount);
-   const message=`Hi ${String(data.name||'there').split(' ')[0]},  ${firstRequest?'your payment of':'just a reminder that your payment of'} ${amount} for ${tournament.name} (${tournament.start_date||''}) is outstanding. Please complete your payment using your secure SumUp link: \n${data.checkoutUrl}\nThanks!`;
+   const message=offer?`Hi ${String(data.name||'there').split(' ')[0]}, a place has become available for you at ${tournament.name}. Please confirm your place by paying ${amount} using your secure SumUp link:\n${data.checkoutUrl}\nThanks!`:`Hi ${String(data.name||'there').split(' ')[0]},  ${firstRequest?'your payment of':'just a reminder that your payment of'} ${amount} for ${tournament.name} (${tournament.start_date||''}) is outstanding. Please complete your payment using your secure SumUp link: \n${data.checkoutUrl}\nThanks!`;
 
    setReminder({id:row.id,name:data.name,mobile:data.mobile,message});
   }catch(e){setError(e?.response?.data?.error||e.message||'Payment reminder unavailable');}finally{setWorking(null);}
+ };
+ const nextWaitlisted=rows.filter(r=>r.status==='waitlisted').sort((a,b)=>(a.waitlistPosition||Infinity)-(b.waitlistPosition||Infinity)||String(a.registeredAt||'').localeCompare(String(b.registeredAt||'')))[0];
+ const promote=async row=>{
+  if(working||checkInBusy.current||!window.confirm('Offer the available place to '+row.name+' and create their payment request?'))return;
+  checkInBusy.current=true;setWorking(row.id);setError('');
+  try{
+   const data=await invoke({action:'tournival_promote_waitlist',registrationId:row.id});
+   if(!data.success||data.registrationId!==row.id)throw Error('Promotion requires review; refresh before retrying.');
+   await refresh();
+   await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+   if(data.registrationStatus==='pending_payment')await requestPayment({...row,status:'pending_payment',paymentStatus:'pending'},true);
+   toast.success('Place offered');
+  }catch(e){await refresh();setError(e.message||'Promotion failed; refresh before retrying.');}
+  finally{checkInBusy.current=false;setWorking(null);}
  };
  const whatsappNumber=value=>{let n=String(value||'').replace(/[^0-9]/g,'');if(n.startsWith('00'))n=n.slice(2);else if(n.startsWith('0'))n='353'+n.slice(1);return /^[1-9][0-9]{7,14}$/.test(n)?n:'';};
  const withdraw=row=>{
@@ -127,6 +141,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
        {r.status==='confirmed'&&!r.checkedIn&&['paid','not_required','simulated'].includes(r.paymentStatus)&&['Draft','Registration Open'].includes(tournament.status)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>prepareTransfer(r)}>Transfer Player</Button>}
        {r.id==='6b11e081f587f5f720c9c1f6'&&r.status==='confirmed'&&r.paymentStatus==='not_required'&&!r.paymentReference&&!r.checkedIn&&<Button disabled={!!working} size="sm" onClick={()=>requestPayment(r)}>Create €21 Payment Request</Button>}
        {r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>requestPayment(r)}>Request Payment via WhatsApp</Button>}
+       {r.id===nextWaitlisted?.id&&['Draft','Registration Open'].includes(tournament.status)&&rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length<(capacity??tournament.max_players??32)&&<Button disabled={!!working} size="sm" onClick={()=>promote(r)}>Offer Place & Request Payment</Button>}
        {r.status!=='withdrawn'&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>withdraw(r)}>Withdraw</Button>}
       </div>}
       {isAdmin&&reminder?.id===r.id&&r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<div className="border rounded-lg p-3 space-y-2">
