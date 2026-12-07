@@ -1,3 +1,4 @@
+import PublicTournivalHost from './PublicTournivalHost';
 import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScorer';
 import TournivalKnockout from '@/components/tournival/TournivalKnockout';
 import {hallScenario,hallScenarios} from '@/lib/tournivalHallScenarios';
@@ -7,7 +8,8 @@ import {useParams} from 'react-router-dom';
 import {base44} from '@/api/base44Client';
 import TournivalHall from '@/components/tournival/TournivalHall';
 import PublicTournivalPlayer from './PublicTournivalPlayer';
-export default function TournivalRehearsalPreview(){
+export default function TournivalRehearsalPreview(){const {id,view}=useParams();return view==='host'||view==='referee'?<PublicTournivalHost rehearsalId={id}/>:<RehearsalSpectator/>;}
+function RehearsalSpectator(){
  const {id,view,playerId}=useParams(),[data,setData]=useState(null),[error,setError]=useState('');
  useEffect(()=>{let alive=true,timer,delay=12000,busy=false;async function load(){if(!alive||busy)return;busy=true;try{if(scoring.current){delay=12000;return;}
  const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:id,view,playerId});

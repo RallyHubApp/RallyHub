@@ -774,7 +774,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           isAdmin={isAdmin}
           onSaveResult={handleKnockoutResult}
           onStartMatch={handleKnockoutStart}
-          refereeLink={m=>rehearsal?(m.stage==='Final'?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/referee?acceptance=1':null):'/tournival/host/event_'+tournament.id+'?referee='+encodeURIComponent(m.id)}
+          refereeLink={m=>rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/host?referee='+encodeURIComponent(m.id):'/tournival/host/event_'+tournament.id+'?referee='+encodeURIComponent(m.id)}
           matchFormat={state.matchFormat}
         />
       )}

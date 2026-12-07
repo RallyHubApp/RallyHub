@@ -175,8 +175,9 @@ Deno.serve(async (req) => {
         if(!record)return Response.json({error:'Start rehearsal first'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
         if(!state?.rehearsal)return Response.json({error:'Rehearsal state required'},{status:409});
-        const m=state.knockoutState?.bracket.find((x:any)=>x.stage==='Final');
-        if(!m||m.id!==body.matchId||!['claim','point','minus','undo','confirm','release'].includes(body.kind))return Response.json({error:'Gold final only'},{status:400});
+        const m=state.knockoutState?.bracket.find((x:any)=>x.id===body.matchId);
+        if(!m||!['Final','3rd'].includes(m.stage)||!['start','result','claim','point','minus','undo','confirm','release'].includes(body.kind))return Response.json({error:'Medal match operation required'},{status:400});
+        if(body.kind==='result'){const f=/^first_(11|15|21)_by([12])$/.exec(m.matchFormat||state.knockoutMatchFormat||state.matchFormat);const a=Number(body.scoreA),b=Number(body.scoreB);if(!f||Math.max(a,b)<Number(f[1])||Math.abs(a-b)<Number(f[2]))return Response.json({error:'Invalid winning score'},{status:400});}
         try{
           const next=knockoutOperation(state,body,user.id);
           const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,state:{...next,revision:(state.revision||0)+1}}),revision:record.revision+1}});

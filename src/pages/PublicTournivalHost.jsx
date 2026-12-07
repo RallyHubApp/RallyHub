@@ -10,6 +10,7 @@ import {Button} from '@/components/ui/button';
 import TournivalLiveScoring from '@/components/tournival/TournivalLiveScoring';
 import TournivalTimingMonitor from '@/components/tournival/TournivalTimingMonitor';
 import TournivalAnnouncements from '@/components/tournival/TournivalAnnouncements';
+import {TournivalFooter} from '@/components/tournival/TournivalHall';
 import TournivalHall from '@/components/tournival/TournivalHall';
 import TournivalPrintPack from '@/components/tournival/TournivalPrintPack';
 import RallyHubPublicBrand from '@/components/branding/RallyHubPublicBrand';
@@ -18,14 +19,15 @@ import RallyHubPublicBrand from '@/components/branding/RallyHubPublicBrand';
  * Role is restricted by the backend: match scoring, court scheduling, timing
  * and in-app hall announcements, no payments, entity access or configuration.
  */
-export default function PublicTournivalHost(){
- const {token}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('scores');
+export default function PublicTournivalHost({rehearsalId=null}={}){
+ const {token}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState(rehearsalId?'knockout':'scores');
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
+  if(rehearsalId){if(!['get','knockout'].includes(payload.action))throw Error('This rehearsal supports medal scoring only');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
   const res=await base44.functions.invoke('tournivalHostAccess',{token,...payload});
   if(res.data?.error)throw Error(res.data.error);
   return res.data||{};
- },[token]);
+ },[token,rehearsalId]);
  const refresh=useCallback(async()=>{
   const sequence=++readSequence.current;
   const data=await invoke({action:'get'});
@@ -73,13 +75,13 @@ export default function PublicTournivalHost(){
  const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===refereeId);
  if(refereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat)=>knockout(kind,refereeId,{side,matchFormat,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
- const views=[
+ const views=rehearsalId?[['knockout','Knockout']]:[
   ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
  ];
  return <main className="min-h-screen bg-background text-foreground p-3 sm:p-5">
   <div className="max-w-5xl mx-auto space-y-4">
-   <RallyHubPublicBrand moduleName="Tournival" pageLabel="Delegated Host"/>
+   <RallyHubPublicBrand moduleName="Tournival" pageLabel="Delegated Host"/>{rehearsalId&&<p className="bg-amber-100 text-amber-950 p-2 font-bold">REHEARSAL ONLY — medal scoring</p>}
    <div className="glass rounded-xl p-4">
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
     <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
@@ -88,18 +90,19 @@ export default function PublicTournivalHost(){
     </div>
    </div>
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-   {snapshot&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={{source:'tournival',token}} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
+   {snapshot&&!rehearsalId&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={{source:'tournival',token}} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
     {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
     <nav className="flex overflow-x-auto gap-2" aria-label="Host sections">{views.map(([key,label])=>
       <Button key={key} variant={tab===key?'default':'outline'} size="sm" onClick={()=>setTab(key)}>{label}</Button>)}</nav>
     {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
-    {tab==='knockout'&&<TournivalKnockout key={state.revision} tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
+    {tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
 
     {tab==='timing'&&<TournivalTimingMonitor tournament={event} state={state} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}
     {tab==='print'&&<TournivalPrintPack state={state} tournament={event} playerMap={playerMap} currentRevision={state.revision}/>}
    </>}
+   <TournivalFooter/>
   </div>
  </main>;
 }
