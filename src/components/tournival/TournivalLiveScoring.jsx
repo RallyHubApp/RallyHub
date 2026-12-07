@@ -11,9 +11,11 @@ import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qual
  * All commands go through the enclosing authenticated version-checked host save.
  * No KOTC state or operations. The authoritative state is always the server reply.
  */
-export default function TournivalLiveScoring({state,playerMap={},onSaveState,isAdmin}) {
+export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin}) {
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
+ const pendingRef=useRef(new Set());const [pending,setPending]=useState([]);
+ const command=async(match,kind,details={})=>{if(pendingRef.current.has(match.id))return;pendingRef.current.add(match.id);setPending([...pendingRef.current]);setError('');try{await onMatchCommand({kind,matchId:match.id,matchRevision:match.revision,operationId:crypto.randomUUID(),...details});}catch(e){setError(e.message||'Match save not confirmed');}finally{pendingRef.current.delete(match.id);setPending([...pendingRef.current]);}};
  const [error,setError]=useState('');
  const [drafts,setDrafts]=useState({});
  const [editing,setEditing]=useState(null);
@@ -46,7 +48,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
    if(!scheduled.assignments.length)throw Error('No eligible match can be assigned. Check holds, rest and player availability.');
    return {...state,matches:scheduled.matches};
  });
- const submit=match=>apply(()=>{
+ const submit=match=>onMatchCommand?command(match,'score',{scoreA:drafts[match.id]?.a,scoreB:drafts[match.id]?.b}):apply(()=>{
    if(match.calledAt!=null && match.actualMatchStartedAt==null)throw Error('Start the match before recording a score');
    const d=drafts[match.id]||{};
    const validated=validateTournivalScore(d.a,d.b,format);
@@ -113,10 +115,10 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,isA
       <div className="p-3 space-y-2">
       {['A','B'].map(side=>{const key=side.toLowerCase(),wins=winner===side;return <div key={side} className={'grid grid-cols-[minmax(0,1fr)_72px] gap-3 items-center rounded-lg p-2 border '+(wins?'border-green-500/50 bg-green-500/10':'border-transparent')}>
         <div><p className="text-xs uppercase text-muted-foreground flex items-center gap-1">{wins&&<Trophy className="w-4 h-4 text-green-700"/>}Team {side}{wins?' — WINNERS':''}</p>{match['team'+side].map(id=><p key={id} className={'text-base font-bold break-words '+(wins?'text-green-700 dark:text-green-300':'')}>{playerMap[id]||id}</p>)}</div>
-        {isAdmin&&started&&<Input aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={d[key]??''} disabled={busy} onChange={e=>acceptScore(e.target.value)&&setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:e.target.value}}))}/>}
+        {isAdmin&&started&&<Input aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={d[key]??''} disabled={busy||pending.includes(match.id)} onChange={e=>acceptScore(e.target.value)&&setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:e.target.value}}))}/>}
       </div>})}
       {winner&&<div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center text-sm font-bold text-green-700 dark:text-green-300">Winner preview · {label(match['team'+winner])} win {Math.max(Number(d.a),Number(d.b))}–{Math.min(Number(d.a),Number(d.b))}</div>}
-      {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||!valid}>Save Score &amp; End Match</Button>:<Button className="w-full min-h-12" disabled={busy} onClick={()=>apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
+      {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||pending.includes(match.id)||!valid}>Save Score &amp; End Match</Button>:<Button className="w-full min-h-12" disabled={busy||pending.includes(match.id)} onClick={()=>onMatchCommand?command(match,'start'):apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
       </div>
     </article>;
   })}</div>

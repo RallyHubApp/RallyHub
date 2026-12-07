@@ -1,3 +1,4 @@
+import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
 import TournivalRosterManagement from './TournivalRosterManagement';
 import TournivalHostManagement from './TournivalHostManagement';
 import SafetyPrintableReport from '@/components/safety/SafetyPrintableReport';
@@ -392,6 +393,11 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     } catch(e){await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});throw e;} finally{savingRef.current=false;}
   };
 
+  const matchCommand=async command=>{
+    await persistMatchCommand(command,{read:async()=>{const r=await base44.functions.invoke('legacyTournamentManager',{action:'get_state',tournamentId:tournament.id});if(!r.data?.success)throw Error('Cannot read confirmed state');return JSON.parse(r.data.tournament.tournival_state);},save:(next,expectedRevision,operationId)=>reliableTournivalSave(payload=>base44.functions.invoke('legacyTournamentManager',payload),{action:'update_tournival',tournamentId:tournament.id,expectedRevision,operationId,tournival_state:JSON.stringify(next),status:'In Progress'})});
+    await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+  };
+
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   const handleStart = async ({ numCourts, numRounds, matchFormat, duprEnabled, knockoutPairs, seedOrder, venueMinutes, matchMinutes, changeoverMinutes }) => {
@@ -741,7 +747,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       )}
 
       {activeTab === 'scores' && state && state.matches?.length > 0 && (
-        <TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
+        <TournivalLiveScoring state={state} playerMap={playerMap} onMatchCommand={rehearsal?undefined:matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
       )}
 
       {activeTab === 'scores' && state && !state.matches?.length && (

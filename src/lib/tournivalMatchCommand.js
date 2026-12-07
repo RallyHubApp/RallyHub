@@ -15,3 +15,12 @@ export function applyMatchCommand(state,command){
  const pending=scheduled.matches.filter(x=>x.status!=='completed');
  return {...state,matches:scheduled.matches,results,currentRound:pending.length?Math.min(...pending.map(x=>x.round)):state.rounds.length+1,status:pending.length?'In Progress':'Group Complete'};
 }
+
+export async function persistMatchCommand(command,{read,save,maxAttempts=5}){
+ for(let i=0;i<maxAttempts;i++){
+  const current=await read();const next=applyMatchCommand(current,command);
+  if(next===current)return current;
+  try{await save(next,current.revision||0,command.operationId);return next;}
+  catch(e){if((e?.response?.status||e?.status)!==409||i===maxAttempts-1)throw e;}
+ }
+}
