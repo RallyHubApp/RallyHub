@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { validateTournivalScore } from '@/lib/tournivalEngine';
 
-const STAGE_ORDER = ['QF', 'SF'];
+const STAGE_ORDER = ['SF', 'QF'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 
 function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true }) {
@@ -61,20 +61,12 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
         </div>
       </div>
 
-      {/* Pairs list */}
-      <div className="glass rounded-xl p-4">
-        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Seeded Pairs</p>
-        <div className="space-y-2">
-          {pairs.map((pair, i) => (
-            <div key={i} className="flex items-center gap-3 text-xs">
-              <Badge variant="outline" className="text-[10px] shrink-0">S{pair.seed}</Badge>
-              <span className="text-foreground flex-1 truncate">
-                {personDisplayName(pair.player1.name)} & {personDisplayName(pair.player2.name)}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+      {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
+          <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>
+          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} allowCorrections={allowCorrections} matchFormat={matchFormat}/>
+        </section>))}
+      </div>}
 
       {/* Stages */}
       {STAGE_ORDER.map(stage => {
@@ -100,12 +92,21 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
         );
       })}
 
-      {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
-          <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>
-          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} allowCorrections={allowCorrections} matchFormat={matchFormat}/>
-        </section>))}
-      </div>}
+      {/* Pairs list */}
+      <div className="glass rounded-xl p-4">
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Seeded Pairs</p>
+        <div className="space-y-2">
+          {pairs.map((pair, i) => (
+            <div key={i} className="flex items-center gap-3 text-xs">
+              <Badge variant="outline" className="text-[10px] shrink-0">S{pair.seed}</Badge>
+              <span className="text-foreground flex-1 truncate">
+                {personDisplayName(pair.player1.name)} & {personDisplayName(pair.player2.name)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <MedalPodium bracket={bracket} tournament={tournament}/>
     </div>
   );
