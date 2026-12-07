@@ -211,7 +211,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const [checks,setChecks]=useState(resume?.checks||{});
   const [notes,setNotes]=useState('');
   React.useEffect(()=>{
-    if(!started||!resume?.state?.knockoutState)return;
+    if(!started)return;
     let alive=true,timer,delay=12000;
     async function sync(){
       try{
@@ -227,7 +227,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       finally{if(alive)timer=setTimeout(sync,delay+Math.random()*2000)}
     }
     timer=setTimeout(sync,delay);return()=>{alive=false;clearTimeout(timer)};
-  },[started,!!resume?.state?.knockoutState,props.tournament.id]);
+  },[started,props.tournament.id]);
 
   const steps=[
     ['setup','Confirm roster, seed order, four courts and match format'],
@@ -241,6 +241,11 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     ['player','Check personalised player view on mobile and desktop'],
     ['print','Review A4 fixtures, standings, knockout results and medal winners'],
     ['timing','Confirm timestamps and exclusion of functional rehearsal durations'],
+    ['concurrent','Four simultaneous court starts and score saves; confirm no lost scores or duplicate allocations'],
+    ['quota','Simulate interrupted connection and quota cooldown; retain score drafts and reconcile confirmed results'],
+    ['ties','Verify tied standings resolve automatically using seed order'],
+    ['prizes','Draw prizes, recover interrupted draw, return all player views to medal-first results'],
+    ['hosts','Check authorised host and referee links on separate devices; reject unauthorised access'],
     ['isolation','Confirm no live scores, payments, messages or DUPR changes']
   ];
   const recordCheck=async(id,status)=>{
@@ -282,7 +287,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       <Button variant="outline" onClick={()=>remove(false)}>Reset rehearsal</Button>{' '}
       <Button variant="outline" onClick={()=>remove(true)}>Delete rehearsal</Button>{' '}
       <Button variant="outline" onClick={()=>{setDiagnostics(v=>!v);setGuide(false)}}>{diagnostics?"Hide diagnostics":"Review diagnostics"}</Button>
-      <Button variant="outline" onClick={()=>{setGuide(v=>!v);setDiagnostics(false)}}>{guide?"Collapse acceptance journey":"Expand acceptance journey · "+steps.filter(([id])=>checks[id]?.status==="pass").length+"/12 passed"}</Button>
+      <Button variant="outline" onClick={()=>{setGuide(v=>!v);setDiagnostics(false)}}>{guide?"Collapse acceptance journey":"Expand acceptance journey · "+steps.filter(([id])=>checks[id]?.status==="pass").length+"/"+steps.length+" passed"}</Button>
       {started&&<div className="flex flex-wrap gap-2 mt-2"><a className="underline" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+props.tournament.id+'/hall'}>Open rehearsal spectator display</a><a className="underline" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+props.tournament.id+'/hall?controller=1'}>Hall scenario controller</a><select aria-label="Open rehearsal player preview" value="" onChange={e=>{if(e.target.value)window.open('/tournival/rehearsal/'+props.tournament.id+'/player/'+encodeURIComponent(e.target.value),'_blank','noopener,noreferrer')}}><option value="">Open rehearsal player link…</option>{players.map(p=><option key={p.id} value={p.id}>{personDisplayName(p.full_name)}</option>)}</select></div>}
       {started&&<section className="rounded-xl border p-4 space-y-3"><h3 className="font-bold text-lg">Gold Final Acceptance Test</h3><Button onClick={async()=>{if(!window.confirm('Prepare a simulated Gold Final at 0–0? This replaces the current rehearsal knockout bracket only.'))return;try{const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_prepare_gold',tournamentId:props.tournament.id});if(!r.data?.success)throw Error(r.data?.error||'Preparation failed');const loaded=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});if(!loaded.data?.record)throw Error('Prepared rehearsal could not be reloaded');recordRef.current=loaded.data.record;const payload=JSON.parse(loaded.data.record.payload_json);sessionStorage.setItem(progressKey,JSON.stringify(payload));setResume(payload);setVersion(v=>v+1);toast.success('Gold Final ready at 0–0')}catch(e){toast.error(e.message)}}}>Prepare Gold Final Test — 0–0</Button><p className="text-sm">Rehearsal only. Prepare the Gold Final above, then open these four views. Sign in on each device.</p><div className="grid sm:grid-cols-2 gap-2">{[['hall','Hall Display'],['host','Host View'],['referee','Referee Scoring']].map(([view,label])=><a key={view} className="border rounded-lg p-3 font-semibold" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+props.tournament.id+'/'+view+'?acceptance=1'}>{label} ↗</a>)}<select className="border rounded-lg p-3" aria-label="Gold acceptance player link" value="" onChange={e=>{if(e.target.value)window.open('/tournival/rehearsal/'+props.tournament.id+'/player/'+encodeURIComponent(e.target.value)+'?acceptance=1','_blank','noopener,noreferrer')}}><option value="">Player Link — select player</option>{players.map(p=><option key={p.id} value={p.id}>{personDisplayName(p.full_name)}</option>)}</select></div></section>}
       {guide&&<section className="bg-white text-slate-900 rounded-lg p-3 space-y-2"><h3 className="font-bold text-lg">Acceptance journey · {steps.filter(([id])=>checks[id]?.status==='pass').length}/{steps.length} passed</h3>
