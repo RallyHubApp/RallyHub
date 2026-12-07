@@ -111,7 +111,8 @@ Deno.serve(async (req) => {
     if (!tournament) return Response.json({ error: 'Tournament not found' }, { status: 404 });
 
     if (!(await canManageTournament(base44, user, tournament))) {
-      return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
+      const rehearsalHost=['rehearsal_preview','rehearsal_referee'].includes(action)&&user?.id&&(await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:tournament.id,host_user_id:user.id,token_type:'host_account'})).some((g:any)=>!g.revoked_at&&(!g.expires_at||Date.parse(g.expires_at)>Date.now()));
+      if(!rehearsalHost)return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
     }
 
     if(action==='spot_prize'){

@@ -20,7 +20,7 @@ import RallyHubPublicBrand from '@/components/branding/RallyHubPublicBrand';
  * and in-app hall announcements, no payments, entity access or configuration.
  */
 export default function PublicTournivalHost({rehearsalId=null}={}){
- const {token}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState(rehearsalId?'knockout':'scores');
+ const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState(rehearsalId?'knockout':'scores');
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
   if(rehearsalId){if(!['get','knockout'].includes(payload.action))throw Error('This rehearsal supports medal scoring only');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
@@ -73,8 +73,9 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  };
 
  const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
- const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===refereeId);
- if(refereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat)=>knockout(kind,refereeId,{side,matchFormat,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
+ const effectiveRefereeId=refereeId||(rehearsalId&&view==='referee'?state?.knockoutState?.bracket.find(m=>m.stage==='Final')?.id:'');
+ const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===effectiveRefereeId);
+ if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
  const views=rehearsalId?[['knockout','Knockout']]:[
   ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
