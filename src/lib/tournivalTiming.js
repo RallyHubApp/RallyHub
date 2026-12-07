@@ -80,3 +80,50 @@ export function tournivalForecastDuration(state,matches){
  const samples=(state?.rehearsal===true?[]:matches).map(m=>({...m,sampleStart:m.actualMatchStartedAt??(m.calledAt==null?m.startedAt:null)})).filter(m=>m.status==='completed'&&Number.isFinite(m.sampleStart)&&Number.isFinite(m.finishedAt)&&m.finishedAt>m.sampleStart).map(m=>(m.finishedAt-m.sampleStart)/60000);
  return {minutes:samples.length?samples.reduce((a,b)=>a+b,0)/samples.length:state?.matchMinutes||15,timed:false,actual:samples.length>0};
 }
+
+// Advisory only: use recorded court activity, never alter sporting state.
+export function adaptiveTournivalForecast(state,wallNow,baseMinutes,baseChange,timed=false){
+ const courts=state.numCourts||4, qualification=state.matches||[], bracket=state.knockoutState?.bracket||[];
+ const stamp=v=>typeof v==='number'?v:Date.parse(v||'');
+ const start=m=>stamp(m.actualMatchStartedAt), finish=m=>stamp(m.finishedAt);
+ const done=m=>m.status==='completed'||!!m.result;
+ const all=[...qualification,...bracket], samples=state.rehearsal?[]:all.filter(m=>done(m)&&Number.isFinite(start(m))&&finish(m)>start(m));
+ const durations=samples.map(m=>(finish(m)-start(m))/60000);
+ const mean=(a,f)=>a.length?a.reduce((x,y)=>x+y,0)/a.length:f;
+ const gaps=[];
+ if(!state.rehearsal)for(let c=1;c<=courts;c++){
+  const history=all.filter(m=>Number(m.completedCourt||m.court)===c&&Number.isFinite(start(m))).sort((a,b)=>start(a)-start(b));
+  for(let i=1;i<history.length;i++){const prev=history[i-1],gap=(start(history[i])-finish(prev))/60000;if(done(prev)&&Number.isFinite(gap)&&gap>=0)gaps.push(gap);}
+ }
+ const change=mean(gaps,baseChange), average=timed?baseMinutes:mean(durations,baseMinutes);
+ const spread=a=>a.length>1?Math.sqrt(mean(a.map(x=>(x-mean(a,0))**2),0)):0;
+ const estimate=(conservative)=>{
+  const d=average+(conservative&&!timed?Math.max(2,spread(durations)):0), ch=change+(conservative?Math.max(1,spread(gaps)):0);
+  const loads=Array(courts).fill(0);
+  const allocate=(m,ls,formatTimed=timed,formatDuration=d)=>{
+   const c=Number(m.court)-1, started=Number.isFinite(start(m));
+   const elapsed=started?Math.max(0,(wallNow-start(m))/60000):0;
+   const remaining=started?(formatTimed?Math.max(0,formatDuration-elapsed):Math.max(formatDuration*.25,formatDuration-elapsed)):formatDuration;
+   const i=Number.isInteger(c)&&c>=0&&c<courts?c:ls.indexOf(Math.min(...ls));
+   ls[i]+=remaining+ch;
+  };
+  const pending=qualification.filter(m=>!done(m));
+  pending.filter(m=>m.court).forEach(m=>allocate(m,loads));
+  pending.filter(m=>!m.court).forEach(m=>allocate(m,loads));
+  let total=Math.max(...loads);
+  const pairs=state.knockoutPairs||8;
+  for(let n=pairs;n>=2;n/=2){
+   const stage=n===8?'QF':n===4?'SF':'Final', expected=n/2+(n===2&&pairs>=4?1:0);
+   const ms=bracket.filter(m=>m.stage===stage||(stage==='Final'&&m.stage==='3rd'));
+   const ls=Array(courts).fill(0);
+   const stageSamples=samples.filter(m=>m.stage===stage).map(m=>(finish(m)-start(m))/60000);
+   const fmt=state.knockoutMatchFormat||state.matchFormat||'', fixed=/^timed_(10|15)$/.exec(fmt);
+   const sd=fixed?Number(fixed[1]):mean(stageSamples,d)+(stageSamples.length&&conservative?Math.max(2,spread(stageSamples)):0);
+   ms.filter(m=>!done(m)).forEach(m=>allocate(m,ls,!!fixed,sd));
+   for(let i=ms.length;i<expected;i++)allocate({},ls,!!fixed,sd);
+   total+=Math.max(...ls);
+  }
+  return Math.ceil(total);
+ };
+ return {average,change,matchSamples:durations.length,changeSamples:gaps.length,expectedMinutes:estimate(false),conservativeMinutes:estimate(true)};
+}

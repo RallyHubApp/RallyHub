@@ -1,7 +1,7 @@
 import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {forecastTournivalProgress,tournivalBookingClock,tournivalForecastDuration} from '@/lib/tournivalTiming';
+import {forecastTournivalProgress,tournivalBookingClock,tournivalForecastDuration,adaptiveTournivalForecast} from '@/lib/tournivalTiming';
 import {tournivalStageTiming} from '@/lib/tournivalStatistics';
 import {indexTournivalMatches} from '@/lib/tournivalScheduler';
 
@@ -22,18 +22,15 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
     paused:state?.paused===true});}
  catch(e){return <p role="alert" className="text-xs text-destructive">{e.message}</p>;}
  const stageTiming=tournivalStageTiming(state);
- const pairs=state?.knockoutPairs||8, courts=state?.numCourts||4, change=state?.changeoverMinutes??3;
- const bracket=state?.knockoutState?.bracket||[];
- let knockoutMinutes=0;
- for(let n=pairs;n>=2;n/=2){
-   const stage=n===8?'QF':n===4?'SF':'Final';
-   const expected=n/2+(n===2&&pairs>=4?1:0);
-   const done=bracket.filter(m=>(m.stage===stage||(stage==='Final'&&m.stage==='3rd'))&&m.result).length;
-   knockoutMinutes+=Math.ceil(Math.max(0,expected-done)/courts)*((!rehearsal&&!timed?stageTiming.find(x=>x.stage===stage)?.averageMinutes:null)??average)+Math.ceil(Math.max(0,expected-done)/courts)*change;
- }
- const projected=Math.max(now,bookedStart??now)+(timing.estimatedRemainingMinutes+knockoutMinutes)*60000;
+ const adaptive=adaptiveTournivalForecast({...state,matches,rehearsal:rehearsal||state?.rehearsal},wallNow,average,state?.changeoverMinutes??3,timed);
+ const forecastBase=Math.max(now,bookedStart??now);
+ const projected=forecastBase+adaptive.expectedMinutes*60000;
+ const conservative=forecastBase+adaptive.conservativeMinutes*60000;
+ const safeSpare=deadline?Math.floor((Date.parse(deadline)-conservative)/60000)-10:null;
+ const extraWaves=safeSpare===null?null:Math.max(0,Math.floor(safeSpare/Math.max(1,adaptive.average+adaptive.change+2)));
+ const forecastDetails=<div className="text-sm space-y-1"><p>Changeover: {adaptive.change.toFixed(1)} min ({adaptive.changeSamples?adaptive.changeSamples+' observed':'estimated'}) · Match samples: {adaptive.matchSamples}</p><p>Conservative finish: <strong>{clockText(conservative)}</strong> · {safeSpare===null?'No deadline':Math.max(0,safeSpare)+' min spare after 10 min closing allowance'}</p><p>{extraWaves===null?'':extraWaves>0?'Optional extra games: up to '+extraWaves+' court waves (subject to availability).':'No safe extra-game allowance yet.'}</p></div>;
  const buffer=deadline?Math.floor((Date.parse(deadline)-projected)/60000):null;
- const status=buffer===null?'Deadline not set':buffer<0?'Behind schedule':buffer<=10?'At risk':'On track';
+ const status=buffer===null?'Deadline not set':buffer<0?'Behind schedule':safeSpare<0?'At risk':safeSpare>=adaptive.average+adaptive.change?'Ahead of schedule':'On track';
  if(compact)return <section className="rounded-lg border p-4 space-y-3" aria-label="Tournament Time Tracker">
   <div className="flex flex-wrap items-center justify-between gap-2 text-base"><strong>Tournament Time Tracker · {rehearsal?'Simulated clock':'Live clock'} {clockText(now)} · Venue closes {deadline?clockText(Date.parse(deadline)):'—'}</strong><strong className={buffer===null?'text-muted-foreground':buffer<0?'text-red-700':buffer<=10?'text-amber-700':'text-green-700'}>● {status}</strong></div>
   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
@@ -42,6 +39,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
    <div>Time buffer<strong className="block text-2xl font-bold tabular-nums leading-tight">{buffer===null?'—':buffer+' min'}</strong></div>
    <div>{timed?'Fixed round duration':'Average match'}<strong className="block text-2xl font-bold tabular-nums leading-tight">{average.toFixed(1)} min <span className="text-sm font-medium">{timed?'fixed':actual?'actual':'estimated'}</span></strong></div>
   </div>
+  {forecastDetails}
   <p className="text-sm">Elapsed {timing.elapsedMinutes??0} min · Qualification {timing.completed}/{timing.total} · {timing.active} active courts</p>
  </section>;
  const saveDeadline=async()=>{
@@ -68,6 +66,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
    <p className="font-semibold text-amber-400">Projected venue overrun: {timing.projectedOverrunMinutes} minutes</p>
    {timing.recoveries.map(item=><p className="text-xs" key={item}>{item}</p>)}
   </div>}
+  {forecastDetails}
   <div className="overflow-x-auto"><p className="font-semibold text-sm">Stage timing {rehearsal?"— rehearsal only, excluded from live statistics":""}</p><table className="w-full text-xs"><thead><tr><th>Stage</th><th>Timed matches</th><th>Average minutes</th><th>Elapsed minutes</th></tr></thead><tbody>{stageTiming.map(x=><tr key={x.stage}><td>{x.stage}</td><td>{x.count}</td><td>{x.averageMinutes?.toFixed(1)??"—"}</td><td>{x.elapsedMinutes?.toFixed(1)??"—"}</td></tr>)}</tbody></table></div>
   {!deadline&&<p className="text-xs text-amber-400">Set the venue deadline to enable overrun warnings.</p>}
   {isAdmin&&bookedEnd===null&&<div className="space-y-2">
