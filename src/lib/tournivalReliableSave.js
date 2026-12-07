@@ -8,7 +8,10 @@ export async function reliableTournivalSave(send,payload,{sleep=ms=>new Promise(
   }catch(e){
    const status=e?.response?.status||e?.status;
    if(attempt|| (status&&status!==429&&status!==408&&status<500))throw e;
-   const retryAfter=Number(e?.response?.headers?.['retry-after']);
+   const headers=e?.response?.headers;
+   const raw=headers?.['retry-after']??headers?.get?.('retry-after');
+   const numeric=Number(raw);
+   const retryAfter=raw==null? (status===429?35:2) : Number.isFinite(numeric)?numeric:Math.max(0,(Date.parse(raw)-Date.now())/1000); 
    await sleep(Math.max(2000,Number.isFinite(retryAfter)?retryAfter*1000:0));
   }
  }

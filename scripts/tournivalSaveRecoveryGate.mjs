@@ -15,3 +15,10 @@ for(const phase of ['qualification','knockout creation','semi-final','final']){
  }
 }
 console.log('PASS 16 fault injection cases; same payload, one commit, no retry on conflict');
+
+for(const headers of [{},new Headers({'Retry-After':'31'})]){
+ let calls=0,delay=0;
+ await reliableTournivalSave(async()=>{if(++calls===1)throw Object.assign(Error('quota'),{response:{status:429,headers}});return {data:{success:true}};},{operationId:'quota-test'},{sleep:async ms=>{delay=ms}});
+ assert.ok(delay>=31000);assert.equal(calls,2);
+}
+console.log('PASS quota cooldown cases');
