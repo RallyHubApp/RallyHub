@@ -9,11 +9,11 @@ import TournivalHall from '@/components/tournival/TournivalHall';
 import PublicTournivalPlayer from './PublicTournivalPlayer';
 export default function TournivalRehearsalPreview(){
  const {id,view,playerId}=useParams(),[data,setData]=useState(null),[error,setError]=useState('');
- useEffect(()=>{let alive=true,timer,delay=12000;async function load(){try{if(document.hidden||scoring.current){delay=12000;return;}
+ useEffect(()=>{let alive=true,timer,delay=12000,busy=false;async function load(){if(!alive||busy)return;busy=true;try{if(scoring.current){delay=12000;return;}
  const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:id,view,playerId});
  if(!r.data?.preview)throw Error(r.data?.error||'Rehearsal unavailable');
  if(alive){setData(old=>old?.state?.revision>r.data.preview?.state?.revision?old:r.data.preview);delay=12000;if(!pending.current)setStep(r.data.preview.replayStep??null);setError('');}
- }catch(e){if(alive){setError('Connection temporarily interrupted — retrying');delay=Math.min(60000,Math.max(15000,delay*2));}}finally{if(alive)timer=setTimeout(load,delay+Math.floor(Math.random()*3000));}}load();return()=>{alive=false;clearTimeout(timer)}},[id,view,playerId]);
+ }catch(e){if(alive){setError('Connection temporarily interrupted — retrying');delay=Math.min(60000,Math.max(15000,delay*2));}}finally{busy=false;if(alive)timer=setTimeout(load,delay+Math.floor(Math.random()*3000));}}const wake=()=>{if(!document.hidden&&!busy){clearTimeout(timer);load();}};document.addEventListener("visibilitychange",wake);load();return()=>{alive=false;clearTimeout(timer);document.removeEventListener("visibilitychange",wake)}},[id,view,playerId]);
  const scoring=useRef(false);
  const [scoreBusy,setScoreBusy]=useState(false);
  const acceptance=new URLSearchParams(location.search).get('acceptance')==='1';

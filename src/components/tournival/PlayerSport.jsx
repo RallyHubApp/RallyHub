@@ -3,7 +3,7 @@ import React,{useState} from 'react';
 import MedalPodium from './MedalPodium';
 import {qualificationQueue} from '@/lib/tournivalScheduler';
 const winnerSide=r=>r?.winner==='A'||r?.winner==='B'?r.winner:r&&Number.isFinite(Number(r.scoreA))&&Number.isFinite(Number(r.scoreB))&&Number(r.scoreA)!==Number(r.scoreB)?(Number(r.scoreA)>Number(r.scoreB)?'A':'B'):null;
-const labels={QF:'Quarter-final',SF:'Semi-final',Final:'Final','3rd':'Bronze playoff'};
+const labels={QF:'Quarter-final',SF:'Semi-final',Final:'Gold Final','3rd':'Bronze playoff (3rd/4th)'};
 export default function PlayerSport({data,tab,error}){
  const [roundFilter,setRoundFilter]=useState('all'),[mineOnly,setMineOnly]=useState(false);
  const pid=data.player.id, names=displayNameMap(data.displayNames), all=data.allMatches||[], bracket=data.bracket||[];
