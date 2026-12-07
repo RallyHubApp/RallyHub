@@ -373,6 +373,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       correctionReason, tournival_state: JSON.stringify(newState), status: tournamentStatus,
     });
     if (response?.data?.error) throw new Error(response.data.error);
+    if(response?.data?.resultsNoticePending){
+      void base44.functions.invoke('legacyTournamentManager',{action:'tournival_results_notice',tournamentId:tournament.id}).then(r=>{if(!r?.data?.success)toast.info('Results saved; review results emails in Communications Centre');}).catch(()=>toast.info('Results saved; review results emails in Communications Centre'));
+    }
     await queryClient.invalidateQueries({ queryKey: ['tournament', tournament.id] });
     // The sporting-state save has finished. DUPR UAT is optional, asynchronous and
     // must never hold up results, the final standings or player links.
