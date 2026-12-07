@@ -11,7 +11,14 @@ Deno.serve(async(req)=>{
   const base44=createClientFromRequest(req),body=await req.json().catch(()=>({}));
   const token=clean(body.token);
   let event:any,registration:any;
-  if(body.action==='organiser_preview'){
+  const shared=/^event_[a-f0-9]{24}$/.test(token);
+  if(shared){
+   event=(await base44.asServiceRole.entities.Tournament.filter({id:token.slice(6)}))?.[0];
+   if(!event||String(event.format).toLowerCase()!=='tournival'||!['fixtures','live','knockout','results'].includes(event.tournival_player_stage))return Response.json({error:'Player access is not open'},{status:404});
+   const rows=await base44.asServiceRole.entities.TournivalRegistration.filter({tournament_id:event.id,tenant_id:event.tenant_id,registration_status:'confirmed'},'-created_date',500);
+   if(body.action==='shared_roster')return Response.json({success:true,name:clean(event.name,180),players:rows.filter((r:any)=>r.player_id).map((r:any)=>({id:r.player_id,name:clean(r.full_name)}))});
+   registration=rows.find((r:any)=>r.player_id===clean(body.playerId));
+  }else if(body.action==='organiser_preview'){
    const user=await base44.auth.me().catch(()=>null);
    if(user?.role!=='admin')return Response.json({error:'Organiser access required'},{status:403});
    event=(await base44.asServiceRole.entities.Tournament.filter({id:clean(body.tournamentId)}))?.[0];
@@ -73,8 +80,7 @@ Deno.serve(async(req)=>{
   const receipt={
     success:true,version,stage,event:eventInfo,
     player:{id:registration.player_id,name:clean(registration.full_name,120),
-      registrationStatus:registration.registration_status,
-      paymentStatus:registration.payment_status,checkedIn:!!registration.checked_in_at}
+      ...(shared?{}:{registrationStatus:registration.registration_status,paymentStatus:registration.payment_status,checkedIn:!!registration.checked_in_at})}
   };
   if(stageIndex===0)return Response.json({...receipt,displayNames:{},matches:[],knockout:[],
     revision:0,finalised:false});

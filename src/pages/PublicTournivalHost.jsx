@@ -86,7 +86,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
     <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
     <div className="flex gap-2 mt-2"><Button size="sm" variant="outline" onClick={()=>refresh().catch(e=>setError(e.message))} disabled={busy}>Refresh authoritative scores</Button>
-     <span className="text-xs">Revision {state?.revision||0}</span>
+     {!rehearsalId&&event.id&&<Button size="sm" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+"/tournival/player/event_"+event.id);setError("");}catch{setError("Unable to copy link");}}}>Copy My Tournival Link</Button>}<span className="text-xs">Revision {state?.revision||0}</span>
     </div>
    </div>
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}

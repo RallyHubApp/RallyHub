@@ -8,7 +8,17 @@ import {base44} from '@/api/base44Client';
 import TournamentEtiquette from '@/components/sporting/TournamentEtiquette';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import {CalendarDays,Clock3,MapPin,Phone,Info,Trophy} from 'lucide-react';
-export default function PublicTournivalPlayer({previewData=null,previewRegistrationId=null}){
+export default function PlayerAccess(props){
+ const {token}=useParams();
+ return /^event_[a-f0-9]{24}$/.test(token||'')?<MyTournival key={token} token={token}/>:<PublicTournivalPlayer {...props}/>;
+}
+function MyTournival({token}){
+ const [roster,setRoster]=useState(null),[error,setError]=useState(''),[selected,setSelected]=useState(()=>sessionStorage.getItem('my-tournival:'+token)||'');
+ useEffect(()=>{let active=true;base44.functions.invoke('tournivalPlayerPortal',{token,action:'shared_roster'}).then(r=>{if(!active)return;if(r.data?.error)throw Error(r.data.error);setRoster(r.data);}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[token]);
+ const valid=roster?.players?.some(p=>p.id===selected);
+ return <>{valid?<><div className="p-2 text-center"><Button variant="outline" onClick={()=>{sessionStorage.removeItem('my-tournival:'+token);setSelected('')}}>Change player</Button></div><PublicTournivalPlayer key={selected} sharedPlayerId={selected}/></>:<main className="max-w-md mx-auto p-6 space-y-4"><h1 className="text-2xl font-bold">My Tournival</h1><p>{roster?.name||'Select your name to access live tournament information.'}</p>{error&&<p role="alert">{error}</p>}{roster&&<select aria-label="Select your name" className="w-full border rounded-lg p-3" value="" onChange={e=>{sessionStorage.setItem('my-tournival:'+token,e.target.value);setSelected(e.target.value)}}><option value="">Select your name</option>{[...roster.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}</main>}</>;
+}
+function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,sharedPlayerId=null}){
  const {token}=useParams(),[data,setData]=useState(previewData),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
  const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false);
  const [refreshCounter,setRefreshCounter]=useState(0);
@@ -23,7 +33,7 @@ export default function PublicTournivalPlayer({previewData=null,previewRegistrat
     if(inFlight.current){timeout=setTimeout(load,1000);return;}
     inFlight.current=true;lastRequest.current=Date.now();
     try{
-     const response=await base44.functions.invoke('tournivalPlayerPortal',previewRegistrationId?{action:'organiser_preview',tournamentId:previewData.event.id,registrationId:previewRegistrationId,clientVersion:version.current}:{token,action:'get',clientVersion:version.current});
+     const response=await base44.functions.invoke('tournivalPlayerPortal',previewRegistrationId?{action:'organiser_preview',tournamentId:previewData.event.id,registrationId:previewRegistrationId,clientVersion:version.current}:{token,action:'get',playerId:sharedPlayerId,clientVersion:version.current});
      const next=response?.data||{};
      if(!mounted)return;
      if(next.error)throw Error(next.error);
@@ -67,7 +77,7 @@ export default function PublicTournivalPlayer({previewData=null,previewRegistrat
   {error&&<p role="alert" className="text-amber-600">Updates delayed. {data?'Last confirmed information shown; follow host instructions.':error}</p>}
   {loading?<p>Loading your tournament…</p>:data&&<>
    <div className="flex flex-wrap justify-between gap-1 px-1 py-1">
-    <span className="text-xs font-extrabold tracking-wider text-blue-800">PERSONAL LINK</span>
+    <span className="text-xs font-extrabold tracking-wider text-blue-800">{sharedPlayerId?'MY TOURNIVAL':'PERSONAL LINK'}</span>
     <span className="text-xs text-[#314563]">{data.finalised?'Tournament completed':'Read-only tournament updates'}</span>
    </div>
    {effectiveTab==="prizes"&&<LivePrizeScreen live={prizeLive} winners={data.spotPrizeWinners} names={displayNameMap(data.displayNames)} playerId={player?.id}/>}
@@ -75,9 +85,9 @@ export default function PublicTournivalPlayer({previewData=null,previewRegistrat
     <p className="mt-2 flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 shrink-0"/> {dateText}</p>
     <p className="mt-1 flex items-center gap-2 text-sm"><Clock3 className="h-4 w-4 shrink-0"/> {data.event.startTime||'Time to be confirmed'}{data.event.endTime?'–'+data.event.endTime:''}</p>
     <p className="mt-2 font-semibold">{personDisplayName(player.name)}</p>
-    <p className="text-sm">Registration: {player.registrationStatus?.replaceAll('_',' ')}</p>
+    {!sharedPlayerId&&<><p className="text-sm">Registration: {player.registrationStatus?.replaceAll('_',' ')}</p>
     <p className="text-sm">Payment: {player.paymentStatus?.replaceAll('_',' ')}</p>
-    {stageIndex>=2&&<p className="text-sm">Check-in: {player.checkedIn?'Checked in':'Awaiting check-in'}</p>}
+    {stageIndex>=2&&<p className="text-sm">Check-in: {player.checkedIn?'Checked in':'Awaiting check-in'}</p>}</>}
    </section>}
    {effectiveTab==="venue"&&<section className="glass rounded-xl p-5 space-y-3">
     <h2 className="flex items-center gap-2 font-bold"><MapPin className="h-4 w-4"/> Venue & Contact</h2>
@@ -101,7 +111,7 @@ export default function PublicTournivalPlayer({previewData=null,previewRegistrat
     <p className="text-xs text-muted-foreground">{stageIndex===0?'Your tournament details will appear here when the organiser publishes the next stage. Keep this link for updates.':'Updates will appear here as the event progresses.'}</p>
    </section>}
    {['fixtures','live','knockout','results'].includes(effectiveTab)&&<PlayerSport data={data} tab={effectiveTab} error={error}/>}
-   <p className="text-xs text-[#314563]">Personal link — do not share. Updates are read-only and do not affect scores.</p>
+   <p className="text-xs text-[#314563]">{sharedPlayerId?'My Tournival — sporting information only.':'Personal link — do not share.'} Updates are read-only and do not affect scores.</p>
    {(!previewData||previewRegistrationId)&&<Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setRefreshCounter(x=>x+1)}}>Refresh my information</Button>}
   </>}
  </BrandedPlayerFrame>;
