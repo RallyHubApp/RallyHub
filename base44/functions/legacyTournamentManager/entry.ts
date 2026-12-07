@@ -201,7 +201,7 @@ Deno.serve(async (req) => {
         if(body.view==='hall')return Response.json({preview:{tournament:event,state,playerMap,hallScenario:record.hall_scenario??null}});
         const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
-        const stage=state.status==='Completed'?'results':state.knockoutState?'knockout':'live';
+        const stage=state.playerPublicationStage||'registration';
         return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:true},displayNames:playerMap,stage,...playerSport(state,stage,pid)}});
       }
       if(action==='rehearsal_load')return Response.json({record:await hydrateRehearsalRecord(record)});
