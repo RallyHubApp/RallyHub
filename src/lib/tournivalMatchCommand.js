@@ -1,0 +1,17 @@
+import {recordTournivalResult,scheduleTournivalCourts,startTournivalMatch} from './tournivalScheduler.js';
+import {validateTournivalScore} from './tournivalEngine.js';
+export function applyMatchCommand(state,command){
+ const matches=state.matches||[],m=matches.find(x=>x.id===command.matchId);
+ if(!m)throw Error('Match no longer exists');
+ if(command.kind==='score'&&m.operationKey===command.operationId)return state;
+ if(m.revision!==command.matchRevision)throw Error('This match changed; review its confirmed state');
+ if(state.knockoutState||m.status!=='playing')throw Error('Match is not active');
+ if(command.kind==='start')return {...state,matches:startTournivalMatch(matches,m.id)};
+ if(command.kind!=='score')throw Error('Unknown match command');
+ if(m.calledAt!=null&&m.actualMatchStartedAt==null)throw Error('Start match first');
+ const saved=recordTournivalResult(matches,{matchId:m.id,expectedRevision:m.revision,idempotencyKey:command.operationId,scoreA:command.scoreA,scoreB:command.scoreB,matchFormat:state.matchFormat},validateTournivalScore);
+ const scheduled=scheduleTournivalCourts(saved.matches,{courts:state.numCourts,preferredCourt:m.court,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{},paused:state.paused===true});
+ const results={...state.results};for(const x of scheduled.matches.filter(x=>x.status==='completed'))results[x.round]={...results[x.round],[x.order+1]:x.result};
+ const pending=scheduled.matches.filter(x=>x.status!=='completed');
+ return {...state,matches:scheduled.matches,results,currentRound:pending.length?Math.min(...pending.map(x=>x.round)):state.rounds.length+1,status:pending.length?'In Progress':'Group Complete'};
+}

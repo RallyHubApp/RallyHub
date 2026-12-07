@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {applyMatchCommand} from '../src/lib/tournivalMatchCommand.js';
+import {generateQualificationFixtures} from '../src/lib/tournivalEngine.js';
+import {indexTournivalMatches,scheduleTournivalCourts,verifyCourtIntegrity} from '../src/lib/tournivalScheduler.js';
+for(const n of [20,24]){
+ const rounds=generateQualificationFixtures(Array.from({length:n},(_,i)=>'p'+i),4,4);
+ let state={rounds,numCourts:4,matchFormat:'first_11_by1',matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:4}).matches,results:{}};
+ let total=0;while(state.matches.some(m=>m.status!=='completed')){
+ const active=state.matches.filter(m=>m.status==='playing');assert.ok(active.length);
+ const starts=active.map(m=>({kind:'start',matchId:m.id,matchRevision:m.revision}));for(const c of starts)state=applyMatchCommand(state,c);
+ const scores=state.matches.filter(m=>m.status==='playing').map(m=>({kind:'score',matchId:m.id,matchRevision:m.revision,operationId:'op'+m.id,scoreA:11,scoreB:8}));
+ for(const c of scores){state=applyMatchCommand(state,c);assert.equal(applyMatchCommand(state,c),state);assert.throws(()=>applyMatchCommand(state,{...c,operationId:'conflict'}));verifyCourtIntegrity(state.matches,4);total++;}
+ }assert.equal(total,n);assert.equal(state.status,'Group Complete');console.log('PASS',n,'players:',total,'scores, duplicate and conflict protection');
+}
