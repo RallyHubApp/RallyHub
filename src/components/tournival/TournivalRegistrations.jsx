@@ -103,16 +103,19 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   const reason=window.prompt('Reason for withdrawal (required):');
   if(reason?.trim().length>=3)act(row,'tournival_withdraw',{reason:reason.trim()});
  };
- const openPreview=r=>setPreview({stage:'registration',event:{id:tournament.id,name:tournament.name,date:tournament.start_date,venue:tournament.location,startTime:tournament.event_start_time||'19:00',endTime:tournament.event_end_time||'22:00',mapUrl:tournament.event_map_url||'',arrivalInfo:tournament.event_player_info||'',contactPhone:tournament.event_contact_phone_keep_private?'':tournament.event_contact_phone||'',organiser:{name:'Clare Pickleball'}},player:{id:r.playerId,name:r.name,registrationStatus:r.status,paymentStatus:r.paymentStatus,checkedIn:r.checkedIn},matches:[],knockout:[],displayNames:{},finalised:false});
+ const openPreview=async r=>{
+  try{setError('');const response=await base44.functions.invoke('tournivalPlayerPortal',{action:'organiser_preview',tournamentId:tournament.id,registrationId:r.id});if(!response.data?.success)throw Error(response.data?.error||'Preview unavailable');setPreview({...response.data,registrationId:r.id});}
+  catch(e){setError(e.message||'Preview unavailable');}
+ };
  const previewRows=rows.filter(r=>r.status==='confirmed').sort((a,b)=>String(personDisplayName(a.name)||'').localeCompare(String(personDisplayName(b.name)||''),'en-IE',{sensitivity:'base'}));
  return <section className="glass rounded-xl p-4 space-y-3">
   {preview&&createPortal(<div role="dialog" aria-modal="true" aria-label="Organiser player page preview" className="fixed inset-0 z-[10000] overflow-y-auto bg-black/75 p-3 sm:p-8">
    <div className="mx-auto max-w-3xl rounded-xl bg-background p-3">
     <div className="mb-3 flex items-center justify-between gap-3"><div><strong>Organiser preview — {personDisplayName(preview.player.name)}</strong><p className="text-xs text-muted-foreground">Read-only preview. No payment required; no personal access link is issued.</p></div><Button onClick={()=>setPreview(null)}>Close preview</Button></div>
-    <PublicTournivalPlayer previewData={preview}/>
+    <PublicTournivalPlayer previewData={preview} previewRegistrationId={preview.registrationId} />
    </div>
   </div>,document.body)}
-  {previewOnly?<div className="space-y-3"><h3 className="font-semibold">Player Link Preview</h3><p className="text-sm">Select a confirmed player to preview their pre-event personal page.</p>{loading?<p>Loading registrations…</p>:error?<p role="alert">{error}</p>:<><Button disabled={!previewRows.length} onClick={()=>openPreview(previewRows.find(r=>r.name?.trim().toLowerCase()==='brian moore')||previewRows[0])}>Open player preview</Button><select aria-label="Select player to preview" className="block border rounded p-2 w-full" value="" onChange={e=>{const r=previewRows.find(r=>r.id===e.target.value);if(r)openPreview(r);}}><option value="">Choose another player</option>{previewRows.map(r=><option key={r.id} value={r.id}>{personDisplayName(r.name)}</option>)}</select>{!previewRows.length&&<p>No confirmed players yet.</p>}</>}</div>:<>
+  {previewOnly?<div className="space-y-3"><h3 className="font-semibold">Player Link Preview</h3><p className="text-sm">Select a confirmed player to preview their current published personal page.</p>{loading?<p>Loading registrations…</p>:error?<p role="alert">{error}</p>:<><Button disabled={!previewRows.length} onClick={()=>openPreview(previewRows.find(r=>r.name?.trim().toLowerCase()==='brian moore')||previewRows[0])}>Open player preview</Button><select aria-label="Select player to preview" className="block border rounded p-2 w-full" value="" onChange={e=>{const r=previewRows.find(r=>r.id===e.target.value);if(r)openPreview(r);}}><option value="">Choose another player</option>{previewRows.map(r=><option key={r.id} value={r.id}>{personDisplayName(r.name)}</option>)}</select>{!previewRows.length&&<p>No confirmed players yet.</p>}</>}</div>:<>
   <div className="flex justify-between items-center">
    <div><h3 className="font-semibold">Tournival Registrations & Check-in</h3>
     <p className="text-xs text-muted-foreground">Only confirmed and paid/free registrations may check in.</p></div>

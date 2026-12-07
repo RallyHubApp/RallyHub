@@ -8,7 +8,7 @@ import {base44} from '@/api/base44Client';
 import TournamentEtiquette from '@/components/sporting/TournamentEtiquette';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import {CalendarDays,Clock3,MapPin,Phone,Info,Trophy} from 'lucide-react';
-export default function PublicTournivalPlayer({previewData=null}){
+export default function PublicTournivalPlayer({previewData=null,previewRegistrationId=null}){
  const {token}=useParams(),[data,setData]=useState(previewData),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
  const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false);
  const [refreshCounter,setRefreshCounter]=useState(0);
@@ -16,14 +16,14 @@ export default function PublicTournivalPlayer({previewData=null}){
  const lastStage=useRef(null);
  useEffect(()=>{const stage=data?.stage;if(stage&&stage!==lastStage.current){lastStage.current=stage;setActiveTab(stage);}},[data?.stage]);
  useEffect(()=>{
-  if(previewData){setData(previewData);setLoading(false);return;}
+  if(previewData&&!previewRegistrationId){setData(previewData);setLoading(false);return;}
   let mounted=true,timeout,failures=0;
   if(refreshCounter===0)version.current=null;
   async function load(){
     if(inFlight.current){timeout=setTimeout(load,1000);return;}
     inFlight.current=true;lastRequest.current=Date.now();
     try{
-     const response=await base44.functions.invoke('tournivalPlayerPortal',{token,action:'get',clientVersion:version.current});
+     const response=await base44.functions.invoke('tournivalPlayerPortal',previewRegistrationId?{action:'organiser_preview',tournamentId:previewData.event.id,registrationId:previewRegistrationId,clientVersion:version.current}:{token,action:'get',clientVersion:version.current});
      const next=response?.data||{};
      if(!mounted)return;
      if(next.error)throw Error(next.error);
@@ -37,7 +37,7 @@ export default function PublicTournivalPlayer({previewData=null}){
   }
   timeout=setTimeout(load,refreshCounter?0:Math.floor(Math.random()*2500));
   return ()=>{mounted=false;clearTimeout(timeout);};
- },[token,refreshCounter,previewData]);
+ },[token,refreshCounter,previewData,previewRegistrationId]);
  const prizeLive=!!data?.spotPrizeLive,prizeCount=data?.spotPrizeWinners?.length||0;
  const previousPrize=useRef({live:false,count:0});
  useEffect(()=>{const prev=previousPrize.current;if(prizeLive&&(!prev.live||prizeCount>prev.count))setActiveTab("prizes");else if(!prizeLive&&prev.live)setActiveTab("results");previousPrize.current={live:prizeLive,count:prizeCount};},[prizeLive,prizeCount]);
@@ -102,7 +102,7 @@ export default function PublicTournivalPlayer({previewData=null}){
    </section>}
    {['fixtures','live','knockout','results'].includes(effectiveTab)&&<PlayerSport data={data} tab={effectiveTab} error={error}/>}
    <p className="text-xs text-[#314563]">Personal link — do not share. Updates are read-only and do not affect scores.</p>
-   {!previewData&&<Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setRefreshCounter(x=>x+1)}}>Refresh my information</Button>}
+   {(!previewData||previewRegistrationId)&&<Button variant="outline" onClick={()=>{if(!inFlight.current&&Date.now()-lastRequest.current>=10000)setRefreshCounter(x=>x+1)}}>Refresh my information</Button>}
   </>}
  </BrandedPlayerFrame>;
 }

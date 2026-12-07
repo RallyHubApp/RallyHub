@@ -10,6 +10,13 @@ Deno.serve(async(req)=>{
  try{
   const base44=createClientFromRequest(req),body=await req.json().catch(()=>({}));
   const token=clean(body.token);
+  let event:any,registration:any;
+  if(body.action==='organiser_preview'){
+   const user=await base44.auth.me().catch(()=>null);
+   if(user?.role!=='admin')return Response.json({error:'Organiser access required'},{status:403});
+   event=(await base44.asServiceRole.entities.Tournament.filter({id:clean(body.tournamentId)}))?.[0];
+   if(event)registration=(await base44.asServiceRole.entities.TournivalRegistration.filter({id:clean(body.registrationId),tournament_id:event.id,tenant_id:event.tenant_id,registration_status:'confirmed'}))?.[0];
+  }else{
   if(!/^trp_[a-f0-9]{48}$/.test(token))return Response.json({error:'Invalid personal link'},{status:404});
   const links=await base44.asServiceRole.entities.TournivalAccessToken.filter({
    token_hash:await digest(token),token_type:'player'
@@ -22,10 +29,12 @@ Deno.serve(async(req)=>{
     id:link.registration_id,tournament_id:link.tournament_id,tenant_id:link.tenant_id
    })
   ]);
-  const event=tournaments?.[0],registration=registrations?.[0];
+  event=tournaments?.[0];registration=registrations?.[0];
   if(!event||!registration||event.tenant_id!==link.tenant_id||registration.player_id!==link.player_id||
      String(event.format).toLowerCase()!=='tournival')
     return Response.json({error:'Personal tournament record is unavailable'},{status:404});
+  }
+  if(!event||!registration||String(event.format).toLowerCase()!=='tournival')return Response.json({error:'Tournament record unavailable'},{status:404});
   // The private link is stable, but its response is constrained by the
   // organiser's release stage. Default is always registration-only.
   const stages=['registration','fixtures','live','knockout','results'];
