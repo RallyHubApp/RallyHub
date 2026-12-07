@@ -23,6 +23,10 @@ Deno.serve(async(req)=>{
    const user=await base44.auth.me().catch(()=>null);
    if(!user)return Response.json({error:'Sign in to RallyHub to access host controls'},{status:401});
    links=await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:token.slice(6),token_type:'host_account',host_user_id:user.id});
+   if(user.role==='admin'&&!links.some(l=>!l.revoked_at&&(!l.expires_at||Date.parse(l.expires_at)>Date.now()))){
+    const event=(await base44.asServiceRole.entities.Tournament.filter({id:token.slice(6)}))?.[0];
+    if(event&&String(event.format).toLowerCase()==='tournival')links=[{id:'admin:'+user.id,tournament_id:event.id,tenant_id:event.tenant_id,host_name:user.full_name||'Super Admin'}];
+   }
   }else if(/^th_[0-9a-f]{48}$/.test(token)){
    links=await base44.asServiceRole.entities.TournivalAccessToken.filter({token_hash:await hash(token),token_type:'host'},'-created_at',5);
   }
