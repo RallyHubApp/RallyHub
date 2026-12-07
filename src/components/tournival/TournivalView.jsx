@@ -294,6 +294,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       <Button variant="outline" onClick={()=>setRows(old=>old.map(r=>eligible(r)?{...r,checkedIn:true}:r))}>Check in all eligible players</Button>
       {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{saved?.seedOrder?.includes(r.playerId)?(saved.seedOrder.indexOf(r.playerId)+1)+". ":""}{r.name} · {r.status} · {r.paymentStatus}</span>
         {eligible(r)&&<Button size="sm" onClick={()=>change(r.id,{checkedIn:!r.checkedIn})}>{r.checkedIn?'Undo check-in':'Check in'}</Button>}
+        {r.status==='pending_payment'&&r.playerId&&<Button size="sm" onClick={()=>change(r.id,{status:'confirmed',paymentStatus:'simulated',checkedIn:true})}>Include in rehearsal</Button>}
         {r.status==='waitlisted'&&<Button size="sm" disabled={rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length>=(props.tournament.max_players||24)} onClick={()=>change(r.id,{status:'confirmed',paymentStatus:'simulated',checkedIn:true})}>Simulate replacement</Button>}
         {r.status!=='withdrawn'&&<Button size="sm" variant="outline" onClick={()=>change(r.id,{status:'withdrawn',checkedIn:false})}>Withdraw</Button>}
       </div>)}
