@@ -13,9 +13,11 @@ import { validateTournivalScore } from '@/lib/tournivalEngine';
 const STAGE_ORDER = ['SF', 'QF'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 
-function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true }) {
+function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true, refereeLink, onReferee }) {
   const [scores,setScores]=useState([String(match.result?.scoreA??match.refereeScore?.scoreA??''),String(match.result?.scoreB??match.refereeScore?.scoreB??'')]);
   const [editing,setEditing]=useState(false);
+  const [refMode,setRefMode]=useState(false);
+  const medal=['Final','3rd'].includes(match.stage);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const result=match.result, started=match.actualMatchStartedAt!=null;
   const refereeLocked=!!match.refereeScore&&!result&&(!allowCorrections||!match.refereeScore.submittedAt);
@@ -30,13 +32,14 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
       <div><p className="text-xs">Pair {i+1} · Seed {pair?.seed}</p><p className="font-bold">{personDisplayName(pair?.player1.name)}</p><p className="font-bold">{personDisplayName(pair?.player2.name)}</p>{winner===(i?'B':'A')&&<p className="text-xs font-bold flex gap-1"><Trophy size={14}/> WINNERS</p>}</div>
       {result&&!editing?<strong className="text-xl text-center">{i?result.scoreB:result.scoreA}</strong>:<Input aria-label={'Pair '+(i+1)+' score'} type="text" inputMode="numeric" maxLength={2} value={scores[i]} disabled={!isAdmin||refereeLocked||(!started&&!editing)||busy} onChange={e=>{const v=e.target.value;if(/^\d{0,2}$/.test(v)&&(v===''||Number(v)<=(matchFormat==='first_11_by1'?11:99)))setScores(old=>old.map((x,j)=>i===j?v:x))}} className="h-12 text-lg font-bold text-center"/>}
     </div>)}
-    {isAdmin&&!result&&(!started?<Button className="w-full" disabled={busy} onClick={()=>run(()=>onStartMatch(match.id,court))}>Start Match</Button>:<Button className="w-full" disabled={!valid||busy||refereeLocked} onClick={()=>run(()=>onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner}))}>{match.refereeScore?.submittedAt?'Approve referee result':'Save Score & End Match'}</Button>)}
+    {isAdmin&&medal&&!result&&(refereeLink?.(match)||onReferee)&&<div className="rounded border p-3 space-y-2"><p className="font-bold text-sm">Scoring method</p><div className="flex gap-2"><Button variant={!refMode&&!match.refereeScore?.actor?'default':'outline'} disabled={!!match.refereeScore?.actor} onClick={()=>setRefMode(false)}>Host scoring</Button><Button variant={refMode||match.refereeScore?.actor?'default':'outline'} onClick={()=>setRefMode(true)}>Referee scoring</Button></div>{(refMode||match.refereeScore?.actor)&&<><p className="text-sm">{match.refereeScore?.actor?'Referee has control':started?'Open referee scoring to take control':'Start match first, then open referee scoring.'}</p><Button disabled={!started} onClick={()=>onReferee?onReferee(match.id):window.open(refereeLink(match),'_blank','noopener,noreferrer')}>Open referee scoring</Button>{refereeLink&&<Button variant="outline" disabled={!started} onClick={()=>navigator.clipboard.writeText(new URL(refereeLink(match),window.location.origin).href)}>Copy referee link</Button>}</>}</div>}
+    {isAdmin&&!result&&(!started?<Button className="w-full" disabled={busy} onClick={()=>run(()=>onStartMatch(match.id,court))}>Start Match</Button>:<Button className="w-full" disabled={!valid||busy||refereeLocked||refMode} onClick={()=>run(()=>onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner}))}>{match.refereeScore?.submittedAt?'Approve referee result':'Save Score & End Match'}</Button>)}
     {!result&&match.refereeScore&&<p className="text-sm font-semibold">{match.refereeScore.submittedAt?'Referee submitted — awaiting organiser approval':'Live referee score'}: {match.refereeScore.scoreA} – {match.refereeScore.scoreB}</p>}{result&&<p className="text-green-700 font-semibold text-sm">✓ Result confirmed</p>}
     {isAdmin&&allowCorrections&&result&&(!editing?<Button variant="outline" onClick={()=>{setScores([String(result.scoreA),String(result.scoreB)]);setEditing(true)}}>Edit Score</Button>:<div className="flex gap-2"><Button disabled={!valid||busy} onClick={()=>run(async()=>{await onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner});setEditing(false)})}>Confirm correction</Button><Button variant="outline" onClick={()=>setEditing(false)}>Cancel</Button></div>)}{error&&<p role="alert">{error}</p>}
     </div></article>;
 }
 
-export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true }) {
+export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true, refereeLink, onReferee }) {
   if (!knockoutState) return null;
 
   const { pairs, bracket, currentStage } = knockoutState;
@@ -64,7 +67,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
       {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
           <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>
-          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} allowCorrections={allowCorrections} matchFormat={matchFormat}/>
+          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee}/>
         </section>))}
       </div>}
 

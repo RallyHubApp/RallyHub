@@ -93,8 +93,8 @@ export default function PublicTournivalHost(){
     <nav className="flex overflow-x-auto gap-2" aria-label="Host sections">{views.map(([key,label])=>
       <Button key={key} variant={tab===key?'default':'outline'} size="sm" onClick={()=>setTab(key)}>{label}</Button>)}</nav>
     {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
-    {tab==='knockout'&&<TournivalKnockout key={state.revision} tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
-    {tab==='knockout'&&state.knockoutState?.bracket.filter(m=>['Final','3rd'].includes(m.stage)&&!m.result).map(m=><Button key={m.id} className="min-h-12" disabled={!m.actualMatchStartedAt||busy} onClick={()=>setRefereeId(m.id)}>{m.stage==='Final'?'Final':'Bronze playoff'} — Referee Scoring</Button>)}
+    {tab==='knockout'&&<TournivalKnockout key={state.revision} tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
+
     {tab==='timing'&&<TournivalTimingMonitor tournament={event} state={state} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}
