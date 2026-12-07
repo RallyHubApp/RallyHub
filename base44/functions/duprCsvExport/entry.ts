@@ -1,3 +1,4 @@
+import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const SPORT_PICKLEBALL_ID='6aa1246d0401bf144776c3f1';
@@ -119,7 +120,7 @@ async function generateTournival(base44:any,tournamentId:string){
   },'-created_at',5);
   if(!sessions?.length||sessions.length>1)throw new Error('Tournival session unavailable or requires reconciliation.');
   const session=sessions[0];
-  const state=JSON.parse(session.state_json||'{}');
+  const state=await decodeSportState(session.state_json||'{}');
   if(!state.duprEnabled)throw new Error('DUPR reporting is not enabled for this Tournival event.');
   if(String(session.status).toLowerCase()!=='completed'&&state.status!=='Completed')
     throw new Error('DUPR export requires a finalised tournament.');

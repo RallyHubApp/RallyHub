@@ -1,3 +1,4 @@
+import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {playerSport} from './playerSport.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
 const clean=(v:any,max=120)=>String(v??'').trim().slice(0,max);
@@ -57,7 +58,7 @@ Deno.serve(async(req)=>{
   if(sessions?.length>1)return Response.json({error:'Tournament state under reconciliation'},{status:409});
   const raw=sessions?.[0]?.state_json||event.tournival_state;
   let state:any=null;
-  try{state=raw?(typeof raw==='string'?JSON.parse(raw):raw):null}catch{}
+  try{state=raw?await decodeSportState(raw):null}catch{}
   const version=await digest(JSON.stringify([stage,event.updated_date,event.status,registration.updated_date,registration.registration_status,registration.payment_status,registration.checked_in_at,state?.revision||0]));
   if(body.clientVersion===version)return Response.json({success:true,unchanged:true,version});
   const club=(await base44.asServiceRole.entities.Club.filter({

@@ -1,8 +1,9 @@
+import {decodeSportState,encodeSportState} from './sportStorage.ts';
 // Canonical Tournival match projection; never read rehearsal entities.
 export async function tournivalMatches(base44:any,t:any,tenantId:string){
  const rows=await base44.asServiceRole.entities.TournivalSession.filter({tenant_id:tenantId,tournament_id:t.id},'-created_date',2);
  if(rows.length>1)throw Error('Duplicate Tournival sessions');
- let s:any;try{s=rows.length?JSON.parse(rows[0].state_json):typeof t.kotc_state==='string'?JSON.parse(t.kotc_state):t.kotc_state;}catch{throw Error('Invalid Tournival state');}
+ let s:any;try{s=rows.length?await decodeSportState(rows[0].state_json):typeof t.kotc_state==='string'?JSON.parse(t.kotc_state):t.kotc_state;}catch{throw Error('Invalid Tournival state');}
  if(!s||s.rehearsal||s.demo_mode||s.exclude_from_aggregates)return [];
  if(rows.length&&s.status!=='Completed')return [];
  const matches:any[]=[];const seen=new Set<string>();

@@ -1,3 +1,4 @@
+import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {computeLeaderboard} from './ranking.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
 const clean=(v:any,max=120)=>String(v??'').trim().slice(0,max);
@@ -20,7 +21,7 @@ Deno.serve(async(req)=>{
   let state:any;
   try {
    const raw=sessions?.[0]?.state_json??tournament.tournival_state??tournament.kotc_state;
-   state=raw?(typeof raw==='string'?JSON.parse(raw):raw):null;
+   state=raw?await decodeSportState(raw):null;
   }catch {state=null}
   if(!state)return Response.json({error:'Confirmed sporting state is unavailable'},{status:404});
   const revision=Number(state.revision||0);

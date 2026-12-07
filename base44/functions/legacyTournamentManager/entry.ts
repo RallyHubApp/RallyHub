@@ -1,3 +1,4 @@
+import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {knockoutOperation} from './knockoutOperation.ts';
 import {eventContacts} from './eventContacts.ts';
 import {nextPrize,prizePool} from './spotPrize.ts';
@@ -123,7 +124,7 @@ Deno.serve(async (req) => {
       if(rows.length!==1)return Response.json({error:'Expected one saved tournament session'},{status:409});
       const row=rows[0],field=rehearsal?'revision':'state_revision';
       const payload=rehearsal?await decodeRehearsalPayload(row.payload_json):null;
-      const state=rehearsal?payload.state:JSON.parse(row.state_json);
+      const state=rehearsal?payload.state:await decodeSportState(row.state_json);
       try{
         const pool=prizePool(state);
         if(body.prizeAction==='read')return Response.json({pool,draw:state.spotPrize||{excluded:[],winners:[]},revision:row[field]});
@@ -131,7 +132,7 @@ Deno.serve(async (req) => {
         if(Number(body.expectedRevision)!==Number(row[field]))return Response.json({error:'Draw changed; refresh before retrying'},{status:409});
         const draw=nextPrize(state,{action:body.prizeAction,excluded:body.excluded,operationId:clean(body.operationId,120)});
         const next={...state,spotPrize:draw};
-        const data=rehearsal?{payload_json:await encodeRehearsalPayload({...payload,state:next}),revision:row.revision+1}:{state_json:JSON.stringify({...next,revision:row.state_revision+1}),state_revision:row.state_revision+1};
+        const data=rehearsal?{payload_json:await encodeRehearsalPayload({...payload,state:next}),revision:row.revision+1}:{state_json:await encodeSportState({...next,revision:row.state_revision+1}),state_revision:row.state_revision+1};
         const saved=await store.updateMany({id:row.id,[field]:row[field]},{$set:data});
         if(saved.updated!==1)return Response.json({error:'Another host saved first; refresh draw'},{status:409});
         return Response.json({pool,draw,revision:Number(row[field])+1});
@@ -239,8 +240,10 @@ Deno.serve(async (req) => {
          ['Draft','Registration Open'].includes(tournament.status) && stage!=='fixtures')
         return Response.json({error:'Start the event before publishing live or final sections'},{status:409});
       if(body.stageOnly===true){
-        const raw=tournament.tournival_state;
-        const sporting=typeof raw==='string'?JSON.parse(raw):raw;
+        const sportingRows=await base44.asServiceRole.entities.TournivalSession.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id},'-created_at',2);
+        if(sportingRows.length>1) return Response.json({error:'Duplicate sporting sessions'},{status:409});
+        const raw=sportingRows[0]?.state_json||tournament.tournival_state;
+        const sporting=await decodeSportState(raw);
         if(stage!=='registration'&&!sporting?.rounds?.length)return Response.json({error:'Prepare fixtures first'},{status:409});
         if(stage==='live'&&sporting?.drawPreparedAt&&!sporting?.actualStartedAt)return Response.json({error:'Commence competition first'},{status:409});
         if(stage==='knockout'&&!sporting?.knockoutState)return Response.json({error:'Create knockout first'},{status:409});
@@ -282,7 +285,7 @@ Deno.serve(async (req) => {
         tenant_id:tournament.tenant_id
       },'-created_date',500):[];
       return Response.json({success:true,tournament:{
-        ...tournament,tournival_state:session?.state_json||tournament.tournival_state
+        ...tournament,tournival_state:session?.state_json?JSON.stringify(await decodeSportState(session.state_json)):tournament.tournival_state
       },players:(players||[]).filter((p:any)=>playerIds.includes(p.id)).map((p:any)=>({
         id:p.id,full_name:p.full_name,skill_rating:p.skill_rating,avatar_url:p.avatar_url
       }))});
@@ -542,9 +545,11 @@ Deno.serve(async (req) => {
         if(released.updated!==1)console.error('Tournival capacity counter requires reconciliation',tournament.id);
       }
       // Played matches are NEVER redrawn or deleted as a consequence.
-      const raw=tournament.tournival_state;
+      const sportingRows=await base44.asServiceRole.entities.TournivalSession.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id},'-created_at',2);
+        if(sportingRows.length>1) return Response.json({error:'Duplicate sporting sessions'},{status:409});
+        const raw=sportingRows[0]?.state_json||tournament.tournival_state;
       let state:any=null;
-      try{state=typeof raw==='string'?JSON.parse(raw):raw}catch{}
+      try{state=await decodeSportState(raw)}catch{}
       if(!state?.rounds?.length){
         await base44.asServiceRole.entities.Tournament.updateMany({
           id:tournament.id,tenant_id:tournament.tenant_id
@@ -608,7 +613,7 @@ Deno.serve(async (req) => {
       const sessions=await base44.asServiceRole.entities.TournivalSession.filter({
         tournament_id:tournament.id,tenant_id:tournament.tenant_id
       },'-created_at',3);
-      if(sessions.some((x:any)=>{try{return JSON.parse(x.state_json||'{}').rounds?.length>0}catch{return true}}))
+      if((await Promise.all(sessions.map(async(x:any)=>{try{return (await decodeSportState(x.state_json||'{}')).rounds?.length>0}catch{return true}}))).some(Boolean))
         return Response.json({error:'Draw already exists; promotion would change the playing roster'},{status:409});
       const candidates=await base44.asServiceRole.entities.TournivalRegistration.filter({
         tournament_id:tournament.id,tenant_id:tournament.tenant_id,registration_status:'waitlisted'
@@ -1039,14 +1044,14 @@ Deno.serve(async (req) => {
       if(sessions?.length>1)return Response.json({error:'Multiple Tournival sessions; no updates accepted'},{status:409});
       const session=sessions?.[0];
       const currentRaw = session?.state_json || tournament.tournival_state;
-      const current = currentRaw ? (typeof currentRaw === 'string' ? JSON.parse(currentRaw) : currentRaw) : null;
+      const current = currentRaw ? await decodeSportState(currentRaw) : null;
       const expectedRevision = Number(body.expectedRevision);
       const operationId = clean(body.operationId,120);
       if (!Number.isInteger(expectedRevision) || expectedRevision < 0 || !operationId) {
         return Response.json({ error: 'Tournival revision and operation ID required' }, { status: 400 });
       }
       if (current?.lastOperationId === operationId) {
-        if(tournament.tournival_state!==JSON.stringify(current)){
+        if(JSON.stringify(current).length<=15000&&tournament.tournival_state!==JSON.stringify(current)){
           await base44.asServiceRole.entities.Tournament.update(tournament.id,{
             tournival_state:JSON.stringify(current)
           });
@@ -1099,7 +1104,7 @@ Deno.serve(async (req) => {
         const saved=await base44.asServiceRole.entities.TournivalSession.updateMany({
           id:session.id,tenant_id:tournament.tenant_id,state_revision:expectedRevision
         },{$set:{
-          state_json:JSON.stringify(next),state_revision:next.revision,
+          state_json:await encodeSportState(next),state_revision:next.revision,
           last_operation_id:operationId,updated_at:now,
           status:mappedStatus||session.status||'draft'
         }});
@@ -1116,14 +1121,14 @@ Deno.serve(async (req) => {
           match_minutes:next.matchMinutes||18,changeover_minutes:next.changeoverMinutes||3,
           capacity:tournament.max_players||32,registration_fee:tournament.event_fee_amount||0,
           dupr_enabled:!!next.duprEnabled,
-          state_json:JSON.stringify(next),state_revision:next.revision,
+          state_json:await encodeSportState(next),state_revision:next.revision,
           last_operation_id:operationId,created_at:now,updated_at:now
         });
       }
       // Backwards-compatible projection only. TournivalSession is the
       // authoritative sporting record; a failed projection can be repaired.
       await base44.asServiceRole.entities.Tournament.update(tournament.id, {
-        tournival_state: JSON.stringify(next),
+        ...(JSON.stringify(next).length<=15000?{tournival_state:JSON.stringify(next)}:{}),
         ...(additions.length?{player_ids:[...eligibleIds]}:{}),
         ...(mappedStatus === undefined ? {} : { status: mappedStatus }),
       });

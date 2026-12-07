@@ -1,3 +1,4 @@
+import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import { prepareTournivalDuprBatch } from './tournivalMatchAdapter.ts';
 import { handleIndependentDuprUat, submitTournivalUatBatch } from './uatService.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
@@ -47,7 +48,7 @@ Deno.serve(async (req) => {
       if(session.rehearsal===true)return Response.json({error:'Rehearsal cannot be reported to DUPR'},{status:409});
       if(submitting&&tournament.status!=='Completed')return Response.json({error:'Tournament must be completed before DUPR submission'},{status:409});
       let state:any;
-      try{state=JSON.parse(session.state_json||'{}')}catch{
+      try{state=await decodeSportState(session.state_json||'{}')}catch{
         return Response.json({error:'Stored sporting state invalid'},{status:409});
       }
       const players=await base44.asServiceRole.entities.Player.filter({

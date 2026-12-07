@@ -1,3 +1,4 @@
+import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {eventContacts} from './eventContacts.ts';
 import {knockoutOperation} from './knockoutOperation.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
@@ -45,7 +46,7 @@ Deno.serve(async(req)=>{
   if(sessions?.length!==1)return Response.json({error:'Tournival session not ready or requires reconciliation'},{status:409});
   const session=sessions[0];
   if(session.rehearsal)return Response.json({error:'Delegated live host access cannot control rehearsal'},{status:409});
-  const state=JSON.parse(session.state_json||'{}');
+  const state=await decodeSportState(session.state_json||'{}');
   if(action==='get'){
    const ids=Array.isArray(state.playerIds)?state.playerIds:[];
    const players=ids.length?await base44.asServiceRole.entities.Player.filter({
@@ -110,14 +111,14 @@ Deno.serve(async(req)=>{
   const save=await base44.asServiceRole.entities.TournivalSession.updateMany({
    id:session.id,tenant_id:tournament.tenant_id,state_revision:expectedRevision
   },{$set:{
-   state_json:JSON.stringify(next),state_revision:next.revision,last_operation_id:operationId,
+   state_json:await encodeSportState(next),state_revision:next.revision,last_operation_id:operationId,
    updated_at:new Date().toISOString()
   }});
   if(save.updated!==1)return Response.json({
    error:'Host state changed during save; refresh before retrying',revision:expectedRevision
   },{status:409});
   await base44.asServiceRole.entities.Tournament.update(tournament.id,{
-   tournival_state:JSON.stringify(next),
+   ...(JSON.stringify(next).length<=15000?{tournival_state:JSON.stringify(next)}:{}),
    status:next.status==='Group Complete'?'In Progress':tournament.status
   });
   try{
