@@ -10,10 +10,10 @@ import {Button} from '@/components/ui/button';
 import TournivalLiveScoring from '@/components/tournival/TournivalLiveScoring';
 import TournivalTimingMonitor from '@/components/tournival/TournivalTimingMonitor';
 import TournivalAnnouncements from '@/components/tournival/TournivalAnnouncements';
-import {TournivalFooter} from '@/components/tournival/TournivalHall';
+import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import TournivalHall from '@/components/tournival/TournivalHall';
 import TournivalPrintPack from '@/components/tournival/TournivalPrintPack';
-import RallyHubPublicBrand from '@/components/branding/RallyHubPublicBrand';
+
 /**
  * Delegated bearer link. Never asks a host to sign in as Super Admin.
  * Role is restricted by the backend: match scoring, court scheduling, timing
@@ -80,9 +80,8 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
  ];
- return <main className="min-h-screen bg-background text-foreground p-3 sm:p-5">
-  <div className="max-w-5xl mx-auto space-y-4">
-   <RallyHubPublicBrand moduleName="Tournival" pageLabel="Delegated Host"/>{rehearsalId&&<p className="bg-amber-100 text-amber-950 p-2 font-bold">REHEARSAL ONLY — medal scoring</p>}
+ return <BrandedHostFrame tenantId="6a9b7790bc4a8d299938bda9" clubName="Clare Pickleball" title="Christmas Tournival 🎄" subtitle={event.name||"Tournival"} hostName={snapshot?.hostName} activeTab={tab} onTab={setTab} hostTabs={views.map(([key,label])=>({key,label}))}>
+  <div className="space-y-4">{rehearsalId&&<p className="bg-amber-100 text-amber-950 p-2 font-bold">REHEARSAL ONLY — medal scoring</p>}
    <div className="glass rounded-xl p-4">
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
     <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
@@ -93,8 +92,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
    {snapshot&&!rehearsalId&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={{source:'tournival',token}} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
     {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
-    <nav className="flex overflow-x-auto gap-2" aria-label="Host sections">{views.map(([key,label])=>
-      <Button key={key} variant={tab===key?'default':'outline'} size="sm" onClick={()=>setTab(key)}>{label}</Button>)}</nav>
+
     {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
 
@@ -103,7 +101,6 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}
     {tab==='print'&&<TournivalPrintPack state={state} tournament={event} playerMap={playerMap} currentRevision={state.revision}/>}
    </>}
-   <TournivalFooter/>
   </div>
- </main>;
+ </BrandedHostFrame>;
 }
