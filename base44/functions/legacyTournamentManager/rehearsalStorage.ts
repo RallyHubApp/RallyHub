@@ -1,8 +1,8 @@
-export async function encodeRehearsalPayload(payload:any):Promise<string>{
+export async function encodeRehearsalPayload(payload:any, maxLength=15000):Promise<string>{
  const bytes=new TextEncoder().encode(JSON.stringify(payload));
  const compressed=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
  const encoded='gzip:'+btoa(Array.from(compressed,b=>String.fromCharCode(b)).join(''));
- if(encoded.length>15000)throw Error('Compressed rehearsal exceeds safe storage capacity');
+ if(encoded.length>maxLength)throw Error('Compressed tournament payload exceeds safe storage capacity');
  return encoded;
 }
 export async function decodeRehearsalPayload(value:string):Promise<any>{
