@@ -1382,13 +1382,25 @@ Deno.serve(async(req)=>{
           paymentIndex.get(key)!.push(payment);
         }
         const paymentPageComplete=(paymentPage||[]).length<500;
+        // Bulk scoped reads avoid two entity-list calls for every historical session.
+        const [clubBookings,clubAttendance]=await Promise.all([
+          base44.asServiceRole.entities.GuestSessionBooking.filter({tenant_id:tenantId,club_id:clubId},'-registered_at',500),
+          base44.asServiceRole.entities.GuestSessionAttendance.filter({tenant_id:tenantId,club_id:clubId},'-marked_at',500)
+        ]);
+        const groupBySession=(items:any[])=>{
+          const index=new Map<string,any[]>();
+          for(const item of items||[]){const key=String(item.session_link_id);if(!index.has(key))index.set(key,[]);index.get(key)!.push(item);}
+          return index;
+        };
+        const bookingIndexBySession=groupBySession(clubBookings);
+        const attendanceIndexBySession=groupBySession(clubAttendance);
         const sessionDetails=[];
-        for(let offset=0;offset<(sessions||[]).length;offset+=8){
-          const batch=await Promise.all((sessions||[]).slice(offset,offset+8).map(async s=>{
+        for(let offset=0;offset<(sessions||[]).length;offset+=2){
+          const batch=await Promise.all((sessions||[]).slice(offset,offset+2).map(async s=>{
           const [host,bookings,attendanceRows]=await Promise.all([
             Promise.resolve(sessionHostFromSnapshot(s,hostProfile,hostPeople)),
-            base44.asServiceRole.entities.GuestSessionBooking.filter({session_link_id:s.id},'-registered_at',200),
-            base44.asServiceRole.entities.GuestSessionAttendance.filter({session_link_id:s.id,tenant_id:tenantId,club_id:clubId},'-marked_at',250)
+            (clubBookings||[]).length<500?Promise.resolve((bookingIndexBySession.get(String(s.id))||[]).slice(0,200)):base44.asServiceRole.entities.GuestSessionBooking.filter({session_link_id:s.id,tenant_id:tenantId,club_id:clubId},'-registered_at',200),
+            (clubAttendance||[]).length<500?Promise.resolve((attendanceIndexBySession.get(String(s.id))||[]).slice(0,250)):base44.asServiceRole.entities.GuestSessionAttendance.filter({session_link_id:s.id,tenant_id:tenantId,club_id:clubId},'-marked_at',250)
           ]);
           const paymentsByBooking=[];
           for(let paymentOffset=0;paymentOffset<(bookings||[]).length;paymentOffset+=12){

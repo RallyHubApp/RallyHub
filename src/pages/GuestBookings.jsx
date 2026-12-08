@@ -38,6 +38,8 @@ export default function GuestBookings(){
   const [feeAmount,setFeeAmount]=useState('');
   const [notificationEmail,setNotificationEmail]=useState(user?.email||'');
   const [busy,setBusy]=useState('');
+  const [loadSessionHistory,setLoadSessionHistory]=useState(false);
+  const [showSpondSettings,setShowSpondSettings]=useState(false);
   const [expanded,setExpanded]=useState('');
   const [messagePreview,setMessagePreview]=useState(null);
   const [showArchived,setShowArchived]=useState(false);
@@ -88,7 +90,7 @@ export default function GuestBookings(){
       if(res.data?.error)throw new Error(res.data.error);
       return res.data;
     },
-    enabled:isClubAdmin,
+    enabled:isClubAdmin&&loadSessionHistory&&!busy,
   });
 
   const {data:requestData={requests:[]},isLoading:requestsLoading,isError:requestsError,refetch:retryRequests}=useQuery({
@@ -110,16 +112,13 @@ export default function GuestBookings(){
   // Optimistic removal makes decisions visible immediately; the authoritative
   // server list is still refetched after every decision.
   const removePendingRequest=(id)=>{
-    qc.setQueryData(['guest-access-requests'],old=>old?{...old,requests:(old.requests||[]).filter(r=>r.id!==id)}:old);
+    qc.setQueryData(['guest-access-requests',user?.active_tenant_id,user?.active_club_id],old=>old?{...old,requests:(old.requests||[]).filter(r=>r.id!==id)}:old);
     setApprovalSelections(old=>{const next={...old};delete next[id];return next});
   };
   const refreshGuestRequests=async()=>{
-    await Promise.allSettled([
-      qc.invalidateQueries({queryKey:['guest-access-requests']}),
-      qc.invalidateQueries({queryKey:['guest-access-requests','pending-count']}),
-      qc.invalidateQueries({queryKey:['guest-session-admin-list']})
-    ]);
-    await qc.refetchQueries({queryKey:['guest-access-requests'],type:'active'});
+    await qc.invalidateQueries({queryKey:['guest-access-requests',user?.active_tenant_id,user?.active_club_id],exact:true});
+    await qc.invalidateQueries({queryKey:['guest-access-requests','pending-count']});
+    await qc.invalidateQueries({queryKey:['guest-session-admin-list'],refetchType:'none'});
   };
   const pendingRequests=useMemo(()=>[...(requestData.requests||[])].filter(r=>r.status==='pending_approval'),[requestData]);
   const approvedRequests=useMemo(()=>[...(requestData.requests||[])].filter(r=>r.status==='approved'),[requestData]);
@@ -197,7 +196,7 @@ export default function GuestBookings(){
     try{
       const response=await base44.functions.invoke('guestSessionBooking',{action:'attendance_save',sessionId:hostSession.id,bookingId,status});
       if(response.data?.error||response.data?.success!==true)throw Error(response.data?.error||'Attendance was not saved');
-      qc.setQueryData(['guest-session-admin-list'],old=>old?{...old,sessions:(old.sessions||[]).map(session=>session.id!==hostSession.id?session:{...session,bookings:(session.bookings||[]).map(booking=>booking.id===bookingId?{...booking,attendanceStatus:status}:booking)})}:old);
+      qc.setQueryData(['guest-session-admin-list',user?.active_tenant_id,user?.active_club_id],old=>old?{...old,sessions:(old.sessions||[]).map(session=>session.id!==hostSession.id?session:{...session,bookings:(session.bookings||[]).map(booking=>booking.id===bookingId?{...booking,attendanceStatus:status}:booking)})}:old);
       toast.success(status==='attended'?'Marked attended — kept in session history':status==='no_show'?'Marked no-show — payment preserved':status==='cancelled'?'Marked cancelled — review payment or transfer separately':'Attendance reset to unresolved');
       await qc.invalidateQueries({queryKey:['guest-session-admin-list']});
     }catch(e){toast.error(e?.response?.data?.error||e.message||'Could not save attendance')}
@@ -623,7 +622,7 @@ export default function GuestBookings(){
 
   const serviceStates = /** @type {[string,boolean,unknown,()=>Promise<any>][]} */ ([["Session settings",templatesLoading,templatesError,retryTemplates],["Session list",listLoading,listError,retryList],["Guest requests",requestsLoading,requestsError,retryRequests]]);
   if(!isClubAdmin)return <div className="min-h-[50vh] grid place-items-center text-center"><div><ShieldCheck className="mx-auto h-10 w-10 text-muted-foreground/40"/><p className="mt-3 font-semibold">Admin access required</p></div></div>;
-  if(templatesLoading&&listLoading&&requestsLoading)return <div className="mx-auto max-w-3xl p-6 space-y-3" role="status"><h1 className="text-xl font-bold">Session Bookings</h1><p className="text-sm text-muted-foreground">Some booking services are still loading or unavailable. You can retry them individually.</p>{serviceStates.map(([name,loading,failed,retry])=><div key={name} className="flex items-center justify-between gap-3 rounded-lg border p-3"><span>{name}: {failed?'Unavailable':loading?'Loading…':'Ready'}</span>{failed&&<Button type="button" variant="outline" size="sm" onClick={()=>retry()}>Retry</Button>}</div>)}</div>;
+  if(templatesLoading&&requestsLoading)return <div className="mx-auto max-w-3xl p-6 space-y-3" role="status"><h1 className="text-xl font-bold">Session Bookings</h1><p className="text-sm text-muted-foreground">Some booking services are still loading or unavailable. You can retry them individually.</p>{serviceStates.map(([name,loading,failed,retry])=><div key={name} className="flex items-center justify-between gap-3 rounded-lg border p-3"><span>{name}: {failed?'Unavailable':loading?'Loading…':'Ready'}</span>{failed&&<Button type="button" variant="outline" size="sm" onClick={()=>retry()}>Retry</Button>}</div>)}</div>;
 
   return <div className="mx-auto max-w-6xl space-y-6">
     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -637,7 +636,7 @@ export default function GuestBookings(){
     </div>
 
     {(templatesError||listError||requestsError||templatesLoading||listLoading||requestsLoading)&&<div className="rounded-xl border border-amber-500/30 p-3 space-y-2"><p className="font-semibold text-sm">Some booking services are unavailable. Available records are shown below.</p>{serviceStates.filter(([,loading,error])=>loading||error).map(([name,loading,error,retry])=><div key={name} className="flex items-center justify-between gap-3 text-sm"><span>{name}: {loading?'Loading…':'Unavailable'}</span>{error&&<Button type="button" size="sm" variant="outline" onClick={()=>retry()}>Retry</Button>}</div>)}</div>}
-    {user?.role==='admin'&&<EnnisDiamondSpondPilot/>}
+    {user?.role==='admin'&&<div><Button variant="outline" size="sm" onClick={()=>setShowSpondSettings(v=>!v)}>Spond session settings</Button>{showSpondSettings&&<EnnisDiamondSpondPilot/>}</div>}
 
     {!templateData.sumupConfigured&&<div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
       <strong>SumUp is not connected to RallyHub yet.</strong> You can create and test cash/waiver flows now. Doora Barefield and Ennistymon payment links will become live when the SumUp API key and merchant code are added to the backend.
@@ -656,6 +655,7 @@ export default function GuestBookings(){
       <div className="grid gap-3 sm:grid-cols-2">{[['fullName','Full name'],['email','Email address'],['mobile','Mobile number'],['homeClub','Home club'],['duprId','DUPR ID'],['sportingBackgroundNote','Sporting background']].map(([key,title])=><label key={key} className="space-y-1"><span className="text-sm font-medium">{title}</span><Input type={key==='email'?'email':'text'} value={guestDraft[key]||''} onChange={e=>setGuestDraft(prev=>({...prev,[key]:e.target.value}))}/></label>)}</div>
       <div className="flex flex-wrap gap-2"><Button disabled={!!busy} onClick={saveGuestEdit}>{busy==='save-guest-edit'?'Saving…':'Save changes'}</Button><Button variant="outline" disabled={!!busy} onClick={()=>setEditingGuest(null)}>Cancel</Button></div>
     </section>}
+    {!loadSessionHistory&&<Button variant="outline" onClick={()=>setLoadSessionHistory(true)}>Load session bookings, attendance & history</Button>}
     <GuestAttendanceFollowup sessions={sessions}/>
 
     <section className="glass rounded-2xl p-5 sm:p-6 space-y-4">
