@@ -3,7 +3,7 @@ const fixtures=JSON.parse(fs.readFileSync(new URL('./fixtures-v7.json',import.me
 const rng=seed=>()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
 const team=(a,b)=>.65*(a+b)/2+.35*Math.min(a,b);
 const game=(a,b,rnd)=>{let p=1/(1+Math.exp(-4*(a-b))),x=0,y=0;while(x<11&&y<11){if(rnd()<p)x++;else y++;}return [x,y];};
-const weights=[[.6,.3,.1],[.5,.35,.15],[.4,.45,.15]];
+const weights=[[.75,.15,.1],[.6,.3,.1],[.5,.35,.15],[.4,.45,.15],[.25,.6,.15],[.45,.45,.1]];
 for(const n of [20,24])for(const noise of [.24,.65,1.1]) {
 const sums=weights.map(()=>({qfHeavy:0,finalHeavy:0,finalTrue:0,topFinal:0,topQualified:0,fallback:0}));const runs=120;
 for(let t=0;t<runs;t++){
