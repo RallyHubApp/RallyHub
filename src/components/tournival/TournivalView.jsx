@@ -1,3 +1,4 @@
+import {nextPlayerStage} from '@/lib/tournivalPlayerProgress';
 import TournivalKnockoutDraft from './TournivalKnockoutDraft';
 import {buildKnockoutState,knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
 import TournivalDrawEditor from './TournivalDrawEditor';
@@ -363,7 +364,10 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const savingRef=useRef(false);
   const saveState = async (newState, {correctionReason=''} = {}) => {
+    const currentPlayerStage=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
+    const nextStage=nextPlayerStage(currentPlayerStage,state,newState);
     if(duprDisabled)newState={...newState,duprEnabled:false};
+    if(rehearsal&&nextStage)newState={...newState,playerPublicationStage:nextStage};
     if(rehearsal){
       if(!newState.rounds?.length){
         const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
@@ -385,6 +389,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       correctionReason, tournival_state: JSON.stringify(newState), status: tournamentStatus,
     });
     if (response?.data?.error) throw new Error(response.data.error);
+    if(nextStage){
+      void base44.functions.invoke('legacyTournamentManager',{action:'set_tournival_player_publishing',tournamentId:tournament.id,stage:nextStage,stageOnly:true,confirmPublication:true}).then(async publication=>{
+        if(!publication?.data?.success)throw Error('Player link update failed');
+        await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+      }).catch(()=>toast.info('Tournament saved. Use Next host action to update player links.'));
+    }
     if(response?.data?.resultsNoticePending){
       void base44.functions.invoke('legacyTournamentManager',{action:'tournival_results_notice',tournamentId:tournament.id}).then(r=>{if(!r?.data?.success)toast.info('Results saved; review results emails in Communications Centre');}).catch(()=>toast.info('Results saved; review results emails in Communications Centre'));
     }
