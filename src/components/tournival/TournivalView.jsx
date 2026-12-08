@@ -6,7 +6,7 @@ import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
-import {reviewQualification} from '@/lib/tournivalQualificationReview';
+import {reviewQualification,effectiveSeedOrder,resolveQualificationTies} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo, useRef } from 'react';
@@ -481,13 +481,13 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     }
   };
 
-  const handleCreateKnockout = async () => {
+  const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);
     if(review.errors.length){toast.error(review.errors.join("; "));return;}
-    const leaderboard = computeLeaderboard(state.playerIds, state.rounds, state.results, playerMap,state.seedOrder||state.playerIds);
-    const qualified=leaderboard.filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id)).slice(0,Math.max(4,Number(state.knockoutPairs||8)*2));
-    const pairs = createKnockoutPairs(qualified, state.seedOrder || state.playerIds);
+    const resolved=resolveQualificationTies(review,preferences);
+    const qualified=resolved.ranked.slice(0,review.limit);
+    const pairs = createKnockoutPairs(qualified, effectiveSeedOrder(state));
     const bracketMatchups = createKnockoutBracket(pairs);
 
     const bracket = bracketMatchups.map((m, i) => ({
@@ -499,7 +499,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       result: null,
     }));
 
-    const knockoutState = { pairs, bracket, currentStage: bracket[0]?.stage || 'Final' };
+    const knockoutState = { pairs, bracket, ...(resolved.overrides.length?{tieOverrides:resolved.overrides}:{}), currentStage: bracket[0]?.stage || 'Final' };
     await saveState({ ...state, knockoutState });
     toast.success('Cup matches created!');
     setActiveTab('knockout');

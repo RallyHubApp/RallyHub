@@ -9,8 +9,10 @@ const medals = ['🥇', '🥈', '🥉'];
 
 export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, isAdmin, groupStageComplete, qualificationReview }) {
   const [reviewed,setReviewed]=React.useState(null);
+  const [preferences,setPreferences]=React.useState({});
   const [saving,setSaving]=React.useState(false);
   const signature=JSON.stringify(leaderboard);
+  React.useEffect(()=>setPreferences({}),[signature]);
   return (
     <div className="space-y-4">
       {/* Header card */}
@@ -21,7 +23,7 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
           </div>
           <div>
             <p className="text-sm font-bold text-foreground">Live Standings</p>
-            <p className="text-xs text-muted-foreground">Points → Difference → Points For</p>
+            <p className="text-xs text-muted-foreground">Points → Difference → Points For → Seed</p>
           </div>
         </div>
       </div>
@@ -76,11 +78,12 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
 
       {/* Create knockout */}
       {isAdmin && groupStageComplete && qualificationReview && <div className="glass rounded-xl p-4 space-y-3"><p className="font-bold">Qualification complete — {qualificationReview.completed}/{qualificationReview.total} matches</p><Button variant="outline" onClick={()=>setReviewed(signature)}>Validate qualification results</Button>{reviewed===signature&&<div role="status"><p>{qualificationReview.errors.length?qualificationReview.errors.join("; "):"Scores and match counts validated. Review the top "+qualificationReview.limit+" players."}</p>{qualificationReview.ties.length>0&&<p className={qualificationReview.errors.length?"text-amber-600":"text-green-700"}>{qualificationReview.errors.length?"Ranking ties require review.":"Ranking ties automatically resolved."} {qualificationReview.ties.map(t=>t.names.join(" / ")+" (positions "+t.from+"–"+t.to+")"+(t.cutoff?" — qualification cutoff":"")).join("; ")}</p>}</div>}</div>}
+      {isAdmin && groupStageComplete && qualificationReview?.ties.map(t=><div key={t.ids.join('|')} className="glass rounded-xl p-3 space-y-2"><p className="font-semibold">Tied positions {t.from}–{t.to}{t.cutoff?' — qualification cutoff':''}</p><label className="text-sm">Optional host preference<select className="block w-full min-h-12 border rounded bg-background" value={preferences[t.ids.join('|')]||''} onChange={e=>setPreferences(p=>({...p,[t.ids.join('|')]:e.target.value}))}><option value="">Automatic — {t.names[0]} first</option>{t.ids.map((id,i)=><option key={id} value={id}>{t.names[i]} first</option>)}</select></label></div>)}
       {isAdmin && groupStageComplete && qualificationReview && !qualificationReview.errors.length && (
         <Button
           className="w-full bg-primary text-primary-foreground hover:bg-primary/90 gap-2 h-12"
           disabled={saving}
-          onClick={async()=>{setSaving(true);try{await onCreateKnockout();}finally{setSaving(false);}}}
+          onClick={async()=>{setSaving(true);try{await onCreateKnockout(preferences);}finally{setSaving(false);}}}
         >
           <Trophy className="w-4 h-4" /> Confirm & Generate Knockout Draw
           <ChevronRight className="w-4 h-4" />
