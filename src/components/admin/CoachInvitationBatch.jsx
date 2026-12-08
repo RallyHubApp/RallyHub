@@ -40,7 +40,7 @@ export default function CoachInvitationBatch(){
     refetchOnWindowFocus:false,
     refetchOnMount:false,
     retry:(failures,error)=>failures<3 && (error?.response?.status===429 || /Rate limit exceeded|DIRECTORY_RATE_LIMIT|status code 429/i.test(error?.message||'')),
-    retryDelay:attempt=>Math.min(10_000*(attempt+1),25_000),
+    retryDelay:attempt=>60_000+Math.min(10_000*attempt,25_000),
   });
   const coaches=data?.candidates||[];
   const ready=coaches.filter(c=>c.inviteStatus==='ready' && !results[c.slug]?.sent);

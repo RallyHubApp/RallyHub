@@ -10,8 +10,12 @@ test('capability probe uses server side directory policy',()=>{
 });
 test('frontend never uses generic admin flag for directory queries',()=>{
  assert.match(code,/const canAccessDirectoryAdmin = canAccessAdmin && directoryCapability === true/);
- assert.match(code,/enabled: canAccessDirectoryAdmin,\s*staleTime: 0/);
- assert.match(code,/enabled: canAccessDirectoryAdmin && \['directory-command', 'directory-crm', 'directory-players'\]\.includes\(activeAdminTab\)/);
+ const block=key=>code.slice(code.indexOf("queryKey: ['"+key+"']"),code.indexOf('\n  });',code.indexOf("queryKey: ['"+key+"']"))+3);
+ const verification=block('directory-verification');
+ assert.match(verification,/enabled: canAccessDirectoryAdmin && \['directory-command','directory-crm','directory','directory-contacts','directory-analytics','directory-campaigns','directory-governance'\]\.includes\(activeAdminTab\)/);
+ assert.match(verification,/staleTime: 5 \* 60_000/);
+ assert.match(verification,/refetchOnWindowFocus: false/);
+ assert.match(block('directory-player-network'),/enabled: canAccessDirectoryAdmin && activeAdminTab === 'directory-players'/);
 });
 test('admin tabs are hidden unless capability is permitted',()=>{
  assert.match(code,/\{canAccessDirectoryAdmin && <Button[^>]+onClick=\{\(\)=>setSearchParams\(\{tab:'directory-command'\}\)\}/);
