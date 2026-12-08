@@ -3,11 +3,11 @@ import {validateTournivalScore} from './tournivalEngine.js';
 export function applyMatchCommand(state,command){
  const matches=state.matches||[],m=matches.find(x=>x.id===command.matchId);
  if(!m)throw Error('Match no longer exists');
- if(command.kind==='score'&&m.operationKey===command.operationId)return state;
+ if(command.operationId&&((command.kind==='score'&&m.operationKey===command.operationId)||(command.kind==='start'&&m.startOperationId===command.operationId)))return state;
  if(m.revision!==command.matchRevision)throw Error('This match changed; review its confirmed state');
  if(state.drawPreparedAt&&!state.actualStartedAt)throw Error('Waiting for competition commencement');
  if(state.knockoutState||m.status!=='playing')throw Error('Match is not active');
- if(command.kind==='start')return {...state,matches:startTournivalMatch(matches,m.id)};
+ if(command.kind==='start'){const started=startTournivalMatch(matches,m.id);if(started===matches)return state;return {...state,matches:started.map(x=>x.id===m.id?{...x,startOperationId:command.operationId}:x)};}
  if(command.kind!=='score')throw Error('Unknown match command');
  if(m.calledAt!=null&&m.actualMatchStartedAt==null)throw Error('Start match first');
  const saved=recordTournivalResult(matches,{matchId:m.id,expectedRevision:m.revision,idempotencyKey:command.operationId,scoreA:command.scoreA,scoreB:command.scoreB,matchFormat:state.matchFormat},validateTournivalScore);
