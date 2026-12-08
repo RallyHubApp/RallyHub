@@ -180,8 +180,8 @@ Deno.serve(async (req) => {
         const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
         if(!state?.rehearsal)return Response.json({error:'Rehearsal state required'},{status:409});
         const m=state.knockoutState?.bracket.find((x:any)=>x.id===body.matchId);
-        if(!m||!['QF','SF','Final','3rd'].includes(m.stage)||!['start','result','claim','point','minus','undo','confirm','release'].includes(body.kind))return Response.json({error:'Medal match operation required'},{status:400});
-        if(body.kind==='result'){const f=/^first_(11|15|21)_by([12])$/.exec(m.matchFormat||state.knockoutMatchFormat||state.matchFormat);const a=Number(body.scoreA),b=Number(body.scoreB);if(!f||Math.max(a,b)<Number(f[1])||Math.abs(a-b)<Number(f[2]))return Response.json({error:'Invalid winning score'},{status:400});}
+        if(!m||!['QF','SF','Final','3rd'].includes(m.stage)||!['start','result','claim','point','minus','undo','confirm','release'].includes(body.kind))return Response.json({error:'Knockout match operation required'},{status:400});
+
         try{
           const operationId=clean(body.operationId,120);
           if(operationId&&state.refereeOperations?.includes(operationId))return Response.json({success:true,duplicate:true,state});

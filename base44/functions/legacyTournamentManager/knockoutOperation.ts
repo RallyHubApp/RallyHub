@@ -4,7 +4,7 @@ export function knockoutOperation(state:any,body:any,actor:string){
  if(!m||m.result||!(m.stage===k.currentStage||(k.currentStage==='Final'&&m.stage==='3rd')))throw Error('Match not available');
  const now=Date.now();
  let format=m.matchFormat||state.knockoutMatchFormat||state.matchFormat||'first_11_by1';
- const winning=(a:number,b:number)=>{const f=/^first_(11|15|21)_by([12])$/.exec(format);if(!f)return false;const hi=Math.max(a,b),lo=Math.min(a,b),target=Number(f[1]),margin=Number(f[2]);return hi>=target&&hi-lo>=margin;};
+ const winning=(a:number,b:number)=>{const f=/^first_(11|15|21)_by([12])$/.exec(format);if(!f)return false;const hi=Math.max(a,b),lo=Math.min(a,b),target=Number(f[1]),margin=Number(f[2]);return margin===1?hi===target&&lo<target:hi>=target&&hi-lo>=2&&(hi===target||hi-lo===2);};
  if(body.kind==='start'){
  const court=Number(body.court);if(!Number.isInteger(court)||court<1||court>state.numCourts||m.actualMatchStartedAt||bracket.some((x:any)=>x.id!==m.id&&!x.result&&x.court===court&&x.actualMatchStartedAt))throw Error('Court unavailable');
  m.court=court;m.actualMatchStartedAt=now;
@@ -29,7 +29,7 @@ export function knockoutOperation(state:any,body:any,actor:string){
  if(m.refereeScore?.actor||m.refereeScore?.history?.length)throw Error('Confirm referee score or undo points before manual entry');
 
  if(!m.actualMatchStartedAt)throw Error('Start match first');
- const a=Number(body.scoreA),b=Number(body.scoreB);if(!Number.isInteger(a)||!Number.isInteger(b)||Math.min(a,b)<0||a===b)throw Error('Invalid score');
+ const a=Number(body.scoreA),b=Number(body.scoreB);if(body.scoreA==null||body.scoreB==null||body.scoreA===''||body.scoreB===''||!Number.isInteger(a)||!Number.isInteger(b)||Math.min(a,b)<0||a===b||(!format.startsWith('timed_')&&!winning(a,b)))throw Error('Invalid score for match format');
  m.result={scoreA:a,scoreB:b,winner:a>b?'A':'B'};m.finishedAt=now;
  }else throw Error('Unknown knockout operation');
  let stage=k.currentStage;
