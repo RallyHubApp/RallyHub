@@ -133,7 +133,7 @@ Deno.serve(async (req) => {
         if(body.prizeAction==='draw'&&body.operationId&&state.spotPrize?.winners?.some((w:any)=>w.operationId===body.operationId))return Response.json({pool,draw:state.spotPrize,revision:row[field],duplicate:true});
         if(Number(body.expectedRevision)!==Number(row[field]))return Response.json({error:'Draw changed; refresh before retrying'},{status:409});
         const draw=nextPrize(state,{action:body.prizeAction,excluded:body.excluded,operationId:clean(body.operationId,120)});
-        const next={...state,spotPrize:draw};
+        const next={...state,spotPrize:draw,revision:Number(state.revision||0)+1};
         const data=rehearsal?{payload_json:await encodeRehearsalPayload({...payload,state:next}),revision:row.revision+1}:{state_json:await encodeSportState({...next,revision:row.state_revision+1}),state_revision:row.state_revision+1};
         const saved=await store.updateMany({id:row.id,[field]:row[field]},{$set:data});
         if(saved.updated!==1)return Response.json({error:'Another host saved first; refresh draw'},{status:409});
