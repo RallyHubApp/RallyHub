@@ -1,0 +1,81 @@
+{
+  "run_id": "RH-20261208-THURSDAY-TOURNIVAL",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "risk_gate_result": {
+    "minimum_required_depth": "RC",
+    "actual_depth": "RC"
+  },
+  "target_build": {
+    "commit_hash": "b7ebc747572e31fdecaedfb9a7e0b94abfdcd80d",
+    "restore_checkpoint": "6b181f8e276eda7bf2bc6dd0"
+  },
+  "test_cases": [
+    {
+      "test_id": "draw",
+      "title": "Desktop and phone qualification and knockout previews; both tested retry after failed lock",
+      "status": "PASS",
+      "evidence": [
+        "Playwright draw editors 390/1280 px: 2 passed; 760 reversible round-local qualification swaps"
+      ]
+    },
+    {
+      "test_id": "journey",
+      "title": "Actual saved Thursday seed order in isolated browser harness; simulated scores and network blocked",
+      "status": "PASS",
+      "evidence": [
+        "Playwright Thursday 390/1280 px: 2 passed; 20 qualification and 8 knockout scores, podium and live/knockout/results stages"
+      ]
+    },
+    {
+      "test_id": "sporting",
+      "title": "V7 qualification, approved 24-player template and fallback preserved",
+      "status": "PASS",
+      "evidence": [
+        "Four distinct partners each; 96 seeded knockout suggestions passed; three domain tests including four-quarter-final seed separation"
+      ]
+    },
+    {
+      "test_id": "recovery",
+      "title": "No silent data loss on retry or tied results",
+      "status": "PASS",
+      "evidence": [
+        "ThursdayJourneyGate, ConcurrentCommandGate (12 conflicts recovered), SaveRecoveryGate (16 cases), TieOverrideGate (8 cases) passed"
+      ]
+    },
+    {
+      "test_id": "backend",
+      "title": "Existing guarded Base44 backend, no schema, auth or record changes",
+      "status": "PASS",
+      "evidence": [
+        "npm run test:tournival-backend-preflight (read-only) passed; player-stage publication gates passed"
+      ]
+    },
+    {
+      "test_id": "build",
+      "title": "Full production build and baseline regression",
+      "status": "PASS",
+      "evidence": [
+        "npm run build passed; git diff only Tournival/UI and test files, no 24-player engine or directory source delta"
+      ]
+    }
+  ],
+  "persistence_proof": {
+    "tested_edits_present_in_persisted_source": true,
+    "commit_hash_verified": true
+  },
+  "deployment_proof": {
+    "publish_claimed": false
+  },
+  "release_gate": {
+    "unresolved_P0": 0,
+    "unresolved_P1": 0,
+    "unresolved_security_or_tenant_isolation_failure": false,
+    "required_layers_complete": true,
+    "ready_to_publish": true
+  },
+  "final_verdict": "Pre-deploy gates passed; yellow acceptance remains before match-day sign-off.",
+  "final_release_state": "Candidate tested. Actual Thursday seed order used in isolated browser tests with simulated scores; no production data written."
+}
