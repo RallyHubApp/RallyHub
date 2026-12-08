@@ -1,6 +1,6 @@
 import {Trophy,CheckCircle} from 'lucide-react';
 import TournivalMatchClock from './TournivalMatchClock';
-import React,{useRef,useState,useEffect} from 'react';
+import React,{useRef,useState,useEffect,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {validateTournivalScore} from '@/lib/tournivalEngine';
@@ -22,6 +22,8 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const [editing,setEditing]=useState(null);
  const [delayedPlayer,setDelayedPlayer]=useState('');
  const [openingMatch,setOpeningMatch]=useState('');
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
@@ -99,6 +101,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
   </details>}
   {isAdmin&&!state.knockoutState&&<details className="rounded-xl border p-3 space-y-3"><summary className="font-semibold">Move or swap whole matches</summary><select aria-label="Match to move" className="w-full border rounded p-3 bg-background" value={openingMatch} onChange={e=>setOpeningMatch(e.target.value)}><option value="">Select waiting or unstarted match</option>{matches.filter(m=>m.status!=='completed'&&m.actualMatchStartedAt==null).map(m=><option key={m.id} value={m.id}>R{m.round} M{m.order+1} · {label(m.teamA)} v {label(m.teamB)}</option>)}</select><div className="grid grid-cols-2 gap-2">{Array.from({length:courtLimit},(_,i)=>i+1).map(court=><Button key={court} className="min-h-12" variant="outline" disabled={busy||!openingMatch||active.some(m=>m.court===court&&m.actualMatchStartedAt!=null)} onClick={()=>apply(()=>moveUnstartedMatch(state,openingMatch,court))}>Move to court {court}</Button>)}</div><p className="text-xs">Rest may be overridden by the host. Started matches and player clashes remain protected.</p></details>}
   {isAdmin&&!state.knockoutState&&<div className="rounded-lg border p-3 space-y-2"><label className="block font-semibold">Player recovery interval <select className="ml-2 border rounded p-2 bg-background" value={state.restMinutes||0} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n} min</option>)}</select></label><p className="text-xs">Automatic allocation respects recovery. Use Move or swap whole matches to override when players are ready.</p>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><p key={id} className="text-sm">{playerMap[id]||id} · {Math.ceil((until-now)/1000)}s recovery</p>)}</div>}
+  {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes||0} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
