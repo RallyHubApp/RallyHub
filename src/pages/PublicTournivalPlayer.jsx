@@ -38,7 +38,7 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
      if(!mounted)return;
      if(next.error)throw Error(next.error);
      if(!next.unchanged){setData(next);version.current=next.version||null;}failures=0;setError('');setLoading(false);
-     timeout=setTimeout(load,(document.hidden?90000:5000)+Math.floor(Math.random()*1000));
+     timeout=setTimeout(load,(document.hidden?120000:next.stage==='results'?60000:15000)+Math.floor(Math.random()*3000));
     }catch(e){
      if(!mounted)return;
      setError(/429|rate.limit/i.test(e?.message||'')?'Connection busy — retrying automatically':e?.message||'Cannot retrieve player information');setLoading(false);

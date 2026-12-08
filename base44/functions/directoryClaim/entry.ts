@@ -1147,7 +1147,7 @@ Deno.serve(async (req) => {
         normaliseName(x.name) === normaliseName(clubName) &&
         normaliseName(x.county || '') === normaliseName(county)
       ) : null;
-      const dynamicRows = await base44.asServiceRole.entities.DirectoryListingRecord.filter({ status: 'active' }, '-published_at', 500);
+      const dynamicRows = await base44.asServiceRole.entities.DirectoryListingRecord.filter(listingType === 'club' ? { status: 'active' } : { status: 'active', listing_type: listingType }, '-published_at', 500);
       const dynamicDuplicate = (dynamicRows || []).find(x =>
         normaliseName(x.name) === normaliseName(clubName) &&
         String(x.listing_type || 'club') === listingType &&
@@ -2533,7 +2533,7 @@ Deno.serve(async (req) => {
     // Give read-only screens a recoverable status; never auto-retry send actions.
     const detail=String(error?.message||'');
     if (/rate limit exceeded|too many requests|entity_list allows/i.test(detail)) {
-      return Response.json({error:'Directory data is temporarily busy. Please retry after a short interval.',code:'DIRECTORY_RATE_LIMIT',retryAfterSeconds:5},{status:429,headers:{'Retry-After':'5'}});
+      return Response.json({error:'Directory data is temporarily busy. Please retry after a short interval.',code:'DIRECTORY_RATE_LIMIT',retryAfterSeconds:60},{status:429,headers:{'Retry-After':'60'}});
     }
     return Response.json({ error: 'Directory request failed. Please refresh or contact support.', code:'DIRECTORY_ERROR' }, { status: 500 });
   }

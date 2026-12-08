@@ -117,7 +117,7 @@ export default function AddDirectoryClub() {
         setRequest(res.data?.request || null);
       })
       .catch(err => {
-        if (active) setError(err.message || 'Could not load your directory request status.');
+        if (active) setError(err?.response?.data?.error || (Number(err?.response?.status) === 429 ? 'Could not check your existing request yet. Please wait one minute and refresh before submitting.' : err.message || 'Could not load your directory request status.'));
       })
       .finally(() => { if (active) setLoadingStatus(false); });
     return () => { active = false; };
@@ -145,9 +145,9 @@ export default function AddDirectoryClub() {
   const formCategories = useMemo(() => categories.filter(item => item.active !== false && item.showListingForm !== false).sort((a,b)=>(a.sortOrder||100)-(b.sortOrder||100)), [categories]);
 
   const exactExisting = useMemo(() => {
-    if (!clubListing || !clubName.trim() || !county) return null;
-    return knownClubs.find(club => (club.listingType || 'club') === 'club' && normalise(club.name) === normalise(clubName) && normalise(club.county) === normalise(county)) || null;
-  }, [clubListing, clubName, county, knownClubs]);
+    if (!clubName.trim() || (selectedCategory?.locationMode === 'county' && !county)) return null;
+    return knownClubs.find(club => (club.listingType || 'club') === listingType && normalise(club.name) === normalise(clubName) && (selectedCategory?.locationMode !== 'county' || normalise(club.county) === normalise(county))) || null;
+  }, [listingType, selectedCategory?.locationMode, clubName, county, knownClubs]);
 
   const submit = async event => {
     event.preventDefault();
@@ -218,7 +218,7 @@ export default function AddDirectoryClub() {
       }
       setRequest(res.data?.request || { status: 'pending', club_name: clubName, county, town });
     } catch (err) {
-      setError(err.message || 'Could not submit this listing for the directory.');
+      setError(err?.response?.data?.error || (Number(err?.response?.status) === 429 ? 'Directory temporarily busy. Your details are retained. Wait at least one minute, then check whether your listing already exists before submitting again.' : err.message || 'Could not submit this listing for the directory.'));
     } finally {
       setSubmitting(false);
     }
@@ -250,7 +250,7 @@ export default function AddDirectoryClub() {
               <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0"><Search className="w-5 h-5 text-primary" /></div>
               <div className="flex-1">
                 <h1 className="text-2xl sm:text-3xl font-black">Add or update your club or listing</h1>
-                <p className="mt-2 text-sm text-muted-foreground">Clubs and places to play are RallyHub's primary Directory experience. If your club is already listed, open it and choose <strong className="text-foreground">Update this club</strong>. Otherwise continue below to add a club, coach, event organiser, holiday, supplier or other approved pickleball listing.</p>
+                <p className="mt-2 text-sm text-muted-foreground">Clubs and places to play are RallyHub's primary Directory experience. If your club is already listed, open it and choose <strong className="text-foreground">Update / claim the listing</strong>. Otherwise continue below to add a club, coach, event organiser, holiday, supplier or other approved pickleball listing.</p>
                 <Label htmlFor="existingClubSearch" className="sr-only">Find your club</Label>
                 <div className="relative mt-4">
                   <Search className="absolute left-3 top-3.5 w-4 h-4 text-muted-foreground" />
@@ -363,8 +363,8 @@ export default function AddDirectoryClub() {
 
                 {exactExisting && (
                   <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm">
-                    <p className="font-semibold text-foreground">We found this club already.</p>
-                    <p className="text-muted-foreground mt-1">Open the existing listing instead of creating another one. From there, choose <strong className="text-foreground">Update this club</strong>.</p>
+                    <p className="font-semibold text-foreground">We found this listing already.</p>
+                    <p className="text-muted-foreground mt-1">Open the existing listing instead of creating another one. From there, choose <strong className="text-foreground">Update / claim the listing</strong>.</p>
                     <Link to={`/directory/${exactExisting.slug}`} className="inline-flex mt-3 font-semibold text-primary hover:underline">Open {exactExisting.name}</Link>
                   </div>
                 )}
@@ -426,7 +426,7 @@ export default function AddDirectoryClub() {
             </div>
             <div className="glass rounded-2xl p-5">
               <div className="flex items-center gap-2"><Building2 className="w-4 h-4 text-primary" /><h2 className="font-bold">Already listed?</h2></div>
-              <p className="text-sm text-muted-foreground mt-3">Use the search above to open the existing club profile, then choose <strong className="text-foreground">Update this club</strong>. RallyHub will verify your connection before giving editing access.</p>
+              <p className="text-sm text-muted-foreground mt-3">Use the search above to open the existing club profile, then choose <strong className="text-foreground">Update / claim the listing</strong>. RallyHub will verify your connection before giving editing access.</p>
               <Link to="/directory" className="inline-flex mt-3 text-sm font-semibold text-primary hover:underline">Browse the club directory</Link>
             </div>
           </aside>
