@@ -22,8 +22,6 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const [editing,setEditing]=useState(null);
  const [delayedPlayer,setDelayedPlayer]=useState('');
  const [openingMatch,setOpeningMatch]=useState('');
- const [now,setNow]=useState(Date.now);
- useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
