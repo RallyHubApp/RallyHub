@@ -42,8 +42,8 @@ export function validateTournivalStateTransition(current:any,next:any,{
   if(result.winner!==(a>b?'A':'B'))return false;
   if(matchFormat.startsWith('timed_'))return true;
   const winner=Math.max(a,b),loser=Math.min(a,b);
-  if(matchFormat==='first_11_by1')return winner===11&&loser<=10;
-  if(matchFormat==='first_11_by2')return winner>=11&&winner-loser>=2&&(winner===11||winner-loser===2);
+  const rule=/^first_(11|15|21)_by([12])$/.exec(matchFormat);
+  if(rule){const target=Number(rule[1]),margin=Number(rule[2]);return margin===1?winner===target&&loser<target:winner>=target&&winner-loser>=2&&(winner===target||winner-loser===2);}
   return false;
  }
  const fixtures=new Map<string,any>();
@@ -133,14 +133,26 @@ export function validateTournivalStateTransition(current:any,next:any,{
   }
  }
  const snapshot=next.knockoutState?.bracket||[];
+ const knockoutIds=new Set(),knockoutCourts=new Set();
  for(const match of snapshot){
-  if(match.result&&!validScore(match.result,String(next.knockoutMatchFormat||format)))
+  if(!match.id||knockoutIds.has(match.id))return fail('Duplicate knockout match identity.');
+  knockoutIds.add(match.id);
+  if(match.actualMatchStartedAt!=null&&!match.result){
+   if(!Number.isInteger(match.court)||match.court<1||match.court>next.numCourts||knockoutCourts.has(match.court))return fail('Knockout court collision.');
+   knockoutCourts.add(match.court);
+  }
+ }
+ if(next.status==='Completed'&&snapshot.some((m:any)=>!m.result))return fail('Complete every knockout match before finalising.');
+ for(const match of snapshot){
+  if(match.result&&!validScore(match.result,String(match.matchFormat||next.knockoutMatchFormat||format)))
    return fail('Invalid knockout result.');
  }
  if(current?.knockoutState?.bracket?.length){
   const priorById=new Map(current.knockoutState.bracket.map((m:any)=>[m.id,m]));
+  for(const old of current.knockoutState.bracket)if(!knockoutIds.has(old.id))return fail('Existing knockout match cannot be removed.');
   for(const match of snapshot){
    const prior:any=priorById.get(match.id);
+   if(prior?.actualMatchStartedAt!=null&&(prior.actualMatchStartedAt!==match.actualMatchStartedAt||prior.court!==match.court))return fail('Started knockout match cannot be moved or restarted.');
    if(prior?.result&&JSON.stringify(prior.result)!==JSON.stringify(match.result)
       &&String(correctionReason).trim().length<6)return fail('Knockout correction requires an audit reason.');
   }
