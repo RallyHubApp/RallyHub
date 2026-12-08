@@ -256,14 +256,14 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     const next={...checks,[id]:{status,notes,at:new Date().toISOString()}};
     try{const current=recordRef.current?JSON.parse(recordRef.current.payload_json):{rows,state:resume?.state||null};await persist({...current,checks:next},'acceptance:'+id);setChecks(next);setNotes('')}catch(e){setDiagnosticError(e?.message||'Checkpoint save failed')}
   };
-  const persist=async(payload,kind='state')=>{
+  const persist=async(payload,kind='state',correctionReason='')=>{
     payload={checks,...payload};
     if(writeRef.current)throw Error('Rehearsal save in progress');
     writeRef.current=true;setRehearsalSaving(true);setDiagnosticError('');
     try{
       const latest=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});
       if(latest.data?.record){const current=JSON.parse(latest.data.record.payload_json);if(Number(current.state?.revision||0)>Number(payload.state?.revision||0))throw Error('Rehearsal changed; reopen before saving');recordRef.current=latest.data.record;}
-      const response=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_save',tournamentId:props.tournament.id,expectedRevision:recordRef.current?.revision||0,operationId:crypto.randomUUID(),kind,payload});
+      const response=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_save',tournamentId:props.tournament.id,expectedRevision:recordRef.current?.revision||0,operationId:crypto.randomUUID(),kind,payload,correctionReason});
       if(response.data?.error||!response.data?.record)throw Error(response.data?.error||'Rehearsal save failed');
       recordRef.current=response.data.record;
       sessionStorage.setItem(progressKey,JSON.stringify(payload));
@@ -312,7 +312,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       </div>)}
       <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={async()=>{try{await persist({rows,state:null},'roster');setStarted(true)}catch{}}}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal resumeState={resume?.state||null} onRehearsalProgress={state=>persist({rows,state})}/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal resumeState={resume?.state||null} onRehearsalProgress={(state,options)=>persist({rows,state},'state',options?.correctionReason)}/>}
   </div>;
 }
 function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress }) {
@@ -369,7 +369,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
         localStorage.setItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId,JSON.stringify({numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}));
       }
-      const next={...newState,...(correctionReason?{scoreCorrections:[...(state?.scoreCorrections||[]),{reason:correctionReason,at:new Date().toISOString()}]}:{}),rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};await onRehearsalProgress?.(next);setLocalState(next);return;}
+      const next={...newState,...(correctionReason?{scoreCorrections:[...(state?.scoreCorrections||[]),{reason:correctionReason,at:new Date().toISOString()}]}:{}),rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};await onRehearsalProgress?.(next,{correctionReason});setLocalState(next);return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
     const tournamentStatus = newState.status === 'Completed'
       ? 'Completed'
