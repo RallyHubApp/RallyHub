@@ -1,3 +1,5 @@
+import TournivalKnockoutDraft from './TournivalKnockoutDraft';
+import {buildKnockoutState,knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
 import TournivalDrawEditor from './TournivalDrawEditor';
 import {validateDraw} from '@/lib/tournivalDrawEditor';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
@@ -483,26 +485,26 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     }
   };
 
+  const [knockoutDraft,setKnockoutDraft]=useState(null);
+  const canPreviewKnockout=state?.playerIds?.length===20&&Number(state.knockoutPairs||8)===8;
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);
     if(review.errors.length){toast.error(review.errors.join("; "));return;}
     const resolved=resolveQualificationTies(review,preferences);
     const qualified=resolved.ranked.slice(0,review.limit);
-    const pairs = createKnockoutPairs(qualified, effectiveSeedOrder(state));
-    const bracketMatchups = createKnockoutBracket(pairs);
+    const seeds=effectiveSeedOrder(state);
+    if(canPreviewKnockout&&qualified.length===16){
+      setKnockoutDraft({ranked:resolved.ranked,overrides:resolved.overrides,seeds,revision:state.revision??0});
+      return;
+    }
+    await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
+  };
 
-    const bracket = bracketMatchups.map((m, i) => ({
-      id: `${m.match}_${i}`,
-      stage: m.match.startsWith('QF') ? 'QF' : m.match.startsWith('SF') ? 'SF' : m.match,
-      label: `Match ${i + 1}`,
-      pair1: m.pair1,
-      pair2: m.pair2,
-      result: null,
-    }));
-
-    const knockoutState = { pairs, bracket, ...(resolved.overrides.length?{tieOverrides:resolved.overrides}:{}), currentStage: bracket[0]?.stage || 'Final' };
+  const commitKnockout = async (pairs,overrides) => {
+    const knockoutState=buildKnockoutState(pairs,overrides);
     await saveState({ ...state, knockoutState });
+    setKnockoutDraft(null);
     toast.success('Cup matches created!');
     setActiveTab('knockout');
   };
@@ -744,7 +746,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         />
       )}
 
-      {activeTab === 'fixtures' && state && preparedOnly && isAdmin && <TournivalDrawEditor state={state} playerMap={playerMap} onSave={async rounds=>{if(state.actualStartedAt||validateDraw(rounds,state.playerIds,state.qualificationGames||4).length)throw Error('Invalid or locked draw');await saveState({...state,rounds,matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:state.numCourts}).matches},{correctionReason:'Host validated preview draw adjustment'});}}/>}
+      {activeTab === 'fixtures' && state && preparedOnly && publication==='registration' && isAdmin && <TournivalDrawEditor state={state} playerMap={playerMap} onSave={async rounds=>{if(state.actualStartedAt||publication!=='registration'||validateDraw(rounds,state.playerIds,state.qualificationGames||4).length)throw Error('Invalid or locked draw');await saveState({...state,rounds,matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:state.numCourts}).matches},{correctionReason:'Host validated preview draw adjustment'});}}/>}
       {activeTab === 'fixtures' && state && (
         <TournivalFixtures
           rounds={state.rounds || []}
@@ -774,13 +776,23 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       )}
 
       {activeTab === 'standings' && state && (
+        <>
         <TournivalLeaderboard
+          previewKnockout={canPreviewKnockout}
           leaderboard={leaderboard}
           onCreateKnockout={handleCreateKnockout}
           isAdmin={isAdmin}
           groupStageComplete={groupStageComplete && !state.knockoutState}
           qualificationReview={groupStageComplete&&!state.knockoutState?reviewQualification(state,playerMap):null}
         />
+        {isAdmin&&knockoutDraft&&!state.knockoutState&&<TournivalKnockoutDraft review={knockoutDraft} seeds={knockoutDraft.seeds} rounds={state.rounds} results={state.results||{}}
+          onCancel={()=>setKnockoutDraft(null)} onConfirm={async pairs=>{
+            if((state.revision??0)!==knockoutDraft.revision||!groupStageComplete)throw Error('Standings changed. Return to standings and reopen the draw.');
+            const errors=knockoutDraftErrors(pairs,knockoutDraft.ranked.slice(0,16),knockoutDraft.seeds);
+            if(errors.length)throw Error(errors.join(' '));
+            await commitKnockout(pairs,knockoutDraft.overrides);
+          }}/>}
+        </>
       )}
 
       {activeTab==='spotprize'&&isAdmin&&<TournivalSpotPrize tournament={tournament} rehearsal={rehearsal} playerMap={playerMap}/>}

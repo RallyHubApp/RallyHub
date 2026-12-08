@@ -7,10 +7,11 @@ import { motion } from 'framer-motion';
 
 const medals = ['🥇', '🥈', '🥉'];
 
-export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, isAdmin, groupStageComplete, qualificationReview }) {
+export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, isAdmin, groupStageComplete, qualificationReview, previewKnockout=false }) {
   const [reviewed,setReviewed]=React.useState(null);
   const [preferences,setPreferences]=React.useState({});
   const [saving,setSaving]=React.useState(false);
+  const [saveError,setSaveError]=React.useState('');
   const signature=JSON.stringify(leaderboard);
   React.useEffect(()=>setPreferences({}),[signature]);
   return (
@@ -83,12 +84,13 @@ export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, is
         <Button
           className="w-full bg-primary text-primary-foreground hover:bg-primary/90 gap-2 h-12"
           disabled={saving}
-          onClick={async()=>{setSaving(true);try{await onCreateKnockout(preferences);}finally{setSaving(false);}}}
+          onClick={async()=>{setSaving(true);setSaveError('');try{await onCreateKnockout(preferences);}catch(e){setSaveError(e.message||'Unable to create the draw. Try again.');}finally{setSaving(false);}}}
         >
-          <Trophy className="w-4 h-4" /> Confirm & Generate Knockout Draw
+          <Trophy className="w-4 h-4" /> {previewKnockout?'Preview knockout draw':'Confirm & Generate Knockout Draw'}
           <ChevronRight className="w-4 h-4" />
         </Button>
       )}
+      {saveError&&<p role="alert">{saveError}</p>}
     </div>
   );
 }
