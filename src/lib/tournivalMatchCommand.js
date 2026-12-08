@@ -11,10 +11,11 @@ export function applyMatchCommand(state,command){
  if(command.kind!=='score')throw Error('Unknown match command');
  if(m.calledAt!=null&&m.actualMatchStartedAt==null)throw Error('Start match first');
  const saved=recordTournivalResult(matches,{matchId:m.id,expectedRevision:m.revision,idempotencyKey:command.operationId,scoreA:command.scoreA,scoreB:command.scoreB,matchFormat:state.matchFormat},validateTournivalScore);
- const scheduled=scheduleTournivalCourts(saved.matches,{courts:state.numCourts,preferredCourt:m.court,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{},paused:state.paused===true});
+ const restUntil={...state.restUntil};const restMs=Number(state.restMinutes||0)*60000;for(const p of [...m.teamA,...m.teamB])restUntil[p]=saved.match.finishedAt+restMs;
+ const scheduled=scheduleTournivalCourts(saved.matches,{courts:state.numCourts,preferredCourt:m.court,unavailable:state.unavailablePlayerIds||[],restUntil,paused:state.paused===true});
  const results={...state.results};for(const x of scheduled.matches.filter(x=>x.status==='completed'))results[x.round]={...results[x.round],[x.order+1]:x.result};
  const pending=scheduled.matches.filter(x=>x.status!=='completed');
- return {...state,matches:scheduled.matches,results,currentRound:pending.length?Math.min(...pending.map(x=>x.round)):state.rounds.length+1,status:pending.length?'In Progress':'Group Complete'};
+ return {...state,restUntil,matches:scheduled.matches,results,currentRound:pending.length?Math.min(...pending.map(x=>x.round)):state.rounds.length+1,status:pending.length?'In Progress':'Group Complete'};
 }
 
 export async function persistMatchCommand(command,{read,save,maxAttempts=5}){
