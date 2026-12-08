@@ -1,3 +1,5 @@
+import TournivalDrawEditor from './TournivalDrawEditor';
+import {validateDraw} from '@/lib/tournivalDrawEditor';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
 import TournivalRosterManagement from './TournivalRosterManagement';
 import TournivalHostManagement from './TournivalHostManagement';
@@ -742,6 +744,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         />
       )}
 
+      {activeTab === 'fixtures' && state && preparedOnly && isAdmin && <TournivalDrawEditor state={state} playerMap={playerMap} onSave={async rounds=>{if(state.actualStartedAt||validateDraw(rounds,state.playerIds,state.qualificationGames||4).length)throw Error('Invalid or locked draw');await saveState({...state,rounds,matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:state.numCourts}).matches},{correctionReason:'Host validated preview draw adjustment'});}}/>}
       {activeTab === 'fixtures' && state && (
         <TournivalFixtures
           rounds={state.rounds || []}
