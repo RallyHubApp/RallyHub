@@ -17,3 +17,7 @@ for(const format of ['first_11_by1','first_11_by2','first_15_by1','first_21_by2'
  const target=Number(format.split('_')[1]);for(const [a,b] of [[target-1,0],[target+3,0],[null,target],['',target],[target,target]])assert.throws(()=>knockoutOperation(s,{kind:'result',matchId:'f',scoreA:a,scoreB:b},'host'));
  assert.ok(knockoutOperation(s,{kind:'result',matchId:'f',scoreA:target,scoreB:target-2},'host').knockoutState.bracket[0].result);
 }console.log('PASS knockout score format validation: 20 invalid scores rejected, four valid accepted');
+const {nextPrize,prizePool}=await import('../base44/functions/legacyTournamentManager/spotPrize.ts');
+const pool=prizePool(state);assert.equal(pool.medals.length,6);const excluded=pool.roster.find(p=>!pool.medals.includes(p));state={...state,spotPrize:nextPrize(state,{action:'configure',excluded:[excluded]})};
+for(let i=0;i<13;i++){const op={action:'draw',operationId:'prize'+i};state={...state,spotPrize:nextPrize(state,op)};assert.equal(nextPrize(state,op),state.spotPrize);}
+assert.equal(new Set(state.spotPrize.winners.map(w=>w.playerId)).size,13);assert.ok(state.spotPrize.winners.every(w=>!pool.medals.includes(w.playerId)&&w.playerId!==excluded));assert.throws(()=>nextPrize(state,{action:'draw',operationId:'overflow'}));state={...state,spotPrize:nextPrize(state,{action:'finish'})};assert.equal(state.spotPrize.live,false);console.log('PASS prize exhaustion, medal exclusion, manual exclusion, 13 idempotent draws, finish');
