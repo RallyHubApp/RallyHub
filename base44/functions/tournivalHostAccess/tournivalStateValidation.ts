@@ -120,7 +120,7 @@ export function validateTournivalStateTransition(current:any,next:any,{
     return fail('Fixture substitutions require a documented correction reason.');
    if(old.status==='playing'&&old.actualMatchStartedAt!=null&&(match.status==='waiting'||(match.status==='playing'&&match.court!==old.court)))
     return fail('Started match cannot be moved or deferred.');
-   if((old.status==='playing'&&match.status==='waiting'||old.status==='playing'&&match.status==='playing'&&old.court!==match.court||old.deferredUntilRound!==match.deferredUntilRound)&&
+   if((old.deferredUntilRound!==match.deferredUntilRound)&&
       (old.round>2||!current.matches.some((m:any)=>m.round<=2&&m.status!=='completed')))
     return fail('Opening adjustments are closed.');
    if(old.status==='completed' && match.status!=='completed')

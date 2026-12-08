@@ -134,3 +134,12 @@ export function adjustOpeningMatches(state,{kind,matchId,court,playerId}){
  verifyCourtIntegrity(next,state.numCourts);
  return {...state,matches:next,unavailablePlayerIds:unavailable,delayedPlayerIds:delayed};
 }
+
+export function moveUnstartedMatch(state,matchId,court){
+ const matches=state.matches||[],target=matches.find(m=>m.id===matchId),other=matches.find(m=>m.status==='playing'&&m.court===court);
+ if(state.knockoutState||!target||target.status==='completed'||target.actualMatchStartedAt!=null||!Number.isInteger(court)||court<1||court>state.numCourts||other?.actualMatchStartedAt!=null)throw Error('Choose an unstarted match and available or unstarted court');
+ if(target.id===other?.id)return state;
+ const at=Date.now(),next=matches.map(m=>m.id===target.id?{...m,status:'playing',court,calledAt:at,startedAt:at,revision:m.revision+1}:m.id===other?.id?{...m,status:target.status,court:target.court??null,calledAt:target.status==='waiting'?null:m.calledAt,startedAt:target.status==='waiting'?null:m.startedAt,revision:m.revision+1}:m);
+ if(ids(target).some(p=>(state.unavailablePlayerIds||[]).includes(p)))throw Error('Player unavailable');
+ verifyCourtIntegrity(next,state.numCourts);return {...state,matches:next};
+}

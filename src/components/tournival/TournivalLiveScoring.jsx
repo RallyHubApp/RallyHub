@@ -4,7 +4,7 @@ import React,{useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {validateTournivalScore} from '@/lib/tournivalEngine';
-import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qualificationQueue,startTournivalMatch,adjustOpeningMatches} from '@/lib/tournivalScheduler';
+import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qualificationQueue,startTournivalMatch,adjustOpeningMatches,moveUnstartedMatch} from '@/lib/tournivalScheduler';
 
 /**
  * Independent asynchronous Tournival court workflow.
@@ -96,6 +96,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'arrive',playerId:id}))}>{playerMap[id]||id} arrived</Button>)}
    <p className="text-xs">Use Retry automatic allocation after an adjustment to fill free courts.</p>
   </details>}
+  {isAdmin&&!state.knockoutState&&<details className="rounded-xl border p-3 space-y-3"><summary className="font-semibold">Move or swap whole matches</summary><select aria-label="Match to move" className="w-full border rounded p-3 bg-background" value={openingMatch} onChange={e=>setOpeningMatch(e.target.value)}><option value="">Select waiting or unstarted match</option>{matches.filter(m=>m.status!=='completed'&&m.actualMatchStartedAt==null).map(m=><option key={m.id} value={m.id}>R{m.round} M{m.order+1} · {label(m.teamA)} v {label(m.teamB)}</option>)}</select><div className="grid grid-cols-2 gap-2">{Array.from({length:courtLimit},(_,i)=>i+1).map(court=><Button key={court} className="min-h-12" variant="outline" disabled={busy||!openingMatch||active.some(m=>m.court===court&&m.actualMatchStartedAt!=null)} onClick={()=>apply(()=>moveUnstartedMatch(state,openingMatch,court))}>Move to court {court}</Button>)}</div><p className="text-xs">Rest may be overridden by the host. Started matches and player clashes remain protected.</p></details>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
