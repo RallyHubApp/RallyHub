@@ -1,3 +1,4 @@
+import {saveRehearsalReplacement} from './rehearsalRoster.ts';
 import {rehearsalAttendance} from './rehearsalAttendance.ts';
 import {effectivePlayerStage} from './effectivePlayerStage.ts';
 import {validateDelegatedTournivalHostEdit} from './rehearsalHostPermissions.ts';
@@ -152,6 +153,11 @@ Deno.serve(async (req) => {
       const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
+      if(action==='rehearsal_roster_replace'){
+        try{return Response.json(await saveRehearsalReplacement({store,entities:base44.asServiceRole.entities,tournament,record,body,decode:decodeRehearsalPayload,encode:encodeRehearsalPayload,validate:validateTournivalStateTransition}));}
+        catch(e){return Response.json({error:e.message},{status:409});}
+      }
+
       if(['rehearsal_registrations','rehearsal_check_in'].includes(action)){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
