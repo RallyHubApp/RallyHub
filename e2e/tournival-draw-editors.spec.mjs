@@ -13,6 +13,8 @@ for(const width of [390,1280])test('draw editors, confirmation and retry at '+wi
  await qual.getByRole('button',{name:'Restore recommended draw'}).click();
  await qual.getByRole('button',{name:'Validate & save draw'}).click();
  await expect(page.getByTestId('saved-qualification')).toHaveText('1');
+ await expect(qual.getByText('Draw validated and saved. Publish fixtures when ready to lock the draw.')).toBeVisible();
+ await expect(qual.getByRole('button',{name:'Validate & save draw'})).toBeDisabled();
  const knockout=page.getByRole('region',{name:'Knockout draw preview'});
  await knockout.getByLabel('Knockout weighting').selectOption('custom');
  await knockout.getByLabel('Original seeding (%)',{exact:true}).fill('51');

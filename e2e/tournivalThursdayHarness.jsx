@@ -18,6 +18,7 @@ base44.functions.invoke=async(name,p)=>{
  if(name==='announcementSettings')return {data:{byKey:{}}};
  if(name!=='legacyTournamentManager')throw Error('Unexpected non-sandbox call');
  if(p.action==='get_state')return {data:{success:true,tournament}};
+ if(p.action==='tournival_registrations')return {data:{success:true,registrations:roster.map((playerId,i)=>({id:'sim-reg-'+i,playerId,status:'confirmed',paymentStatus:'simulated',checkedIn:true}))}};
  if(p.action==='set_tournival_player_publishing'){
    if(p.stage==='live'&&!state.actualStartedAt)return {data:{error:'Not started'}};
    if(p.stage==='knockout'&&!state.knockoutState)return {data:{error:'No bracket'}};

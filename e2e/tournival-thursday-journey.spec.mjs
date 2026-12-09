@@ -15,7 +15,7 @@ for(const width of [390,1280])test('Thursday host, draw to medals at '+width,asy
  await page.getByRole('button',{name:'Publish draw to players',exact:true}).click();
  await expect(page.getByTestId('stage-evidence')).toHaveText('fixtures');
  await page.getByRole('button',{name:'Commence live competition',exact:true}).click();
- await page.getByRole('button',{name:'Release live matches and scores',exact:true}).click();
+ // Commencement automatically releases the live player stage.
  await expect(page.getByTestId('stage-evidence')).toHaveText('live');
  for(let i=0;i<20;i++){
   const start=page.getByRole('button',{name:'Start Match',exact:true}).first();
