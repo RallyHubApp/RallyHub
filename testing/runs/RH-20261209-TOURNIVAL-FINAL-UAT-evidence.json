@@ -1,0 +1,76 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-FINAL-UAT",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "risk_gate_result": {
+    "minimum_required_depth": "RC",
+    "actual_depth": "RC"
+  },
+  "target_build": {
+    "commit_hash": "bd9399b7784bd98efc217c9b6b544bc5921134f5",
+    "checkpoint_id": "6b19b1fe1125bd3d148c39e9",
+    "restore_checkpoint": "6b19aa97dfa75afa984496aa",
+    "tested_source_tree": "b8d6e0856c161ad9d358bc8f8eab008011c2a522"
+  },
+  "test_cases": [
+    {
+      "test_id": "qual-break",
+      "title": "Qualification break through knockout and medals",
+      "status": "PASS",
+      "evidence": [
+        "Among 13 browser cases, the separate run opened with 20 saved qualifying scores, awarded a prize, paused back to standings, played all eight knockout matches, awarded a second prize, and returned to medals."
+      ]
+    },
+    {
+      "test_id": "referee-sync",
+      "title": "Rapid scoring, multi-host confirmation, return to podium",
+      "status": "PASS",
+      "evidence": [
+        "Two browser cases covered live and yellow entry points, two independent delegated hosts and the player link, lost-response idempotency, disabled exit while saving, and confirmed podium after exit and reload. Sports ownership/concurrency and pressure simulations through 200 simulated readers passed."
+      ]
+    },
+    {
+      "test_id": "layout",
+      "title": "Compact host and prize controls on desktop and handheld",
+      "status": "PASS",
+      "evidence": [
+        "The 13-case suite covered phone and desktop, repeat prizes, prize notice above the handheld scoring screen, controlled detail-card visibility, player navigation, and the original draw-to-medals path."
+      ]
+    },
+    {
+      "test_id": "safety",
+      "title": "Early prize eligibility and isolated review",
+      "status": "PASS",
+      "evidence": [
+        "Two pure backend tests passed for keeping an early winner after they medal, excluding known medallists from subsequent draws, blocking new draws while a match is playing, and allowing safe pause/retry. All three modified backend entries passed type checks. Vite build and diff guard passed. No changes were made to the completed Thursday rehearsal or actual live tournament records."
+      ]
+    }
+  ],
+  "persistence_proof": {
+    "tested_edits_present_in_persisted_source": true,
+    "commit_hash_verified": true,
+    "checkpoint_id_verified": true
+  },
+  "deployment_proof": {
+    "publish_claimed": true,
+    "production_fingerprint_checked": true,
+    "production_matches_release_candidate": true,
+    "checkpoint_id": "6b19b1fe1125bd3d148c39e9",
+    "deployed_at": "2026-12-09T19:55:18.451488Z",
+    "entry": "/assets/index-MIBFVeIU.js",
+    "entry_sha256_prefix": "3711fe16cf5a357f",
+    "host_module": "/assets/PublicTournivalHost-BwBHMQbF.js",
+    "host_module_sha256_prefix": "d943ba1e5f115207"
+  },
+  "release_gate": {
+    "unresolved_P0": 0,
+    "unresolved_P1": 0,
+    "unresolved_security_or_tenant_isolation_failure": false,
+    "required_layers_complete": true,
+    "ready_to_publish": true
+  },
+  "final_verdict": "Production and yellow entry points use the same release. The published organiser UI loaded the private Group Complete rehearsal, opened the server-backed early prize draw with twenty eligible entrants and no winners, and returned to standings without a scoring write.",
+  "final_release_state": "The private replay (draft event 6b19b187ae0bf211412c0c63) was ready at revision 1. The original rehearsal was unchanged at revision 90, last changed 19:30:07 UTC, and the actual Thursday live event remains at registration. Personal device acceptance is separate."
+}

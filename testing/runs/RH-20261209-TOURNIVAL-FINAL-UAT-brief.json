@@ -1,0 +1,43 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-FINAL-UAT",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "protocol_declaration_accepted": true,
+  "target_build": {
+    "commit_hash": "bd9399b7784bd98efc217c9b6b544bc5921134f5",
+    "checkpoint_id": "6b19b1fe1125bd3d148c39e9",
+    "restore_checkpoint": "6b19aa97dfa75afa984496aa",
+    "tested_source_tree": "b8d6e0856c161ad9d358bc8f8eab008011c2a522"
+  },
+  "risk_gate": {
+    "requested_depth": "RC",
+    "risk_flags": [
+      "pre_production_release",
+      "meaningful_user_facing_workflow"
+    ]
+  },
+  "planned_test_cases": [
+    {
+      "test_id": "qual-break",
+      "title": "Qualification break through knockout and medals",
+      "mandatory": true
+    },
+    {
+      "test_id": "referee-sync",
+      "title": "Rapid scoring, multi-host confirmation, return to podium",
+      "mandatory": true
+    },
+    {
+      "test_id": "layout",
+      "title": "Compact host and prize controls on desktop and handheld",
+      "mandatory": true
+    },
+    {
+      "test_id": "safety",
+      "title": "Early prize eligibility and isolated review",
+      "mandatory": true
+    }
+  ]
+}
