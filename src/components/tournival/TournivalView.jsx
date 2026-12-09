@@ -646,13 +646,21 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(journeyBusy)return;
     setJourneyBusy(true);
     try{
-      const response=await base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_registrations'}));
-      if(response.data?.error)throw Error(response.data.error);
-      const attendance=attendanceReadiness(state,response.data?.registrations);
-      const missing=attendance.missing.map(id=>players.find(p=>p.id===id)?.full_name||id);
-      const message=attendance.ready+'/'+attendance.total+' players checked in. '+(missing.length?'Not checked in: '+missing.join(', ')+'. Override attendance and commence?':'Commence '+(rehearsal?'rehearsal':'live')+' competition now?');
+      let attendance,message;
+      try{
+        const response=await base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_registrations'}));
+        if(response.data?.error)throw Object.assign(Error(response.data.error),{status:response.status||response.data.status});
+        attendance=attendanceReadiness(state,response.data?.registrations);
+        const missing=attendance.missing.map(id=>players.find(p=>p.id===id)?.full_name||id);
+        message=attendance.ready+'/'+attendance.total+' players checked in. '+(missing.length?'Not checked in: '+missing.join(', ')+'. Override attendance and commence?':'Commence '+(rehearsal?'rehearsal':'live')+' competition now?');
+        attendance={...attendance,override:missing.length>0};
+      }catch(e){
+        if([401,403].includes(Number(e?.response?.status??e?.status)))throw e;
+        message='Attendance could not be checked. Override attendance and commence '+(rehearsal?'rehearsal':'live')+' only if you have verified the players yourself?';
+        attendance={verification:'unavailable',override:true};
+      }
       if(!window.confirm(message))return;
-      await saveState({...state,actualStartedAt:new Date().toISOString(),attendanceAtCommencement:{...attendance,override:missing.length>0}});navigate('scores')
+      await saveState({...state,actualStartedAt:new Date().toISOString(),attendanceAtCommencement:attendance});navigate('scores')
     }
     catch(e){toast.error(e.message)}finally{setJourneyBusy(false)}
   };

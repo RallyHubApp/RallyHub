@@ -130,3 +130,38 @@ test('simulated DUPR review and submission do not contact the provider',async({p
  await expect(page.locator('pre').filter({hasText:'submittedToProvider'})).toContainText('"submittedToProvider": false');
  expect(await page.evaluate(()=>window.syntheticCalls.some(a=>['preview_tournival_uat','submit_tournival_uat'].includes(a)))).toBe(false);
 });
+test('late withdrawal and reinstatement operate on the shared rehearsal roster',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalHostHarness.html?replacement=1');
+ await page.getByText('Testing & Administration',{exact:true}).click();
+ await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ await page.getByText('People & Access',{exact:true}).click();await page.getByRole('button',{name:'Roster Management',exact:true}).click();
+ const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
+ const record=()=>page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json).state);
+ await panel.locator('select').nth(0).selectOption('late');
+ await panel.locator('select').nth(1).selectOption('p0');
+ await panel.getByRole('button',{name:'Apply roster change'}).click();await expect(panel.getByRole('status')).toHaveText('Roster change saved.');
+ let saved=await record();expect(saved.delayedPlayerIds).toEqual(['p0']);
+ expect(saved.matches.find(m=>m.id==='m2').court).toBe(1);
+ expect(saved.matches.find(m=>m.id==='m3').actualMatchStartedAt).toBe(123);
+ await panel.locator('select').nth(0).selectOption('withdraw');
+ await panel.getByRole('button',{name:'Apply roster change'}).click();
+ await expect.poll(async()=>(await record()).rosterHistory.at(-1).action).toBe('withdraw');
+ await panel.locator('select').nth(0).selectOption('reinstate');
+ await panel.getByRole('button',{name:'Apply roster change'}).click();
+ await expect.poll(async()=>(await record()).unavailablePlayerIds).toEqual([]);
+ saved=await record();expect(saved.rosterHistory.at(-1).action).toBe('reinstate');
+ expect(saved.matches.find(m=>m.id==='m3').actualMatchStartedAt).toBe(123);
+});
+test('failed attendance lookup requires an explicit override and is recorded',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalHostHarness.html?attendance=1&attendance-offline=1');
+ await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ let dialogText='';
+ page.once('dialog',async d=>{dialogText=d.message();await d.accept();});
+ await page.getByRole('button',{name:'Commence rehearsal competition',exact:true}).click();
+ await expect(page.getByText('Manage live matches',{exact:true})).toBeVisible();
+ expect(dialogText).toContain('Attendance could not be checked');
+ const saved=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json));
+ expect(saved.state.attendanceAtCommencement).toEqual({verification:'unavailable',override:true});
+});

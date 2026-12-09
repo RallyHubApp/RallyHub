@@ -48,7 +48,7 @@ base44.functions.invoke=async(name,payload)=>{
    if(result.operations)sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify({...data,simulatedOperations:result.operations})}));
    return {data:result.response};
   }
-  if(attendanceTest&&payload.action==='rehearsal_registrations')return {data:{registrations:JSON.parse(readRecord().payload_json).rows,capacity:20}};
+  if(attendanceTest&&payload.action==='rehearsal_registrations')return harnessMode.has('attendance-offline')?{status:503,data:{error:'Simulated attendance outage'}}:{data:{registrations:JSON.parse(readRecord().payload_json).rows,capacity:20}};
   if(attendanceTest&&payload.action==='rehearsal_payment'){
    const record=readRecord(),data=JSON.parse(record.payload_json);
    data.rows=data.rows.map(r=>r.id===payload.registrationId&&r.status==='pending_payment'?{...r,status:'confirmed',paymentStatus:'simulated'}:r);
