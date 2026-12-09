@@ -105,3 +105,23 @@ test('secondary tools use one detail card, with match-day buttons still visible'
  await expect(tools.getByRole('button',{name:'Player Link Preview'})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test('redraw absent winner keeps the prize number and records it for organiser only',async({page})=>{
+ await page.setViewportSize({width:1280,height:840});
+ await sandboxOnly(page);
+ page.on('dialog',dialog=>dialog.accept());
+ await page.goto(local+'/e2e/tournivalThursdayHarness.html?prizes');
+ await page.getByLabel('Match day controls').getByRole('button',{name:'Prize Draw',exact:true}).click();
+ const commands=page.getByRole('group',{name:'Spot prize actions'});
+ await commands.getByRole('button',{name:'Draw Prize 1',exact:true}).click();
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ const card=page.getByText('Names out of the hat · Prize 1',{exact:true}).locator('..');
+ const before=await card.innerText();
+ await commands.getByRole('button',{name:'Redraw (winner absent)',exact:true}).click();
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ await expect(page.getByTestId('prize-count')).toHaveText('1');
+ expect(await card.innerText()).not.toBe(before);
+ await page.getByText('Prize Winners',{exact:true}).click();
+ await expect(page.getByText('Redrawn because absent',{exact:true})).toBeVisible();
+ await expect(commands.getByRole('button',{name:'Draw Prize 2',exact:true})).toBeVisible();
+});

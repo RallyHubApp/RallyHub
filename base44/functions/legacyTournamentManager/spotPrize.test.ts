@@ -1,3 +1,4 @@
+import {publicPrizePresentation} from '../tournivalPlayerPortal/prizePresentation.ts';
 import {nextPrize,prizePool} from './spotPrize.ts';
 function check(value:unknown,message:string){if(!value)throw Error(message);}
 const ids=Array.from({length:10},(_,i)=>'p'+i);
@@ -22,4 +23,19 @@ Deno.test('active play blocks new draws but never pause or idempotent recovery',
  check(blocked,'A draw was permitted during an active match');
  check(nextPrize(state,{action:'draw',operationId:'first'}).winners.length===1,'Retry awarded twice');
  check(!nextPrize(state,{action:'finish'}).live,'Host could not close the draw');
+});
+
+Deno.test('absent winner gets replaced idempotently and does not appear on public screens',()=>{
+ const first=nextPrize(start(),{action:'draw',operationId:'first'});
+ const state={...start(),spotPrize:{...first,excluded:ids.slice(2)}};
+ const candidate={action:'redraw',operationId:'replacement',expectedPrizeOperation:'first'};
+ const next=nextPrize(state,candidate);
+ check(next.winners.length===1&&next.winners[0].playerId==='p1','Prize number or replacement incorrect');
+ check(next.absent.length===1&&next.absent[0].playerId==='p0'&&next.absent[0].prizeNumber===1,'Host history missing');
+ check(nextPrize({...state,spotPrize:next},candidate)===next,'Retry selected another winner');
+ const active=publicPrizePresentation(next);
+ check(active.winners.length===1&&active.winners[0].playerId==='p1'&&active.prizeNumber===1,'Public view missing current award');
+ check(!JSON.stringify(active).includes('p0'),'Absent winner leaked to the public view');
+ const closed=publicPrizePresentation(nextPrize({...state,spotPrize:next},{action:'finish'}));
+ check(closed.winners.length===0&&closed.candidateIds.length===0,'Closed draw exposes a result list');
 });
