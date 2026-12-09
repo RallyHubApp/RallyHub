@@ -38,7 +38,7 @@ test('handheld rehearsal host sees a prize without losing the knockout view',asy
  await page.goto(local+'/e2e/tournivalPublicHarness.html?kind=rehearsal-host&host-prize');
  await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
  await page.evaluate(()=>window.__setHostPrize({live:true,winners:[{playerId:'p1',revealAt:new Date(Date.now()-1000).toISOString()}]}));
- await expect(page.getByLabel('Spot Prize update')).toContainText('Prize 1: Test Player 2',{timeout:14000});
+ await expect(page.getByLabel('Spot Prize update')).toContainText('Prize 1: Test Player 2',{timeout:21000});
  await expect(page.getByLabel('Spot Prize update')).toBeInViewport();
  await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
  await page.evaluate(()=>window.__setHostPrize({live:false,winners:[{playerId:'p1'}]}));

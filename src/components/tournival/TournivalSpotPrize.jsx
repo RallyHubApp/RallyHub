@@ -1,7 +1,7 @@
 import React,{useEffect,useState,useRef} from 'react';
 import {base44} from '@/api/base44Client';
 import PrizeDrum from './PrizeDrum';
-import {currentPrizeRecord} from '../../../base44/functions/tournivalPlayerPortal/prizePresentation.ts';
+import {PRIZE_REVEAL_MS,currentPrizeRecord} from '../../../base44/functions/tournivalPlayerPortal/prizePresentation.ts';
 import {Button} from '@/components/ui/button';
 
 export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onReturn,medalsReady=true,breakAvailable=true}){
@@ -43,7 +43,7 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
     setDrawNames(candidates(latest).map(id=>playerMap[id]||id));
    }
    await request(action,op);if(action==='configure')setSaveStatus('saved');
-   if(selection){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),4000);}
+   if(selection){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),PRIZE_REVEAL_MS);}
    return true;
   }catch(e){
    if(action==='configure')setSaveStatus('failed');setError(e.message);

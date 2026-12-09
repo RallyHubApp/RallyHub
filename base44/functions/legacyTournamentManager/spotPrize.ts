@@ -1,4 +1,4 @@
-import {currentPrizeRecord} from '../tournivalPlayerPortal/prizePresentation.ts';
+import {PRIZE_REVEAL_MS,currentPrizeRecord} from '../tournivalPlayerPortal/prizePresentation.ts';
 
 export function prizePool(state:any){
  const bracket=state?.knockoutState?.bracket||[];
@@ -31,7 +31,7 @@ export function nextPrize(state:any,body:any){
  if(!pool.length)throw Error('No eligible players remain');
  const a=new Uint32Array(1),limit=Math.floor(4294967296/pool.length)*pool.length;
  do{crypto.getRandomValues(a)}while(a[0]>=limit);
- const award={playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString(),revealAt:new Date(Date.now()+4000).toISOString()};
+ const award={playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString(),revealAt:new Date(Date.now()+PRIZE_REVEAL_MS).toISOString()};
  const winners=previous?old.winners.slice(0,-1):old.winners;
  return {...old,live:true,currentPrizeOperation:body.operationId,spinIds:pool,winners:[...winners,award],
   absent:previous?[...absent,{...previous,prizeNumber:old.winners.length,markedAbsentAt:new Date().toISOString()}]:absent};

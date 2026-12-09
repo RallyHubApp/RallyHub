@@ -11,7 +11,10 @@ test('player sees a full late reveal, no public prize history, and returns to re
   spotPrizeWinners:[{playerId:'p1',at:new Date(Date.now()-20000).toISOString(),revealAt:new Date(Date.now()-16000).toISOString()}]}));
  await expect(page.getByText('Drum spinning…',{exact:true})).toBeVisible({timeout:20000});
  await expect(page.getByText('Names out of the hat · Prize 2',{exact:true})).toBeVisible();
- await expect(page.getByText('Drum spinning…',{exact:true})).toHaveCount(0,{timeout:7500});
+ // A late viewer must still be spinning after the previous four-second window.
+ await page.waitForTimeout(5100);
+ await expect(page.getByText('Drum spinning…',{exact:true})).toBeVisible();
+ await expect(page.getByText('Drum spinning…',{exact:true})).toHaveCount(0,{timeout:11000});
  await expect(page.getByRole('heading',{name:'Live Spot Prize Draw'})).toBeVisible();
  await expect(page.getByText('Test Player 2',{exact:true})).toBeVisible();
  await page.evaluate(()=>Object.assign(window.__prizeTest,{spotPrizeLive:false,spotPrizeWinners:[]}));
@@ -32,7 +35,7 @@ test('handheld Medal view plays the active disc and then restores the podium',as
  await expect(page.getByText('Drum spinning…',{exact:true})).toBeVisible({timeout:15000});
  await expect(page.getByText('Names out of the hat · Prize 2',{exact:true})).toBeVisible();
  await expect(page.getByTestId('tournival-podium')).toHaveCount(0);
- await expect(page.getByText('Drum spinning…',{exact:true})).toHaveCount(0,{timeout:7500});
+ await expect(page.getByText('Drum spinning…',{exact:true})).toHaveCount(0,{timeout:11000});
  await expect(page.getByText('Test Player 2',{exact:true})).toBeVisible();
  await expect(page.getByText('Test Player 16',{exact:true})).toHaveCount(0);
  await page.evaluate(()=>window.__setHostPrize({live:false,winners:[{playerId:'p1'}]}));

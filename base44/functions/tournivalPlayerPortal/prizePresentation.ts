@@ -1,3 +1,5 @@
+export const PRIZE_REVEAL_MS=8000;
+
 export function currentPrizeRecord(draw:any) {
  if(!draw?.live||!Array.isArray(draw.winners))return null;
  return Object.prototype.hasOwnProperty.call(draw,'currentPrizeOperation')

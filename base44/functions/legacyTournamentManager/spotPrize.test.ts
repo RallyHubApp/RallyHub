@@ -33,6 +33,8 @@ Deno.test('absent winner gets replaced idempotently and does not appear on publi
  check(next.winners.length===1&&next.winners[0].playerId==='p1','Prize number or replacement incorrect');
  check(next.absent.length===1&&next.absent[0].playerId==='p0'&&next.absent[0].prizeNumber===1,'Host history missing');
  check(nextPrize({...state,spotPrize:next},candidate)===next,'Retry selected another winner');
+ const award=next.winners[0];
+ check(Date.parse(award.revealAt)-Date.parse(award.at)>=8000,'Reveal window is too short for the venue');
  const active=publicPrizePresentation(next);
  check(active.winners.length===1&&active.winners[0].playerId==='p1'&&active.prizeNumber===1,'Public view missing current award');
  check(!JSON.stringify(active).includes('p0'),'Absent winner leaked to the public view');
