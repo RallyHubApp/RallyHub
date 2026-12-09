@@ -1,3 +1,4 @@
+import {effectivePlayerStage} from './effectivePlayerStage.ts';
 import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {playerSport} from './playerSport.ts';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
@@ -49,9 +50,9 @@ Deno.serve(async(req)=>{
   const configured=String(event.tournival_player_stage||'registration');
   const selected=stages.includes(configured)?configured:'registration';
   // Never release live competition data until the event has started.
-  const stage=['Draft','Registration Open'].includes(event.status)&&
+  let stage=['Draft','Registration Open'].includes(event.status)&&
     ['live','knockout','results'].includes(selected)?'registration':selected;
-  const stageIndex=stages.indexOf(stage);
+  let stageIndex=stages.indexOf(stage);
   const sessions=stageIndex>0?await base44.asServiceRole.entities.TournivalSession.filter({
    tournament_id:event.id,tenant_id:event.tenant_id
   },'-created_at',5):[];
@@ -59,6 +60,8 @@ Deno.serve(async(req)=>{
   const raw=sessions?.[0]?.state_json||event.tournival_state;
   let state:any=null;
   try{state=raw?await decodeSportState(raw):null}catch{}
+  if(!['Draft','Registration Open','Cancelled'].includes(event.status))stage=effectivePlayerStage(stage,state);
+  stageIndex=stages.indexOf(stage);
   const version=await digest(JSON.stringify([stage,event.updated_date,event.status,registration.updated_date,registration.registration_status,registration.payment_status,registration.checked_in_at,state?.revision||0]));
   if(body.clientVersion===version)return Response.json({success:true,unchanged:true,version});
   const club=(await base44.asServiceRole.entities.Club.filter({

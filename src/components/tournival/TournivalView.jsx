@@ -643,7 +643,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const nextAction= !hasFixtures ? {label:state?.seedOrderConfirmed?'Prepare qualification draw':'Confirm seed order',detail:'Rank the confirmed roster and prepare fixtures before play.',run:()=>navigate('setup')}
     : publication==='registration'?{label:'Publish draw to players',detail:'Release qualification fixtures to existing personal links.',run:()=>publishStage('fixtures')}
     : state?.status==='Completed'?publication==='results'?{label:'View final results',detail:'Competition complete.',run:()=>navigate('knockout')}:{label:'Publish final results',detail:'Release final standings and medals.',run:()=>publishStage('results')}
-    : preparedOnly?{label:'Commence live competition',detail:'Prepare print packs and check in players first. Start only when ready to play.',run:commence}
+    : preparedOnly?{label:rehearsal?'Commence rehearsal competition':'Commence live competition',detail:'Prepare print packs and check in players first. Start only when ready to play.',run:commence}
     : hasKnockout?publication!=='knockout'?{label:'Release knockout to players',detail:'Knockout draw is ready.',run:()=>publishStage('knockout')}:{label:'Manage knockout & medals',detail:'Continue knockout matches and finalise results.',run:()=>navigate('knockout')}
     : groupStageComplete?{label:'Review standings & knockout',detail:'Qualification complete. Review qualifiers before creating knockout.',run:()=>navigate('standings')}
     : publication==='fixtures'?{label:'Release live matches and scores',detail:'Update personal links for live play.',run:()=>publishStage('live')}
