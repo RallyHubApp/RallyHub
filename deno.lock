@@ -3,6 +3,7 @@
   "specifiers": {
     "npm:@base44/sdk@0.8.29": "0.8.29",
     "npm:@base44/sdk@0.8.48": "0.8.48",
+    "npm:@base44/sdk@~0.8.65": "0.8.65",
     "npm:@base44/vite-plugin@^1.0.56": "1.0.56",
     "npm:@eslint/js@^9.19.0": "9.39.5",
     "npm:@hello-pangea/dnd@17": "17.0.0_react@18.3.1_react-dom@18.3.1_@types+react@18.3.31",
@@ -252,8 +253,8 @@
         "uuid@13.0.2"
       ]
     },
-    "@base44/sdk@0.8.64": {
-      "integrity": "sha512-XJ8uUpshSaVjrpov9S4k9QLXtQ4re69qv2tEDrYVY+4BlTqinyBjha5GYa80XB6EzvgK7dTEB/L1Rn8g17r79Q==",
+    "@base44/sdk@0.8.65": {
+      "integrity": "sha512-N2LsngSACxU/5IjLsuQbiOf+afKGaTVoOmOb0DU+quuPA8wIDgtV/2kAtvgyHhRFzUu13pduN1nctH507tASZQ==",
       "dependencies": [
         "axios",
         "partysocket",
