@@ -1,0 +1,42 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-HOST-HANDOVER",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "protocol_declaration_accepted": true,
+  "target_build": {
+    "commit_hash": "bca0a0860917f505a8003338a501d1956a727933",
+    "checkpoint_id": "6b19aa97dfa75afa984496aa",
+    "restore_checkpoint": "6b1996f6de8fc4fb703e40cb"
+  },
+  "risk_gate": {
+    "requested_depth": "RC",
+    "risk_flags": [
+      "pre_production_release",
+      "meaningful_user_facing_workflow"
+    ]
+  },
+  "planned_test_cases": [
+    {
+      "test_id": "transition",
+      "title": "Host automatically switches from qualification to locked knockout",
+      "mandatory": true
+    },
+    {
+      "test_id": "scoring",
+      "title": "Qualification scoring and hall display remain available",
+      "mandatory": true
+    },
+    {
+      "test_id": "draw-to-medals",
+      "title": "Keep the full draw through medals journey",
+      "mandatory": true
+    },
+    {
+      "test_id": "compile",
+      "title": "Build and scope guard",
+      "mandatory": true
+    }
+  ]
+}

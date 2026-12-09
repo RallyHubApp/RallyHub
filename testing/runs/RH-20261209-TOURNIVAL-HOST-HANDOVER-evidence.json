@@ -1,0 +1,75 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-HOST-HANDOVER",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "risk_gate_result": {
+    "minimum_required_depth": "RC",
+    "actual_depth": "RC"
+  },
+  "target_build": {
+    "commit_hash": "bca0a0860917f505a8003338a501d1956a727933",
+    "checkpoint_id": "6b19aa97dfa75afa984496aa",
+    "restore_checkpoint": "6b1996f6de8fc4fb703e40cb"
+  },
+  "test_cases": [
+    {
+      "test_id": "transition",
+      "title": "Host automatically switches from qualification to locked knockout",
+      "status": "PASS",
+      "evidence": [
+        "Three network-isolated Playwright cases passed on the live and yellow host routes, including an already locked draw and intentional access to qualification and schedule."
+      ]
+    },
+    {
+      "test_id": "scoring",
+      "title": "Qualification scoring and hall display remain available",
+      "status": "PASS",
+      "evidence": [
+        "Two Playwright cases passed on 390px and 1280px, covering allocation, start, score save and hall recent results."
+      ]
+    },
+    {
+      "test_id": "draw-to-medals",
+      "title": "Keep the full draw through medals journey",
+      "status": "PASS",
+      "evidence": [
+        "Four Playwright cases passed for draw editing, retry, and the Thursday match-to-medals flow. Manual yellow QF and SF scores also synced to both links; phone referee test is separate."
+      ]
+    },
+    {
+      "test_id": "compile",
+      "title": "Build and scope guard",
+      "status": "PASS",
+      "evidence": [
+        "Full npm build passed. git diff --check passed. Only delegated host navigation and tests changed; no server or sport logic changes."
+      ]
+    }
+  ],
+  "persistence_proof": {
+    "tested_edits_present_in_persisted_source": true,
+    "commit_hash_verified": true,
+    "checkpoint_id_verified": true
+  },
+  "deployment_proof": {
+    "publish_claimed": true,
+    "production_fingerprint_checked": true,
+    "production_matches_release_candidate": true,
+    "checkpoint_id": "6b19aa97dfa75afa984496aa",
+    "deployed_at": "2026-12-09T19:28:37.185488Z",
+    "entry": "/assets/index-CQ8yVzS6.js",
+    "entry_sha256_prefix": "a634144552a7a2ab2",
+    "host_module": "/assets/PublicTournivalHost-CT2XYlAH.js",
+    "host_module_sha256_prefix": "92589bcdafbac873d"
+  },
+  "release_gate": {
+    "unresolved_P0": 0,
+    "unresolved_P1": 0,
+    "unresolved_security_or_tenant_isolation_failure": false,
+    "required_layers_complete": true,
+    "ready_to_publish": true
+  },
+  "final_verdict": "Published exact tested checkpoint. Base44 production and yellow host routes serve the same release; the deployed host code contains the automatic knockout handover and return control.",
+  "final_release_state": "Completed yellow record remained at revision 89, last changed 19:26:05 UTC; live Thursday tournament remains at Registration Open. Phone referee speed and spot prize redesign are separate."
+}
