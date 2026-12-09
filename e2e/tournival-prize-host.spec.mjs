@@ -121,7 +121,7 @@ test('redraw absent winner keeps the prize number and records it for organiser o
  await page.getByRole('button',{name:'Reveal winner now'}).click();
  await expect(page.getByTestId('prize-count')).toHaveText('1');
  expect(await card.innerText()).not.toBe(before);
- await page.getByText('Prize Winners',{exact:true}).click();
+ await page.locator('summary').filter({hasText:'Prize Winners'}).click();
  await expect(page.getByText('Redrawn because absent',{exact:true})).toBeVisible();
  await expect(commands.getByRole('button',{name:'Draw Prize 2',exact:true})).toBeVisible();
 });
