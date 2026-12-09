@@ -25,6 +25,8 @@ export function nextPrize(state:any,body:any){
  if(body.action==='configure'&&!Array.isArray(body.excluded))throw Error('Invalid exclusions');
  if(body.action==='configure')return {...old,excluded:[...new Set<string>(body.excluded||[])].filter(id=>roster.includes(id)&&!medals.includes(id))};
  if(!selecting||!body.operationId)throw Error('Invalid draw request');
+ const prizeNumber=old.winners.length+(body.action==='draw'?1:0);
+ if(body.expectedPrizeNumber!=null&&Number(body.expectedPrizeNumber)!==prizeNumber)throw Error('The prize sequence changed; refresh before drawing');
  const previous=body.action==='redraw'?currentPrizeRecord(old):null;
  if(body.action==='redraw'&&(!previous||previous!==old.winners.at(-1)||body.expectedPrizeOperation!==(previous.operationId||previous.playerId)))throw Error('The active prize changed; refresh before redrawing');
  const pool=roster.filter(id=>!medals.includes(id)&&!old.excluded.includes(id)&&!old.winners.some((w:any)=>w.playerId===id)&&!absent.some((w:any)=>w.playerId===id));

@@ -12,7 +12,15 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
  const [pending,setPending]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}});
  const remember=p=>{setPending(p);try{p?sessionStorage.setItem(key,JSON.stringify(p)):sessionStorage.removeItem(key)}catch{}};
  async function request(prizeAction,extra={}){
-  const r=await base44.functions.invoke('legacyTournamentManager',{action:'spot_prize',tournamentId:tournament.rehearsalEventId||tournament.id,rehearsal:!!rehearsal,prizeAction,...extra});
+  let timer;
+  const selecting=prizeAction==='draw'||prizeAction==='redraw';
+  let r;
+  try{
+   r=await Promise.race([
+    base44.functions.invoke('legacyTournamentManager',{action:'spot_prize',tournamentId:tournament.rehearsalEventId||tournament.id,rehearsal:!!rehearsal,prizeAction,...extra}),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(selecting?'Connection slow. Recover this prize before drawing another.':'Connection slow. Check the latest draw before trying again.')),prizeAction==='read'?7000:12000);})
+   ]);
+  }finally{clearTimeout(timer);}
   if(r.data?.error||!r.data?.draw)throw Error(r.data?.error||'Draw unavailable');
   setData(r.data);setExcluded(r.data.draw.excluded);return r.data;
  }
@@ -26,7 +34,8 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
   if(lock.current||!data)return false;
   lock.current=true;setBusy(true);setError('');if(action==='configure')setSaveStatus('saving');
   const selection=action==='draw'||action==='redraw';
-  let op=pending||{expectedRevision:data.revision,excluded,operationId:crypto.randomUUID(),kind:action,
+  const targetNumber=draw=>draw.winners.length+(action==='draw'?1:0);
+  let op=pending||{expectedRevision:data.revision,excluded,operationId:crypto.randomUUID(),kind:action,expectedPrizeNumber:targetNumber(data.draw),
     ...(action==='redraw'?{expectedPrizeOperation:currentPrizeRecord(data.draw)?.operationId||currentPrizeRecord(data.draw)?.playerId}:{})};
   const recorded=draw=>[...draw.winners,...(draw.absent||[])].some(w=>w.operationId===op.operationId);
   const candidates=source=>source.pool.roster.filter(id=>!source.pool.medals.includes(id)&&!source.draw.excluded.includes(id)&&
@@ -35,6 +44,9 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
    if(selection){
     const latest=await request('read');
     if(recorded(latest.draw)){remember(null);return true;}
+    if(op.expectedPrizeNumber!==targetNumber(latest.draw)){
+     remember(null);throw Error('The prize list changed. The confirmed results are shown; no extra prize was drawn.');
+    }
     const current=currentPrizeRecord(latest.draw);
     if(action==='redraw'&&op.expectedPrizeOperation!==(current?.operationId||current?.playerId)){
      remember(null);throw Error('The active prize changed; review the draw before trying again.');
@@ -52,7 +64,7 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
     if(recorded(recovered.draw)){remember(null);setError('');return true;}
     const current=currentPrizeRecord(recovered.draw);
     const changed=action==='redraw'&&op.expectedPrizeOperation!==(current?.operationId||current?.playerId);
-    if(changed||!candidates(recovered).length)remember(null);
+    if(changed||op.expectedPrizeNumber!==targetNumber(recovered.draw)||!candidates(recovered).length)remember(null);
     else remember({...op,expectedRevision:recovered.revision});
    }
    return false;
@@ -63,12 +75,12 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
  const remaining=data?.pool.roster.filter(id=>!data.pool.medals.includes(id)&&!excluded.includes(id)&&!won.has(id)&&!absentIds.has(id)).length||0;
  const current=currentPrizeRecord(data?.draw);
  const saving=busy||revealing,live=!!data?.draw?.live;
- const canReturn=!saving&&!pending;
- const returnToHost=async()=>{if(canReturn&&(!live||await act('finish')))onReturn?.();};
+ const canReturn=!saving;
+ const returnToHost=async()=>{if(canReturn&&(pending||!live||await act('finish')))onReturn?.();};
  return <section ref={panel} tabIndex={-1} aria-labelledby="tournival-spot-prize-title" className="scroll-mt-20 rounded-xl border bg-card p-3 md:p-4 space-y-3">
   <header className="flex flex-wrap items-center justify-between gap-2">
    <div><h2 id="tournival-spot-prize-title" className="text-xl font-bold">Spot Prize Draw</h2><p className="text-xs text-muted-foreground">{tournament.name}{rehearsal?' · Yellow rehearsal only':''}</p></div>
-   {onReturn&&<Button variant="outline" disabled={!canReturn} onClick={returnToHost}>{live?(medalsReady?'End Draw & Return':'Pause Draw & Return'):'Return to Match Control'}</Button>}
+   {onReturn&&<Button variant="outline" disabled={!canReturn} onClick={returnToHost}>{live&&!pending?(medalsReady?'End Draw & Return':'Pause Draw & Return'):'Return to Match Control'}</Button>}
   </header>
   {error&&<p role="alert" className="rounded border border-destructive/50 p-2 text-sm">{error}</p>}
   {!data?<>{!error?<p role="status">Loading prize eligibility…</p>:<Button onClick={()=>request('read').then(()=>setError('')).catch(e=>setError(e.message))}>Refresh eligibility</Button>}</>:<>
@@ -81,6 +93,7 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
     }}>Redraw (winner absent)</Button>}
     <p className="text-sm text-muted-foreground">{remaining} in the hat · {winners.length} {winners.length===1?'prize':'prizes'} drawn</p>
    </div>
+   {pending&&!busy&&<p role="status" className="text-sm text-muted-foreground">Recover the saved prize before drawing again. You can return to Match Control without losing this recovery.</p>}
    {!breakAvailable&&<p role="status" className="text-sm text-muted-foreground">Wait for the courts to finish before drawing the next prize.</p>}
    <span role="status" className="sr-only">{saveStatus==='saved'?'Eligibility saved successfully':saveStatus==='saving'?'Saving eligibility':''}</span>
    {revealing?<div role="status" className="space-y-2 text-center"><PrizeDrum spinning names={drawNames} number={winners.length}/><Button size="sm" variant="outline" onClick={()=>{clearTimeout(timer.current);setRevealing(false)}}>Reveal winner now</Button></div>
