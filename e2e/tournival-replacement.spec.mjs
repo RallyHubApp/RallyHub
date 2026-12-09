@@ -1,10 +1,54 @@
 import {test,expect} from '@playwright/test';
+
+async function openPeople(page){
+ const secondary=page.getByTestId('secondary-host-tools');
+ if(await secondary.count()&&!(await secondary.evaluate(el=>el.open)))await secondary.locator('summary').first().click();
+ const people=page.getByText('People & Access',{exact:true});
+ if(!(await people.evaluate(el=>el.parentElement.open)))await people.click();
+}
+
+for(const width of [390,1280])test('live host view prioritises courts and keeps essentials '+width,async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+ await page.setViewportSize({width,height:820});
+ await page.goto('/e2e/tournivalHostHarness.html?replacement=1&waiting-layout=1');
+ await page.getByText('Testing & Administration',{exact:true}).click();
+ await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ const hostTools=page.getByTestId('secondary-host-tools');
+ const courtTools=page.getByTestId('secondary-court-tools');
+ const rehearsalTools=page.getByTestId('rehearsal-tools');
+ for(const control of [hostTools,courtTools,rehearsalTools]){
+  await expect(control).toBeVisible();
+  expect(await control.evaluate(el=>el.open)).toBe(false);
+ }
+ await expect(page.getByRole('button',{name:'Reset rehearsal',exact:true})).toBeHidden();
+ await expect(page.getByRole('button',{name:'Health & Safety',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Pause allocations',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Open rehearsal player preview')).toBeVisible();
+ const clock=page.getByLabel('Tournament Time Tracker',{exact:true});
+ expect(await clock.evaluate(el=>el.open)).toBe(false);
+ await clock.locator('summary').click();
+ await expect(clock.getByText('Projected finish',{exact:true})).toBeVisible();
+ await clock.locator('summary').click();
+ await courtTools.locator('summary').first().click();
+ await expect(page.getByLabel('Recovery minutes')).toBeVisible();
+ await courtTools.locator('summary').first().click();
+ await page.getByRole('button',{name:'Manage live matches',exact:true}).click();
+ const control=page.getByTestId('tournival-court-control');
+ await expect(control).toBeFocused();
+ const court=page.getByTestId('court-3');
+ await expect(court.getByText('Waiting for eligible players')).toBeVisible();
+ await expect(court.getByText(/Waiting for players on Court 1/)).toBeVisible();
+ await expect(court.getByText(/Since last confirmed score:/)).toBeVisible();
+ expect((await page.evaluate(()=>window.syntheticCalls)).some(action=>action==='rehearsal_save'||action==='update_tournival')).toBe(false);
+ await openPeople(page);
+ await expect(page.getByRole('button',{name:'Roster Management',exact:true})).toBeVisible();
+});
 for(const width of [390,1280])test('isolated shared replacement '+width,async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.setViewportSize({width,height:850});
  await page.goto('/e2e/tournivalHostHarness.html?replacement=1&all-rounds=1');
  await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
- await page.getByText('People & Access',{exact:true}).click();
+ await openPeople(page);
  await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
  await expect(panel.getByRole('option',{name:'Replace a player',exact:true})).toHaveCount(1);
@@ -101,7 +145,7 @@ test('second player can check in while the first save is pending',async({page})=
 });
 test('host appointment and participant contacts are rehearsal-only',async({page})=>{
  await enterAttendance(page);
- await page.getByText('People & Access',{exact:true}).click();
+ await openPeople(page);
  await page.getByRole('button',{name:'Manage Hosts',exact:true}).click();
  await page.getByRole('checkbox',{name:'Synthetic Player 0',exact:true}).check();
  await page.getByRole('button',{name:'Appoint hosts (1)',exact:true}).click();
@@ -163,7 +207,7 @@ test('late withdrawal and reinstatement operate on the shared rehearsal roster',
  await page.goto('/e2e/tournivalHostHarness.html?replacement=1');
  await page.getByText('Testing & Administration',{exact:true}).click();
  await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
- await page.getByText('People & Access',{exact:true}).click();await page.getByRole('button',{name:'Roster Management',exact:true}).click();
+ await openPeople(page);await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
  const record=()=>page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json).state);
  await panel.locator('select').nth(0).selectOption('late');
