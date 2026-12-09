@@ -12,7 +12,7 @@ import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qual
  * All commands go through the enclosing authenticated version-checked host save.
  * No KOTC state or operations. The authoritative state is always the server reply.
  */
-export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false}) {
+export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,nextHostAction=null}) {
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
@@ -133,8 +133,12 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
   {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes??DEFAULT_TOURNIVAL_RECOVERY_MINUTES} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
  </>);
  return <section className="space-y-4">
-  <div className={'rounded-xl bg-[#0C3048] text-white '+(compact?'px-3 py-2':'p-4')}><h3 className="font-bold text-lg">Continuous Tournival Court Control</h3>
-   <p className="text-sm text-slate-200">{complete.length}/{matches.length} qualification matches confirmed · {active.length} active · {waiting.length} waiting · {courtLimit} courts</p>
+  <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
+    <div className={'min-w-0 flex-1 rounded-xl bg-[#0C3048] text-white '+(compact?'px-3 py-2':'p-4')}>
+      <h3 className="font-bold text-lg">Continuous Tournival Court Control</h3>
+      <p className="text-sm text-slate-200">{complete.length}/{matches.length} qualification matches confirmed · {active.length} active · {waiting.length} waiting · {courtLimit} courts</p>
+    </div>
+    {nextHostAction&&<div className="min-w-0 lg:shrink-0">{nextHostAction}</div>}
   </div>
   {isAdmin&&<div className="flex flex-wrap gap-2">
     <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
