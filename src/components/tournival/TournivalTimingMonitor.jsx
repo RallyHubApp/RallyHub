@@ -31,7 +31,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
  const forecastDetails=<div className="text-sm space-y-1"><p>Changeover: {adaptive.change.toFixed(1)} min ({adaptive.changeSamples?adaptive.changeSamples+' observed':'estimated'}) · Match samples: {adaptive.matchSamples}</p><p>Conservative finish: <strong>{clockText(conservative)}</strong> · {safeSpare===null?'No deadline':Math.max(0,safeSpare)+' min spare after 10 min closing allowance'}</p><p>{extraWaves===null?'':extraWaves>0?'Optional extra games: up to '+extraWaves+' court waves (subject to availability).':'No safe extra-game allowance yet.'}</p></div>;
  const buffer=deadline?Math.floor((Date.parse(deadline)-projected)/60000):null;
  const status=buffer===null?'Deadline not set':buffer<0?'Behind schedule':safeSpare<0?'At risk':safeSpare>=adaptive.average+adaptive.change?'Ahead of schedule':'On track';
- if(compact)return <section className="rounded-lg border p-4 space-y-3" aria-label="Tournament Time Tracker">
+ const overview=<div className="space-y-3">
   <div className="flex flex-wrap items-center justify-between gap-2 text-base"><strong>Tournament Time Tracker · {rehearsal?'Simulated clock':'Live clock'} {clockText(now)} · Venue closes {deadline?clockText(Date.parse(deadline)):'—'}</strong><strong className={buffer===null?'text-muted-foreground':buffer<0?'text-red-700':buffer<=10?'text-amber-700':'text-green-700'}>● {status}</strong></div>
   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
    <div>Venue remaining<strong className="block text-2xl font-bold tabular-nums leading-tight">{deadline?Math.max(0,Math.ceil((Date.parse(deadline)-Math.max(now,bookedStart??now))/60000))+' min':'—'}</strong></div>
@@ -41,7 +41,14 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
   </div>
   {forecastDetails}
   <p className="text-sm">Elapsed {timing.elapsedMinutes??0} min · Qualification {timing.completed}/{timing.total} · {timing.active} active courts</p>
- </section>;
+ </div>;
+ if(compact==='summary')return <details className="rounded-lg border px-3 py-2" aria-label="Tournament Time Tracker">
+  <summary className="cursor-pointer text-sm">
+   <strong>Tournament Time Tracker</strong> · {rehearsal?'Simulated':'Live'} {clockText(now)} · {deadline?'Closes '+clockText(Date.parse(deadline)):'No closing time'} · Finish {clockText(projected)} · <strong className={buffer===null?'text-muted-foreground':buffer<0?'text-red-700':buffer<=10?'text-amber-700':'text-green-700'}>{status}</strong>
+  </summary>
+  <div className="mt-3 border-t pt-3">{overview}</div>
+ </details>;
+ if(compact)return <section className="rounded-lg border p-4" aria-label="Tournament Time Tracker">{overview}</section>;
  const saveDeadline=async()=>{
   if(!isAdmin||saving)return;
   setSaving(true);setFailure('');
