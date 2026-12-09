@@ -22,4 +22,3 @@ createRoot(document.getElementById('root')).render(<AppearanceProvider><MemoryRo
  <Route path="/rehearsal/:view" element={<PublicTournivalHost rehearsalId="sandbox-rehearsal"/>}/>
  <Route path="/player/:token" element={<PublicTournivalPlayer/>}/>
 </Routes></MemoryRouter></AppearanceProvider>);
-

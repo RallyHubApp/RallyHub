@@ -88,4 +88,3 @@ for(const kind of ['live','yellow'])test('two fast taps, independent hosts, play
   await expect(phone.getByLabel('Final medal winners',{exact:true})).toBeVisible();
  }
 });
-
