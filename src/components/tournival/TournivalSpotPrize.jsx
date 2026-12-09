@@ -1,6 +1,7 @@
 import React,{useEffect,useState,useRef} from 'react';
 import {base44} from '@/api/base44Client';
 import PrizeDrum from './PrizeDrum';
+import {currentPrizeRecord} from '../../../base44/functions/tournivalPlayerPortal/prizePresentation.ts';
 import {Button} from '@/components/ui/button';
 
 export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onReturn,medalsReady=true,breakAvailable=true}){
@@ -24,30 +25,43 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
  async function act(action){
   if(lock.current||!data)return false;
   lock.current=true;setBusy(true);setError('');if(action==='configure')setSaveStatus('saving');
-  let op=pending||{expectedRevision:data.revision,excluded,operationId:crypto.randomUUID()};
+  const selection=action==='draw'||action==='redraw';
+  let op=pending||{expectedRevision:data.revision,excluded,operationId:crypto.randomUUID(),kind:action,
+    ...(action==='redraw'?{expectedPrizeOperation:currentPrizeRecord(data.draw)?.operationId||currentPrizeRecord(data.draw)?.playerId}:{})};
+  const recorded=draw=>[...draw.winners,...(draw.absent||[])].some(w=>w.operationId===op.operationId);
+  const candidates=source=>source.pool.roster.filter(id=>!source.pool.medals.includes(id)&&!source.draw.excluded.includes(id)&&
+    !source.draw.winners.some(w=>w.playerId===id)&&!(source.draw.absent||[]).some(w=>w.playerId===id));
   try{
-   if(action==='draw'){
+   if(selection){
     const latest=await request('read');
-    if(latest.draw.winners.some(w=>w.operationId===op.operationId)){remember(null);return true;}
+    if(recorded(latest.draw)){remember(null);return true;}
+    const current=currentPrizeRecord(latest.draw);
+    if(action==='redraw'&&op.expectedPrizeOperation!==(current?.operationId||current?.playerId)){
+     remember(null);throw Error('The active prize changed; review the draw before trying again.');
+    }
     op={...op,expectedRevision:latest.revision,excluded:latest.draw.excluded};remember(op);
-    setDrawNames(latest.pool.roster.filter(id=>!latest.pool.medals.includes(id)&&!op.excluded.includes(id)&&!latest.draw.winners.some(w=>w.playerId===id)).map(id=>playerMap[id]||id));
+    setDrawNames(candidates(latest).map(id=>playerMap[id]||id));
    }
    await request(action,op);if(action==='configure')setSaveStatus('saved');
-   if(action==='draw'){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),4000);}
+   if(selection){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),4000);}
    return true;
   }catch(e){
    if(action==='configure')setSaveStatus('failed');setError(e.message);
    const recovered=await request('read').catch(()=>null);
-   if(action==='draw'&&recovered){
-    if(recovered.draw.winners.some(w=>w.operationId===op.operationId)){remember(null);setError('');return true;}
-    if(!recovered.pool.roster.some(id=>!recovered.pool.medals.includes(id)&&!recovered.draw.excluded.includes(id)&&!recovered.draw.winners.some(w=>w.playerId===id)))remember(null);
+   if(selection&&recovered){
+    if(recorded(recovered.draw)){remember(null);setError('');return true;}
+    const current=currentPrizeRecord(recovered.draw);
+    const changed=action==='redraw'&&op.expectedPrizeOperation!==(current?.operationId||current?.playerId);
+    if(changed||!candidates(recovered).length)remember(null);
     else remember({...op,expectedRevision:recovered.revision});
    }
    return false;
   }finally{lock.current=false;setBusy(false)}
  }
  const winners=data?.draw.winners||[],won=new Set(winners.map(w=>w.playerId));
- const remaining=data?.pool.roster.filter(id=>!data.pool.medals.includes(id)&&!excluded.includes(id)&&!won.has(id)).length||0;
+ const absent=data?.draw.absent||[],absentIds=new Set(absent.map(w=>w.playerId));
+ const remaining=data?.pool.roster.filter(id=>!data.pool.medals.includes(id)&&!excluded.includes(id)&&!won.has(id)&&!absentIds.has(id)).length||0;
+ const current=currentPrizeRecord(data?.draw);
  const saving=busy||revealing,live=!!data?.draw?.live;
  const canReturn=!saving&&!pending;
  const returnToHost=async()=>{if(canReturn&&(!live||await act('finish')))onReturn?.();};
@@ -61,18 +75,23 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
    <div role="group" aria-label="Spot prize actions" className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
     <Button size="sm" variant="outline" disabled={saving||!!pending||(!live&&!breakAvailable)} onClick={()=>act(live?'finish':'start')}>{live?(medalsReady?'End Prize Draw':'Pause Prize Draw'):'Start Live Prize Draw'}</Button>
     <Button size="sm" variant="outline" className={saveStatus==='saved'?'bg-green-100 text-green-900 border-green-300 disabled:opacity-100':''} disabled={saving||!!pending||saveStatus==='saved'} onClick={()=>act('configure')}>{saveStatus==='saving'?'Saving eligibility…':saveStatus==='saved'?'✓ Eligibility saved':saveStatus==='failed'?'Retry save eligibility':'Save eligibility'}</Button>
-    <Button size="sm" disabled={saving||(!pending&&(!breakAvailable||!remaining||JSON.stringify(excluded)!==JSON.stringify(data.draw.excluded)))} onClick={()=>act('draw')}>{busy&&saveStatus!=='saving'?'Working…':pending?'Recover pending draw':'Draw Prize '+(winners.length+1)}</Button>
+    <Button size="sm" disabled={saving||(!pending&&(!breakAvailable||!remaining||JSON.stringify(excluded)!==JSON.stringify(data.draw.excluded)))} onClick={()=>act(pending?.kind||'draw')}>{busy&&saveStatus!=='saving'?'Working…':pending?'Recover pending draw':'Draw Prize '+(winners.length+1)}</Button>
+    {current&&<Button size="sm" variant="outline" disabled={saving||!!pending||!breakAvailable||!remaining||JSON.stringify(excluded)!==JSON.stringify(data.draw.excluded)} onClick={()=>{
+     if(window.confirm('Mark '+(playerMap[current.playerId]||'this player')+' absent and redraw Prize '+winners.length+'?'))void act('redraw');
+    }}>Redraw (winner absent)</Button>}
     <p className="text-sm text-muted-foreground">{remaining} in the hat · {winners.length} {winners.length===1?'prize':'prizes'} drawn</p>
    </div>
    {!breakAvailable&&<p role="status" className="text-sm text-muted-foreground">Wait for the courts to finish before drawing the next prize.</p>}
    <span role="status" className="sr-only">{saveStatus==='saved'?'Eligibility saved successfully':saveStatus==='saving'?'Saving eligibility':''}</span>
    {revealing?<div role="status" className="space-y-2 text-center"><PrizeDrum spinning names={drawNames} number={winners.length}/><Button size="sm" variant="outline" onClick={()=>{clearTimeout(timer.current);setRevealing(false)}}>Reveal winner now</Button></div>
      :winners.length>0&&<div aria-live="polite"><PrizeDrum winner={playerMap[winners.at(-1).playerId]||winners.at(-1).playerId} number={winners.length}/></div>}
-   {winners.length>(revealing?1:0)&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Prize winners</summary><ol className="mt-2 space-y-1">
-    {winners.slice(0,revealing?-1:undefined).map((w,i)=><li key={w.playerId}>Prize {i+1}: {playerMap[w.playerId]||w.playerId}</li>)}</ol></details>}
+   {(winners.length>(revealing?1:0)||absent.length>0)&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Prize Winners <span className="font-normal text-muted-foreground">· Organiser only</span></summary><ol className="mt-2 space-y-1">
+    {winners.slice(0,revealing?-1:undefined).map((w,i)=><li key={w.playerId}>Prize {i+1}: {playerMap[w.playerId]||w.playerId}</li>)}</ol>
+    {absent.length>0&&<div className="mt-2 text-sm text-muted-foreground"><strong>Redrawn because absent</strong><ul>{absent.map(w=><li key={w.operationId||w.playerId}>Prize {w.prizeNumber}: {playerMap[w.playerId]||w.playerId}</li>)}</ul></div>}
+   </details>}
    <details className="rounded-lg border p-3" data-testid="spot-prize-eligibility">
     <summary className="cursor-pointer font-semibold">Manage eligibility <span className="font-normal text-muted-foreground">· {remaining} eligible</span></summary>
-    <div className="mt-2 grid gap-2 sm:grid-cols-2">{data.pool.roster.map(id=>{const medal=data.pool.medals.includes(id),winner=won.has(id);return <label key={id} className="flex gap-2 rounded border p-2"><input type="checkbox" disabled={medal||winner||saving||!!pending} checked={!medal&&!winner&&!excluded.includes(id)} onChange={e=>{setSaveStatus('idle');setExcluded(old=>e.target.checked?old.filter(x=>x!==id):[...old,id])}}/>{playerMap[id]||id}{medal?' · Medallist':winner?' · Prize winner':''}</label>})}</div>
+    <div className="mt-2 grid gap-2 sm:grid-cols-2">{data.pool.roster.map(id=>{const medal=data.pool.medals.includes(id),winner=won.has(id);return <label key={id} className="flex gap-2 rounded border p-2"><input type="checkbox" disabled={medal||winner||absentIds.has(id)||saving||!!pending} checked={!medal&&!winner&&!absentIds.has(id)&&!excluded.includes(id)} onChange={e=>{setSaveStatus('idle');setExcluded(old=>e.target.checked?old.filter(x=>x!==id):[...old,id])}}/>{playerMap[id]||id}{medal?' · Medallist':winner?' · Prize winner':absentIds.has(id)?' · Absent':''}</label>})}</div>
    </details>
   </>}
  </section>;
