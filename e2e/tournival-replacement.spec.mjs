@@ -18,5 +18,5 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
  await page.reload();await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await expect(page.getByLabel('Open rehearsal player preview').locator('option[value=new]')).toHaveText('Synthetic Replacement');
  await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
- await expect(page.getByText('Synthetic Replacement',{exact:true}).first()).toBeVisible();
+ await expect(page.locator('article').filter({hasText:'Synthetic Replacement'}).first()).toBeVisible();
 });
