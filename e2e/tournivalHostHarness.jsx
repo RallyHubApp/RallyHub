@@ -30,7 +30,10 @@ const completedInitial={...attendanceInitial,state:{...attendanceInitial.state,s
 const futureFixtures=Array.from({length:3},(_,i)=>({...waiting,id:'future-'+(i+2),round:i+2,order:0,teamA:['p0','p'+(12+i)],teamB:['p'+(15+i),'p19']}));
 const allRoundsInitial={...initial,state:{...initial.state,numRounds:4,rounds:[...initial.state.rounds,...futureFixtures.map(f=>({roundNumber:f.round,courts:[f],bench:[]}))],matches:[...initial.state.matches,...futureFixtures]}};
 const replacementDirectory=[{player_id:'new',full_name:'Brian Example'},{player_id:'reserve-2',full_name:'Brianna Sample'},{player_id:'p1',full_name:'Brian Already Playing'}];
-const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:attendanceInitial):(harnessMode.has('all-rounds')?allRoundsInitial:initial))}));
+const blockedWaiting={...waiting,teamA:['p0','p5']};
+const lastOnCourt={...match,id:'already-scored',order:3,status:'completed',court:null,completedCourt:3,finishedAt:Date.now()-40000,actualMatchStartedAt:100,teamA:['p12','p13'],teamB:['p14','p15'],result:{scoreA:11,scoreB:6,winner:'A'}};
+const waitingInitial={...initial,state:{...initial.state,rounds:[{roundNumber:1,courts:[match,blockedWaiting,started,lastOnCourt],bench:[]}],matches:[match,blockedWaiting,started,lastOnCourt]}};
+const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:attendanceInitial):(harnessMode.has('all-rounds')?allRoundsInitial:harnessMode.has('waiting-layout')?waitingInitial:initial))}));
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
