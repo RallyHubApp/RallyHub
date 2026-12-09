@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
         const saved=await store.updateMany({id:row.id,[field]:row[field]},{$set:data});
         if(saved.updated!==1)return Response.json({error:'Another host saved first; refresh draw'},{status:409});
         return Response.json({pool,draw,revision:Number(row[field])+1});
-      }catch(e){return Response.json({error:e.message},{status:409})}
+      }catch(e){return Response.json({error:e instanceof Error?e.message:String(e)},{status:409})}
     }
 
     if (action.startsWith('rehearsal_') && action!=='rehearsal_roster_candidates') {
@@ -203,7 +203,7 @@ Deno.serve(async (req) => {
       }
       if(action==='rehearsal_roster_replace'){
         try{return Response.json(await saveRehearsalReplacement({store,entities:base44.asServiceRole.entities,tournament,record,body,decode:decodeRehearsalPayload,encode:encodeRehearsalPayload,validate:validateTournivalStateTransition}));}
-        catch(e){return Response.json({error:e.message},{status:409});}
+        catch(e){return Response.json({error:e instanceof Error?e.message:String(e)},{status:409});}
       }
 
       if(['rehearsal_registrations','rehearsal_check_in','rehearsal_payment'].includes(action)){
@@ -224,7 +224,7 @@ Deno.serve(async (req) => {
           const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload(next),revision:record.revision+1}});
           if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
           return Response.json({success:true,checkedIn});
-        }catch(e){return Response.json({error:e.message},{status:409});}
+        }catch(e){return Response.json({error:e instanceof Error?e.message:String(e)},{status:409});}
       }
 
       if(action==='rehearsal_hall_scenario'){
@@ -267,7 +267,7 @@ Deno.serve(async (req) => {
           const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,state:{...next,revision:(state.revision||0)+1}}),revision:record.revision+1}});
           if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
           return Response.json({success:true,state:{...next,revision:(state.revision||0)+1}});
-        }catch(e){return Response.json({error:e.message},{status:409});}
+        }catch(e){return Response.json({error:e instanceof Error?e.message:String(e)},{status:409});}
       }
       if(action==='rehearsal_preview'){
         if(!record)return Response.json({error:'No saved rehearsal'},{status:404});
@@ -295,7 +295,7 @@ Deno.serve(async (req) => {
         if(Number(body.expectedRevision)!==Number(state.revision||0))return Response.json({error:'Rehearsal revision changed'},{status:409});
         let next;try{next=JSON.parse(body.stateJson)}catch{return Response.json({error:'Invalid host payload'},{status:400});}
         const permission=validateDelegatedTournivalHostEdit(state,next);
-        if(!permission.valid)return Response.json({error:permission.error},{status:403});
+        if(!permission.valid)return Response.json({error:'error' in permission?permission.error:'Host operation not permitted'},{status:403});
         const guard=validateTournivalStateTransition(state,next,{playerIds:state.playerIds,correctionReason:clean(body.correctionReason,500)});
         if(!guard.valid)return Response.json({error:(guard as any).error},{status:409});
         next={...next,rehearsal:true,duprEnabled:false,revision:(state.revision||0)+1,lastOperationId:operationId};
@@ -563,8 +563,9 @@ Deno.serve(async (req) => {
       const row=(await e.TournivalRegistration.filter({id:clean(body.registrationId,120),tenant_id:tournament.tenant_id,tournament_id:tournament.id}))[0];
       if(!row||row.registration_status!=='pending_payment'||!['pending','failed','expired'].includes(row.payment_status))return conflict('Registration is no longer awaiting payment; refresh');
       const payments=await e.PaymentRecord.filter({tenant_id:tournament.tenant_id,club_id:row.club_id,purpose_id:row.id,payment_type:'tournival_registration'});
-      let payment=payments.find((p:any)=>p.id===row.payment_record_id);
-      if(!payment||payments.some((p:any)=>p.payment_status==='paid'||!p.provider_checkout_id)||payments.some((p:any)=>p.id!==payment.id&&!['failed','expired'].includes(p.payment_status)))return conflict('Payment history requires reconciliation');
+      const originalPayment=payments.find((p:any)=>p.id===row.payment_record_id);
+      if(!originalPayment||payments.some((p:any)=>p.payment_status==='paid'||!p.provider_checkout_id)||payments.some((p:any)=>p.id!==originalPayment.id&&!['failed','expired'].includes(p.payment_status)))return conflict('Payment history requires reconciliation');
+      let payment=originalPayment;
       const gateway=(await e.PaymentGatewayAccount.filter({tenant_id:tournament.tenant_id,club_id:row.club_id,provider:'sumup',status:'connected',is_default:true},'-updated_date',5))[0];
       const account=gateway?{provider:'sumup',merchantAccountId:gateway.merchant_account_id,credentialSecretName:gateway.credential_reference||'SUMUP_API_KEY',connectionMode:gateway.connection_mode||'api_key'}:null;
       if(!account||payment.provider!=='sumup'||payment.provider_account_id!==account.merchantAccountId||Number(payment.amount)!==Number(row.amount_due)||payment.currency!==row.currency)return conflict('Payment account or amount requires reconciliation');
@@ -1210,7 +1211,7 @@ Deno.serve(async (req) => {
         }
       }
       const transition=validateTournivalStateTransition(current,next,{
-        playerIds:[...eligibleIds],
+        playerIds:[...eligibleIds].filter((id):id is string=>typeof id==='string'),
         correctionReason:clean(body.correctionReason,500)
       });
       if(!transition.valid)return Response.json({error:(transition as any).error},{status:409});

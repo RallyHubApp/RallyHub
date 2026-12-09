@@ -1,4 +1,4 @@
-export function rehearsalCommunication(rows:any[],operations:any,op:string,body:any){
+export function rehearsalCommunication(rows:any[],operations:any,op:string,body:any):{response:any,operations?:any}{
  const players=rows.filter(r=>r.id&&['confirmed','waitlisted'].includes(r.status)).map(r=>({id:r.id,name:r.name,status:r.status,email:'simulation@example.invalid',mobile:'Simulation only'}));
  const entries=operations.communications||[];
  const done=(response:any)=>({response:{...response,simulated:true}});
