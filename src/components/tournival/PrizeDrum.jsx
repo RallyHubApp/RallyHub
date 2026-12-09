@@ -26,4 +26,3 @@ export function PrizeNotice({draw,playerMap,onOpen}){
   {onOpen&&<Button size="sm" variant="outline" onClick={onOpen}>View prize draw</Button>}
  </aside>;
 }
-
