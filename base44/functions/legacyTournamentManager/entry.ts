@@ -1,6 +1,6 @@
 import {rehearsalCommunication as simulateRehearsalCommunication} from './rehearsalCommunications.ts';
 import {hasRehearsalHostAccess,rehearsalHostOperation} from './rehearsalHostOperations.ts';
-import {saveRehearsalReplacement,saveRehearsalReplacementUndo} from './rehearsalRoster.ts';
+import {saveRehearsalReplacement, saveRehearsalReplacementUndo} from './rehearsalRoster.ts';
 import {undoQualificationReplacement,ROSTER_UNDO_REASON} from './rosterUndo.mjs';
 import {rehearsalAttendance} from './rehearsalAttendance.ts';
 import {effectivePlayerStage} from './effectivePlayerStage.ts';
