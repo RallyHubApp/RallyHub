@@ -290,6 +290,19 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     }catch(e){setDiagnosticError(e.message);}finally{writeRef.current=false;setRehearsalSaving(false);}
   };
 
+  const runRehearsalRosterCommand=async(action,fields={})=>{
+    if(writeRef.current)throw Error('Rehearsal save in progress');
+    writeRef.current=true;setRehearsalSaving(true);
+    try{
+      const eventId=props.tournament.id;
+      const r=await base44.functions.invoke('legacyTournamentManager',operationalRequest({rehearsalEventId:eventId},{action,...fields,expectedRevision:recordRef.current?.revision}));
+      if(!r.data?.success)throw Error(r.data?.error||'Roster change failed');
+      const loaded=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:eventId});
+      if(!loaded.data?.record)throw Error('Roster change saved; refresh rehearsal');
+      const record=loaded.data.record,payload=JSON.parse(record.payload_json);
+      recordRef.current=record;setRows(payload.rows);setResume(payload);sessionStorage.setItem(progressKey,JSON.stringify(payload));
+    }finally{writeRef.current=false;setRehearsalSaving(false);}
+  };
   const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
   const selected=rows.filter(r=>eligible(r)&&r.checkedIn&&r.playerId);
   const players=(started?rows.filter(r=>resume?.state?.playerIds?.includes(r.playerId)||selected.includes(r)):selected).map(r=>({id:r.playerId,full_name:personDisplayName(r.name)}));
@@ -321,10 +334,10 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       </div>)}
       <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={async()=>{try{await persist({rows,state:null},'roster');setStarted(true)}catch{}}}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal onRehearsalReplace={async(outgoing,incoming)=>{const r=await base44.functions.invoke('legacyTournamentManager',operationalRequest({rehearsalEventId:props.tournament.id},{action:'tournival_roster_replace',outgoing,incoming,expectedRevision:recordRef.current?.revision}));if(!r.data?.success)throw Error(r.data?.error||'Replacement failed');const loaded=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});if(!loaded.data?.record)throw Error('Replacement saved; refresh rehearsal');const record=loaded.data.record,payload=JSON.parse(record.payload_json);recordRef.current=record;setRows(payload.rows);setResume(payload);sessionStorage.setItem(progressKey,JSON.stringify(payload));}} resumeState={resume?.state||null} onRehearsalProgress={(state,options)=>persist({rows,state},'state',options?.correctionReason)}/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal onRehearsalReplace={(outgoing,incoming)=>runRehearsalRosterCommand('tournival_roster_replace',{outgoing,incoming})} onRehearsalUndo={()=>runRehearsalRosterCommand('tournival_roster_undo')} resumeState={resume?.state||null} onRehearsalProgress={(state,options)=>persist({rows,state},'state',options?.correctionReason)}/>}
   </div>;
 }
-function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress,onRehearsalReplace }) {
+function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress,onRehearsalReplace,onRehearsalUndo }) {
   const [localState,setLocalState]=useState(()=>rehearsal?resumeState||null:null);
   React.useEffect(()=>{if(rehearsal&&resumeState)setLocalState(old=>(resumeState.revision||0)>(old?.revision||0)?resumeState:old)},[rehearsal,resumeState]);
   const [outgoing,setOutgoing]=useState('');
@@ -747,7 +760,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         }}
       />}
 
-      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement tournament={tournament} state={state} players={players} allPlayers={allPlayers||players} onRehearsalReplace={onRehearsalReplace} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer} onReplaceBeforeDraw={async(outgoing,incoming)=>{const ids=tournament.player_ids||[];if(!ids.includes(outgoing)||ids.includes(incoming))throw Error('Invalid replacement');await base44.entities.Tournament.update(tournament.id,{player_ids:ids.map(id=>id===outgoing?incoming:id)});await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});}}/>}
+      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement tournament={tournament} state={state} players={players} allPlayers={allPlayers||players} onRehearsalReplace={onRehearsalReplace} onRehearsalUndo={onRehearsalUndo} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer} onReplaceBeforeDraw={async(outgoing,incoming)=>{const ids=tournament.player_ids||[];if(!ids.includes(outgoing)||ids.includes(incoming))throw Error('Invalid replacement');await base44.entities.Tournament.update(tournament.id,{player_ids:ids.map(id=>id===outgoing?incoming:id)});await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});}}/>}
       {!rehearsal && activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
       {activeTab === 'statistics' && state && <TournivalStatistics state={state} playerMap={playerMap} />}
       {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}
