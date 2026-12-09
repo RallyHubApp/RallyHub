@@ -692,6 +692,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const adminTabs=['rehearsal','registrations','communications','dupr','announcements'];
   const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(isAdmin&&(!rehearsal||['announcements','registrations','communications','dupr'].includes(t.id))));
   const tabReady=t=>isStarted||t.id==='setup'||adminTabs.includes(t.id)||t.id==='hall';
+  const nextHostActionBlock=isAdmin&&<section className={compactHost?'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2':'rounded-xl border p-4 space-y-2'} aria-label="Next host action">
+          <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Next host action</p>
+          <p className={compactHost?'text-sm font-semibold':'font-semibold'}>{nextAction.detail}</p>
+          </div>
+          <Button className="w-full sm:w-auto min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
+          {preparedOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button><Button variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button></div>}
+        </section>;
   const extraHostTools=(<>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
 <details className="rounded-xl border bg-card p-3" open={['registrations','hosts','operational-roster','players'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">People & Access</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['registrations'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
@@ -713,7 +721,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   return (
     <div className="space-y-4">
       {!rehearsal&&<div role="status" className="sticky top-0 z-40 rounded-lg border border-red-500 bg-red-100 text-red-950 p-3 font-bold">LIVE TOURNAMENT MODE — Changes affect actual tournament records.</div>}
-      <section className="rounded-2xl border bg-card p-3 md:p-4 space-y-4 shadow-sm" data-testid="tournival-host-controls">
+      <section className={'rounded-2xl border bg-card shadow-sm '+(compactHost?'px-3 py-2 space-y-2':'p-3 md:p-4 space-y-4')} data-testid="tournival-host-controls">
         {compactHost?<header className="rounded-lg bg-[#0C3048] px-3 py-2 text-white">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <h2 className="text-sm font-bold">Tournival Host Control Centre</h2>
@@ -732,14 +740,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           </div>
         </header>}
         {rehearsal&&<div role="status" className={'rounded-lg bg-amber-100 text-amber-950 font-bold '+(compactHost?'px-3 py-1 text-xs':'p-3')}>REHEARSAL MODE — NO LIVE RESULTS</div>}
-        {isAdmin&&<section className={compactHost?'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2':'rounded-xl border p-4 space-y-2'} aria-label="Next host action">
-          <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Next host action</p>
-          <p className={compactHost?'text-sm font-semibold':'font-semibold'}>{nextAction.detail}</p>
-          </div>
-          <Button className="w-full sm:w-auto min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
-          {preparedOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button><Button variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button></div>}
-        </section>}
+        {(!compactHost||activeTab!=='scores')&&nextHostActionBlock}
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact={compactHost?'summary':true} />}
         <div className="flex flex-wrap gap-2" aria-label="Match day controls">
 {visibleTabs.filter(t=>['scores','fixtures','standings','knockout'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}><tab.icon size={16} className="mr-1"/>{tab.label}</Button>)}
@@ -817,7 +818,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
       {activeTab === 'scores' && state && state.matches?.length > 0 && (
         <div ref={courtControl} tabIndex={-1} data-testid="tournival-court-control" className="scroll-mt-24">
-          <TournivalLiveScoring compact={compactHost} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
+          <TournivalLiveScoring compact={compactHost} nextHostAction={compactHost?nextHostActionBlock:null} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
         </div>
       )}
 
