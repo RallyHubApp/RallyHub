@@ -6,18 +6,34 @@ import TournivalView from '../src/components/tournival/TournivalView.jsx';
 import {generateQualificationFixtures} from '../src/lib/tournivalEngine.js';
 import {indexTournivalMatches,scheduleTournivalCourts} from '../src/lib/tournivalScheduler.js';
 import {validateTournivalStateTransition} from '../base44/functions/legacyTournamentManager/tournivalStateValidation.ts';
+import {nextPrize,prizePool} from '../base44/functions/legacyTournamentManager/spotPrize.ts';
 import '../src/index.css';
 const roster=window.__rallyhubThursdayFixture||Array.from({length:20},(_,i)=>'seed-'+(i+1));
 const players=roster.map((id,i)=>({id,full_name:'Seed '+(i+1),status:'Active'}));
 const rounds=generateQualificationFixtures(roster,4,4);
 let state={playerIds:roster,seedOrder:roster,seedOrderConfirmed:true,seedOrderLocked:true,rounds,numRounds:4,qualificationGames:4,numCourts:4,matchFormat:'first_11_by1',drawPreparedAt:'test',matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:4}).matches,results:{},currentRound:1,status:'In Progress',revision:0,knockoutPairs:8};
-let stage='registration', updateTournament;
+const prizesOnly=new URLSearchParams(location.search).has('prizes');
+if(prizesOnly){
+ const pair=(a,b,seed)=>({seed,player1:{id:roster[a],name:players[a].full_name},player2:{id:roster[b],name:players[b].full_name}});
+ const completed=(id,stage,court,pair1,pair2)=>({id,label:id,stage,court,pair1,pair2,actualMatchStartedAt:1,finishedAt:2,result:{scoreA:11,scoreB:7,winner:'A'}});
+ const pairs=[pair(0,1,1),pair(2,3,2),pair(4,5,3),pair(6,7,4)];
+ state={...state,status:'Completed',actualStartedAt:'2026-12-10T19:00:00Z',currentRound:5,knockoutState:{currentStage:'Final',pairs,bracket:[completed('Final 1','Final',1,pairs[0],pairs[1]),completed('Bronze playoff','3rd',2,pairs[2],pairs[3])]}};
+}
+let stage=prizesOnly?'results':'registration', updateTournament;
 let tournament={id:'isolated-thursday',format:'Tournival',name:'Thursday Tournival rehearsal',status:'In Progress',kotc_num_courts:4,player_ids:roster,host_club_id:'sandbox',tournival_state:JSON.stringify(state),tournival_player_stage:stage};
 function refresh(){tournament={...tournament,status:state.status,tournival_state:JSON.stringify(state),tournival_player_stage:stage};updateTournament(tournament);}
 base44.functions.invoke=async(name,p)=>{
  if(name==='announcementSettings')return {data:{byKey:{}}};
  if(name!=='legacyTournamentManager')throw Error('Unexpected non-sandbox call');
  if(p.action==='get_state')return {data:{success:true,tournament}};
+ if(p.action==='spot_prize'&&prizesOnly){
+  const pool=prizePool(state);
+  if(p.prizeAction!=='read'){
+   if(p.expectedRevision!==state.revision)return {status:409,data:{error:'Revision conflict'}};
+   state={...state,revision:state.revision+1,spotPrize:nextPrize(state,{...p,action:p.prizeAction})};refresh();
+  }
+  return {data:{pool,draw:state.spotPrize||{excluded:[],winners:[]},revision:state.revision}};
+ }
  if(p.action==='tournival_registrations')return {data:{success:true,registrations:roster.map((playerId,i)=>({id:'sim-reg-'+i,playerId,status:'confirmed',paymentStatus:'simulated',checkedIn:true}))}};
  if(p.action==='set_tournival_player_publishing'){
    if(p.stage==='live'&&!state.actualStartedAt)return {data:{error:'Not started'}};
