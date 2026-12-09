@@ -159,7 +159,9 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
           {pendingRows.includes(r.id)?'Saving check-in…':r.checkedIn?'Undo check-in':'Check in'}</Button>}
        {r.status==='confirmed'&&!r.checkedIn&&['paid','not_required','simulated'].includes(r.paymentStatus)&&['Draft','Registration Open'].includes(tournament.status)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>prepareTransfer(r)}>Transfer Player</Button>}
        {r.id==='6b11e081f587f5f720c9c1f6'&&r.status==='confirmed'&&r.paymentStatus==='not_required'&&!r.paymentReference&&!r.checkedIn&&<Button disabled={!!working} size="sm" onClick={()=>requestPayment(r)}>Create €21 Payment Request</Button>}
-       {r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>requestPayment(r)}>Request Payment via WhatsApp</Button>}
+       {r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<Button disabled={!!working||pendingRows.length>0} variant="outline" size="sm" onClick={()=>tournament.rehearsalEventId
+        ?window.confirm('Simulate payment for this rehearsal player? No charge or message will occur.')&&act(r,'tournival_simulate_payment')
+        :requestPayment(r)}>{tournament.rehearsalEventId?'Simulate payment':'Request Payment via WhatsApp'}</Button>}
        {r.id===nextWaitlisted?.id&&['Draft','Registration Open'].includes(tournament.status)&&rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length<(capacity??tournament.max_players??32)&&<Button disabled={!!working} size="sm" onClick={()=>promote(r)}>Offer Place & Request Payment</Button>}
        {r.status!=='withdrawn'&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>withdraw(r)}>Withdraw</Button>}
       </div>}

@@ -181,11 +181,19 @@ Deno.serve(async (req) => {
         catch(e){return Response.json({error:e.message},{status:409});}
       }
 
-      if(['rehearsal_registrations','rehearsal_check_in'].includes(action)){
+      if(['rehearsal_registrations','rehearsal_check_in','rehearsal_payment'].includes(action)){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
         if(action==='rehearsal_registrations')return Response.json({registrations:payload.rows.map((r:any)=>({id:r.id,playerId:r.playerId,name:r.name,status:r.status,paymentStatus:r.paymentStatus,checkedIn:!!r.checkedIn})),capacity:tournament.max_players||32});
         try{
+          if(action==='rehearsal_payment'){
+            const id=clean(body.registrationId,120),row=payload.rows.find((r:any)=>r.id===id);
+            if(!row||row.status!=='pending_payment'||!row.playerId)return Response.json({error:'This rehearsal registration is not awaiting payment'},{status:409});
+            const data={...payload,rows:payload.rows.map((r:any)=>r.id===id?{...r,status:'confirmed',paymentStatus:'simulated',checkedIn:false}:r)};
+            const saved=await store.updateMany({id:record.id,tournament_id:tournament.id,tenant_id:tournament.tenant_id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload(data),revision:record.revision+1}});
+            if(saved.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
+            return Response.json({success:true,simulated:true,providerCalled:false});
+          }
           const checkedIn=body.checkedIn!==false;
           const next=rehearsalAttendance(payload,clean(body.registrationId,120),checkedIn);
           const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload(next),revision:record.revision+1}});
@@ -245,6 +253,8 @@ Deno.serve(async (req) => {
         const event={host_club_id:tournament.host_club_id,name:tournament.name+' — REHEARSAL',venue:tournament.location,date:tournament.start_date,host_club:club?{name:club.name,logo_url:club.logo_url,primary_colour:club.primary_colour,secondary_colour:club.secondary_colour}:null};
         if(['host','referee'].includes(body.view))return Response.json({preview:{tournament:event,state,playerMap}});
         if(body.view==='hall')return Response.json({preview:{tournament:event,state,playerMap,hallScenario:record.hall_scenario??null}});
+        if(body.view==='contacts')return Response.json(rehearsalHostOperation(rows,{},'rehearsal_contacts',{},Date.now()).response);
+        if(body.view==='player-select')return Response.json({preview:{players:rows.filter((r:any)=>r.playerId&&state.playerIds.includes(r.playerId)&&!(state.withdrawnPlayerIds||[]).includes(r.playerId)).map((r:any)=>({id:r.playerId,name:r.name}))}});
         const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
         const stage=effectivePlayerStage(state.playerPublicationStage||'registration',state);

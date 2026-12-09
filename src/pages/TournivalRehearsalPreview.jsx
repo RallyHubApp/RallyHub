@@ -8,7 +8,12 @@ import {useParams} from 'react-router-dom';
 import {base44} from '@/api/base44Client';
 import TournivalHall from '@/components/tournival/TournivalHall';
 import PublicTournivalPlayer from './PublicTournivalPlayer';
-export default function TournivalRehearsalPreview(){const {id,view}=useParams();return view==='host'||view==='referee'?<PublicTournivalHost rehearsalId={id}/>:<RehearsalSpectator/>;}
+export default function TournivalRehearsalPreview(){const {id,view}=useParams();return view==='host'||view==='referee'?<PublicTournivalHost rehearsalId={id}/>:view==='player-select'?<RehearsalPlayerSelector id={id}/>:<RehearsalSpectator/>;}
+function RehearsalPlayerSelector({id}){
+ const [players,P]=useState(null),[error,E]=useState('');
+ useEffect(()=>{let active=true;base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:id,view:'player-select'}).then(r=>{if(!Array.isArray(r.data?.preview?.players))throw Error(r.data?.error||'Rehearsal unavailable');if(active)P(r.data.preview.players)}).catch(e=>{if(active)E(e.message)});return()=>{active=false}},[id]);
+ return <main className="p-5 space-y-3"><h1 className="text-xl font-bold">My Tournival · Rehearsal only</h1>{error?<p role="alert">{error}</p>:players?<select aria-label="Select rehearsal player" className="border rounded p-2" value="" onChange={e=>{if(e.target.value)location.href='/tournival/rehearsal/'+encodeURIComponent(id)+'/player/'+encodeURIComponent(e.target.value)}}><option value="">Select a player…</option>{players.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>:<p>Loading rehearsal players…</p>}</main>;
+}
 function RehearsalSpectator(){
  const {id,view,playerId}=useParams(),[data,setData]=useState(null),[error,setError]=useState('');
  useEffect(()=>{let alive=true,timer,delay=12000,busy=false;async function load(){if(!alive||busy)return;busy=true;try{if(scoring.current){delay=12000;return;}

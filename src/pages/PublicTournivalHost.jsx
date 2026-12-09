@@ -24,6 +24,11 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('scores');
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
+  if(rehearsalId&&payload.action==='contacts'){
+   const res=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:rehearsalId,view:'contacts'});
+   if(res.data?.error)throw Error(res.data.error);
+   return res.data;
+  }
   if(rehearsalId){if(!['get','knockout','save'].includes(payload.action))throw Error('Unsupported rehearsal host operation');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':payload.action==='save'?'rehearsal_host_save':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
   const res=await base44.functions.invoke('tournivalHostAccess',{token,...payload});
   if(res.data?.error)throw Error(res.data.error);
@@ -88,17 +93,17 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
     <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
     <div className="flex gap-2 mt-2"><Button size="sm" variant="outline" onClick={()=>refresh().catch(e=>setError(e.message))} disabled={busy}>Refresh authoritative scores</Button>
-     {!rehearsalId&&event.id&&<Button size="sm" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+"/tournival/player/event_"+event.id);setError("");}catch{setError("Unable to copy link");}}}>Copy My Tournival Link</Button>}<span className="text-xs">Revision {state?.revision||0}</span>
+     {(rehearsalId||event.id)&&<Button size="sm" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+(rehearsalId?"/tournival/rehearsal/"+rehearsalId+"/player-select":"/tournival/player/event_"+event.id));setError("");}catch{setError("Unable to copy link");}}}>Copy My Tournival Link</Button>}<span className="text-xs">Revision {state?.revision||0}</span>
     </div>
    </div>
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-   {snapshot&&!rehearsalId&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={{source:'tournival',token}} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
+   {snapshot&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts rehearsal={!!rehearsalId} load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={rehearsalId?null:{source:'tournival',token}} rehearsal={!!rehearsalId} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
     {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
 
     {tab==='scores'&&<TournivalLiveScoring state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
 
-    {tab==='timing'&&<TournivalTimingMonitor tournament={event} state={state} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
+    {tab==='timing'&&<TournivalTimingMonitor tournament={event} rehearsal={!!rehearsalId} state={state} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}
     {tab==='print'&&<TournivalPrintPack state={state} tournament={event} playerMap={playerMap} currentRevision={state.revision}/>}
