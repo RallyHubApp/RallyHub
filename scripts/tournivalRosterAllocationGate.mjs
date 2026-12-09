@@ -15,3 +15,6 @@ for(const replace of [replaceQualificationPlayer,replaceRehearsalPlayer]){
  assert.throws(()=>replace({...state,matches:[completed]},'out','in'));
 }
 console.log('PASS both replacement paths: allocated unstarted, waiting, completed immutable, actual start blocked, completed-only blocked');
+import {readFileSync} from 'node:fs';
+assert.equal(readFileSync('src/lib/tournivalRosterRehearsal.js','utf8'),readFileSync('base44/functions/legacyTournamentManager/rosterReplacement.js','utf8'));
+console.log('PASS client/backend replacement source parity');
