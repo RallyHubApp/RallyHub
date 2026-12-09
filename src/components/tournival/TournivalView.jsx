@@ -1,3 +1,4 @@
+import {attendanceReadiness} from '@/lib/tournivalAttendance.mjs';
 import {operationalRequest} from '@/lib/tournivalOperationalAdapter.mjs';
 import {nextPlayerStage} from '@/lib/tournivalPlayerProgress';
 import TournivalKnockoutDraft from './TournivalKnockoutDraft';
@@ -636,9 +637,17 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     }catch(e){toast.error(e.message)}finally{setJourneyBusy(false)}
   };
   const commence=async()=>{
-    if(journeyBusy||!window.confirm(rehearsal?'Commence rehearsal competition now?':'Commence live competition now?'))return;
+    if(journeyBusy)return;
     setJourneyBusy(true);
-    try{await saveState({...state,actualStartedAt:new Date().toISOString()});navigate('scores')}
+    try{
+      const response=await base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_registrations'}));
+      if(response.data?.error)throw Error(response.data.error);
+      const attendance=attendanceReadiness(state,response.data?.registrations);
+      const missing=attendance.missing.map(id=>players.find(p=>p.id===id)?.full_name||id);
+      const message=attendance.ready+'/'+attendance.total+' players checked in. '+(missing.length?'Not checked in: '+missing.join(', ')+'. Override attendance and commence?':'Commence '+(rehearsal?'rehearsal':'live')+' competition now?');
+      if(!window.confirm(message))return;
+      await saveState({...state,actualStartedAt:new Date().toISOString(),attendanceAtCommencement:{...attendance,override:missing.length>0}});navigate('scores')
+    }
     catch(e){toast.error(e.message)}finally{setJourneyBusy(false)}
   };
   const nextAction= !hasFixtures ? {label:state?.seedOrderConfirmed?'Prepare qualification draw':'Confirm seed order',detail:'Rank the confirmed roster and prepare fixtures before play.',run:()=>navigate('setup')}
