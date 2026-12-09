@@ -3,7 +3,7 @@ import {base44} from '@/api/base44Client';
 import PrizeDrum from './PrizeDrum';
 import {Button} from '@/components/ui/button';
 
-export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onReturn}){
+export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onReturn,medalsReady=true,breakAvailable=true}){
  const [data,setData]=useState(null),[excluded,setExcluded]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[revealing,setRevealing]=useState(false);
  const [saveStatus,setSaveStatus]=useState('idle'),[drawNames,setDrawNames]=useState([]);
  const lock=useRef(false),timer=useRef(null),panel=useRef(null);
@@ -54,16 +54,17 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
  return <section ref={panel} tabIndex={-1} aria-labelledby="tournival-spot-prize-title" className="scroll-mt-20 rounded-xl border bg-card p-3 md:p-4 space-y-3">
   <header className="flex flex-wrap items-center justify-between gap-2">
    <div><h2 id="tournival-spot-prize-title" className="text-xl font-bold">Spot Prize Draw</h2><p className="text-xs text-muted-foreground">{tournament.name}{rehearsal?' · Yellow rehearsal only':''}</p></div>
-   {onReturn&&<Button variant="outline" disabled={!canReturn} onClick={returnToHost}>{live?'End Draw & Return':'Return to Match Control'}</Button>}
+   {onReturn&&<Button variant="outline" disabled={!canReturn} onClick={returnToHost}>{live?(medalsReady?'End Draw & Return':'Pause Draw & Return'):'Return to Match Control'}</Button>}
   </header>
   {error&&<p role="alert" className="rounded border border-destructive/50 p-2 text-sm">{error}</p>}
   {!data?<>{!error?<p role="status">Loading prize eligibility…</p>:<Button onClick={()=>request('read').then(()=>setError('')).catch(e=>setError(e.message))}>Refresh eligibility</Button>}</>:<>
    <div role="group" aria-label="Spot prize actions" className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
-    <Button size="sm" variant="outline" disabled={saving||!!pending} onClick={()=>act(live?'finish':'start')}>{live?'End Prize Draw':'Start Live Prize Draw'}</Button>
+    <Button size="sm" variant="outline" disabled={saving||!!pending||(!live&&!breakAvailable)} onClick={()=>act(live?'finish':'start')}>{live?(medalsReady?'End Prize Draw':'Pause Prize Draw'):'Start Live Prize Draw'}</Button>
     <Button size="sm" variant="outline" className={saveStatus==='saved'?'bg-green-100 text-green-900 border-green-300 disabled:opacity-100':''} disabled={saving||!!pending||saveStatus==='saved'} onClick={()=>act('configure')}>{saveStatus==='saving'?'Saving eligibility…':saveStatus==='saved'?'✓ Eligibility saved':saveStatus==='failed'?'Retry save eligibility':'Save eligibility'}</Button>
-    <Button size="sm" disabled={saving||(!pending&&(!remaining||JSON.stringify(excluded)!==JSON.stringify(data.draw.excluded)))} onClick={()=>act('draw')}>{busy&&saveStatus!=='saving'?'Working…':pending?'Recover pending draw':'Draw Prize '+(winners.length+1)}</Button>
+    <Button size="sm" disabled={saving||(!pending&&(!breakAvailable||!remaining||JSON.stringify(excluded)!==JSON.stringify(data.draw.excluded)))} onClick={()=>act('draw')}>{busy&&saveStatus!=='saving'?'Working…':pending?'Recover pending draw':'Draw Prize '+(winners.length+1)}</Button>
     <p className="text-sm text-muted-foreground">{remaining} in the hat · {winners.length} {winners.length===1?'prize':'prizes'} drawn</p>
    </div>
+   {!breakAvailable&&<p role="status" className="text-sm text-muted-foreground">Wait for the courts to finish before drawing the next prize.</p>}
    <span role="status" className="sr-only">{saveStatus==='saved'?'Eligibility saved successfully':saveStatus==='saving'?'Saving eligibility':''}</span>
    {revealing?<div role="status" className="space-y-2 text-center"><PrizeDrum spinning names={drawNames} number={winners.length}/><Button size="sm" variant="outline" onClick={()=>{clearTimeout(timer.current);setRevealing(false)}}>Reveal winner now</Button></div>
      :winners.length>0&&<div aria-live="polite"><PrizeDrum winner={playerMap[winners.at(-1).playerId]||winners.at(-1).playerId} number={winners.length}/></div>}

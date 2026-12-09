@@ -25,7 +25,7 @@ for(const width of [390,1280])test(`compact prize draw, repeat prize and return 
  await page.getByRole('button',{name:'Reveal winner now'}).click();
  await expect(page.getByText('Names out of the hat · Prize 2',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'End Draw & Return'}).click();
- await expect(page.getByText('FINAL MEDAL WINNERS',{exact:true})).toBeVisible();
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
  await expect(matchNav.getByRole('button',{name:'Prize Draw',exact:true})).toBeVisible();
  await matchNav.getByRole('button',{name:'Prize Draw',exact:true}).click();
  await expect(commands.getByRole('button',{name:'Draw Prize 3'})).toBeVisible();
@@ -45,4 +45,63 @@ test('handheld rehearsal host sees a prize without losing the knockout view',asy
  await page.getByRole('button',{name:'Refresh authoritative scores'}).click();
  await expect(page.getByLabel('Spot Prize update')).toHaveCount(0);
  await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
+});
+test('start at 20 saved qualifiers, draw a prize, play the eight knockout matches, then draw again',async({page})=>{
+ test.setTimeout(80000);
+ await page.setViewportSize({width:1280,height:900});
+ await sandboxOnly(page);
+ page.on('dialog',dialog=>dialog.accept());
+ await page.goto(local+'/e2e/tournivalThursdayHarness.html?prizes=early');
+ const nav=page.getByLabel('Match day controls');
+ const commands=page.getByRole('group',{name:'Spot prize actions'});
+ await expect(page.getByTestId('qual-count')).toHaveText('20');
+ await expect(page.getByTestId('stage-evidence')).toHaveText('live');
+ await nav.getByRole('button',{name:'Standings',exact:true}).click();
+ await nav.getByRole('button',{name:'Prize Draw',exact:true}).click();
+ await expect(commands.getByText('20 in the hat · 0 prizes drawn',{exact:true})).toBeVisible();
+ await commands.getByRole('button',{name:'Draw Prize 1',exact:true}).click();
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ const firstPrize=await page.getByText('Names out of the hat · Prize 1',{exact:true}).locator('..').innerText();
+ await page.getByRole('button',{name:'Pause Draw & Return'}).click();
+ await expect(page.getByTestId('qual-count')).toHaveText('20');
+ await expect(page.getByTestId('stage-evidence')).toHaveText('live');
+ await page.getByRole('button',{name:'Preview knockout draw',exact:true}).click();
+ await page.getByRole('button',{name:'Generate recommended preview',exact:true}).click();
+ await expect(page.getByRole('heading',{name:/Quarter-final [1-4]/})).toHaveCount(4);
+ await page.getByRole('button',{name:'Confirm and lock knockout draw',exact:true}).click();
+ await expect(page.getByTestId('stage-evidence')).toHaveText('knockout');
+ for(let i=0;i<8;i++){
+  await page.getByRole('button',{name:'Start Match',exact:true}).first().click();
+  const active=page.locator('article').filter({has:page.getByRole('button',{name:'Save Score & End Match',exact:true})}).first();
+  await active.getByRole('textbox',{name:'Pair 1 score',exact:true}).fill('11');
+  await active.getByRole('textbox',{name:'Pair 2 score',exact:true}).fill('8');
+  await active.getByRole('button',{name:'Save Score & End Match',exact:true}).click();
+  await expect(page.getByTestId('cup-count')).toHaveText(String(i+1));
+ }
+ await expect(page.getByTestId('stage-evidence')).toHaveText('results');
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
+ await nav.getByRole('button',{name:'Prize Draw',exact:true}).click();
+ expect(await page.getByText('Names out of the hat · Prize 1',{exact:true}).locator('..').innerText()).toBe(firstPrize);
+ await commands.getByRole('button',{name:'Draw Prize 2'}).click();
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ await page.getByRole('button',{name:'End Draw & Return'}).click();
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
+ await expect(page.getByTestId('prize-count')).toHaveText('2');
+ await expect(page.getByTestId('qual-count')).toHaveText('20');
+});
+
+test('secondary tools use one detail card, with match-day buttons still visible',async({page})=>{
+ await page.setViewportSize({width:390,height:820});
+ await sandboxOnly(page);
+ await page.goto(local+'/e2e/tournivalThursdayHarness.html?prizes=early');
+ const tools=page.getByTestId('secondary-host-tools');
+ await expect(page.getByLabel('Match day controls').getByRole('button',{name:'Prize Draw',exact:true})).toBeVisible();
+ await tools.getByRole('button',{name:'People & Access',exact:true}).click();
+ await expect(tools.getByRole('button',{name:'Roster Management'})).toBeVisible();
+ await tools.getByRole('button',{name:'Displays & Reports',exact:true}).click();
+ await expect(tools.getByRole('button',{name:'Roster Management'})).toHaveCount(0);
+ await expect(tools.getByRole('button',{name:'Player Link Preview'})).toBeVisible();
+ await tools.getByRole('button',{name:'Displays & Reports',exact:true}).click();
+ await expect(tools.getByRole('button',{name:'Player Link Preview'})).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });

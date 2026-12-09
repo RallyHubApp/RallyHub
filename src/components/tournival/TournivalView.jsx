@@ -217,24 +217,37 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const [guide,setGuide]=useState(false);
   const [checks,setChecks]=useState(resume?.checks||{});
   const [notes,setNotes]=useState('');
+  const observingMedals=resume?.state?.knockoutState?.currentStage==='Final'&&
+    !!resume?.state?.knockoutState?.bracket?.some(match=>['Final','3rd'].includes(match.stage)&&!match.result);
   React.useEffect(()=>{
     if(!started)return;
-    let alive=true,timer,delay=12000;
+    let alive=true,timer,running=false,delay=12000;
+    const inMedals=()=>{try{
+      const k=JSON.parse(recordRef.current?.payload_json||'{}').state?.knockoutState;
+      return k?.currentStage==='Final'&&k.bracket.some(match=>['Final','3rd'].includes(match.stage)&&!match.result);
+    }catch{return false}};
+    if(inMedals())delay=4000;
     async function sync(){
+      if(!alive||running)return;
+      running=true;
       try{
         if(document.hidden||writeRef.current)return;
         const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});
         const record=r.data?.record;
-        if(alive&&!writeRef.current&&record&&record.revision>(recordRef.current?.revision||0)){
+        if(!record||r.data?.error)throw Error('Rehearsal update unavailable');
+        if(alive&&!writeRef.current&&record.revision>(recordRef.current?.revision||0)){
           const payload=JSON.parse(record.payload_json);
           recordRef.current=record;setRows(payload.rows);setResume(payload);sessionStorage.setItem(progressKey,JSON.stringify(payload));
         }
-        delay=12000;
-      }catch{delay=Math.min(60000,delay*2)}
-      finally{if(alive)timer=setTimeout(sync,delay+Math.random()*2000)}
+        delay=inMedals()?4000:12000;
+      }catch{delay=Math.min(60000,Math.max(12000,delay*2))}
+      finally{running=false;if(alive)timer=setTimeout(sync,delay+Math.random()*(delay===4000?550:2000))}
     }
-    timer=setTimeout(sync,delay);return()=>{alive=false;clearTimeout(timer)};
-  },[started,props.tournament.id]);
+    const resumeVisible=()=>{if(!document.hidden&&!running){clearTimeout(timer);sync()}};
+    document.addEventListener('visibilitychange',resumeVisible);
+    timer=setTimeout(sync,delay);
+    return()=>{alive=false;clearTimeout(timer);document.removeEventListener('visibilitychange',resumeVisible)};
+  },[started,props.tournament.id,observingMedals]);
 
   const steps=[
     ['setup','Confirm roster, seed order, four courts and match format'],
@@ -517,6 +530,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const [knockoutDraft,setKnockoutDraft]=useState(null);
+  const qualificationStamp=()=>JSON.stringify([state.playerIds,state.seedOrder,state.rounds,state.results,
+    state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
   const canPreviewKnockout=state?.playerIds?.length===20&&Number(state.knockoutPairs||8)===8;
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
@@ -526,7 +541,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     const qualified=resolved.ranked.slice(0,review.limit);
     const seeds=effectiveSeedOrder(state);
     if(canPreviewKnockout&&qualified.length===16){
-      setKnockoutDraft({ranked:resolved.ranked,overrides:resolved.overrides,seeds,revision:state.revision??0});
+      setKnockoutDraft({ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:qualificationStamp()});
       return;
     }
     await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
@@ -643,10 +658,13 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const publication=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
   const preparedOnly=!!state?.drawPreparedAt&&!state?.actualStartedAt;
   const navigate=tab=>{setActiveTab(tab);setUtility('')};
-  const prizeReady=['Final','3rd'].every(stage=>state?.knockoutState?.bracket?.some(match=>match.stage===stage&&['A','B'].includes(match.result?.winner)));
+  const medalsReady=['Final','3rd'].every(stage=>state?.knockoutState?.bracket?.some(match=>match.stage===stage&&['A','B'].includes(match.result?.winner)));
+  const prizeReady=state?.status!=='Cancelled'&&(!!state?.actualStartedAt||medalsReady);
+  const prizeBreak=!(state?.matches||[]).some(match=>match.status==='playing'&&!match.result)&&
+    !(state?.knockoutState?.bracket||[]).some(match=>match.actualMatchStartedAt&&!match.result);
   const openPrize=()=>{prizeOrigin.current=activeTab;navigate('spotprize');};
   const goToCourtControl=()=>{navigate('scores');setCourtFocusRequest(v=>v+1)};
-  const compactHost=!!state?.actualStartedAt&&!['Completed','Cancelled'].includes(state.status);
+  const compactHost=!!state?.actualStartedAt&&state.status!=='Cancelled';
   const playerCount=(state?.playerIds||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
   const publishStage=async stage=>{
     if(journeyBusy)return;
@@ -702,24 +720,25 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           <Button className="w-full sm:w-auto min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
           {preparedOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button><Button variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button></div>}
         </section>;
-  const extraHostTools=(<>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-<details className="rounded-xl border bg-card p-3" open={['registrations','hosts','operational-roster','players'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">People & Access</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['registrations'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
-          {isAdmin&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('hosts');setUtility('')}}>Manage Hosts</Button>}          {isAdmin&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab('operational-roster');setUtility('')}}>Roster Management</Button>}          {!rehearsal && <Button size="sm" variant={activeTab==='players'?'default':'outline'} onClick={()=>{setActiveTab('players');setUtility('')}}>Players ({players.length})</Button>}</div></details><details className="rounded-xl border bg-card p-3" open={['communications', 'announcements'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Communications</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['communications', 'announcements'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
-</div></details><details className="rounded-xl border bg-card p-3" open={['hall','print','statistics','player-preview'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Displays & Reports</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['hall', 'print', 'statistics'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
-          {isAdmin&&<Button size="sm" variant="outline" onClick={()=>{setActiveTab("player-preview");setUtility("")}}>Player Link Preview</Button>}{isAdmin&&<Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?"/tournival/rehearsal/"+tournament.rehearsalEventId+"/player-select":"/tournival/player/event_"+tournament.id))}>Copy My Tournival Link</Button>}</div></details><details className="rounded-xl border bg-card p-3" open={['setup','timing'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Event Setup</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['setup', 'timing'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
-          </div></details><details className="rounded-xl border bg-card p-3" open={['rehearsal', 'dupr'].includes(activeTab)||undefined}><summary className="cursor-pointer font-semibold text-sm">Testing & Administration</summary><div className="flex flex-wrap gap-2 pt-3">{visibleTabs.filter(t=>['rehearsal', 'dupr'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}>{tab.label}</Button>)}
-          {isAdmin&&!rehearsal&&<Button size="sm" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}
-</div></details></div>
-        <div className="flex flex-wrap gap-1">
+  const auxiliaryTabs=(ids)=>visibleTabs.filter(t=>ids.includes(t.id)).map(tab=>
+    <Button key={tab.id} size="sm" disabled={!tabReady(tab)} variant={activeTab===tab.id?'default':'outline'} onClick={()=>navigate(tab.id)}>{tab.label}</Button>);
+  const toggleTool=key=>setUtility(current=>current===key?'':key);
+  const toolGroups=[
+    {key:'people',label:'People & Access',when:isAdmin,content:<>{auxiliaryTabs(['registrations'])}<Button size="sm" variant="outline" onClick={()=>navigate('hosts')}>Manage Hosts</Button><Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>{!rehearsal&&<Button size="sm" variant="outline" onClick={()=>navigate('players')}>Players ({players.length})</Button>}</>},
+    {key:'comms',label:'Communications',when:isAdmin,content:auxiliaryTabs(['communications','announcements'])},
+    {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button></>}</>},
+    {key:'setup',label:'Event Setup',when:true,content:auxiliaryTabs(['setup','timing'])},
+    {key:'testing',label:'Testing & Admin',when:isAdmin,content:<>{auxiliaryTabs(['rehearsal','dupr'])}{!rehearsal&&<Button size="sm" variant="outline" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}</>},
+    {key:'fairness',label:'Fairness Check',when:hasFixtures,content:hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>},
+    {key:'contacts',label:'Participant Contacts',when:isAdmin,content:null}
+  ].filter(tool=>tool.when);
+  const selectedTool=toolGroups.find(tool=>tool.key===utility);
+  const extraHostTools=<div data-testid="secondary-host-tools" aria-label="More host tools" className="space-y-2 border-t pt-2">
+    <div className="flex flex-wrap gap-1">{toolGroups.map(tool=><Button key={tool.key} size="sm" className="h-9 sm:h-8" variant={utility===tool.key?'default':'outline'} aria-expanded={utility===tool.key} onClick={()=>toggleTool(tool.key)}>{tool.label}</Button>)}</div>
+    {selectedTool?.content&&<section aria-label={selectedTool.label+' tools'} className="flex flex-wrap gap-2 rounded-lg border p-3">{selectedTool.content}</section>}
+  </div>;
 
-          {hasFixtures&&<Button size="sm" variant="outline" aria-expanded={utility==='fairness'} onClick={()=>setUtility(v=>v==='fairness'?'':'fairness')}>Fairness Check</Button>}
-          {isAdmin&&<Button size="sm" onClick={()=>setUtility(v=>v==='contacts'?'':'contacts')}>Participant Contacts</Button>}
-        </div>
-        {utility==='fairness'&&hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>}
-  </>);
-
-  if(activeTab==='spotprize'&&isAdmin)return <TournivalSpotPrize tournament={tournament} rehearsal={rehearsal} playerMap={playerMap} onReturn={()=>navigate(prizeOrigin.current)}/>;
+  if(activeTab==='spotprize'&&isAdmin)return <TournivalSpotPrize tournament={tournament} rehearsal={rehearsal} playerMap={playerMap} medalsReady={medalsReady} breakAvailable={prizeBreak} onReturn={()=>navigate(prizeOrigin.current)}/>;
 
   return (
     <div className="space-y-4">
@@ -747,12 +766,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact={compactHost?'summary':true} />}
         <div className="flex flex-wrap gap-2" aria-label="Match day controls">
 {visibleTabs.filter(t=>['scores','fixtures','standings','knockout'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}><tab.icon size={16} className="mr-1"/>{tab.label}</Button>)}
-{isAdmin&&hasFixtures&&<Button size="sm" variant="outline" disabled={!prizeReady} title={!prizeReady?'Available when both medal matches are confirmed':undefined} onClick={openPrize}>Prize Draw</Button>}
+{isAdmin&&hasFixtures&&<Button size="sm" variant="outline" disabled={!prizeReady} title={!prizeReady?'Available after the competition starts':undefined} onClick={openPrize}>Prize Draw</Button>}
 {isAdmin&&<Button size="sm" variant="outline" aria-expanded={utility==='safety'} onClick={()=>setUtility(v=>v==='safety'?'':'safety')}>Health & Safety</Button>}</div>
-        {compactHost?<details key="live" className="rounded-lg border px-3 py-2" data-testid="secondary-host-tools">
-          <summary className="cursor-pointer text-sm font-semibold">More host tools <span className="font-normal text-muted-foreground">· Setup, people, communications and reports</span></summary>
-          <div className="mt-2 space-y-3">{extraHostTools}</div>
-        </details>:extraHostTools}
+        {extraHostTools}
         {rosterError&&<p role="alert">{rosterError}</p>}
       </section>
       {utility==='contacts'&&isAdmin&&<ParticipantContacts rehearsal={rehearsal} load={async()=>(await base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_contacts'}))).data}/>}{utility==='safety'&&isAdmin&&<SafetyHostPanel safetyContext={rehearsal?null:{source:'tournival',tournamentId:tournament.id}} rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
@@ -851,7 +867,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         />
         {isAdmin&&knockoutDraft&&!state.knockoutState&&<TournivalKnockoutDraft review={knockoutDraft} seeds={knockoutDraft.seeds} rounds={state.rounds} results={state.results||{}}
           onCancel={()=>setKnockoutDraft(null)} onConfirm={async pairs=>{
-            if((state.revision??0)!==knockoutDraft.revision||!groupStageComplete)throw Error('Standings changed. Return to standings and reopen the draw.');
+            if(qualificationStamp()!==knockoutDraft.qualificationStamp||!groupStageComplete||state.knockoutState)throw Error('Standings changed. Return to standings and reopen the draw.');
             const errors=knockoutDraftErrors(pairs,knockoutDraft.ranked.slice(0,16),knockoutDraft.seeds);
             if(errors.length)throw Error(errors.join(' '));
             await commitKnockout(pairs,knockoutDraft.overrides);

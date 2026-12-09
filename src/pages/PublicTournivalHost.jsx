@@ -1,3 +1,4 @@
+import {PrizeNotice} from '@/components/tournival/PrizeDrum';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
 import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScorer';
 import ParticipantContacts from '@/components/tournival/ParticipantContacts';
@@ -20,23 +21,6 @@ import TournivalPrintPack from '@/components/tournival/TournivalPrintPack';
  * Role is restricted by the backend: match scoring, court scheduling, timing
  * and in-app hall announcements, no payments, entity access or configuration.
  */
-function HostPrizeUpdate({draw,playerMap}){
- const winners=draw?.winners||[],latest=winners.at(-1),revealAt=Date.parse(latest?.revealAt||'');
- const [clock,setClock]=useState(Date.now);
- useEffect(()=>{
-  if(!draw?.live||!Number.isFinite(revealAt))return;
-  setClock(Date.now());
-  const timer=setTimeout(()=>setClock(Date.now()),Math.max(0,revealAt-Date.now())+20);
-  return()=>clearTimeout(timer);
- },[draw?.live,revealAt]);
- if(!draw?.live)return null;
- const revealed=latest&&(!Number.isFinite(revealAt)||clock>=revealAt);
- return <aside role="status" aria-label="Spot Prize update" className="flex flex-wrap items-baseline gap-x-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
-  <strong>Spot Prize Draw</strong>
-  <span>{revealed?'Prize '+winners.length+': '+(playerMap[latest.playerId]||'Winner announced'):latest?'Drawing Prize '+winners.length+'…':'Draw in progress'}</span>
- </aside>;
-}
-
 export default function PublicTournivalHost({rehearsalId=null}={}){
  const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[manualTab,setManualTab]=useState(null);
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
@@ -51,15 +35,22 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   if(res.data?.error)throw Error(res.data.error);
   return res.data||{};
  },[token,rehearsalId]);
+ const applySnapshot=useCallback(data=>{
+  const previous=snapshotRef.current;
+  if(Number(data.state?.revision||0)>=Number(previous?.state?.revision||0)){
+   snapshotRef.current=data;setSnapshot(data);setError('');return data;
+  }
+  return previous;
+ },[]);
  const refresh=useCallback(async()=>{
   const sequence=++readSequence.current;
   const data=await invoke({action:'get'});
-  if(sequence===readSequence.current&&Number(data.state?.revision||0)>=Number(snapshotRef.current?.state?.revision||0)){setSnapshot(data);snapshotRef.current=data;setError('');}
-  return data;
- },[invoke]);
+  return sequence===readSequence.current?applySnapshot(data):(snapshotRef.current||data);
+ },[invoke,applySnapshot]);
  useEffect(()=>{
   let active=true,timer;
-  async function poll(){let delay=7000;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){delay=30000;if(active)setError(e.message||'Host link unavailable');}finally{if(active)timer=setTimeout(poll,delay);}}
+  const medalInPlay=()=>snapshotRef.current?.state?.knockoutState?.bracket?.some(m=>['Final','3rd'].includes(m.stage)&&m.actualMatchStartedAt&&!m.result);
+  async function poll(){let failed=false;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)setError(e.message||'Host link unavailable');}finally{if(active)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
   poll();return()=>{active=false;clearTimeout(timer);};
  },[refresh]);
  const saveState=async(next,{correctionReason=''}={})=>{
@@ -87,31 +78,59 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const tab=manualTab||(hasKnockout?'knockout':'scores');
  const setTab=key=>setManualTab(key==='knockout'||(key==='scores'&&!hasKnockout)?null:key);
  const knockout=async(kind,matchId,details)=>{
- if(busyRef.current)throw Error('Save in progress');busyRef.current=true;setBusy(true);
- const operationId=crypto.randomUUID();
- try{
- for(let attempt=0;attempt<5;attempt++){
- const current=snapshotRef.current.state;
- try{await reliableTournivalSave(invoke,{action:'knockout',kind,matchId,...details,expectedRevision:current.revision||0,operationId});await refresh();return;}
- catch(e){const status=e.response?.status||e.status;const latest=await refresh();const m=latest.state.knockoutState?.bracket.find(x=>x.id===matchId);
- if(latest.state.lastOperationId===operationId||latest.state.refereeOperations?.includes(operationId))return;
- if(status!==409||!['claim','release','point','minus','undo','confirm'].includes(kind)||!m||m.result||(m.refereeScore?.revision||0)!==details.matchRevision||attempt===4)throw e;
- }
- }
- }finally{busyRef.current=false;setBusy(false);}
+  if(busyRef.current)throw Error('Save already in progress');
+  busyRef.current=true;setBusy(true);setError('');
+  const operationId=crypto.randomUUID();
+  const targetMatch=state=>state?.knockoutState?.bracket.find(m=>m.id===matchId);
+  try{
+   for(let attempt=0;attempt<5;attempt++){
+    const current=snapshotRef.current.state;
+    const previous=targetMatch(current);
+    if(details.matchRevision!=null&&(previous?.refereeScore?.revision||0)!==details.matchRevision)throw Error('Referee score changed. Review the confirmed score before adding another point.');
+    try{
+     const committed=await reliableTournivalSave(invoke,{action:'knockout',kind,matchId,...details,expectedRevision:current.revision||0,operationId});
+     if(committed.state){
+      // A save receipt can race a public read; keep the newest confirmed state.
+      ++readSequence.current;
+      return targetMatch(applySnapshot({...snapshotRef.current,state:committed.state}).state);
+     }
+     return targetMatch((await refresh()).state);
+    }catch(e){
+     const status=e.response?.status||e.status;
+     const latest=await refresh().catch(()=>null);
+     const match=targetMatch(latest?.state);
+     if(latest?.state?.lastOperationId===operationId||latest?.state?.refereeOperations?.includes(operationId))return match;
+     if(!match||status!==409||!['claim','release','point','minus','undo','confirm'].includes(kind)||match.result||(match.refereeScore?.revision||0)!==details.matchRevision||attempt===4){
+      if(match)e.authoritativeMatch=match;
+      throw e;
+     }
+    }
+   }
+  }finally{busyRef.current=false;setBusy(false);}
  };
 
  const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
  const effectiveRefereeId=refereeId||(rehearsalId&&view==='referee'?state?.knockoutState?.bracket.find(m=>m.stage==='Final')?.id:'');
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===effectiveRefereeId);
- if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
+ const returnFromReferee=async()=>{
+  // Reconcile before leaving: the other court can finish while this phone scores.
+  await refresh();
+  if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}
+  const currentUrl=new URL(location.href);
+  if(currentUrl.searchParams.has('referee')){
+   currentUrl.searchParams.delete('referee');
+   window.history.replaceState(window.history.state,'',currentUrl);
+  }
+  setRefereeId('');setTab('knockout');
+ };
+ if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={returnFromReferee} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision})}/>;
  const views=[
   ['scores','Courts & Scores'],...(hasKnockout?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
  ];
  return <BrandedHostFrame tenantId="6a9b7790bc4a8d299938bda9" clubName="Clare Pickleball" title="Christmas Tournival 🎄" subtitle={event.name||"Tournival"} hostName={snapshot?.hostName} activeTab={tab} onTab={setTab} hostTabs={views.map(([key,label])=>({key,label}))}>
   <div className="space-y-4">{rehearsalId&&<p className="bg-amber-100 text-amber-950 p-2 font-bold">REHEARSAL ONLY — sporting controls</p>}
-   <HostPrizeUpdate draw={state?.spotPrize} playerMap={playerMap}/>
+   <PrizeNotice draw={state?.spotPrize} playerMap={playerMap}/>
    <div className="glass rounded-xl p-4">
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
     <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>

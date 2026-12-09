@@ -1,3 +1,4 @@
+import {PrizeNotice} from '@/components/tournival/PrizeDrum';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import {LivePrizeScreen} from '@/components/tournival/PrizeDrum';
 import PlayerSport from '@/components/tournival/PlayerSport';
@@ -20,7 +21,7 @@ function MyTournival({token}){
 }
 function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,sharedPlayerId=null}){
  const {token}=useParams(),[data,setData]=useState(previewData),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
- const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false);
+ const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false),recentPresentation=useRef(0),lastPlayerStage=useRef(null);
  const [refreshCounter,setRefreshCounter]=useState(0);
  const [activeTab,setActiveTab]=useState('registration');
  const lastStage=useRef(null);
@@ -38,7 +39,16 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
      if(!mounted)return;
      if(next.error)throw Error(next.error);
      if(!next.unchanged){setData(next);version.current=next.version||null;}failures=0;setError('');setLoading(false);
-     timeout=setTimeout(load,(document.hidden?120000:next.stage==='results'?60000:15000)+Math.floor(Math.random()*3000));
+     const latest=next.unchanged?null:next;
+     const finalTimes=(latest?.bracket||[]).filter(m=>['Final','3rd'].includes(m.stage)).map(m=>new Date(m.finishedAt||0).getTime());
+     const lastPrize=(latest?.spotPrizeWinners||[]).at(-1);
+     if(latest){
+      lastPlayerStage.current=latest.stage;
+      const previousPresentation=Math.max(0,...finalTimes.filter(Number.isFinite),new Date(lastPrize?.at||0).getTime());
+      recentPresentation.current=latest.spotPrizeLive?Date.now()+60000:previousPresentation+180000;
+     }
+     const visibleDelay=recentPresentation.current>Date.now()?12000:lastPlayerStage.current==='results'?60000:15000;
+     timeout=setTimeout(load,(document.hidden?120000:visibleDelay)+Math.floor(Math.random()*2600));
     }catch(e){
      if(!mounted)return;
      setError(/429|rate.limit/i.test(e?.message||'')?'Connection busy — retrying automatically':e?.message||'Cannot retrieve player information');setLoading(false);
@@ -50,7 +60,12 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
  },[token,refreshCounter,previewData,previewRegistrationId]);
  const prizeLive=!!data?.spotPrizeLive,prizeCount=data?.spotPrizeWinners?.length||0;
  const previousPrize=useRef({live:false,count:0});
- useEffect(()=>{const prev=previousPrize.current;if(prizeLive&&(!prev.live||prizeCount>prev.count))setActiveTab("prizes");else if(!prizeLive&&prev.live)setActiveTab("results");previousPrize.current={live:prizeLive,count:prizeCount};},[prizeLive,prizeCount]);
+ useEffect(()=>{
+  const prev=previousPrize.current;
+  if(data?.finalised&&prizeLive&&(!prev.live||prizeCount>prev.count))setActiveTab('prizes');
+  else if(!prizeLive&&prev.live)setActiveTab(current=>current==='prizes'?(data?.finalised?'results':data?.stage||'registration'):current);
+  previousPrize.current={live:prizeLive,count:prizeCount};
+ },[prizeLive,prizeCount,data?.finalised,data?.stage]);
  const player=data?.player,upcoming=data?.matches?.find(m=>m.status==='playing')||data?.matches?.find(m=>['waiting','scheduled'].includes(m.status));
  const stageIndex=['registration','fixtures','live','knockout','results'].indexOf(data?.stage||'registration');
  const available=['registration','fixtures','live','knockout','results'];
@@ -80,6 +95,7 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
     <span className="text-xs font-extrabold tracking-wider text-blue-800">{sharedPlayerId?'MY TOURNIVAL':'PERSONAL LINK'}</span>
     <span className="text-xs text-[#314563]">{data.finalised?'Tournament completed':'Read-only tournament updates'}</span>
    </div>
+   {prizeLive&&!data.finalised&&effectiveTab!=='prizes'&&<PrizeNotice draw={{live:true,winners:data.spotPrizeWinners}} playerMap={displayNameMap(data.displayNames)} onOpen={()=>setActiveTab('prizes')}/>}
    {effectiveTab==="prizes"&&<LivePrizeScreen live={prizeLive} winners={data.spotPrizeWinners} names={displayNameMap(data.displayNames)} playerId={player?.id}/>}
    {effectiveTab==="registration"&&<section className="glass rounded-xl p-5"><h1 className="text-xl font-bold">{data.event.name}</h1>
     <p className="mt-2 flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 shrink-0"/> {dateText}</p>
