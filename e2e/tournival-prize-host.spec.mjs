@@ -25,7 +25,7 @@ for(const width of [390,1280])test(`compact prize draw, repeat prize and return 
  await page.getByRole('button',{name:'Reveal winner now'}).click();
  await expect(page.getByText('Names out of the hat · Prize 2',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'End Draw & Return'}).click();
- await expect(page.getByText('FINAL MEDAL WINNERS',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Final medal winners')).toBeVisible();
  await expect(matchNav.getByRole('button',{name:'Prize Draw',exact:true})).toBeVisible();
  await matchNav.getByRole('button',{name:'Prize Draw',exact:true}).click();
  await expect(commands.getByRole('button',{name:'Draw Prize 3'})).toBeVisible();
