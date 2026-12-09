@@ -3,7 +3,7 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.setViewportSize({width,height:850});
  await page.goto('/e2e/tournivalHostHarness.html?replacement=1');
- await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ await page.getByText('Event Setup',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await page.getByText('People & Access',{exact:true}).click();
  await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
@@ -15,7 +15,7 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
  const saved=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json));
  expect(saved.state.matches[0].teamA).toEqual(['new','p1']);expect(saved.state.matches[0].court).toBe(1);
  expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a&&!['tournival_registrations','rehearsal_load','rehearsal_roster_candidates','rehearsal_roster_replace'].includes(a)))).toEqual([]);
- await page.reload();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ await page.reload();await page.getByText('Event Setup',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await expect(page.getByLabel('Open rehearsal player preview').locator('option[value=new]')).toHaveText('Synthetic Replacement');
  await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.getByText('Synthetic Replacement',{exact:true}).first()).toBeVisible();
