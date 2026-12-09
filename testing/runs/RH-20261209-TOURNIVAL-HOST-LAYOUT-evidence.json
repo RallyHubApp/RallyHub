@@ -53,7 +53,13 @@
     "checkpoint_id_verified": true
   },
   "deployment_proof": {
-    "publish_claimed": false
+    "publish_claimed": true,
+    "production_fingerprint_checked": true,
+    "production_matches_release_candidate": true,
+    "checkpoint_id": "6b1996f6de8fc4fb703e40cb",
+    "deployed_at": "2026-12-09T18:02:26.512921Z",
+    "entry": "/assets/index-BoMosfS1.js",
+    "entry_sha256_prefix": "a11d26c9015717e0"
   },
   "release_gate": {
     "unresolved_P0": 0,
@@ -62,6 +68,6 @@
     "required_layers_complete": true,
     "ready_to_publish": true
   },
-  "final_verdict": "UI-only candidate passed; no release claim made before public fingerprint verification.",
-  "final_release_state": "Saved yellow revision 57 at 20/20 qualification; knockout not generated. Separate roster-undo branch deliberately excluded."
+  "final_verdict": "Published tested UI only. Verified shared public and rehearsal asset plus compact controls and replacement search. Brian’s next step is reviewing the top 16.",
+  "final_release_state": "Yellow rehearsal still revision 57; Thursday live event remains at registration. Roster undo stayed on its separate unpublished branch."
 }
