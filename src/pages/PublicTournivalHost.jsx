@@ -107,7 +107,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    }
   }finally{busyRef.current=false;setBusy(false);}
  };
- 
+
  const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
  const effectiveRefereeId=refereeId||(rehearsalId&&view==='referee'?state?.knockoutState?.bracket.find(m=>m.stage==='Final')?.id:'');
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===effectiveRefereeId);

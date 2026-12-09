@@ -115,4 +115,3 @@ export default function TournivalRefereeScorer({match,busy,error,onExit,onAction
   <Button variant="outline" className="h-12 w-full" disabled={busy||queued.length>0||leaving} onClick={leave}>Return to Host Control Centre</Button>
  </div></main>;
 }
-
