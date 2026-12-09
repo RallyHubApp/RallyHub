@@ -1,7 +1,7 @@
 import {AuthContext} from '../src/lib/AuthContext.jsx';
 import {rehearsalCommunication} from '../base44/functions/legacyTournamentManager/rehearsalCommunications.ts';
 import {rehearsalHostOperation} from '../base44/functions/legacyTournamentManager/rehearsalHostOperations.ts';
-import {replaceQualificationPlayer} from '../src/lib/tournivalRosterRehearsal.js';
+import {saveRehearsalReplacement,saveRehearsalReplacementUndo} from '../base44/functions/legacyTournamentManager/rehearsalRoster.ts';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MemoryRouter} from 'react-router-dom';
@@ -67,14 +67,24 @@ base44.functions.invoke=async(name,payload)=>{
   }
   if(payload.action==='rehearsal_roster_candidates')return {data:{people:replacementDirectory}};
   if(payload.action==='rehearsal_save'){const record=readRecord();if(payload.expectedRevision!==record.revision)throw Error('Stale');const next={revision:record.revision+1,payload_json:JSON.stringify(payload.payload)};sessionStorage.setItem('synthetic-roster-record',JSON.stringify(next));return {data:{record:next}};}
-  if(payload.action==='rehearsal_roster_replace'){
-   const record=readRecord();if(payload.expectedRevision!==record.revision||payload.tournamentId!=='tournival-test')throw Error('Scope or revision mismatch');
-   const data=JSON.parse(record.payload_json);
-   const person=replacementDirectory.find(p=>p.player_id===payload.incoming);
-   if(!person||data.state.playerIds.includes(payload.incoming))throw Error('Ineligible replacement');
-   window.syntheticBeforeReplacement=data.state;
-   data.state=replaceQualificationPlayer(data.state,payload.outgoing,payload.incoming);data.state.revision++;data.rows.push({id:person.player_id,playerId:person.player_id,name:person.full_name,status:'confirmed',paymentStatus:'simulated',checkedIn:true});data.rows.find(r=>r.playerId===payload.outgoing).checkedIn=false;
-   sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(data)}));return {data:{success:true}};
+  if(['rehearsal_roster_replace','rehearsal_roster_undo'].includes(payload.action)){
+   const tournament={id:'tournival-test',tenant_id:'tenant-test',host_club_id:'sandbox'};
+   if(payload.tournamentId!==tournament.id)throw Error('Scope or revision mismatch');
+   const record={...readRecord(),id:'rehearsal-test',tournament_id:tournament.id,tenant_id:tournament.tenant_id};
+   const store={updateMany:async(criteria,patch)=>{
+    if(criteria.id!==record.id||criteria.tournament_id!==tournament.id||criteria.tenant_id!==tournament.tenant_id||criteria.revision!==readRecord().revision)return {updated:0};
+    sessionStorage.setItem('synthetic-roster-record',JSON.stringify({...readRecord(),...patch.$set}));
+    return {updated:1};
+   }};
+   const scope={tenant_id:tournament.tenant_id,club_id:tournament.host_club_id};
+   const entities={
+    Player:{filter:async({id})=>replacementDirectory.filter(p=>p.player_id===id).map(p=>({...scope,id,person_id:id,status:'Active'}))},
+    Person:{filter:async({id})=>replacementDirectory.filter(p=>p.player_id===id).map(p=>({id,tenant_id:scope.tenant_id,full_name:p.full_name}))},
+    ClubMembership:{filter:async({person_id})=>[{...scope,person_id,membership_status:'active'}]}
+   };
+   const cmd=payload.action==='rehearsal_roster_undo'?saveRehearsalReplacementUndo:saveRehearsalReplacement;
+   if(payload.action==='rehearsal_roster_replace')window.syntheticBeforeReplacement=JSON.parse(record.payload_json).state;
+   return {data:await cmd({store,entities,tournament,record,body:payload,decode:JSON.parse,encode:JSON.stringify,validate:()=>({valid:true})})};
   }
   throw Error('Blocked action '+payload.action);
  }
