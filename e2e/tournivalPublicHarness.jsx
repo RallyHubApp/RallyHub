@@ -21,6 +21,11 @@ let hostState={...state,numCourts:4,numRounds:2,
  rounds:generateGroupFixtures(ids,4,2),matches:indexTournivalMatches(generateGroupFixtures(ids,4,2)),
  results:{},revision:1,status:'In Progress',paused:false};
 const scenario=new URLSearchParams(location.search);
+if(scenario.has('host-prize')){
+ const pairs=createKnockoutPairs(ids.map(id=>({id,name:names[id]})),ids);
+ hostState={...hostState,actualStartedAt:Date.now()-60000,knockoutState:buildKnockoutState(pairs,{})};
+ window.__setHostPrize=(spotPrize)=>{hostState={...hostState,revision:hostState.revision+1,spotPrize};};
+}
 if(scenario.has('handover')){
  const qualification=hostState.matches.map((m,i)=>({...m,status:'completed',court:i%4+1,result:{scoreA:11,scoreB:7,winner:'A'}}));
  hostState={...hostState,actualStartedAt:Date.now()-60000,status:'Group Complete',matches:qualification};
