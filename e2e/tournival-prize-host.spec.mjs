@@ -89,3 +89,19 @@ test('start at 20 saved qualifiers, draw a prize, play the eight knockout matche
  await expect(page.getByTestId('prize-count')).toHaveText('2');
  await expect(page.getByTestId('qual-count')).toHaveText('20');
 });
+
+test('secondary tools use one detail card, with match-day buttons still visible',async({page})=>{
+ await page.setViewportSize({width:390,height:820});
+ await sandboxOnly(page);
+ await page.goto(local+'/e2e/tournivalThursdayHarness.html?prizes=early');
+ const tools=page.getByTestId('secondary-host-tools');
+ await expect(page.getByLabel('Match day controls').getByRole('button',{name:'Prize Draw',exact:true})).toBeVisible();
+ await tools.getByRole('button',{name:'People & Access',exact:true}).click();
+ await expect(tools.getByRole('button',{name:'Roster Management'})).toBeVisible();
+ await tools.getByRole('button',{name:'Displays & Reports',exact:true}).click();
+ await expect(tools.getByRole('button',{name:'Roster Management'})).toHaveCount(0);
+ await expect(tools.getByRole('button',{name:'Player Link Preview'})).toBeVisible();
+ await tools.getByRole('button',{name:'Displays & Reports',exact:true}).click();
+ await expect(tools.getByRole('button',{name:'Player Link Preview'})).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});

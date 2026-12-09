@@ -217,10 +217,15 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const [guide,setGuide]=useState(false);
   const [checks,setChecks]=useState(resume?.checks||{});
   const [notes,setNotes]=useState('');
+  const observingMedals=resume?.state?.knockoutState?.currentStage==='Final'&&
+    !!resume?.state?.knockoutState?.bracket?.some(match=>['Final','3rd'].includes(match.stage)&&!match.result);
   React.useEffect(()=>{
     if(!started)return;
     let alive=true,timer,running=false,delay=12000;
-    const inMedals=()=>{try{return (JSON.parse(recordRef.current?.payload_json||'{}').state?.knockoutState?.bracket||[]).some(match=>['Final','3rd'].includes(match.stage)&&match.actualMatchStartedAt&&!match.result)}catch{return false}};
+    const inMedals=()=>{try{
+      const k=JSON.parse(recordRef.current?.payload_json||'{}').state?.knockoutState;
+      return k?.currentStage==='Final'&&k.bracket.some(match=>['Final','3rd'].includes(match.stage)&&!match.result);
+    }catch{return false}};
     if(inMedals())delay=4000;
     async function sync(){
       if(!alive||running)return;
@@ -242,7 +247,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     document.addEventListener('visibilitychange',resumeVisible);
     timer=setTimeout(sync,delay);
     return()=>{alive=false;clearTimeout(timer);document.removeEventListener('visibilitychange',resumeVisible)};
-  },[started,props.tournament.id]);
+  },[started,props.tournament.id,observingMedals]);
 
   const steps=[
     ['setup','Confirm roster, seed order, four courts and match format'],
