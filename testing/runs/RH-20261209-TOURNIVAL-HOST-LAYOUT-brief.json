@@ -1,0 +1,42 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-HOST-LAYOUT",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "protocol_declaration_accepted": true,
+  "target_build": {
+    "commit_hash": "36256c51347025c8518d62d60e38c82e801ec839",
+    "checkpoint_id": "6b1996f6de8fc4fb703e40cb",
+    "restore_checkpoint": "6b198ea7b70f99074cfdbf02"
+  },
+  "risk_gate": {
+    "requested_depth": "RC",
+    "risk_flags": [
+      "pre_production_release",
+      "meaningful_user_facing_workflow"
+    ]
+  },
+  "planned_test_cases": [
+    {
+      "test_id": "layout",
+      "title": "Compact host and timing controls at desktop and phone widths",
+      "mandatory": true
+    },
+    {
+      "test_id": "empty-court",
+      "title": "Waiting reason and measured elapsed time",
+      "mandatory": true
+    },
+    {
+      "test_id": "regression",
+      "title": "Preserve roster operations and draw-to-podium",
+      "mandatory": true
+    },
+    {
+      "test_id": "build",
+      "title": "Clean production frontend compile and protected file check",
+      "mandatory": true
+    }
+  ]
+}

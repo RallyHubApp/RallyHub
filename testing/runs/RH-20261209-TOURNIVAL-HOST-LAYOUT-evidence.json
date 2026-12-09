@@ -1,0 +1,67 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-HOST-LAYOUT",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "risk_gate_result": {
+    "minimum_required_depth": "RC",
+    "actual_depth": "RC"
+  },
+  "target_build": {
+    "commit_hash": "36256c51347025c8518d62d60e38c82e801ec839",
+    "checkpoint_id": "6b1996f6de8fc4fb703e40cb",
+    "restore_checkpoint": "6b198ea7b70f99074cfdbf02"
+  },
+  "test_cases": [
+    {
+      "test_id": "layout",
+      "title": "Compact host and timing controls at desktop and phone widths",
+      "status": "PASS",
+      "evidence": [
+        "Two network-isolated Playwright cases verified collapsed host, court and rehearsal tools, visible Safety and Pause, expandable time tracker, and focus on the court control from Next host action."
+      ]
+    },
+    {
+      "test_id": "empty-court",
+      "title": "Waiting reason and measured elapsed time",
+      "status": "PASS",
+      "evidence": [
+        "Both widths verified active-court dependency and elapsed time since last confirmed score; the fixture-opening and focus actions made no state writes."
+      ]
+    },
+    {
+      "test_id": "regression",
+      "title": "Preserve roster operations and draw-to-podium",
+      "status": "PASS",
+      "evidence": [
+        "Fourteen Playwright roster and host checks and four draw/full-tournament checks passed on synthetic rehearsal data. Existing player, roster, attendance, host and scoring controls retained. No booking, live score, grant, message or payment writes."
+      ]
+    },
+    {
+      "test_id": "build",
+      "title": "Clean production frontend compile and protected file check",
+      "status": "PASS",
+      "evidence": [
+        "Production Vite build succeeded; git diff --check passed. Candidate changes only frontend controls, tests and evidence relative to the deployed restoration. No backend, schemas, API, scheduler or protected sporting engine changes."
+      ]
+    }
+  ],
+  "persistence_proof": {
+    "tested_edits_present_in_persisted_source": true,
+    "commit_hash_verified": true,
+    "checkpoint_id_verified": true
+  },
+  "deployment_proof": {
+    "publish_claimed": false
+  },
+  "release_gate": {
+    "unresolved_P0": 0,
+    "unresolved_P1": 0,
+    "unresolved_security_or_tenant_isolation_failure": false,
+    "required_layers_complete": true,
+    "ready_to_publish": true
+  },
+  "final_verdict": "UI-only candidate passed; no release claim made before public fingerprint verification.",
+  "final_release_state": "Saved yellow revision 57 at 20/20 qualification; knockout not generated. Separate roster-undo branch deliberately excluded."
+}
