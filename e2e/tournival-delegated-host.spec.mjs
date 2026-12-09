@@ -1,4 +1,34 @@
 import {test,expect} from '@playwright/test';
+for(const [kind,width] of [['host',390],['rehearsal-host',1280]]) {
+ test(`Open knockout automatically after the organiser locks the draw (${kind})`,async({page})=>{
+  await page.setViewportSize({width,height:844});
+  await page.goto(`/e2e/tournivalPublicHarness.html?kind=${kind}&handover`);
+  await expect(page.getByText('Continuous Tournival Court Control')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Knockout',exact:true})).toHaveCount(0);
+  await page.evaluate(()=>window.__releaseHostKnockout());
+  await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible({timeout:15000});
+  await expect(page.getByRole('button',{name:'Start Match',exact:true})).toHaveCount(4);
+  await expect(page.getByText('Continuous Tournival Court Control')).toHaveCount(0);
+  await page.getByRole('button',{name:'Courts & Scores',exact:true}).click();
+  await expect(page.getByText('Continuous Tournival Court Control')).toBeVisible();
+  // A later poll must not undo the host's deliberate choice to review qualification.
+  await page.getByRole('button',{name:'Refresh authoritative scores'}).click();
+  await expect(page.getByText('Continuous Tournival Court Control')).toBeVisible();
+  await page.getByRole('button',{name:'Open knockout matches'}).click();
+  await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
+ });
+}
+test('An already locked draw opens on page load without disturbing deliberate tabs',async({page})=>{
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=host&handover&locked');
+ await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Schedule',exact:true}).click();
+ await page.getByRole('button',{name:'Refresh authoritative scores'}).click();
+ await expect(page.getByText('Quarter-Finals',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Knockout',exact:true}).click();
+ await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
+});
 for(const viewport of [{width:390,height:844},{width:1280,height:850}]) {
  test(`Tournival delegated host bearer-link UI ${viewport.width}px`,async({page})=>{
   await page.setViewportSize(viewport);
