@@ -45,7 +45,8 @@ for(const viewport of [{width:390,height:844},{width:1280,height:850}]) {
   await card.getByRole('button',{name:'Save Score & End Match',exact:true}).click();
   await expect(page.getByText(/Revision 4/)).toBeVisible();
   await page.getByRole('button',{name:'Hall View'}).click();
-  await expect(page.getByText(/Tournival Sandbox Event — Live Hall/)).toBeVisible();
+  await expect(page.getByText(/Tournival Sandbox Event · Live hall display/)).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Recent results'})).toBeVisible();
   expect(await page.getByText('Payment checkout').count()).toBe(0);
   expect(await page.getByRole('button',{name:'DU PR'}).count()).toBe(0);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
