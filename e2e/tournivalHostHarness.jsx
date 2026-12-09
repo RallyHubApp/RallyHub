@@ -1,3 +1,4 @@
+import {replaceQualificationPlayer} from '../src/lib/tournivalRosterRehearsal.js';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MemoryRouter} from 'react-router-dom';
@@ -11,7 +12,27 @@ const players=Array.from({length:16},(_,i)=>({
 const ids=players.map(p=>p.id);
 let updateParent;
 let currentState=null;
+const replacementTest=new URLSearchParams(location.search).has('replacement');
+const syntheticRows=Array.from({length:20},(_,i)=>({id:'r'+i,playerId:'p'+i,name:'Synthetic Player '+i,status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
+const match={id:'m1',round:1,order:0,status:'playing',court:1,startedAt:123,actualMatchStartedAt:null,teamA:['p0','p1'],teamB:['p2','p3'],revision:1};
+const initial={rows:syntheticRows,state:{rehearsal:true,revision:14,numCourts:4,numRounds:1,playerIds:syntheticRows.map(r=>r.playerId),seedOrder:syntheticRows.map(r=>r.playerId),seedOrderConfirmed:true,rounds:[{roundNumber:1,courts:[match],bench:[]}],matches:[match],results:{},currentRound:1,status:'In Progress',actualStartedAt:'2026-12-09T19:00:00Z',playerPublicationStage:'live'},checks:{}};
+const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(initial)}));
+window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
+ if(replacementTest){
+  window.syntheticCalls.push(payload.action);
+  if(name==='announcementSettings')return {data:{byKey:{}}};
+  if(name!=='legacyTournamentManager')throw Error('Blocked '+name);
+  if(payload.action==='tournival_registrations')return {data:{registrations:syntheticRows}};
+  if(payload.action==='rehearsal_load')return {data:{record:readRecord()}};
+  if(payload.action==='rehearsal_roster_candidates')return {data:{people:[{player_id:'new',full_name:'Synthetic Replacement'}]}};
+  if(payload.action==='rehearsal_roster_replace'){
+   const record=readRecord();if(payload.expectedRevision!==record.revision||payload.tournamentId!=='tournival-test')throw Error('Scope or revision mismatch');
+   const data=JSON.parse(record.payload_json);data.state=replaceQualificationPlayer(data.state,payload.outgoing,payload.incoming);data.state.revision++;data.rows.push({id:'new',playerId:'new',name:'Synthetic Replacement',status:'confirmed',paymentStatus:'simulated',checkedIn:true});data.rows.find(r=>r.playerId===payload.outgoing).checkedIn=false;
+   sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(data)}));return {data:{success:true}};
+  }
+  throw Error('Blocked action '+payload.action);
+ }
  if(name==='legacyTournamentManager'&&payload.action==='update_tournival'){
   if((currentState?.revision||0)!==payload.expectedRevision){
    return {data:{error:'Stale version, refresh state'}};

@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',testMatch:'tournival-replacement.spec.mjs',timeout:20000,expect:{timeout:5000},workers:1,outputDir:'/tmp/tournival-replacement-results',use:{baseURL:'http://127.0.0.1:5185',trace:'off',video:'off'},webServer:{command:'npx vite --config vite.tournival.config.mjs',url:'http://127.0.0.1:5185/e2e/tournivalHostHarness.html',timeout:30000}});
