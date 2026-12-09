@@ -666,7 +666,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     : {label:'Manage live matches',detail:'Allocate courts and record scores.',run:()=>navigate('scores')};
 
   const adminTabs=['rehearsal','registrations','communications','dupr','announcements'];
-  const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(isAdmin&&(!rehearsal||['announcements','registrations'].includes(t.id))));
+  const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(isAdmin&&(!rehearsal||['announcements','registrations','communications'].includes(t.id))));
   const tabReady=t=>isStarted||t.id==='setup'||adminTabs.includes(t.id)||t.id==='hall';
 
 
@@ -745,7 +745,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}
       {activeTab === 'announcements' && state && isAdmin && <TournivalAnnouncements tournament={tournament} state={state} isAdmin={isAdmin} onSaveState={saveState} playerMap={playerMap} />}
       {!rehearsal && activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
-      {!rehearsal && activeTab === 'communications' && isAdmin && <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament} />}
+      {activeTab === 'communications' && isAdmin && <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament} />}
       {['registrations','player-preview'].includes(activeTab) && isAdmin && <TournivalRegistrations key={activeTab} tournament={tournament} isAdmin={isAdmin} previewOnly={activeTab==='player-preview'} />}
       {activeTab === 'print' && state && <TournivalPrintPack allowPrivate={isAdmin} tournament={tournament} state={state} playerMap={playerMap} currentRevision={state.revision} />}
       {activeTab === 'hall' && <div className="flex flex-wrap gap-3"><a className="border rounded p-3 font-bold" target="_blank" rel="noreferrer" href={rehearsal?'/tournival/rehearsal/'+tournament.id+'/hall':'/tournival/live/'+tournament.id}>Open Hall Display</a><Button onClick={()=>navigator.clipboard.writeText(window.location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.id+'/hall':'/tournival/live/'+tournament.id)).then(()=>toast.success('Hall link copied'))}>Copy Hall Display Link</Button>{rehearsal&&<a className="border rounded p-3" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+tournament.id+'/hall?controller=1'}>Select rehearsal scenario</a>}</div>}

@@ -4,6 +4,13 @@ import {base44} from '@/api/base44Client';
 import {useAuth} from '@/lib/AuthContext';
 export default function TournivalAudiencePanel({lockedEvent=null}={}){
  const {user}=useAuth();
+ const rehearsal=!!lockedEvent?.rehearsalEventId;
+ const invoke=async payload=>{
+  if(!rehearsal)return base44.functions.invoke('communicationsEngine',payload);
+  if(payload.action==='tournival_update_preview')return base44.functions.invoke('communicationsEngine',{...payload,action:'rehearsal_tournival_update_preview',eventId:lockedEvent.rehearsalEventId});
+  const {action:operation,playerIds,operationId,sourceRecordId,attemptId,channel,confirmQueue,confirmDispatch,confirmHandoff,confirmManualSend}=payload;
+  return base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_communications',tournamentId:lockedEvent.rehearsalEventId,operation,playerIds,operationId,sourceRecordId,attemptId,channel,confirmQueue,confirmDispatch,confirmHandoff,confirmManualSend});
+ };
  const [events,setEvents]=useState([]),[eventId,setEventId]=useState(lockedEvent?.id||'');
  const [audience,setAudience]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [notice,setNotice]=useState(''),[warnings,setWarnings]=useState([]),[handoff,setHandoff]=useState(null);
@@ -20,13 +27,13 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   if(!id||!clubId)return;
   setBusy(true);setError('');setNotice('');
   try{
-   const r=await base44.functions.invoke('communicationsEngine',{
+   const r=await invoke({
     action:'tournival_audience',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,eventId:id,purpose:'tournival_results'
    });
    if(!r.data?.success)throw Error(r.data?.error||'Audience not available');
    setAudience(r.data.audience||[]);setWarnings(r.data.warnings||[]);setSelectedKeys([]);
-   const audit=await base44.functions.invoke('communicationsEngine',{
+   const audit=await invoke({
     action:'audit_tournival_queue',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,eventId:id,purpose:'tournival_results'
    });
@@ -44,7 +51,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   if(!window.confirm('Queue '+selected.length+' selected recipient(s) for a new approved-template attempt? No messages will be sent yet.'))return;
   setBusy(true);setError('');setNotice('');let queued=0,skipped=0;
   try{for(const item of selected){
-   const r=await base44.functions.invoke('communicationsEngine',{
+   const r=await invoke({
     action:'resend_tournival',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,eventId,purpose:item.purpose,sourceRecordId:item.sourceRecordId,
     deliveryVersion:Number(item.attemptNumber||1)+1,resendReason:reason,
@@ -65,7 +72,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   if(!window.confirm('Quarantine this incomplete attempt? Its duplicate-prevention key will remain reserved and no message will be sent.'))return;
   setBusy(true);setError('');setNotice('');
   try{
-   const r=await base44.functions.invoke('communicationsEngine',{
+   const r=await invoke({
     action:'reconcile_tournival_queue',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,eventId,purpose:'tournival_results',attemptId:row.attemptId,
     reason,confirmReconcile:true
@@ -77,45 +84,45 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
  };
  const dispatch=async(item)=>{
   if(item.channel!=='email'||item.deliveryStatus!=='queued'||!item.deliveryId)return;
-  if(!window.confirm('Send the selected queued email using the tenant Communications Centre sender? This will contact '+(item.email||item.name)+'.'))return;
+  if(!window.confirm(rehearsal?'Simulate this email? Nothing will be sent.':'Send the selected queued email using the tenant Communications Centre sender? This will contact '+(item.email||item.name)+'.'))return;
   setBusy(true);setError('');setNotice('');
   try{
-   const r=await base44.functions.invoke('communicationsEngine',{
+   const r=await invoke({
     action:'dispatch_tournival',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,purpose:item.purpose,attemptId:item.deliveryId,confirmDispatch:true
    });
    if(!r.data?.success)throw Error(r.data?.error||'Dispatch was not confirmed');
    await refresh();
-   setNotice('Email handed to the configured tenant sender and recorded as sent.');
+   setNotice(rehearsal?'Email simulated. Nothing sent.':'Email handed to the configured tenant sender and recorded as sent.');
   }catch(e){setError(e?.response?.data?.error||e.message)}
   finally{setBusy(false)}
  };
  const whatsappHandoff=async(item)=>{
   if(item.channel!=='whatsapp'||item.deliveryStatus!=='queued')return;
-  if(!window.confirm('Open the approved WhatsApp message for '+item.name+'? You must press Send in WhatsApp and then confirm the outcome here.'))return;
+  if(!window.confirm(rehearsal?'Simulate preparing this WhatsApp message? Nothing will open or be sent.':'Open the approved WhatsApp message for '+item.name+'? You must press Send in WhatsApp and then confirm the outcome here.'))return;
   setBusy(true);setError('');setNotice('');
   try{
-   const r=await base44.functions.invoke('communicationsEngine',{
+   const r=await invoke({
     action:'handoff_tournival_whatsapp',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,purpose:item.purpose,attemptId:item.deliveryId,confirmHandoff:true
    });
    if(!r.data?.success)throw Error(r.data?.error||'Handoff rejected');
    setHandoff({url:r.data.handoffUrl,name:item.name,attemptId:item.deliveryId});
    await refresh();
-   setNotice('WhatsApp message prepared. Open the link below, press Send in WhatsApp, then confirm it here.');
+   setNotice(rehearsal?'WhatsApp prepared as a simulation only. Confirm the simulation in history.':'WhatsApp message prepared. Open the link below, press Send in WhatsApp, then confirm it here.');
   }catch(e){setError(e?.response?.data?.error||e.message)}finally{setBusy(false)}
  };
  const confirmWhatsapp=async(item)=>{
   if(item.channel!=='whatsapp'||item.deliveryStatus!=='sending')return;
-  if(!window.confirm('Confirm that YOU pressed Send in WhatsApp for '+item.name+'?'))return;
+  if(!window.confirm(rehearsal?'Confirm the simulated WhatsApp send? Nothing will be sent.':'Confirm that YOU pressed Send in WhatsApp for '+item.name+'?'))return;
   setBusy(true);setError('');setNotice('');
   try{
-   const r=await base44.functions.invoke('communicationsEngine',{
+   const r=await invoke({
     action:'confirm_tournival_whatsapp',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,purpose:item.purpose,attemptId:item.deliveryId,confirmManualSend:true
    });
    if(!r.data?.success)throw Error(r.data?.error||'Confirmation rejected');
-   await refresh();setHandoff(null);setNotice('Manual WhatsApp send confirmed in the Communications Centre audit.');
+   await refresh();setHandoff(null);setNotice(rehearsal?'WhatsApp simulation confirmed. Nothing sent.':'Manual WhatsApp send confirmed in the Communications Centre audit.');
   }catch(e){setError(e?.response?.data?.error||e.message)}finally{setBusy(false)}
  };
  const resend=async(item)=>{
@@ -126,7 +133,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   if(!window.confirm('Queue a new attempt for '+item.name+'? No message is sent automatically.'))return;
   setBusy(true);setError('');setNotice('');
   try{
-   const r=await base44.functions.invoke('communicationsEngine',{
+   const r=await invoke({
     action:'resend_tournival',ownerScope:'tenant',tenantId:user.active_tenant_id,
     clubId,eventId,purpose:item.purpose,sourceRecordId:item.sourceRecordId,
     deliveryVersion:version,resendReason:reason,operationId:crypto.randomUUID(),
@@ -139,13 +146,13 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   }catch(e){setError(e?.response?.data?.error||e.message)}finally{setBusy(false)}
  };
  return <section className="rounded-xl border p-4 space-y-3">
-  <h3 className="font-bold">Tournival player communications</h3>
+  <h3 className="font-bold">Tournival player communications</h3>{rehearsal&&<p role="status">Rehearsal: previews use the approved brand. Queues and sends are simulated, and no contact details are used.</p>}
   <p className="text-sm text-muted-foreground">Select players in the composer above. Previous messages are kept separately in delivery history.</p>
   <div className="flex flex-wrap gap-2 items-center">
    {lockedEvent?<strong>{lockedEvent.name}</strong>:<select aria-label="Tournival event" className="border rounded p-2" value={eventId} onChange={e=>{setEventId(e.target.value);setAudience([]);setHandoff(null);setComposeItem(null)}}><option value="">Select Tournival</option>{events.map(e=><option value={e.id} key={e.id}>{e.name}</option>)}</select>}
    <button type="button" className="rounded border px-3 py-2" disabled={!eventId||busy||!clubId} onClick={()=>refresh()}>{busy?'Working…':'Load audience'}</button>
   </div>
-  {eventId&&clubId&&<TournivalUpdateComposer key={eventId} eventId={eventId} user={user} onQueued={refresh}/>}
+  {eventId&&clubId&&<TournivalUpdateComposer key={eventId} eventId={eventId} user={user} onQueued={()=>refresh()} invoke={invoke} rehearsal={rehearsal}/>}
   {!clubId&&<p className="text-sm text-amber-700">Choose a tenant club before reviewing its audience.</p>}
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   {handoff?.url&&<div className="border rounded-lg p-3 text-sm"><b>Prepared WhatsApp for {handoff.name}</b><p className="mt-1">This does not send a message automatically.</p><a className="underline" href={handoff.url} target="_blank" rel="noopener noreferrer">Open approved message in WhatsApp</a></div>}

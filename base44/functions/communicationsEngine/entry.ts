@@ -77,12 +77,12 @@ Deno.serve(async(req)=>{
       status:'cancelled',deliveryPerformed:false,
       note:'Deduplication reservation preserved; issue a controlled replacement with freshly generated secure links.'});
   }
-  if(action==='tournival_update_roster'||action==='tournival_update_preview'||action==='tournival_update_queue'){
+  if(action==='tournival_update_roster'||action==='tournival_update_preview'||action==='rehearsal_tournival_update_preview'||action==='tournival_update_queue'){
     if(tenantId!==user.active_tenant_id||clubId!==user.active_club_id||ownerScope!=='tenant')return Response.json({error:'Active club required'},{status:403});
     const eventId=clean(body.eventId,120),db=base44.asServiceRole.entities;
     const [event]=await db.Tournament.filter({id:eventId,tenant_id:tenantId,host_club_id:clubId},'-created_date',1);
     if(!event||String(event.format).toLowerCase()!=='tournival')return Response.json({error:'Event unavailable'},{status:404});
-    const rows=(await db.TournivalRegistration.filter({tenant_id:tenantId,tournament_id:eventId},'-created_date',500)).filter((r:any)=>!r.rehearsal&&(r.registration_status==='waitlisted'||(r.registration_status==='confirmed'&&['paid','not_required'].includes(r.payment_status))));
+    const rows=(action==='rehearsal_tournival_update_preview'?[]:await db.TournivalRegistration.filter({tenant_id:tenantId,tournament_id:eventId},'-created_date',500)).filter((r:any)=>!r.rehearsal&&(r.registration_status==='waitlisted'||(r.registration_status==='confirmed'&&['paid','not_required'].includes(r.payment_status))));
     if(action==='tournival_update_roster')return Response.json({success:true,players:rows.map((r:any)=>({id:r.id,name:r.full_name,email:r.email,mobile:r.mobile,status:r.registration_status}))});
     const channel=body.channel==='whatsapp'?'whatsapp':'email',subject=clean(body.subject,200),text=clean(body.message,4000);
     if(action==='tournival_update_queue'&&(!subject||!text))return Response.json({error:'Subject and message required'},{status:400});
@@ -91,7 +91,7 @@ Deno.serve(async(req)=>{
     if(!brand||!club)return Response.json({error:'Approved Clare brand unavailable'},{status:409});
     const esc=(v:string)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
     const html=renderBasicBrandedEmail(channel==='email'&&typeof body.html==='string'?safeUpdateHtml(body.html):renderUpdateBody(null,text),brand,club,club.name,clean(body.heading,200)||'Player update',event.name);
-    if(action==='tournival_update_preview')return Response.json({success:true,html,text,subject,colours:{primary_colour:brand.colours?.primary,secondary_colour:brand.colours?.secondary}});
+    if(action==='tournival_update_preview'||action==='rehearsal_tournival_update_preview')return Response.json({success:true,html,text,subject,simulated:action==='rehearsal_tournival_update_preview',colours:{primary_colour:brand.colours?.primary,secondary_colour:brand.colours?.secondary}});
     // A centrally approved template is mandatory; do not silently substitute another purpose.
     const [template]=await db.CommunicationTemplate.filter({tenant_id:tenantId,purpose:'tournival_player_update',status:'approved',brand_kit_id:brand.id},'-created_date',1);
     if(!template)return Response.json({error:'Approve the Tournival player update template in the Communications Centre first'},{status:409});

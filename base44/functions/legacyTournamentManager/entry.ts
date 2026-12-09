@@ -1,3 +1,4 @@
+import {rehearsalCommunication as simulateRehearsalCommunication} from './rehearsalCommunications.ts';
 import {rehearsalHostOperation} from './rehearsalHostOperations.ts';
 import {saveRehearsalReplacement} from './rehearsalRoster.ts';
 import {rehearsalAttendance} from './rehearsalAttendance.ts';
@@ -154,6 +155,16 @@ Deno.serve(async (req) => {
       const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
+      if(action==='rehearsal_communications'){
+        if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
+        const payload=await decodeRehearsalPayload(record.payload_json);
+        const result=simulateRehearsalCommunication(payload.rows,payload.simulatedOperations||{},clean(body.operation,80),body);
+        if(result.operations){
+          const changed=await store.updateMany({id:record.id,tournament_id:tournament.id,tenant_id:tournament.tenant_id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,simulatedOperations:result.operations}),revision:record.revision+1}});
+          if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
+        }
+        return Response.json(result.response);
+      }
       if(['rehearsal_host_candidates','rehearsal_list_host_links','rehearsal_appoint_host','rehearsal_revoke_host','rehearsal_contacts'].includes(action)){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
