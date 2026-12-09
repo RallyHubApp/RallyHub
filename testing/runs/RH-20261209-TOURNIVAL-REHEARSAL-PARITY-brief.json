@@ -1,0 +1,63 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-REHEARSAL-PARITY",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "protocol_declaration_accepted": true,
+  "target_build": {
+    "commit_hash": "db83405aaf94b28786e688213bf270b7d245e073",
+    "restore_checkpoint": "6b197ec47ec8144cc7b67ebd"
+  },
+  "risk_gate": {
+    "requested_depth": "RC",
+    "risk_flags": [
+      "pre_production_release",
+      "meaningful_user_facing_workflow",
+      "scoring",
+      "sporting_logic",
+      "round_generation_or_progression",
+      "timer",
+      "replacement_or_withdrawal",
+      "permissions",
+      "tenant_isolation",
+      "privacy_or_personal_data_boundary",
+      "base44_request_pattern",
+      "locks_or_concurrency",
+      "persistence_or_reopen",
+      "email_or_message_delivery"
+    ]
+  },
+  "planned_test_cases": [
+    {
+      "test_id": "timing",
+      "title": "Scheduled booking and rehearsal separation",
+      "mandatory": true
+    },
+    {
+      "test_id": "draw",
+      "title": "Qualification and knockout editing, and event progression",
+      "mandatory": true
+    },
+    {
+      "test_id": "operations",
+      "title": "Operational roster, independent check-ins, whole-match movement and attendance override",
+      "mandatory": true
+    },
+    {
+      "test_id": "isolation",
+      "title": "Scoped access, contacts privacy and dry side effects",
+      "mandatory": true
+    },
+    {
+      "test_id": "concurrency",
+      "title": "State validation, conflicting commands and retry",
+      "mandatory": true
+    },
+    {
+      "test_id": "build",
+      "title": "Release frontend, backend, and approved communications bundles",
+      "mandatory": true
+    }
+  ]
+}

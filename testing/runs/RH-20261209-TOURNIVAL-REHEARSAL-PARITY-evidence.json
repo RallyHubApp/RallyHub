@@ -1,0 +1,81 @@
+{
+  "run_id": "RH-20261209-TOURNIVAL-REHEARSAL-PARITY",
+  "protocol_versions": {
+    "master_testing_blueprint": "1.4",
+    "testing_control_pack": "1.0"
+  },
+  "risk_gate_result": {
+    "minimum_required_depth": "RC",
+    "actual_depth": "RC"
+  },
+  "target_build": {
+    "commit_hash": "db83405aaf94b28786e688213bf270b7d245e073",
+    "restore_checkpoint": "6b197ec47ec8144cc7b67ebd"
+  },
+  "test_cases": [
+    {
+      "test_id": "timing",
+      "title": "Scheduled booking and rehearsal separation",
+      "status": "PASS",
+      "evidence": [
+        "Timing/availability gates passed; scheduled 19:00\u201322:00 Dublin time, anchored simulated clock, no rehearsal sample contamination; configured recovery can reallocate without editing started matches."
+      ]
+    },
+    {
+      "test_id": "draw",
+      "title": "Qualification and knockout editing, and event progression",
+      "status": "PASS",
+      "evidence": [
+        "Four Playwright cases passed at 390px and 1280px: qualify preview, save and retry, custom weights, bracket previews and fallback, 20 qualification + 8 knockout scores, podium and automatic player stage. Synthetic event records."
+      ]
+    },
+    {
+      "test_id": "operations",
+      "title": "Operational roster, independent check-ins, whole-match movement and attendance override",
+      "status": "PASS",
+      "evidence": [
+        "Twelve isolated Playwright cases passed. Includes drag and tap, started protection, replacement persistence and unchanged court, late/withdraw/reinstate, independently queued check-ins, attendance prompt cancellation/override and read failure handling."
+      ]
+    },
+    {
+      "test_id": "isolation",
+      "title": "Scoped access, contacts privacy and dry side effects",
+      "status": "PASS",
+      "evidence": [
+        "Rehearsal side effects, Operational Isolation, Rehearsal Replacement and Communications gates passed. No provider calls, real grants, live record writes or external handoffs. Pure host permission checks include revoked, expired and wrong account."
+      ]
+    },
+    {
+      "test_id": "concurrency",
+      "title": "State validation, conflicting commands and retry",
+      "status": "PASS",
+      "evidence": [
+        "20/24 parity, 12 CAS conflicts, 16 retry cases, quota cooldown, 8 tie scenarios, and no loss of recorded or started fixtures."
+      ]
+    },
+    {
+      "test_id": "build",
+      "title": "Release frontend, backend, and approved communications bundles",
+      "status": "PASS",
+      "evidence": [
+        "Clean Vite production output, Deno check across all five changed backend entry points, bundle and backend preflight, four approved-brand and sanitisation tests."
+      ]
+    }
+  ],
+  "persistence_proof": {
+    "tested_edits_present_in_persisted_source": true,
+    "commit_hash_verified": true
+  },
+  "deployment_proof": {
+    "publish_claimed": false
+  },
+  "release_gate": {
+    "unresolved_P0": 0,
+    "unresolved_P1": 0,
+    "unresolved_security_or_tenant_isolation_failure": false,
+    "required_layers_complete": true,
+    "ready_to_publish": true
+  },
+  "final_verdict": "Pre-publication candidate gates passed for the corrective Tournival batch. Published smoke and Brian\u2019s end-to-end acceptance remain.",
+  "final_release_state": "Candidate tested in synthetic current code. Actual Thursday yellow revision 14 and live Thursday/Monday remained unchanged. No external delivery."
+}
