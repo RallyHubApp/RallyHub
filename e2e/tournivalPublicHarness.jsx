@@ -24,6 +24,11 @@ const scenario=new URLSearchParams(location.search);
 if(scenario.has('host-prize')){
  const pairs=createKnockoutPairs(ids.map(id=>({id,name:names[id]})),ids);
  hostState={...hostState,actualStartedAt:Date.now()-60000,knockoutState:buildKnockoutState(pairs,{})};
+ if(scenario.has('medal-prize')){
+  const completed=(id,stage,court,pair1,pair2)=>({id,label:id,stage,court,pair1,pair2,actualMatchStartedAt:1,finishedAt:2,result:{scoreA:11,scoreB:7,winner:'A'}});
+  hostState={...hostState,status:'Completed',knockoutState:{currentStage:'Final',pairs,bracket:[completed('Final 1','Final',1,pairs[0],pairs[1]),completed('Bronze playoff','3rd',2,pairs[2],pairs[3])]}};
+ }
+
  window.__setHostPrize=(spotPrize)=>{hostState={...hostState,revision:hostState.revision+1,spotPrize};};
 }
 if(scenario.has('handover')){

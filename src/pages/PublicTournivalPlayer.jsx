@@ -58,19 +58,20 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
   timeout=setTimeout(load,refreshCounter?0:Math.floor(Math.random()*2500));
   return ()=>{mounted=false;clearTimeout(timeout);};
  },[token,refreshCounter,previewData,previewRegistrationId]);
- const prizeLive=!!data?.spotPrizeLive,prizeCount=data?.spotPrizeWinners?.length||0;
- const previousPrize=useRef({live:false,count:0});
+ const prizeLive=!!data?.spotPrizeLive,prize=data?.spotPrizeWinners?.at(-1);
+ const prizeKey=prize?String(prize.revealAt||prize.at||'')+':'+prize.playerId:null;
+ const previousPrize=useRef({live:false,key:null});
  useEffect(()=>{
   const prev=previousPrize.current;
-  if(data?.finalised&&prizeLive&&(!prev.live||prizeCount>prev.count))setActiveTab('prizes');
+  if(data?.finalised&&prizeLive&&(!prev.live||prizeKey!==prev.key))setActiveTab('prizes');
   else if(!prizeLive&&prev.live)setActiveTab(current=>current==='prizes'?(data?.finalised?'results':data?.stage||'registration'):current);
-  previousPrize.current={live:prizeLive,count:prizeCount};
- },[prizeLive,prizeCount,data?.finalised,data?.stage]);
+  previousPrize.current={live:prizeLive,key:prizeKey};
+ },[prizeLive,prizeKey,data?.finalised,data?.stage]);
  const player=data?.player,upcoming=data?.matches?.find(m=>m.status==='playing')||data?.matches?.find(m=>['waiting','scheduled'].includes(m.status));
  const stageIndex=['registration','fixtures','live','knockout','results'].indexOf(data?.stage||'registration');
  const available=['registration','fixtures','live','knockout','results'];
  const hasResults=stageIndex>=2&&!!data?.allMatches?.some(m=>m.result);
- const hasPrizes=prizeLive||prizeCount>0;
+ const hasPrizes=prizeLive;
  const effectiveTab=(activeTab==='prizes'&&hasPrizes)||['venue','info'].includes(activeTab)||(activeTab==='results'&&hasResults)||(available.includes(activeTab)&&available.indexOf(activeTab)<=Math.max(0,stageIndex))?activeTab:'registration';
  const mapLink=data?.event?.mapUrl||'';
  const rawPhone=data?.event?.contactPhone||'';
@@ -95,8 +96,8 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
     <span className="text-xs font-extrabold tracking-wider text-blue-800">{sharedPlayerId?'MY TOURNIVAL':'PERSONAL LINK'}</span>
     <span className="text-xs text-[#314563]">{data.finalised?'Tournament completed':'Read-only tournament updates'}</span>
    </div>
-   {prizeLive&&!data.finalised&&effectiveTab!=='prizes'&&<PrizeNotice draw={{live:true,winners:data.spotPrizeWinners}} playerMap={displayNameMap(data.displayNames)} onOpen={()=>setActiveTab('prizes')}/>}
-   {effectiveTab==="prizes"&&<LivePrizeScreen live={prizeLive} winners={data.spotPrizeWinners} names={displayNameMap(data.displayNames)} playerId={player?.id}/>}
+   {prizeLive&&!data.finalised&&effectiveTab!=='prizes'&&<PrizeNotice draw={{live:true,winners:data.spotPrizeWinners,prizeNumber:data.spotPrizeNumber,candidateIds:data.spotPrizeCandidateIds}} playerMap={displayNameMap(data.displayNames)} onOpen={()=>setActiveTab('prizes')}/>}
+   {effectiveTab==="prizes"&&<LivePrizeScreen live={prizeLive} winners={data.spotPrizeWinners} prizeNumber={data.spotPrizeNumber} candidateIds={data.spotPrizeCandidateIds} names={displayNameMap(data.displayNames)} playerId={player?.id}/>}
    {effectiveTab==="registration"&&<section className="glass rounded-xl p-5"><h1 className="text-xl font-bold">{data.event.name}</h1>
     <p className="mt-2 flex items-center gap-2 text-sm"><CalendarDays className="h-4 w-4 shrink-0"/> {dateText}</p>
     <p className="mt-1 flex items-center gap-2 text-sm"><Clock3 className="h-4 w-4 shrink-0"/> {data.event.startTime||'Time to be confirmed'}{data.event.endTime?'–'+data.event.endTime:''}</p>

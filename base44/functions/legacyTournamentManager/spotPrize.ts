@@ -1,3 +1,5 @@
+import {PRIZE_REVEAL_MS,currentPrizeRecord} from '../tournivalPlayerPortal/prizePresentation.ts';
+
 export function prizePool(state:any){
  const bracket=state?.knockoutState?.bracket||[];
  const final=bracket.find((m:any)=>m.stage==='Final'), bronze=bracket.find((m:any)=>m.stage==='3rd');
@@ -11,18 +13,28 @@ export function prizePool(state:any){
 }
 export function nextPrize(state:any,body:any){
  const {roster,medals}=prizePool(state);
- const old=state.spotPrize||{excluded:[],winners:[]};
- if(body.action==='draw'&&old.winners.some((w:any)=>w.operationId===body.operationId))return old;
+ const old=state.spotPrize||{excluded:[],winners:[],absent:[]};
+ const absent=Array.isArray(old.absent)?old.absent:[];
+ const selecting=body.action==='draw'||body.action==='redraw';
+ // A repeat of the same transaction must not draw another award.
+ if(selecting&&body.operationId&&(old.winners.some((w:any)=>w.operationId===body.operationId)||absent.some((w:any)=>w.operationId===body.operationId)))return old;
  const inPlay=(state.matches||[]).some((m:any)=>m.status==='playing'&&!m.result)||
   (state.knockoutState?.bracket||[]).some((m:any)=>m.actualMatchStartedAt&&!m.result);
- if((body.action==='start'||body.action==='draw')&&inPlay)throw Error('Wait for a break in play before drawing a prize');
- if(body.action==='start'||body.action==='finish')return {...old,live:body.action==='start'};
+ if((body.action==='start'||selecting)&&inPlay)throw Error('Wait for a break in play before drawing a prize');
+ if(body.action==='start'||body.action==='finish')return {...old,live:body.action==='start',currentPrizeOperation:null,spinIds:[]};
  if(body.action==='configure'&&!Array.isArray(body.excluded))throw Error('Invalid exclusions');
  if(body.action==='configure')return {...old,excluded:[...new Set<string>(body.excluded||[])].filter(id=>roster.includes(id)&&!medals.includes(id))};
- if(body.action!=='draw'||!body.operationId)throw Error('Invalid draw request');
- const pool=roster.filter(id=>!medals.includes(id)&&!old.excluded.includes(id)&&!old.winners.some((w:any)=>w.playerId===id));
+ if(!selecting||!body.operationId)throw Error('Invalid draw request');
+ const prizeNumber=old.winners.length+(body.action==='draw'?1:0);
+ if(body.expectedPrizeNumber!=null&&Number(body.expectedPrizeNumber)!==prizeNumber)throw Error('The prize sequence changed; refresh before drawing');
+ const previous=body.action==='redraw'?currentPrizeRecord(old):null;
+ if(body.action==='redraw'&&(!previous||previous!==old.winners.at(-1)||body.expectedPrizeOperation!==(previous.operationId||previous.playerId)))throw Error('The active prize changed; refresh before redrawing');
+ const pool=roster.filter(id=>!medals.includes(id)&&!old.excluded.includes(id)&&!old.winners.some((w:any)=>w.playerId===id)&&!absent.some((w:any)=>w.playerId===id));
  if(!pool.length)throw Error('No eligible players remain');
  const a=new Uint32Array(1),limit=Math.floor(4294967296/pool.length)*pool.length;
  do{crypto.getRandomValues(a)}while(a[0]>=limit);
- return {...old,live:true,winners:[...old.winners,{playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString(),revealAt:new Date(Date.now()+4000).toISOString()}]};
+ const award={playerId:pool[a[0]%pool.length],operationId:body.operationId,at:new Date().toISOString(),revealAt:new Date(Date.now()+PRIZE_REVEAL_MS).toISOString()};
+ const winners=previous?old.winners.slice(0,-1):old.winners;
+ return {...old,live:true,currentPrizeOperation:body.operationId,spinIds:pool,winners:[...winners,award],
+  absent:previous?[...absent,{...previous,prizeNumber:old.winners.length,markedAbsentAt:new Date().toISOString()}]:absent};
 }

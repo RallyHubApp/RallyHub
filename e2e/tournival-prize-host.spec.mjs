@@ -38,7 +38,7 @@ test('handheld rehearsal host sees a prize without losing the knockout view',asy
  await page.goto(local+'/e2e/tournivalPublicHarness.html?kind=rehearsal-host&host-prize');
  await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
  await page.evaluate(()=>window.__setHostPrize({live:true,winners:[{playerId:'p1',revealAt:new Date(Date.now()-1000).toISOString()}]}));
- await expect(page.getByLabel('Spot Prize update')).toContainText('Prize 1: Test Player 2',{timeout:14000});
+ await expect(page.getByLabel('Spot Prize update')).toContainText('Prize 1: Test Player 2',{timeout:21000});
  await expect(page.getByLabel('Spot Prize update')).toBeInViewport();
  await expect(page.getByText('Quarter-Finals',{exact:true})).toBeVisible();
  await page.evaluate(()=>window.__setHostPrize({live:false,winners:[{playerId:'p1'}]}));
@@ -104,4 +104,56 @@ test('secondary tools use one detail card, with match-day buttons still visible'
  await tools.getByRole('button',{name:'Displays & Reports',exact:true}).click();
  await expect(tools.getByRole('button',{name:'Player Link Preview'})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test('redraw absent winner keeps the prize number and records it for organiser only',async({page})=>{
+ await page.setViewportSize({width:1280,height:840});
+ await sandboxOnly(page);
+ page.on('dialog',dialog=>dialog.accept());
+ await page.goto(local+'/e2e/tournivalThursdayHarness.html?prizes');
+ await page.getByLabel('Match day controls').getByRole('button',{name:'Prize Draw',exact:true}).click();
+ const commands=page.getByRole('group',{name:'Spot prize actions'});
+ await commands.getByRole('button',{name:'Draw Prize 1',exact:true}).click();
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ const card=page.getByText('Names out of the hat · Prize 1',{exact:true}).locator('..');
+ const before=await card.innerText();
+ await commands.getByRole('button',{name:'Redraw (winner absent)',exact:true}).click();
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ await expect(page.getByTestId('prize-count')).toHaveText('1');
+ expect(await card.innerText()).not.toBe(before);
+ await page.locator('summary').filter({hasText:'Prize Winners'}).click();
+ await expect(page.getByText('Redrawn because absent',{exact:true})).toBeVisible();
+ await expect(commands.getByRole('button',{name:'Draw Prize 2',exact:true})).toBeVisible();
+});
+
+for(const fault of ['conflict','hang'])test(`Prize 9 saved but response ${fault}: recover it once and draw Prize 10`,async({page})=>{
+ await page.setViewportSize({width:1280,height:840});
+ await sandboxOnly(page);
+ await page.addInitScript(mode=>{
+  window.__prizeFault=mode;
+  window.__rallyhubThursdayFixture=Array.from({length:24},(_,i)=>'seed-'+(i+1));
+ },fault);
+ if(fault==='hang')await page.clock.install();
+ await page.goto(local+'/e2e/tournivalThursdayHarness.html?prizes=fault');
+ const nav=page.getByLabel('Match day controls');
+ const commands=page.getByRole('group',{name:'Spot prize actions'});
+ await nav.getByRole('button',{name:'Prize Draw',exact:true}).click();
+ await expect(page.getByTestId('prize-count')).toHaveText('8');
+ await commands.getByRole('button',{name:'Draw Prize 9',exact:true}).click();
+ await expect(page.getByTestId('prize-count')).toHaveText('9');
+ if(fault==='hang')await page.clock.fastForward(12100);
+ await expect(commands.getByRole('button',{name:'Recover pending draw',exact:true})).toBeEnabled();
+ // Even if connectivity is gone, the organiser isn't trapped in the drawer.
+ await page.getByRole('button',{name:'Return to Match Control',exact:true}).click();
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
+ await nav.getByRole('button',{name:'Prize Draw',exact:true}).click();
+ await commands.getByRole('button',{name:'Recover pending draw',exact:true}).click();
+ await expect(commands.getByRole('button',{name:'Draw Prize 10',exact:true})).toBeEnabled();
+ await expect(page.getByTestId('prize-count')).toHaveText('9');
+ await expect(commands.getByText('9 in the hat · 9 prizes drawn',{exact:true})).toBeVisible();
+ await commands.getByRole('button',{name:'Draw Prize 10',exact:true}).click();
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ await expect(page.getByTestId('prize-count')).toHaveText('10');
+ await page.getByRole('button',{name:'End Draw & Return',exact:true}).click();
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
 });
