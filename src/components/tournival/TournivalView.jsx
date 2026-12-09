@@ -263,7 +263,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     writeRef.current=true;setRehearsalSaving(true);setDiagnosticError('');
     try{
       const latest=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});
-      if(latest.data?.record){const current=JSON.parse(latest.data.record.payload_json);if(Number(current.state?.revision||0)>Number(payload.state?.revision||0))throw Error('Rehearsal changed; reopen before saving');recordRef.current=latest.data.record;}
+      if(latest.data?.record){const current=JSON.parse(latest.data.record.payload_json);if(Number(current.state?.revision||0)>Number(payload.state?.revision||0))throw Error('Rehearsal changed; reopen before saving');if(kind==='state'&&current.rows)payload={...payload,rows:current.rows,checks:current.checks||payload.checks};recordRef.current=latest.data.record;}
       const response=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_save',tournamentId:props.tournament.id,expectedRevision:recordRef.current?.revision||0,operationId:crypto.randomUUID(),kind,payload,correctionReason});
       if(response.data?.error||!response.data?.record)throw Error(response.data?.error||'Rehearsal save failed');
       recordRef.current=response.data.record;
@@ -650,7 +650,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     : {label:'Manage live matches',detail:'Allocate courts and record scores.',run:()=>navigate('scores')};
 
   const adminTabs=['rehearsal','registrations','communications','dupr','announcements'];
-  const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(isAdmin&&(!rehearsal||t.id==='announcements')));
+  const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(isAdmin&&(!rehearsal||['announcements','registrations'].includes(t.id))));
   const tabReady=t=>isStarted||t.id==='setup'||adminTabs.includes(t.id)||t.id==='hall';
 
 
@@ -674,7 +674,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Next host action</p>
           <p className="font-semibold">{nextAction.detail}</p>
           <Button className="w-full sm:w-auto min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
-          {preparedOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button><Button variant="outline" onClick={()=>rehearsal?toast.info('Rehearsal roster checked in before opening host controls'):navigate('registrations')}>Check in players</Button></div>}
+          {preparedOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button><Button variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button></div>}
         </section>}
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact />}
         <div className="flex flex-wrap gap-2" aria-label="Match day controls">
@@ -738,7 +738,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {activeTab === 'announcements' && state && isAdmin && <TournivalAnnouncements tournament={tournament} state={state} isAdmin={isAdmin} onSaveState={saveState} playerMap={playerMap} />}
       {!rehearsal && activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
       {!rehearsal && activeTab === 'communications' && isAdmin && <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament} />}
-      {!rehearsal && ['registrations','player-preview'].includes(activeTab) && isAdmin && <TournivalRegistrations key={activeTab} tournament={tournament} isAdmin={isAdmin} previewOnly={activeTab==='player-preview'} />}
+      {['registrations','player-preview'].includes(activeTab) && isAdmin && <TournivalRegistrations key={activeTab} tournament={tournament} isAdmin={isAdmin} previewOnly={activeTab==='player-preview'} />}
       {activeTab === 'print' && state && <TournivalPrintPack allowPrivate={isAdmin} tournament={tournament} state={state} playerMap={playerMap} currentRevision={state.revision} />}
       {activeTab === 'hall' && <div className="flex flex-wrap gap-3"><a className="border rounded p-3 font-bold" target="_blank" rel="noreferrer" href={rehearsal?'/tournival/rehearsal/'+tournament.id+'/hall':'/tournival/live/'+tournament.id}>Open Hall Display</a><Button onClick={()=>navigator.clipboard.writeText(window.location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.id+'/hall':'/tournival/live/'+tournament.id)).then(()=>toast.success('Hall link copied'))}>Copy Hall Display Link</Button>{rehearsal&&<a className="border rounded p-3" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+tournament.id+'/hall?controller=1'}>Select rehearsal scenario</a>}</div>}
 

@@ -1,3 +1,4 @@
+import {rehearsalAttendance} from './rehearsalAttendance.ts';
 import {effectivePlayerStage} from './effectivePlayerStage.ts';
 import {validateDelegatedTournivalHostEdit} from './rehearsalHostPermissions.ts';
 import {decodeSportState,encodeSportState} from './sportStorage.ts';
@@ -142,7 +143,7 @@ Deno.serve(async (req) => {
       }catch(e){return Response.json({error:e.message},{status:409})}
     }
 
-    if (action.startsWith('rehearsal_')) {
+    if (action.startsWith('rehearsal_') && action!=='rehearsal_roster_candidates') {
       if(String(tournament.format).toLowerCase()!=='tournival') return Response.json({error:'Not Tournival'},{status:400});
       const store=base44.asServiceRole.entities.TournamentRehearsal;
       const scope={tournament_id:tournament.id,tenant_id:tournament.tenant_id};
@@ -151,6 +152,19 @@ Deno.serve(async (req) => {
       const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
+      if(['rehearsal_registrations','rehearsal_check_in'].includes(action)){
+        if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
+        const payload=await decodeRehearsalPayload(record.payload_json);
+        if(action==='rehearsal_registrations')return Response.json({registrations:payload.rows.map((r:any)=>({id:r.id,playerId:r.playerId,name:r.name,status:r.status,paymentStatus:r.paymentStatus,checkedIn:!!r.checkedIn})),capacity:tournament.max_players||32});
+        try{
+          const checkedIn=body.checkedIn!==false;
+          const next=rehearsalAttendance(payload,clean(body.registrationId,120),checkedIn);
+          const changed=await store.updateMany({id:record.id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload(next),revision:record.revision+1}});
+          if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
+          return Response.json({success:true,checkedIn});
+        }catch(e){return Response.json({error:e.message},{status:409});}
+      }
+
       if(action==='rehearsal_hall_scenario'){
         if(!record||!Number.isInteger(body.step)||body.step<0||body.step>8)return Response.json({error:'Invalid hall scenario'},{status:400});
         await store.update(record.id,{hall_scenario:body.step});
@@ -205,7 +219,7 @@ Deno.serve(async (req) => {
         const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
         const stage=effectivePlayerStage(state.playerPublicationStage||'registration',state);
-        return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:true},displayNames:playerMap,stage,...playerSport(state,stage,pid)}});
+        return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:!!row.checkedIn},displayNames:playerMap,stage,...playerSport(state,stage,pid)}});
       }
       if(action==='rehearsal_host_save'){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
@@ -761,7 +775,7 @@ Deno.serve(async (req) => {
     }
 
     if(action==='tournival_contacts'){if(String(tournament.format).toLowerCase()!=='tournival')return Response.json({error:'Invalid event'},{status:400});return Response.json({success:true,contacts:await eventContacts(base44.asServiceRole.entities,tournament)});}
-    if(['tournival_host_candidates','tournival_roster_candidates'].includes(action)){
+    if(['tournival_host_candidates','tournival_roster_candidates','rehearsal_roster_candidates'].includes(action)){
       if(String(tournament.format).toLowerCase()!=='tournival'||!tournament.host_club_id)return Response.json({error:'Club Tournival required'},{status:400});
       const e=base44.asServiceRole.entities, scope={tenant_id:tournament.tenant_id,club_id:tournament.host_club_id};
       const readAll=async(entity:any,filter:any)=>{const rows:any[]=[];for(let skip=0;;skip+=200){const page=await entity.filter(filter,'id',200,skip);if(!page.length)return rows;if(page.some((p:any)=>rows.some(r=>r.id===p.id)))throw Error('Directory pagination returned duplicate records');rows.push(...page);if(page.length<200)return rows;}};
@@ -773,11 +787,11 @@ Deno.serve(async (req) => {
       const candidates=new Map<string,any>();
       for(const p of players){
         if(String(p.status||'Active').toLowerCase()!=='active'||['archived','suspended'].includes(String(p.relationship_status||'').toLowerCase()))continue;
-        if(!memberIds.has(String(p.person_id))&&(action==='tournival_roster_candidates'||!roster.has(p.id)))continue;
+        if(!memberIds.has(String(p.person_id))&&(action!=='tournival_host_candidates'||!roster.has(p.id)))continue;
         const person=byId.get(String(p.person_id)), name=String(person?.full_name||p.full_name||'').trim();
         if(name&&!candidates.has(String(p.person_id||p.id)))candidates.set(String(p.person_id||p.id),{id:String(p.person_id||p.id),player_id:p.id,full_name:name});
       }
-      for(const person of people)if(action!=='tournival_roster_candidates'&&memberIds.has(String(person.id))&&person.full_name&&!candidates.has(String(person.id)))candidates.set(String(person.id),{id:String(person.id),full_name:person.full_name});
+      for(const person of people)if(action==='tournival_host_candidates'&&memberIds.has(String(person.id))&&person.full_name&&!candidates.has(String(person.id)))candidates.set(String(person.id),{id:String(person.id),full_name:person.full_name});
       return Response.json({success:true,people:[...candidates.values()].sort((a,b)=>a.full_name.localeCompare(b.full_name))});
     }
     if(action==='appoint_tournival_host'){

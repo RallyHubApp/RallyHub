@@ -1,3 +1,4 @@
+import {operationalRequest} from '@/lib/tournivalOperationalAdapter.mjs';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React,{useCallback,useEffect,useState,useRef} from 'react';
 import {createPortal} from 'react-dom';
@@ -19,11 +20,11 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
  const [reminder,setReminder]=useState(null);
  const invoke=useCallback(async payload=>{
   const res=await base44.functions.invoke('legacyTournamentManager',{
-   tournamentId:tournament.id,...payload
+   ...operationalRequest(tournament,payload)
   });
   if(res?.data?.error)throw Object.assign(Error(res.data.error),{status:res.status||res.data.status});
   return res.data||{};
- },[tournament.id]);
+ },[tournament.id,tournament.rehearsalEventId]);
  const refresh=useCallback(async()=>{
   setReminder(null);
   try{
@@ -104,6 +105,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   if(reason?.trim().length>=3)act(row,'tournival_withdraw',{reason:reason.trim()});
  };
  const openPreview=async r=>{
+  if(tournament.rehearsalEventId){window.open('/tournival/rehearsal/'+tournament.rehearsalEventId+'/player/'+encodeURIComponent(r.playerId),'_blank','noopener,noreferrer');return;}
   try{setError('');const response=await base44.functions.invoke('tournivalPlayerPortal',{action:'organiser_preview',tournamentId:tournament.id,registrationId:r.id});if(!response.data?.success)throw Error(response.data?.error||'Preview unavailable');setPreview({...response.data,registrationId:r.id});}
   catch(e){setError(e.message||'Preview unavailable');}
  };
@@ -121,7 +123,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
     <p className="text-xs text-muted-foreground">Only confirmed and paid/free registrations may check in.</p></div>
    <Button size="sm" variant="outline" disabled={!!working||loading} onClick={refresh}>Refresh</Button>
   </div>
-  {isAdmin&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={prepareInvite}>Prepare WhatsApp invitation</Button>{invite&&<><Button variant="outline" onClick={()=>window.open('https://wa.me/?text='+encodeURIComponent(invite),'_blank','noopener,noreferrer')}>Share via WhatsApp</Button><Button variant="outline" onClick={()=>navigator.clipboard.writeText(invite).then(()=>toast.success('Invitation copied')).catch(()=>toast.error('Copy failed'))}>Copy invitation</Button></>}</div>}
+  {isAdmin&&!tournament.rehearsalEventId&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={prepareInvite}>Prepare WhatsApp invitation</Button>{invite&&<><Button variant="outline" onClick={()=>window.open('https://wa.me/?text='+encodeURIComponent(invite),'_blank','noopener,noreferrer')}>Share via WhatsApp</Button><Button variant="outline" onClick={()=>navigator.clipboard.writeText(invite).then(()=>toast.success('Invitation copied')).catch(()=>toast.error('Copy failed'))}>Copy invitation</Button></>}</div>}
   {isAdmin&&['Draft','Registration Open'].includes(tournament.status)&&<Button onClick={()=>setAdding(!adding)}>Add Player</Button>}
   {adding&&<div className="border rounded-lg p-3 space-y-2"><label>Search existing player<input className="block border rounded p-2 w-full" value={search} onChange={e=>setSearch(e.target.value)}/></label><Button onClick={find} disabled={search.trim().length<2}>Search</Button><select className="block border rounded p-2 w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select player</option>{choices.map(p=><option key={p.id} value={p.id}>{personDisplayName(p.name)} — {p.email}</option>)}</select><p className="text-sm">Complimentary — no payment required</p><Button disabled={!selected||!!working} onClick={add}>Confirm registration</Button></div>}
   {transfer&&<div className="border rounded-lg p-3 space-y-2"><strong>Transfer {personDisplayName(transfer.name)}</strong><p className="text-sm">Original payment and personal link retained. No additional payment.</p><select className="block border rounded p-2 w-full" value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Select destination</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name} — {t.date} {t.time} ({t.available} places)</option>)}</select>{!targets.length&&<p>No eligible destination with available places.</p>}<Button disabled={!destination||!!working} onClick={confirmTransfer}>Confirm transfer</Button> <Button variant="outline" disabled={!!working} onClick={()=>setTransfer(null)}>Cancel</Button></div>}
