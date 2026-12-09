@@ -21,7 +21,7 @@ function MyTournival({token}){
 }
 function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,sharedPlayerId=null}){
  const {token}=useParams(),[data,setData]=useState(previewData),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
- const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false);
+ const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false),recentPresentation=useRef(0);
  const [refreshCounter,setRefreshCounter]=useState(0);
  const [activeTab,setActiveTab]=useState('registration');
  const lastStage=useRef(null);
@@ -39,7 +39,12 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
      if(!mounted)return;
      if(next.error)throw Error(next.error);
      if(!next.unchanged){setData(next);version.current=next.version||null;}failures=0;setError('');setLoading(false);
-     timeout=setTimeout(load,(document.hidden?120000:next.stage==='results'?60000:15000)+Math.floor(Math.random()*3000));
+     const latest=next.unchanged?null:next;
+     const finalTimes=(latest?.bracket||[]).filter(m=>['Final','3rd'].includes(m.stage)).map(m=>new Date(m.finishedAt||0).getTime());
+     const lastPrize=(latest?.spotPrizeWinners||[]).at(-1);
+     if(latest)recentPresentation.current=latest.spotPrizeLive?Date.now()+60000:Math.max(0,...finalTimes,new Date(lastPrize?.at||0).getTime())+180000;
+     const visibleDelay=recentPresentation.current>Date.now()?12000:next.stage==='results'?60000:15000;
+     timeout=setTimeout(load,(document.hidden?120000:visibleDelay)+Math.floor(Math.random()*2600));
     }catch(e){
      if(!mounted)return;
      setError(/429|rate.limit/i.test(e?.message||'')?'Connection busy — retrying automatically':e?.message||'Cannot retrieve player information');setLoading(false);
