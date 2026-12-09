@@ -339,7 +339,10 @@ Deno.serve(async (req) => {
     }
 
     if(action==='set_tournival_schedule'){
-      const result=await saveTournivalSchedule(base44.asServiceRole.entities.Tournament,tournament,body);
+      const result=await saveTournivalSchedule(base44.asServiceRole.entities.Tournament,{
+        id:tournament.id,tenant_id:tournament.tenant_id,format:tournament.format,status:tournament.status,
+        event_start_time:tournament.event_start_time,event_end_time:tournament.event_end_time
+      },body);
       if(result.body.success)await audit(base44,user,tournament,'tournival_schedule_updated',result.body);
       return Response.json(result.body,{status:result.status});
     }
