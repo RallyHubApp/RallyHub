@@ -44,11 +44,13 @@ for(const kind of ['live','yellow'])test('two fast taps, independent hosts, play
   return result({error:'Unexpected fixture operation '+name},400);
  });
  const open=async(k,id)=>{
-  const page=await context.newPage();await page.setViewportSize({width:390,height:844});await page.goto('/e2e/tournivalRefereeFastHarness.html?kind='+k+'&id='+id);return page;
+  const page=await context.newPage();await page.setViewportSize({width:390,height:844});await page.goto('/e2e/tournivalRefereeFastHarness.html?kind='+k+'&id='+id+(k==='live'&&id==='phone'?'&referee=f&keep=original':''));return page;
  };
  const [phone,host1,host2,player]=await Promise.all([open(kind,'phone'),open(kind,'host-1'),open(kind,'host-2'),open('player','viewer')]);
+ if(kind==='yellow'){
  await phone.getByRole('button',{name:'Referee scoring',exact:true}).first().click();
  await phone.getByRole('button',{name:'Open referee scoring',exact:true}).click();
+ }
  const plus=phone.getByRole('button',{name:'Add point to pair A'});
  const local=phone.getByTestId('referee-score-A');
  const back=phone.getByRole('button',{name:'Return to Host Control Centre'});
@@ -78,5 +80,12 @@ for(const kind of ['live','yellow'])test('two fast taps, independent hosts, play
  await expect(phone.getByLabel('Final medal winners',{exact:true})).toBeVisible({timeout:8000});
  expect(state.knockoutState.bracket[0].result).toEqual({scoreA:11,scoreB:7,winner:'A'});
  expect(reads).toBeGreaterThan(startingReads);
+ if(kind==='live'){
+  const url=new URL(phone.url());
+  expect(url.searchParams.has('referee')).toBe(false);
+  expect(url.searchParams.get('keep')).toBe('original');
+  await phone.reload();
+  await expect(phone.getByLabel('Final medal winners',{exact:true})).toBeVisible();
+ }
 });
 

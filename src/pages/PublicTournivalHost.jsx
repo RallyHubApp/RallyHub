@@ -115,6 +115,11 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   // Reconcile before leaving: the other court can finish while this phone scores.
   await refresh();
   if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}
+  const currentUrl=new URL(location.href);
+  if(currentUrl.searchParams.has('referee')){
+   currentUrl.searchParams.delete('referee');
+   window.history.replaceState(window.history.state,'',currentUrl);
+  }
   setRefereeId('');setTab('knockout');
  };
  if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={returnFromReferee} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision})}/>;
