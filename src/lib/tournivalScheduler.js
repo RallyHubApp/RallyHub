@@ -3,6 +3,7 @@
  * communication side effects. Server persistence must enforce compare-and-swap.
  */
 const ids = match => [...(match.teamA || []), ...(match.teamB || [])];
+export const DEFAULT_TOURNIVAL_RECOVERY_MINUTES=3;
 export function indexTournivalMatches(rounds) {
   return rounds.flatMap(round => round.courts.map((court, i) => ({
     id: `qualification:${round.roundNumber}:${i + 1}`,
@@ -142,4 +143,21 @@ export function moveUnstartedMatch(state,matchId,court){
  const at=Date.now(),next=matches.map(m=>m.id===target.id?{...m,status:'playing',court,calledAt:at,startedAt:at,revision:m.revision+1}:m.id===other?.id?{...m,status:target.status,court:target.court??null,calledAt:target.status==='waiting'?null:m.calledAt,startedAt:target.status==='waiting'?null:m.startedAt,revision:m.revision+1}:m);
  if(ids(target).some(p=>(state.unavailablePlayerIds||[]).includes(p)))throw Error('Player unavailable');
  verifyCourtIntegrity(next,state.numCourts);return {...state,matches:next};
+}
+
+export function changeQualificationAvailability(state,playerId,action,at=Date.now()){
+ if(!['late','withdraw','reinstate','unavailable','injured','sick'].includes(action))throw Error('Unknown roster action');
+ if(state.knockoutState||!state.playerIds?.includes(playerId)||!state.matches?.length)throw Error('Select a qualification roster player.');
+ if((state.withdrawnPlayerIds||[]).includes(playerId))throw Error('This player was permanently replaced.');
+ const release=action!=='reinstate';
+ if(release&&state.matches.some(m=>m.status==='playing'&&m.actualMatchStartedAt!=null&&ids(m).includes(playerId)))throw Error('Resolve the active match first.');
+ const unavailable=new Set(state.unavailablePlayerIds||[]),delayed=new Set(state.delayedPlayerIds||[]);
+ if(release)unavailable.add(playerId);else unavailable.delete(playerId);
+ if(action==='late')delayed.add(playerId);else delayed.delete(playerId);
+ const adjusted=state.matches.map(m=>release&&m.status==='playing'&&m.actualMatchStartedAt==null&&ids(m).includes(playerId)
+  ?{...m,status:'waiting',court:null,calledAt:null,startedAt:null,actualMatchStartedAt:null,revision:m.revision+1}:m);
+ const matches=state.actualStartedAt
+  ?scheduleTournivalCourts(adjusted,{courts:state.numCourts,unavailable:[...unavailable],restUntil:state.restUntil||{},at,paused:state.paused===true}).matches
+  :adjusted;
+ return {...state,matches,unavailablePlayerIds:[...unavailable],delayedPlayerIds:[...delayed],rosterHistory:[...(state.rosterHistory||[]),{playerId,action,at:new Date(at).toISOString()}]};
 }

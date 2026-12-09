@@ -1,3 +1,4 @@
+import {changeQualificationAvailability,DEFAULT_TOURNIVAL_RECOVERY_MINUTES} from '@/lib/tournivalScheduler';
 import {Trophy,CheckCircle} from 'lucide-react';
 import TournivalMatchClock from './TournivalMatchClock';
 import React,{useRef,useState,useEffect} from 'react';
@@ -15,6 +16,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
+ const recoveryAllocationRef=useRef(null);
  const pendingRef=useRef(new Set());const [pending,setPending]=useState([]);
  const command=async(match,kind,details={})=>{if(pendingRef.current.has(match.id))return;pendingRef.current.add(match.id);setPending([...pendingRef.current]);setError('');try{await onMatchCommand({kind,matchId:match.id,matchRevision:match.revision,operationId:crypto.randomUUID(),...details});}catch(e){setError(e.message||'Match save not confirmed');}finally{pendingRef.current.delete(match.id);setPending([...pendingRef.current]);}};
  const [error,setError]=useState('');
@@ -49,6 +51,14 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    if(!scheduled.assignments.length)throw Error('No eligible match can be assigned. Check holds, rest and player availability.');
    return {...state,matches:scheduled.matches};
  });
+ useEffect(()=>{
+   if(!isAdmin||!state.actualStartedAt||state.knockoutState||state.paused||busyRef.current||!recommended||active.length>=courtLimit)return;
+   if(!Object.values(state.restUntil||{}).some(until=>until>0&&until<=now))return;
+   const key=String(state.revision??0)+':'+recommended.id;
+   if(recoveryAllocationRef.current===key)return;
+   recoveryAllocationRef.current=key;
+   void allocate();
+ },[now,state.revision,state.actualStartedAt,state.knockoutState,state.paused,isAdmin,recommended?.id,active.length,courtLimit]);
  const submit=match=>onMatchCommand?command(match,'score',{scoreA:drafts[match.id]?.a,scoreB:drafts[match.id]?.b}):apply(()=>{
    if(match.calledAt!=null && match.actualMatchStartedAt==null)throw Error('Start the match before recording a score');
    const d=drafts[match.id]||{};
@@ -99,18 +109,18 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    <select aria-label="Opening match" className="w-full border rounded p-2 bg-background" value={openingMatch} onChange={e=>setOpeningMatch(e.target.value)}><option value="">Select unstarted match</option>{matches.filter(m=>m.round<=2&&m.status!=='completed'&&m.actualMatchStartedAt==null).map(m=><option key={m.id} value={m.id}>R{m.round} M{m.order+1} · {label(m.teamA)} v {label(m.teamB)}</option>)}</select>
    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy||!openingMatch} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'defer',matchId:openingMatch}))}>Defer match</Button><Button variant="outline" disabled={busy||!waiting.some(m=>m.id===openingMatch)} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'advance',matchId:openingMatch}))}>Bring forward</Button>{Array.from({length:courtLimit},(_,i)=>i+1).map(court=><Button key={court} variant="outline" disabled={busy||!active.some(m=>m.id===openingMatch&&m.court!==court)} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'move',matchId:openingMatch,court}))}>Move to court {court}</Button>)}</div>
    <select aria-label="Delayed player" className="w-full border rounded p-2 bg-background" value={delayedPlayer} onChange={e=>setDelayedPlayer(e.target.value)}><option value="">Select delayed player</option>{(state.playerIds||[]).filter(id=>!(state.unavailablePlayerIds||[]).includes(id)).map(id=><option key={id} value={id}>{playerMap[id]||id}</option>)}</select>
-   <Button disabled={busy||!delayedPlayer} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'delay',playerId:delayedPlayer}))}>Mark delayed</Button>
-   {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'arrive',playerId:id}))}>{playerMap[id]||id} arrived</Button>)}
-   <p className="text-xs">Use Retry automatic allocation after an adjustment to fill free courts.</p>
+   <Button disabled={busy||!delayedPlayer} onClick={()=>apply(()=>changeQualificationAvailability(state,delayedPlayer,'late'))}>Mark delayed</Button>
+   {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>changeQualificationAvailability(state,id,'reinstate'))}>{playerMap[id]||id} arrived</Button>)}
+   <p className="text-xs">Free courts refill automatically after an adjustment when eligible players are ready.</p>
   </details>}
   {isAdmin&&!state.knockoutState&&<p className="text-sm">Drag an unstarted match onto a court, or tap Select match then Move here. An unstarted occupant is swapped back; started matches are protected.</p>}
   {isAdmin&&!state.knockoutState&&<details className="rounded-xl border p-3 space-y-2"><summary>Late arrivals</summary>
    <select aria-label="Delayed player" className="w-full border rounded p-2 bg-background" value={delayedPlayer} onChange={e=>setDelayedPlayer(e.target.value)}><option value="">Select delayed player</option>{(state.playerIds||[]).filter(id=>!(state.unavailablePlayerIds||[]).includes(id)).map(id=><option key={id} value={id}>{playerMap[id]||id}</option>)}</select>
-   <Button disabled={busy||!delayedPlayer} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'delay',playerId:delayedPlayer}))}>Mark delayed</Button>
-   {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'arrive',playerId:id}))}>{playerMap[id]||id} arrived</Button>)}
-   <p className="text-xs">Use Retry automatic allocation after an adjustment to fill free courts.</p>
+   <Button disabled={busy||!delayedPlayer} onClick={()=>apply(()=>changeQualificationAvailability(state,delayedPlayer,'late'))}>Mark delayed</Button>
+   {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>changeQualificationAvailability(state,id,'reinstate'))}>{playerMap[id]||id} arrived</Button>)}
+   <p className="text-xs">Free courts refill automatically after an adjustment when eligible players are ready.</p>
   </details>}
-  {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes||0} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
+  {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes??DEFAULT_TOURNIVAL_RECOVERY_MINUTES} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
