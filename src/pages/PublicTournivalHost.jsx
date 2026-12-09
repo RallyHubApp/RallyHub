@@ -21,7 +21,7 @@ import TournivalPrintPack from '@/components/tournival/TournivalPrintPack';
  * and in-app hall announcements, no payments, entity access or configuration.
  */
 export default function PublicTournivalHost({rehearsalId=null}={}){
- const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tab,setTab]=useState('scores');
+ const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[manualTab,setManualTab]=useState(null);
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
   if(rehearsalId&&payload.action==='contacts'){
@@ -64,6 +64,11 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  };
  const matchCommand=async command=>{await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});await refresh();};
  const state=snapshot?.state,playerMap=snapshot?.playerMap||{},event=snapshot?.event||{};
+ // Follow the current scoring phase by default, including when a fresh poll brings
+ // the organiser's locked draw. Keep a tab the host intentionally opened.
+ const hasKnockout=Boolean(state?.knockoutState?.bracket?.length);
+ const tab=manualTab||(hasKnockout?'knockout':'scores');
+ const setTab=key=>setManualTab(key==='knockout'||(key==='scores'&&!hasKnockout)?null:key);
  const knockout=async(kind,matchId,details)=>{
  if(busyRef.current)throw Error('Save in progress');busyRef.current=true;setBusy(true);
  const operationId=crypto.randomUUID();
@@ -84,7 +89,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===effectiveRefereeId);
  if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer match={refereeMatch} busy={busy} error={error} onExit={()=>{if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision:refereeMatch.refereeScore?.revision||0})}/>;
  const views=[
-  ['scores','Courts & Scores'],...(state?.knockoutState?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
+  ['scores','Courts & Scores'],...(hasKnockout?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
  ];
  return <BrandedHostFrame tenantId="6a9b7790bc4a8d299938bda9" clubName="Clare Pickleball" title="Christmas Tournival 🎄" subtitle={event.name||"Tournival"} hostName={snapshot?.hostName} activeTab={tab} onTab={setTab} hostTabs={views.map(([key,label])=>({key,label}))}>
@@ -100,6 +105,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    {snapshot&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts rehearsal={!!rehearsalId} load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={rehearsalId?null:{source:'tournival',token}} rehearsal={!!rehearsalId} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
     {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
 
+    {tab==='scores'&&hasKnockout&&<div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><strong>Knockout matches are ready.</strong><Button size="sm" onClick={()=>setTab('knockout')}>Open knockout matches</Button></div>}
     {tab==='scores'&&<TournivalLiveScoring compact={!!state.actualStartedAt} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} isAdmin={!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
 
