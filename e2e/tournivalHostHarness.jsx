@@ -27,7 +27,10 @@ const initial={rows:syntheticRows,state:{rehearsal:true,revision:14,numCourts:4,
 const attendanceInitial={...initial,rows:[...syntheticRows.map((r,i)=>({...r,checkedIn:i>=2})),{id:'payment-test',playerId:'pending-player',name:'Synthetic Pending Payment',status:'pending_payment',paymentStatus:'pending',checkedIn:false}],state:{...initial.state,actualStartedAt:null,drawPreparedAt:'2026-12-09T17:00:00Z',playerPublicationStage:'fixtures',matches:initial.state.matches.map(m=>({...m,actualMatchStartedAt:null}))}};
 const completedInitial={...attendanceInitial,state:{...attendanceInitial.state,status:'Completed',actualStartedAt:'2026-12-09T19:00:00Z',matches:[{...match,status:'completed',court:null,result:{scoreA:11,scoreB:7},actualMatchStartedAt:100}]}};
 
-const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:attendanceInitial):initial)}));
+const futureFixtures=Array.from({length:3},(_,i)=>({...waiting,id:'future-'+(i+2),round:i+2,order:0,teamA:['p0','p'+(12+i)],teamB:['p'+(15+i),'p19']}));
+const allRoundsInitial={...initial,state:{...initial.state,numRounds:4,rounds:[...initial.state.rounds,...futureFixtures.map(f=>({roundNumber:f.round,courts:[f],bench:[]}))],matches:[...initial.state.matches,...futureFixtures]}};
+const replacementDirectory=[{player_id:'new',full_name:'Brian Example'},{player_id:'reserve-2',full_name:'Brianna Sample'},{player_id:'p1',full_name:'Brian Already Playing'}];
+const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:attendanceInitial):(harnessMode.has('all-rounds')?allRoundsInitial:initial))}));
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
@@ -62,11 +65,15 @@ base44.functions.invoke=async(name,payload)=>{
    sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(data)}));
    return {data:{success:true,checkedIn:payload.checkedIn}};
   }
-  if(payload.action==='rehearsal_roster_candidates')return {data:{people:[{player_id:'new',full_name:'Synthetic Replacement'}]}};
+  if(payload.action==='rehearsal_roster_candidates')return {data:{people:replacementDirectory}};
   if(payload.action==='rehearsal_save'){const record=readRecord();if(payload.expectedRevision!==record.revision)throw Error('Stale');const next={revision:record.revision+1,payload_json:JSON.stringify(payload.payload)};sessionStorage.setItem('synthetic-roster-record',JSON.stringify(next));return {data:{record:next}};}
   if(payload.action==='rehearsal_roster_replace'){
    const record=readRecord();if(payload.expectedRevision!==record.revision||payload.tournamentId!=='tournival-test')throw Error('Scope or revision mismatch');
-   const data=JSON.parse(record.payload_json);data.state=replaceQualificationPlayer(data.state,payload.outgoing,payload.incoming);data.state.revision++;data.rows.push({id:'new',playerId:'new',name:'Synthetic Replacement',status:'confirmed',paymentStatus:'simulated',checkedIn:true});data.rows.find(r=>r.playerId===payload.outgoing).checkedIn=false;
+   const data=JSON.parse(record.payload_json);
+   const person=replacementDirectory.find(p=>p.player_id===payload.incoming);
+   if(!person||data.state.playerIds.includes(payload.incoming))throw Error('Ineligible replacement');
+   window.syntheticBeforeReplacement=data.state;
+   data.state=replaceQualificationPlayer(data.state,payload.outgoing,payload.incoming);data.state.revision++;data.rows.push({id:person.player_id,playerId:person.player_id,name:person.full_name,status:'confirmed',paymentStatus:'simulated',checkedIn:true});data.rows.find(r=>r.playerId===payload.outgoing).checkedIn=false;
    sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(data)}));return {data:{success:true}};
   }
   throw Error('Blocked action '+payload.action);
