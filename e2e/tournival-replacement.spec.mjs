@@ -32,3 +32,42 @@ for(const width of [390,1280])test('whole match movement '+width,async({page})=>
  const saved=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json));
  expect(saved.state.matches.find(m=>m.id==='m1').status).toBe('waiting');expect(saved.state.matches.find(m=>m.id==='m3').actualMatchStartedAt).toBe(123);
 });
+
+async function enterAttendance(page){
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalHostHarness.html?attendance=1');
+ await page.getByText('Testing & Administration',{exact:true}).click();
+ await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+}
+test('attendance cancellation and explicit override stay isolated',async({page})=>{
+ await enterAttendance(page);
+ const commence=page.getByRole('button',{name:'Commence rehearsal competition',exact:true});
+ let message='';
+ page.once('dialog',async d=>{message=d.message();await d.dismiss();});
+ await commence.click();
+ await expect(commence).toBeEnabled();
+ expect(message).toContain('18/20 players checked in');
+ expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a==='rehearsal_save'))).toHaveLength(0);
+ page.once('dialog',d=>d.accept());
+ await commence.click();
+ await expect(page.getByText('Manage live matches',{exact:true})).toBeVisible();
+ const saved=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json));
+ expect(saved.state.attendanceAtCommencement).toEqual({ready:18,total:20,missing:['p0','p1'],override:true});
+ expect(saved.state.actualStartedAt).toBeTruthy();
+ expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a==='rehearsal_save'||a==='update_tournival'))).toEqual(['rehearsal_save']);
+});
+test('second player can check in while the first save is pending',async({page})=>{
+ await enterAttendance(page);
+ await page.getByRole('button',{name:'Check in players',exact:true}).click();
+ const first=page.locator('article').filter({has:page.getByText('Synthetic Player 0',{exact:true})});
+ const second=page.locator('article').filter({has:page.getByText('Synthetic Player 1',{exact:true})});
+ await first.getByRole('button',{name:'Check in',exact:true}).click();
+ await expect(first.getByRole('button',{name:'Saving check-in…'})).toBeDisabled();
+ await expect(second.getByRole('button',{name:'Check in',exact:true})).toBeEnabled();
+ await second.getByRole('button',{name:'Check in',exact:true}).click();
+ await expect(second.getByRole('button',{name:'Saving check-in…'})).toBeDisabled();
+ await page.evaluate(()=>window.releaseFirstCheckIn());
+ await expect(first.getByRole('button',{name:'Undo check-in',exact:true})).toBeEnabled();
+ await expect(second.getByRole('button',{name:'Undo check-in',exact:true})).toBeEnabled();
+ expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a==='rehearsal_check_in'||a==='tournival_check_in'))).toEqual(['rehearsal_check_in','rehearsal_check_in']);
+});

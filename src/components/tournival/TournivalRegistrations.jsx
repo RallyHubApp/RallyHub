@@ -14,6 +14,9 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
  const queryClient=useQueryClient();
  const [capacity,setCapacity]=useState(null);
  const checkInBusy=useRef(false);
+ const pendingCheckIn=useRef(new Set());
+ const checkInQueue=useRef(Promise.resolve());
+ const [pendingRows,setPendingRows]=useState([]);
  const [adding,setAdding]=useState(false),[search,setSearch]=useState(''),[choices,setChoices]=useState([]),[selected,setSelected]=useState(''),[personalPath,setPersonalPath]=useState('');
  const [transfer,setTransfer]=useState(null),[targets,setTargets]=useState([]),[destination,setDestination]=useState('');
  const [preview,setPreview]=useState(null);
@@ -38,20 +41,30 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
  useEffect(()=>{refresh();},[refresh]);
  const act=async(row,action,more={})=>{
   if(working||checkInBusy.current)return;
+  if(action==='tournival_check_in'){
+   if(pendingCheckIn.current.has(row.id))return;
+   pendingCheckIn.current.add(row.id);
+   setPendingRows([...pendingCheckIn.current]);setError('');
+   // Accept each row independently, while sequencing writes to the shared rehearsal revision.
+   const result=checkInQueue.current.then(()=>checkInRequest(invoke,row.id,more.checkedIn));
+   checkInQueue.current=result.catch(()=>{});
+   try{
+    const data=await result;
+    setRows(previous=>previous.map(r=>r.id===row.id?{...r,checkedIn:data.checkedIn}:r));
+    toast.success(data.checkedIn?'Player checked in':'Check-in undone');
+   }catch(e){setError(Number(e?.response?.status??e?.status)===429?'Check-in temporarily rate limited. Refresh or retry shortly.':e.message||'Check-in failed');}
+   finally{pendingCheckIn.current.delete(row.id);setPendingRows([...pendingCheckIn.current]);}
+   return;
+  }
+  if(pendingCheckIn.current.size)return;
   checkInBusy.current=true;
   try{
    setWorking(row.id);setError('');
-   if(action==='tournival_check_in'){
-    const data=await checkInRequest(invoke,row.id,more.checkedIn);
-    setRows(previous=>previous.map(r=>r.id===row.id?{...r,checkedIn:data.checkedIn}:r));
-    toast.success(data.checkedIn?'Player checked in':'Check-in undone');
-    return;
-   }
    const data=await invoke({action,registrationId:row.id,...more});
    toast.success(data.message||'Registration updated');
    await refresh();
    await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
-  }catch(e){setError(Number(e?.response?.status??e?.status)===429?'Check-in temporarily rate limited. Refresh or retry shortly.':e.message||'Action failed');}finally{checkInBusy.current=false;setWorking(null);}
+  }catch(e){setError(e.message||'Action failed');}finally{checkInBusy.current=false;setWorking(null);}
  };
  const add=async()=>{if(working||!selected)return;try{setWorking('add');setError('');const result=await invoke({action:'tournival_manual_add',playerId:selected,paymentMode:'complimentary'});setPersonalPath(result.personalPath||'');setAdding(false);setSelected('');await refresh();await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});toast.success('Player registered');}catch(e){setError(e.message);}finally{setWorking(null);}};
  const find=async()=>{try{setSelected('');setChoices((await invoke({action:'tournival_manual_search',search})).players||[]);}catch(e){setError(e.message);}};
@@ -121,7 +134,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   <div className="flex justify-between items-center">
    <div><h3 className="font-semibold">Tournival Registrations & Check-in</h3>
     <p className="text-xs text-muted-foreground">Only confirmed and paid/free registrations may check in.</p></div>
-   <Button size="sm" variant="outline" disabled={!!working||loading} onClick={refresh}>Refresh</Button>
+   <Button size="sm" variant="outline" disabled={!!working||loading||pendingRows.length>0} onClick={refresh}>Refresh</Button>
   </div>
   {isAdmin&&!tournament.rehearsalEventId&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={prepareInvite}>Prepare WhatsApp invitation</Button>{invite&&<><Button variant="outline" onClick={()=>window.open('https://wa.me/?text='+encodeURIComponent(invite),'_blank','noopener,noreferrer')}>Share via WhatsApp</Button><Button variant="outline" onClick={()=>navigator.clipboard.writeText(invite).then(()=>toast.success('Invitation copied')).catch(()=>toast.error('Copy failed'))}>Copy invitation</Button></>}</div>}
   {isAdmin&&['Draft','Registration Open'].includes(tournament.status)&&<Button onClick={()=>setAdding(!adding)}>Add Player</Button>}
@@ -142,8 +155,8 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
       {isAdmin&&<div className="flex flex-wrap gap-2">
        <Button size="sm" variant="outline" onClick={()=>openPreview(r)}>View Player Page</Button>
        {r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus)&&
-        <Button disabled={!!working} size="sm" onClick={()=>act(r,'tournival_check_in',{checkedIn:!r.checkedIn})}>
-          {r.checkedIn?'Undo check-in':'Check in'}</Button>}
+        <Button disabled={!!working||pendingRows.includes(r.id)} size="sm" onClick={()=>act(r,'tournival_check_in',{checkedIn:!r.checkedIn})}>
+          {pendingRows.includes(r.id)?'Saving check-in…':r.checkedIn?'Undo check-in':'Check in'}</Button>}
        {r.status==='confirmed'&&!r.checkedIn&&['paid','not_required','simulated'].includes(r.paymentStatus)&&['Draft','Registration Open'].includes(tournament.status)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>prepareTransfer(r)}>Transfer Player</Button>}
        {r.id==='6b11e081f587f5f720c9c1f6'&&r.status==='confirmed'&&r.paymentStatus==='not_required'&&!r.paymentReference&&!r.checkedIn&&<Button disabled={!!working} size="sm" onClick={()=>requestPayment(r)}>Create €21 Payment Request</Button>}
        {r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>requestPayment(r)}>Request Payment via WhatsApp</Button>}

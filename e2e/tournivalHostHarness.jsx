@@ -2,6 +2,7 @@ import {replaceQualificationPlayer} from '../src/lib/tournivalRosterRehearsal.js
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {MemoryRouter} from 'react-router-dom';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import TournivalView from '../src/components/tournival/TournivalView.jsx';
 import {base44} from '../src/api/base44Client.js';
 import '../src/index.css';
@@ -12,13 +13,17 @@ const players=Array.from({length:16},(_,i)=>({
 const ids=players.map(p=>p.id);
 let updateParent;
 let currentState=null;
-const replacementTest=new URLSearchParams(location.search).has('replacement');
+const harnessMode=new URLSearchParams(location.search);
+const attendanceTest=harnessMode.has('attendance');
+const replacementTest=harnessMode.has('replacement')||attendanceTest;
 const syntheticRows=Array.from({length:20},(_,i)=>({id:'r'+i,playerId:'p'+i,name:'Synthetic Player '+i,status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
 const match={id:'m1',round:1,order:0,status:'playing',court:1,startedAt:123,actualMatchStartedAt:null,teamA:['p0','p1'],teamB:['p2','p3'],revision:1};
 const waiting={...match,id:'m2',order:1,status:'waiting',court:null,startedAt:null,teamA:['p4','p5'],teamB:['p6','p7']};
 const started={...match,id:'m3',order:2,court:2,actualMatchStartedAt:123,teamA:['p8','p9'],teamB:['p10','p11']};
 const initial={rows:syntheticRows,state:{rehearsal:true,revision:14,numCourts:4,numRounds:1,playerIds:syntheticRows.map(r=>r.playerId),seedOrder:syntheticRows.map(r=>r.playerId),seedOrderConfirmed:true,rounds:[{roundNumber:1,courts:[match,waiting,started],bench:[]}],matches:[match,waiting,started],results:{},currentRound:1,status:'In Progress',actualStartedAt:'2026-12-09T19:00:00Z',playerPublicationStage:'live'},checks:{}};
-const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(initial)}));
+const attendanceInitial={...initial,rows:syntheticRows.map((r,i)=>({...r,checkedIn:i>=2})),state:{...initial.state,actualStartedAt:null,drawPreparedAt:'2026-12-09T17:00:00Z',playerPublicationStage:'fixtures',matches:initial.state.matches.map(m=>({...m,actualMatchStartedAt:null}))}};
+const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?attendanceInitial:initial)}));
+const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
  if(replacementTest){
@@ -27,6 +32,14 @@ base44.functions.invoke=async(name,payload)=>{
   if(name!=='legacyTournamentManager')throw Error('Blocked '+name);
   if(payload.action==='tournival_registrations')return {data:{registrations:syntheticRows}};
   if(payload.action==='rehearsal_load')return {data:{record:readRecord()}};
+  if(attendanceTest&&payload.action==='rehearsal_registrations')return {data:{registrations:JSON.parse(readRecord().payload_json).rows,capacity:20}};
+  if(attendanceTest&&payload.action==='rehearsal_check_in'){
+   if(payload.registrationId==='r0')await new Promise(resolve=>{window.releaseFirstCheckIn=resolve;});
+   const record=readRecord(),data=JSON.parse(record.payload_json);
+   data.rows=data.rows.map(r=>r.id===payload.registrationId?{...r,checkedIn:payload.checkedIn}:r);
+   sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(data)}));
+   return {data:{success:true,checkedIn:payload.checkedIn}};
+  }
   if(payload.action==='rehearsal_roster_candidates')return {data:{people:[{player_id:'new',full_name:'Synthetic Replacement'}]}};
   if(payload.action==='rehearsal_save'){const record=readRecord();if(payload.expectedRevision!==record.revision)throw Error('Stale');const next={revision:record.revision+1,payload_json:JSON.stringify(payload.payload)};sessionStorage.setItem('synthetic-roster-record',JSON.stringify(next));return {data:{record:next}};}
   if(payload.action==='rehearsal_roster_replace'){
@@ -67,9 +80,9 @@ function App(){
  return <main style={{maxWidth:1050,margin:'auto',padding:10}}>
   <h1>Full Tournival host journey — simulated backend</h1>
   <TournivalView tournament={tournament} players={players} allPlayers={players}
-    isAdmin={true} queryClient={{invalidateQueries:()=>{}}}/>
+    isAdmin={true} queryClient={queryClient}/>
   <pre data-testid="server-revision" style={{display:'none'}}>{currentState?.revision||0}</pre>
   <pre data-testid="server-status" style={{display:'none'}}>{currentState?.status||'Draft'}</pre>
  </main>;
 }
-createRoot(document.getElementById('root')).render(<MemoryRouter><App/></MemoryRouter>);
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><MemoryRouter><App/></MemoryRouter></QueryClientProvider>);
