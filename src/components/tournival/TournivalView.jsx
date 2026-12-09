@@ -531,7 +531,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const [knockoutDraft,setKnockoutDraft]=useState(null);
   const qualificationStamp=()=>JSON.stringify([state.playerIds,state.seedOrder,state.rounds,state.results,
-    state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs]);
+    state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
   const canPreviewKnockout=state?.playerIds?.length===20&&Number(state.knockoutPairs||8)===8;
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;

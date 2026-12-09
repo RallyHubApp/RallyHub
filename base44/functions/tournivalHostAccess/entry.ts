@@ -67,7 +67,7 @@ Deno.serve(async(req)=>{
   const operationId=clean(body.operationId,120);
   if(!operationId||!Number.isInteger(expectedRevision)||expectedRevision<0)
    return Response.json({error:'Expected revision and operation ID required'},{status:400});
-  if((state.lastOperationId===operationId||state.refereeOperations?.includes(operationId)))return Response.json({success:true,duplicate:true,revision:state.revision||0});
+  if((state.lastOperationId===operationId||state.refereeOperations?.includes(operationId)))return Response.json({success:true,duplicate:true,revision:state.revision||0,...(action==='knockout'?{state}:{})});
   if(Number(state.revision||0)!==expectedRevision)
    return Response.json({error:'Host state changed; refresh and review before retry',revision:state.revision||0},{status:409});
   let next:any;
@@ -130,7 +130,7 @@ Deno.serve(async(req)=>{
     after_state:JSON.stringify({revision:next.revision,operationId,hostLinkId:link.id,hostName:link.host_name||null,knockoutAction:action==='knockout'?{kind:body.kind,matchId:body.matchId,court:body.court,scoreA:body.scoreA,scoreB:body.scoreB}:null,changedMatches:(next.matches||[]).filter((m:any)=>JSON.stringify(m)!==JSON.stringify(previous.get(m.id))).map((m:any)=>({id:m.id,court:m.court,status:m.status,result:m.result}))})
    });
   }catch(e){console.warn('Tournival host audit deferred',(e as any)?.message||e);}
-  return Response.json({success:true,revision:next.revision});
+  return Response.json({success:true,revision:next.revision,...(action==='knockout'?{state:next}:{})});
  }catch(e){
   console.error('tournivalHostAccess failed',(e as any)?.message||e);
   return Response.json({error:'Unable to process host action safely'},{status:500});
