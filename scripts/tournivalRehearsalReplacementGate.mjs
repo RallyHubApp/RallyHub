@@ -4,8 +4,8 @@ import {validateTournivalStateTransition} from '../base44/functions/legacyTourna
 const t={id:'event',tenant_id:'tenant',host_club_id:'club'},scope={tenant_id:'tenant',club_id:'club'};
 const p={...scope,id:'in',person_id:'person',status:'Active'},m={...scope,person_id:'person',membership_status:'active'},person={id:'person',tenant_id:'tenant',full_name:'Verified Name'};
 const allocated={id:'a',round:1,order:0,status:'playing',court:1,startedAt:123,actualMatchStartedAt:null,teamA:['out','b'],teamB:['c','d'],revision:1};
-const completed={...allocated,id:'b',round:2,status:'completed',court:null,actualMatchStartedAt:124,result:{scoreA:11,scoreB:4}};
-const state={rehearsal:true,revision:14,numCourts:1,playerIds:['out','b','c','d'],matches:[allocated,completed],rounds:[allocated,completed].map(x=>({roundNumber:x.round,courts:[{teamA:x.teamA,teamB:x.teamB}]}))};
+const completed={...allocated,id:'b',round:2,status:'completed',court:null,actualMatchStartedAt:124,result:{scoreA:11,scoreB:4,winner:'A'}};
+const state={rehearsal:true,revision:14,numCourts:1,numRounds:2,playerIds:['out','b','c','d'],matches:[allocated,completed],rounds:[allocated,completed].map(x=>({roundNumber:x.round,courts:[{teamA:x.teamA,teamB:x.teamB}]}))};
 const payload={state,rows:state.playerIds.map(id=>({id,playerId:id,name:id,status:'confirmed',paymentStatus:'simulated',checkedIn:true})),checks:{setup:{status:'pass'}}};
 const record={id:'yellow',tournament_id:'event',tenant_id:'tenant',revision:14,payload_json:JSON.stringify(payload)};
 let saved,writes=0;
