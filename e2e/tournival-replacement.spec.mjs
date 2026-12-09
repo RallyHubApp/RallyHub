@@ -106,3 +106,27 @@ test('shared composer queues a rehearsal message without external delivery',asyn
  expect(result.deliveryStatus).toBe('queued');expect(result.sourceRecordId).toBe('r0');
  expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>['tournival_update_queue','dispatch_tournival','handoff_tournival_whatsapp'].includes(a)))).toEqual([]);
 });
+test('simulated payment never opens a checkout or requests a real payment',async({page})=>{
+ await enterAttendance(page);
+ await page.getByRole('button',{name:'Check in players',exact:true}).click();
+ const row=page.locator('article').filter({hasText:'Synthetic Pending Payment'});
+ page.once('dialog',d=>d.accept());
+ await row.getByRole('button',{name:'Simulate payment',exact:true}).click();
+ await expect(row.getByText('Payment: simulated')).toBeVisible();
+ expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a==='rehearsal_payment'||a==='tournival_payment_reminder'))).toEqual(['rehearsal_payment']);
+ expect(page.context().pages()).toHaveLength(1);
+});
+test('simulated DUPR review and submission do not contact the provider',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalHostHarness.html?attendance=1&dupr=1');
+ await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ const details=page.getByText('Testing & Administration',{exact:true});
+ if(!await details.evaluate(e=>e.parentElement.open))await details.click();
+ await page.getByRole('button',{name:'DUPR',exact:false}).first().click();
+ await page.getByRole('button',{name:'Review DUPR-eligible results (no submission)'}).click();
+ await expect(page.getByText('Eligible: 1 · Excluded: 0')).toBeVisible();
+ await page.getByRole('checkbox',{name:/Confirm authorised DUPR UAT test only/}).check();
+ await page.getByRole('button',{name:'Simulate selected DUPR results'}).click();
+ await expect(page.locator('pre').filter({hasText:'submittedToProvider'})).toContainText('"submittedToProvider": false');
+ expect(await page.evaluate(()=>window.syntheticCalls.some(a=>['preview_tournival_uat','submit_tournival_uat'].includes(a)))).toBe(false);
+});

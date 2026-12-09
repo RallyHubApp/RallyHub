@@ -24,8 +24,10 @@ const match={id:'m1',round:1,order:0,status:'playing',court:1,startedAt:123,actu
 const waiting={...match,id:'m2',order:1,status:'waiting',court:null,startedAt:null,teamA:['p4','p5'],teamB:['p6','p7']};
 const started={...match,id:'m3',order:2,court:2,actualMatchStartedAt:123,teamA:['p8','p9'],teamB:['p10','p11']};
 const initial={rows:syntheticRows,state:{rehearsal:true,revision:14,numCourts:4,numRounds:1,playerIds:syntheticRows.map(r=>r.playerId),seedOrder:syntheticRows.map(r=>r.playerId),seedOrderConfirmed:true,rounds:[{roundNumber:1,courts:[match,waiting,started],bench:[]}],matches:[match,waiting,started],results:{},currentRound:1,status:'In Progress',actualStartedAt:'2026-12-09T19:00:00Z',playerPublicationStage:'live'},checks:{}};
-const attendanceInitial={...initial,rows:syntheticRows.map((r,i)=>({...r,checkedIn:i>=2})),state:{...initial.state,actualStartedAt:null,drawPreparedAt:'2026-12-09T17:00:00Z',playerPublicationStage:'fixtures',matches:initial.state.matches.map(m=>({...m,actualMatchStartedAt:null}))}};
-const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?attendanceInitial:initial)}));
+const attendanceInitial={...initial,rows:[...syntheticRows.map((r,i)=>({...r,checkedIn:i>=2})),{id:'payment-test',playerId:'pending-player',name:'Synthetic Pending Payment',status:'pending_payment',paymentStatus:'pending',checkedIn:false}],state:{...initial.state,actualStartedAt:null,drawPreparedAt:'2026-12-09T17:00:00Z',playerPublicationStage:'fixtures',matches:initial.state.matches.map(m=>({...m,actualMatchStartedAt:null}))}};
+const completedInitial={...attendanceInitial,state:{...attendanceInitial.state,status:'Completed',actualStartedAt:'2026-12-09T19:00:00Z',matches:[{...match,status:'completed',court:null,result:{scoreA:11,scoreB:7},actualMatchStartedAt:100}]}};
+
+const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:attendanceInitial):initial)}));
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
@@ -47,6 +49,12 @@ base44.functions.invoke=async(name,payload)=>{
    return {data:result.response};
   }
   if(attendanceTest&&payload.action==='rehearsal_registrations')return {data:{registrations:JSON.parse(readRecord().payload_json).rows,capacity:20}};
+  if(attendanceTest&&payload.action==='rehearsal_payment'){
+   const record=readRecord(),data=JSON.parse(record.payload_json);
+   data.rows=data.rows.map(r=>r.id===payload.registrationId&&r.status==='pending_payment'?{...r,status:'confirmed',paymentStatus:'simulated'}:r);
+   sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(data)}));
+   return {data:{success:true,simulated:true,providerCalled:false}};
+  }
   if(attendanceTest&&payload.action==='rehearsal_check_in'){
    if(payload.registrationId==='r0')await new Promise(resolve=>{window.releaseFirstCheckIn=resolve;});
    const record=readRecord(),data=JSON.parse(record.payload_json);
