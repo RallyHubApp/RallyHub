@@ -3,7 +3,8 @@
  * communication side effects. Server persistence must enforce compare-and-swap.
  */
 const ids = match => [...(match.teamA || []), ...(match.teamB || [])];
-export const DEFAULT_TOURNIVAL_RECOVERY_MINUTES=3;
+// Leave existing event behaviour unchanged unless the organiser chooses a recovery target.
+export const DEFAULT_TOURNIVAL_RECOVERY_MINUTES=0;
 export function indexTournivalMatches(rounds) {
   return rounds.flatMap(round => round.courts.map((court, i) => ({
     id: `qualification:${round.roundNumber}:${i + 1}`,
