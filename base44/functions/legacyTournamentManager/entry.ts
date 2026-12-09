@@ -1,5 +1,5 @@
 import {rehearsalCommunication as simulateRehearsalCommunication} from './rehearsalCommunications.ts';
-import {rehearsalHostOperation} from './rehearsalHostOperations.ts';
+import {hasRehearsalHostAccess,rehearsalHostOperation} from './rehearsalHostOperations.ts';
 import {saveRehearsalReplacement} from './rehearsalRoster.ts';
 import {rehearsalAttendance} from './rehearsalAttendance.ts';
 import {effectivePlayerStage} from './effectivePlayerStage.ts';
@@ -120,7 +120,13 @@ Deno.serve(async (req) => {
     const organiser=await canManageTournament(base44,user,tournament);
     if (!organiser) {
       const rehearsalHost=['rehearsal_preview','rehearsal_referee','rehearsal_host_save'].includes(action)&&user?.id&&(await base44.asServiceRole.entities.TournivalAccessToken.filter({tournament_id:tournament.id,host_user_id:user.id,token_type:'host_account'})).some((g:any)=>!g.revoked_at&&(!g.expires_at||Date.parse(g.expires_at)>Date.now()));
-      if(!rehearsalHost)return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
+      let simulatedHost=false;
+      if(!rehearsalHost&&user?.id&&['rehearsal_preview','rehearsal_referee','rehearsal_host_save'].includes(action)){
+        const records=await base44.asServiceRole.entities.TournamentRehearsal.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id});
+        const active=records.filter((row:any)=>Date.parse(row.expires_at)>Date.now());
+        if(active.length===1){const data=await decodeRehearsalPayload(active[0].payload_json);simulatedHost=hasRehearsalHostAccess(data.simulatedOperations,user.id,Date.now());}
+      }
+      if(!rehearsalHost&&!simulatedHost)return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
     }
 
     if(action==='spot_prize'){
@@ -169,7 +175,25 @@ Deno.serve(async (req) => {
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
         const sim=payload.simulatedOperations||{};
-        const result=rehearsalHostOperation(payload.rows,sim,action,body,Date.now());
+        const e=base44.asServiceRole.entities;
+        if(action==='rehearsal_host_candidates'){
+          const members=await e.ClubMembership.filter({tenant_id:tournament.tenant_id,club_id:tournament.host_club_id},'id',500);
+          const memberIds=new Set(members.filter((m:any)=>!['inactive','former_member','archived','suspended'].includes(String(m.membership_status||'').toLowerCase())).map((m:any)=>m.person_id));
+          const people=await e.Person.filter({tenant_id:tournament.tenant_id},'id',500);
+          return Response.json({success:true,people:people.filter((person:any)=>memberIds.has(person.id)&&person.full_name).map((person:any)=>({id:person.id,full_name:person.full_name}))});
+        }
+        let args=body;
+        if(action==='rehearsal_appoint_host'){
+          const personId=clean(body.personId,120);
+          const [person]=await e.Person.filter({id:personId,tenant_id:tournament.tenant_id});
+          const memberships=await e.ClubMembership.filter({tenant_id:tournament.tenant_id,club_id:tournament.host_club_id,person_id:personId});
+          if(!person||!memberships.some((m:any)=>!['inactive','former_member','archived','suspended'].includes(String(m.membership_status||'').toLowerCase())))return Response.json({error:'Active club membership required'},{status:403});
+          const email=String(person.primary_email||'').trim().toLowerCase();
+          const account=email?(await e.User.filter({email}))[0]:null;
+          if(!account?.id)return Response.json({error:'No linked RallyHub account for this player'},{status:409});
+          args={personId,canonicalHost:{id:personId,full_name:person.full_name,hostUserId:account.id}};
+        }
+        const result=rehearsalHostOperation(payload.rows,sim,action,args,Date.now());
         if(result.operations){
           const changed=await store.updateMany({id:record.id,tournament_id:tournament.id,tenant_id:tournament.tenant_id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,simulatedOperations:result.operations}),revision:record.revision+1}});
           if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
