@@ -5,7 +5,8 @@ import {base44} from '@/api/base44Client';
 import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import TournivalReplacementPicker from './TournivalReplacementPicker';
-export default function TournivalRosterManagement({tournament,state,players,allPlayers,onSaveState,onAddPlayer,onRemovePlayer,onReplaceBeforeDraw,onRehearsalReplace}){
+import {inspectReplacementUndo,recordReplacementUndo,undoQualificationReplacement,ROSTER_UNDO_REASON} from '../../../base44/functions/legacyTournamentManager/rosterUndo.mjs';
+export default function TournivalRosterManagement({tournament,state,players,allPlayers,onSaveState,onAddPlayer,onRemovePlayer,onReplaceBeforeDraw,onRehearsalReplace,onRehearsalUndo}){
  const [id,setId]=useState(''),[search,setSearch]=useState(''),[incoming,setIncoming]=useState(''),[mode,setMode]=useState('replace'),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [directory,setDirectory]=useState([]),[directoryError,setDirectoryError]=useState('');
  useEffect(()=>{base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_roster_candidates'})).then(r=>{if(r.data?.error)throw Error(r.data.error);setDirectory((r.data?.people||[]).map(p=>({...p,id:p.player_id})));}).catch(e=>setDirectoryError(e.message));},[tournament.id,tournament.rehearsalEventId]);
@@ -17,9 +18,21 @@ export default function TournivalRosterManagement({tournament,state,players,allP
  else {if(state.knockoutState)throw Error('Qualification roster changes are closed after knockout begins.');
  if(!roster.includes(id))throw Error('Select a roster player.');
  if(mode==='reinstate'&&(state.withdrawnPlayerIds||[]).includes(id))throw Error('A permanently replaced player cannot be reinstated automatically.');
- if(['replace','reserve','temporary'].includes(mode)){await onSaveState(replaceQualificationPlayer(state,id,incoming,{games:mode==='temporary'?1:Infinity,reason:mode}),{correctionReason:'Roster substitution: '+mode});setMessage('Roster change saved.');return;}
+ if(['replace','reserve','temporary'].includes(mode)){const changed=replaceQualificationPlayer(state,id,incoming,{games:mode==='temporary'?1:Infinity,reason:mode});await onSaveState(mode==='replace'?recordReplacementUndo(state,changed,id,incoming):changed,{correctionReason:'Roster substitution: '+mode});setMessage('Roster change saved.');return;}
  await onSaveState(changeQualificationAvailability(state,id,mode),{correctionReason:'Roster: '+mode+' '+id});}
  setMessage('Roster change saved.');}catch(e){setMessage(e.message);}finally{setBusy(false);}};
+ const lastReplacement=inspectReplacementUndo(state);
+ const undoReplacement=async()=>{
+   if(!lastReplacement||lastReplacement.reason||busy)return;
+   if(!window.confirm('Bring '+(names[lastReplacement.outgoing]||'the original player')+' back into their unplayed matches? Court assignments and scores will not be changed.'))return;
+   setBusy(true);setMessage('');
+   try{
+     if(tournament.rehearsalEventId)await onRehearsalUndo();
+     else await onSaveState(undoQualificationReplacement(state),{correctionReason:ROSTER_UNDO_REASON});
+     setId('');setIncoming('');setSearch('');setMessage('Replacement undone. The original player is back in the draw.');
+   }catch(e){setMessage(e?.response?.data?.error||e.message);}
+   finally{setBusy(false);}
+ };
  const actionOptions = tournament.rehearsalEventId
    ? [['replace','Replace a player'],['late','Late arrival'],['withdraw','Withdraw from play'],['reinstate','Reinstate'],['unavailable','Temporarily unavailable'],['injured','Injured'],['sick','Sick']]
    : drawn
@@ -63,6 +76,10 @@ export default function TournivalRosterManagement({tournament,state,players,allP
      )}
      <Button type="button" disabled={busy||!ready} onClick={apply}>{busy?'Saving…':isReplacement?'Confirm replacement':'Apply roster change'}</Button>
      {message&&<p role="status">{message}</p>}
+     {lastReplacement&&<div className="space-y-1">
+       <Button type="button" variant="outline" disabled={busy||!!lastReplacement.reason} onClick={undoReplacement}>Undo last replacement</Button>
+       <p className="text-sm text-muted-foreground">{lastReplacement.reason||'Restore '+(names[lastReplacement.outgoing]||'the original player')+' to their unplayed matches.'}</p>
+     </div>}
      <h4 className="font-semibold">Roster history</h4>
      {(state?.rosterHistory||[]).slice().reverse().map((h,i)=><p key={i}>{names[h.playerId]||h.playerId} — {h.action} — {new Date(h.at).toLocaleString()}</p>)}
    </section>
