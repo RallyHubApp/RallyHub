@@ -104,6 +104,12 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    <p className="text-xs">Use Retry automatic allocation after an adjustment to fill free courts.</p>
   </details>}
   {isAdmin&&!state.knockoutState&&<p className="text-sm">Drag an unstarted match onto a court, or tap Select match then Move here. An unstarted occupant is swapped back; started matches are protected.</p>}
+  {isAdmin&&!state.knockoutState&&<details className="rounded-xl border p-3 space-y-2"><summary>Late arrivals</summary>
+   <select aria-label="Delayed player" className="w-full border rounded p-2 bg-background" value={delayedPlayer} onChange={e=>setDelayedPlayer(e.target.value)}><option value="">Select delayed player</option>{(state.playerIds||[]).filter(id=>!(state.unavailablePlayerIds||[]).includes(id)).map(id=><option key={id} value={id}>{playerMap[id]||id}</option>)}</select>
+   <Button disabled={busy||!delayedPlayer} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'delay',playerId:delayedPlayer}))}>Mark delayed</Button>
+   {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'arrive',playerId:id}))}>{playerMap[id]||id} arrived</Button>)}
+   <p className="text-xs">Use Retry automatic allocation after an adjustment to fill free courts.</p>
+  </details>}
   {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes||0} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
