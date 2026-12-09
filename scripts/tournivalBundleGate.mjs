@@ -12,7 +12,9 @@ for(const folder of ['tournivalRegistration','legacyTournamentManager','paymentG
  for(const file of ['communicationsBasicRenderer.ts','tournivalTemplates.ts','tournivalDelivery.ts','tournivalNoticeBridge.ts','tournivalAutoDispatch.ts','tournivalConsent.ts','tournivalEligibility.ts','emailRouter.ts']){
   const central=read('base44/functions/communicationsEngine/'+file);
   const bundled=read('base44/functions/'+folder+'/'+file);
-  assert.equal(bundled,central,
+  const expected=folder==='paymentGatewayWebhook'&&file==='communicationsBasicRenderer.ts'
+   ?central.replace('../../shared/rallyHubPlatformEmail.ts','./rallyHubPlatformEmail.ts'):central;
+  assert.equal(bundled,expected,
    'Tournival communication dependency diverged from canonical Communications Centre: '+folder+'/'+file);
  }
 }
