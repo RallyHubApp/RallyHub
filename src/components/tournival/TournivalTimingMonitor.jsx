@@ -18,7 +18,7 @@ export default function TournivalTimingMonitor({state,onSaveState,isAdmin,compac
  let timing;
  try{timing=forecastTournivalProgress({matches,courts:state?.numCourts||4,
     minutesPerMatch:average,timed,wallNow,changeoverMinutes:state?.changeoverMinutes??3,
-    venueEndAt:deadline,now,actualStartedAt:bookedStart===null?state?.actualStartedAt||'':new Date(bookedStart).toISOString(),
+    venueEndAt:deadline,now,actualStartedAt:rehearsal&&bookedStart!==null&&state?.actualStartedAt?new Date(bookedStart).toISOString():state?.actualStartedAt||'',
     paused:state?.paused===true});}
  catch(e){return <p role="alert" className="text-xs text-destructive">{e.message}</p>;}
  const stageTiming=tournivalStageTiming(state);

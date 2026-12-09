@@ -39,3 +39,5 @@ const finished={status:'Completed',actualStartedAt:new Date(wall).toISOString(),
 assert.equal(tournivalBookingClock(event,finished,wall+86400000,true).now,tournivalBookingClock(event,finished,wall+172800000,true).now);
 assert.equal(tournivalForecastDuration({rehearsal:true,matchMinutes:15},samples).minutes,15);
 console.log('PASS indivisible court workloads, completed rehearsal clock freeze, rehearsal sample exclusion');
+const beforeRehearsal=tournivalBookingClock({start_date:'2026-12-10',event_start_time:'19:00',event_end_time:'22:00'},{venueMinutes:150},Date.parse('2026-12-09T15:00:00Z'),true);
+if(beforeRehearsal.now!==Date.parse('2026-12-10T19:00:00Z')||beforeRehearsal.deadline!=='2026-12-10T22:00:00.000Z')throw Error('Rehearsal must inherit Thursday booking before commencement');

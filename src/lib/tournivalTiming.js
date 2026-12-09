@@ -70,7 +70,7 @@ export function tournivalBookingClock(tournament,state,wallNow,rehearsal=false){
  const finishes=[...(state?.matches||[]),...(state?.knockoutState?.bracket||[])].filter(m=>m.result||m.status==='completed').map(m=>typeof m.finishedAt==='number'?m.finishedAt:Date.parse(m.finishedAt||'')).filter(Number.isFinite);
  const completed=state?.status==='Completed'||state?.status==='completed';
  const effectiveWall=completed&&finishes.length?Math.max(...finishes):wallNow;
- const now=rehearsal&&start!==null&&Number.isFinite(anchor)?start+Math.max(0,effectiveWall-anchor):effectiveWall;
+ const now=rehearsal&&start!==null?(Number.isFinite(anchor)?start+Math.max(0,effectiveWall-anchor):start):effectiveWall;
  return {now,deadline:deadline===null?null:new Date(deadline).toISOString(),bookedStart:start,bookedEnd};
 }
 

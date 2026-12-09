@@ -12,10 +12,10 @@ import TournivalFixtures from './TournivalFixtures';
 import { toast } from 'sonner';
 import { base44 } from '@/api/base44Client';
 
-export function eventVenueMinutes(tournament) {
+export function eventVenueMinutes(tournament, fallback=180) {
   const parse=t=>{if(!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(t||''))return null;const [h,m]=t.split(':').map(Number);return h*60+m;};
   const start=parse(tournament.event_start_time),end=parse(tournament.event_end_time);
-  if(start===null||end===null||start===end)return 180;
+  if(start===null||end===null||start===end)return fallback;
   return (end-start+1440)%1440;
 }
 
@@ -31,7 +31,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const [numCourts, setNumCourts] = useState(Math.min(courtMax,existingState?.numCourts || tournament.kotc_num_courts || 4));
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 8);
-  const [venueMinutes, setVenueMinutes] = useState(existingState?.venueMinutes || eventVenueMinutes(tournament));
+  const [venueMinutes, setVenueMinutes] = useState(eventVenueMinutes(tournament,existingState?.venueMinutes||180));
   const [matchMinutes, setMatchMinutes] = useState(existingState?.matchMinutes ?? 15);
   const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 2);
   const [matchFormat, setMatchFormat] = useState(existingState?.matchFormat || 'first_11_by1');
