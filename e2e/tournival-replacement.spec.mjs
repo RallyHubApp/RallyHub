@@ -47,6 +47,29 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
  await expect(page.getByLabel('Open rehearsal player preview').locator('option[value=new]')).toHaveText('Brian Example');
  await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.locator('article').filter({hasText:'Brian Example'}).first()).toBeVisible();
+ const people=page.getByText('People & Access',{exact:true});
+ if(!await people.evaluate(e=>e.parentElement.open))await people.click();
+ await page.getByRole('button',{name:'Roster Management',exact:true}).click();
+ const undo=page.getByRole('button',{name:'Undo last replacement'});
+ await expect(undo).toBeEnabled();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await undo.click();
+ expect(await page.evaluate(()=>window.syntheticCalls.includes('rehearsal_roster_undo'))).toBe(false);
+ page.once('dialog',dialog=>dialog.accept());
+ await undo.click();
+ await expect(page.getByText('Replacement undone. The original player is back in the draw.')).toBeVisible();
+ const restored=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json));
+ expect(restored.state.playerIds).toEqual(original.playerIds);
+ expect(restored.state.seedOrder).toEqual(original.seedOrder);
+ expect(restored.state.withdrawnPlayerIds).not.toContain('p0');
+ for(const m of original.matches){
+   const reverted=restored.state.matches.find(x=>x.id===m.id);
+   expect(reverted).toEqual({...m,revision:[...m.teamA,...m.teamB].includes('p0')?m.revision+2:m.revision});
+ }
+ expect(restored.rows.find(r=>r.playerId==='p0').checkedIn).toBe(true);
+ expect(restored.rows.some(r=>r.playerId==='new')).toBe(false);
+ await expect(undo).toHaveCount(0);
+ expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a==='rehearsal_roster_undo'||a==='update_tournival'))).toEqual(['rehearsal_roster_undo']);
 });
 for(const width of [390,1280])test('whole match movement '+width,async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
