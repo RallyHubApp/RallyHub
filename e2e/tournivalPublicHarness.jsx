@@ -7,7 +7,8 @@ import PublicTournivalRegistration from '../src/pages/PublicTournivalRegistratio
 import PublicTournivalPlayer from '../src/pages/PublicTournivalPlayer.jsx';
 import PublicTournivalHall from '../src/pages/PublicTournivalHall.jsx';
 import PublicTournivalHost from '../src/pages/PublicTournivalHost.jsx';
-import {generateGroupFixtures} from '../src/lib/tournivalEngine.js';
+import {createKnockoutPairs,generateGroupFixtures} from '../src/lib/tournivalEngine.js';
+import {buildKnockoutState} from '../src/lib/tournivalKnockoutDraft.js';
 import {indexTournivalMatches} from '../src/lib/tournivalScheduler.js';
 import '../src/index.css';
 const ids=Array.from({length:16},(_,i)=>'p'+i),names=Object.fromEntries(ids.map((id,i)=>[id,'Test Player '+(i+1)]));
@@ -19,6 +20,17 @@ const event={id:'test',name:'Tournival Sandbox Event',date:'2026-10-22',venue:'S
 let hostState={...state,numCourts:4,numRounds:2,
  rounds:generateGroupFixtures(ids,4,2),matches:indexTournivalMatches(generateGroupFixtures(ids,4,2)),
  results:{},revision:1,status:'In Progress',paused:false};
+const scenario=new URLSearchParams(location.search);
+if(scenario.has('handover')){
+ const qualification=hostState.matches.map((m,i)=>({...m,status:'completed',court:i%4+1,result:{scoreA:11,scoreB:7,winner:'A'}}));
+ hostState={...hostState,actualStartedAt:Date.now()-60000,status:'Group Complete',matches:qualification};
+ const release=()=>{
+  const pairs=createKnockoutPairs(ids.map(id=>({id,name:names[id]})),ids);
+  hostState={...hostState,revision:hostState.revision+1,knockoutState:buildKnockoutState(pairs,{})};
+ };
+ window.__releaseHostKnockout=release;
+ if(scenario.has('locked'))release();
+}
 const hostCall=(body)=>{
  if(body.action==='get')return {success:true,event,role:'delegated_host',
    permissions:{score:true,courts:true,finance:false,dupr:false},
@@ -33,6 +45,8 @@ const hostCall=(body)=>{
 };
 const responses={
  tournivalHostAccess:hostCall,
+ legacyTournamentManager:body=>body.action==='rehearsal_preview'&&body.view==='host'
+  ?{preview:{tournament:event,state:hostState,playerMap:names}}:{error:'Unexpected rehearsal operation'},
  tournivalRegistration:body=>body.action==='get'?{success:true,event}:{
  success:true,event,personalPath:'/tournival/player/trp_demo',
  registration:{id:'registration-demo',status:'pending_payment',paymentStatus:'pending',
@@ -49,12 +63,13 @@ base44.functions.invoke=async(name,body)=>{
  return {data:responses[name](body)};
 };
 const kind=new URLSearchParams(location.search).get('kind')||'register';
-const initial=kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
+const initial=kind==='rehearsal-host'?'/tournival/rehearsal/test/host':kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
 createRoot(document.getElementById('root')).render(<AppearanceProvider><MemoryRouter initialEntries={[initial]}>
  <Routes>
   <Route path="/tournival/register/:token" element={<PublicTournivalRegistration/>}/>
   <Route path="/tournival/player/:token" element={<PublicTournivalPlayer/>}/>
   <Route path="/tournival/live/:id" element={<PublicTournivalHall/>}/>
   <Route path="/tournival/host/:token" element={<PublicTournivalHost/>}/>
+  <Route path="/tournival/rehearsal/test/host" element={<PublicTournivalHost rehearsalId="test"/>}/>
  </Routes>
  </MemoryRouter></AppearanceProvider>);
