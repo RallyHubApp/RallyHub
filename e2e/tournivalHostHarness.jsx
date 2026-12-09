@@ -15,7 +15,9 @@ let currentState=null;
 const replacementTest=new URLSearchParams(location.search).has('replacement');
 const syntheticRows=Array.from({length:20},(_,i)=>({id:'r'+i,playerId:'p'+i,name:'Synthetic Player '+i,status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
 const match={id:'m1',round:1,order:0,status:'playing',court:1,startedAt:123,actualMatchStartedAt:null,teamA:['p0','p1'],teamB:['p2','p3'],revision:1};
-const initial={rows:syntheticRows,state:{rehearsal:true,revision:14,numCourts:4,numRounds:1,playerIds:syntheticRows.map(r=>r.playerId),seedOrder:syntheticRows.map(r=>r.playerId),seedOrderConfirmed:true,rounds:[{roundNumber:1,courts:[match],bench:[]}],matches:[match],results:{},currentRound:1,status:'In Progress',actualStartedAt:'2026-12-09T19:00:00Z',playerPublicationStage:'live'},checks:{}};
+const waiting={...match,id:'m2',order:1,status:'waiting',court:null,startedAt:null,teamA:['p4','p5'],teamB:['p6','p7']};
+const started={...match,id:'m3',order:2,court:2,actualMatchStartedAt:123,teamA:['p8','p9'],teamB:['p10','p11']};
+const initial={rows:syntheticRows,state:{rehearsal:true,revision:14,numCourts:4,numRounds:1,playerIds:syntheticRows.map(r=>r.playerId),seedOrder:syntheticRows.map(r=>r.playerId),seedOrderConfirmed:true,rounds:[{roundNumber:1,courts:[match,waiting,started],bench:[]}],matches:[match,waiting,started],results:{},currentRound:1,status:'In Progress',actualStartedAt:'2026-12-09T19:00:00Z',playerPublicationStage:'live'},checks:{}};
 const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(initial)}));
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
@@ -26,6 +28,7 @@ base44.functions.invoke=async(name,payload)=>{
   if(payload.action==='tournival_registrations')return {data:{registrations:syntheticRows}};
   if(payload.action==='rehearsal_load')return {data:{record:readRecord()}};
   if(payload.action==='rehearsal_roster_candidates')return {data:{people:[{player_id:'new',full_name:'Synthetic Replacement'}]}};
+  if(payload.action==='rehearsal_save'){const record=readRecord();if(payload.expectedRevision!==record.revision)throw Error('Stale');const next={revision:record.revision+1,payload_json:JSON.stringify(payload.payload)};sessionStorage.setItem('synthetic-roster-record',JSON.stringify(next));return {data:{record:next}};}
   if(payload.action==='rehearsal_roster_replace'){
    const record=readRecord();if(payload.expectedRevision!==record.revision||payload.tournamentId!=='tournival-test')throw Error('Scope or revision mismatch');
    const data=JSON.parse(record.payload_json);data.state=replaceQualificationPlayer(data.state,payload.outgoing,payload.incoming);data.state.revision++;data.rows.push({id:'new',playerId:'new',name:'Synthetic Replacement',status:'confirmed',paymentStatus:'simulated',checkedIn:true});data.rows.find(r=>r.playerId===payload.outgoing).checkedIn=false;
