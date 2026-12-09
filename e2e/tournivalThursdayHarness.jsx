@@ -23,7 +23,7 @@ if(earlyPrize){
  const pair=(a,b,seed)=>({seed,player1:{id:roster[a],name:players[a].full_name},player2:{id:roster[b],name:players[b].full_name}});
  const completed=(id,stage,court,pair1,pair2)=>({id,label:id,stage,court,pair1,pair2,actualMatchStartedAt:1,finishedAt:2,result:{scoreA:11,scoreB:7,winner:'A'}});
  const pairs=[pair(0,1,1),pair(2,3,2),pair(4,5,3),pair(6,7,4)];
- state={...state,status:'Completed',actualStartedAt:'2026-12-10T19:00:00Z',currentRound:5,knockoutState:{currentStage:'Final',pairs,bracket:[completed('Final 1','Final',1,pairs[0],pairs[1]),completed('Bronze playoff','3rd',2,pairs[2],pairs[3])]}};
+ state={...state,status:'Completed',actualStartedAt:'2026-12-10T19:00:00Z',currentRound:5,matches:state.matches.map(m=>({...m,status:'completed',court:null,result:{scoreA:11,scoreB:7,winner:'A'}})),knockoutState:{currentStage:'Final',pairs,bracket:[completed('Final 1','Final',1,pairs[0],pairs[1]),completed('Bronze playoff','3rd',2,pairs[2],pairs[3])]}};
 }
 let stage=earlyPrize?'live':prizesOnly?'results':'registration', updateTournament;
 let tournament={id:'isolated-thursday',format:'Tournival',name:'Thursday Tournival rehearsal',status:'In Progress',kotc_num_courts:4,player_ids:roster,host_club_id:'sandbox',tournival_state:JSON.stringify(state),tournival_player_stage:stage};
