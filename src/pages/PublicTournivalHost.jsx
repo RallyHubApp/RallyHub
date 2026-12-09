@@ -1,3 +1,4 @@
+import {PrizeNotice} from '@/components/tournival/PrizeDrum';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
 import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScorer';
 import ParticipantContacts from '@/components/tournival/ParticipantContacts';
@@ -20,23 +21,6 @@ import TournivalPrintPack from '@/components/tournival/TournivalPrintPack';
  * Role is restricted by the backend: match scoring, court scheduling, timing
  * and in-app hall announcements, no payments, entity access or configuration.
  */
-function HostPrizeUpdate({draw,playerMap}){
- const winners=draw?.winners||[],latest=winners.at(-1),revealAt=Date.parse(latest?.revealAt||'');
- const [clock,setClock]=useState(Date.now);
- useEffect(()=>{
-  if(!draw?.live||!Number.isFinite(revealAt))return;
-  setClock(Date.now());
-  const timer=setTimeout(()=>setClock(Date.now()),Math.max(0,revealAt-Date.now())+20);
-  return()=>clearTimeout(timer);
- },[draw?.live,revealAt]);
- if(!draw?.live)return null;
- const revealed=latest&&(!Number.isFinite(revealAt)||clock>=revealAt);
- return <aside role="status" aria-label="Spot Prize update" className="flex flex-wrap items-baseline gap-x-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950">
-  <strong>Spot Prize Draw</strong>
-  <span>{revealed?'Prize '+winners.length+': '+(playerMap[latest.playerId]||'Winner announced'):latest?'Drawing Prize '+winners.length+'…':'Draw in progress'}</span>
- </aside>;
-}
-
 export default function PublicTournivalHost({rehearsalId=null}={}){
  const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[manualTab,setManualTab]=useState(null);
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
@@ -111,7 +95,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  ];
  return <BrandedHostFrame tenantId="6a9b7790bc4a8d299938bda9" clubName="Clare Pickleball" title="Christmas Tournival 🎄" subtitle={event.name||"Tournival"} hostName={snapshot?.hostName} activeTab={tab} onTab={setTab} hostTabs={views.map(([key,label])=>({key,label}))}>
   <div className="space-y-4">{rehearsalId&&<p className="bg-amber-100 text-amber-950 p-2 font-bold">REHEARSAL ONLY — sporting controls</p>}
-   <HostPrizeUpdate draw={state?.spotPrize} playerMap={playerMap}/>
+   <PrizeNotice draw={state?.spotPrize} playerMap={playerMap}/>
    <div className="glass rounded-xl p-4">
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
     <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
