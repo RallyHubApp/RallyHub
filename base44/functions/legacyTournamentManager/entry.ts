@@ -1,3 +1,4 @@
+import {rehearsalHostOperation} from './rehearsalHostOperations.ts';
 import {saveRehearsalReplacement} from './rehearsalRoster.ts';
 import {rehearsalAttendance} from './rehearsalAttendance.ts';
 import {effectivePlayerStage} from './effectivePlayerStage.ts';
@@ -153,6 +154,17 @@ Deno.serve(async (req) => {
       const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
+      if(['rehearsal_host_candidates','rehearsal_list_host_links','rehearsal_appoint_host','rehearsal_revoke_host','rehearsal_contacts'].includes(action)){
+        if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
+        const payload=await decodeRehearsalPayload(record.payload_json);
+        const sim=payload.simulatedOperations||{};
+        const result=rehearsalHostOperation(payload.rows,sim,action,body,Date.now());
+        if(result.operations){
+          const changed=await store.updateMany({id:record.id,tournament_id:tournament.id,tenant_id:tournament.tenant_id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,simulatedOperations:result.operations}),revision:record.revision+1}});
+          if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
+        }
+        return Response.json(result.response);
+      }
       if(action==='rehearsal_roster_replace'){
         try{return Response.json(await saveRehearsalReplacement({store,entities:base44.asServiceRole.entities,tournament,record,body,decode:decodeRehearsalPayload,encode:encodeRehearsalPayload,validate:validateTournivalStateTransition}));}
         catch(e){return Response.json({error:e.message},{status:409});}
@@ -257,6 +269,8 @@ Deno.serve(async (req) => {
       if(Number(body.expectedRevision)!==Number(record?.revision||0))return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
       const payload=body.payload;
       const prior=record?await decodeRehearsalPayload(record.payload_json):null;
+      if(prior?.simulatedOperations)payload.simulatedOperations=prior.simulatedOperations;
+      else delete payload.simulatedOperations;
       if(payload.state?.rounds?.length){
         const eligible=payload.rows.filter((r:any)=>r.playerId&&r.status==='confirmed').map((r:any)=>r.playerId);
         const guard=validateTournivalStateTransition(prior?.state,payload.state,{playerIds:eligible,correctionReason:clean(body.correctionReason,500)});
