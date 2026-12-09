@@ -18,6 +18,11 @@ let updateParent;
 let currentState=null;
 const harnessMode=new URLSearchParams(location.search);
 const attendanceTest=harnessMode.has('attendance');
+const scheduleTest=harnessMode.has('schedule');
+const rehearsalSchedule=harnessMode.has('schedule-rehearsal');
+const readSchedule=()=>JSON.parse(sessionStorage.getItem('synthetic-event-times')||'{"event_start_time":"19:00","event_end_time":"22:00"}');
+window.syntheticScheduleCalls=[];
+window.syntheticPlayerLinkCalls=[];
 const replacementTest=harnessMode.has('replacement')||attendanceTest;
 const syntheticRows=Array.from({length:20},(_,i)=>({id:'r'+i,playerId:'p'+i,name:'Synthetic Player '+i,status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
 const match={id:'m1',round:1,order:0,status:'playing',court:1,startedAt:123,actualMatchStartedAt:null,teamA:['p0','p1'],teamB:['p2','p3'],revision:1};
@@ -37,6 +42,20 @@ const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record'
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
+ if(scheduleTest&&name==='legacyTournamentManager'&&payload.action==='set_tournival_schedule'){
+  if(rehearsalSchedule)throw Error('Live schedule save must not run from rehearsal');
+  window.syntheticScheduleCalls.push(payload);
+  const old=readSchedule();
+  if(old.event_start_time!==payload.expectedStartTime||old.event_end_time!==payload.expectedEndTime)throw Error('Stale times');
+  const times={event_start_time:payload.startTime,event_end_time:payload.endTime};
+  sessionStorage.setItem('synthetic-event-times',JSON.stringify(times));
+  updateParent(previous=>({...previous,...times}));
+  return {data:{success:true,startTime:payload.startTime,endTime:payload.endTime}};
+ }
+ if(scheduleTest&&name==='legacyTournamentManager'&&payload.action==='set_tournival_player_publishing'){
+  window.syntheticPlayerLinkCalls.push(payload);
+  return {data:{success:true}};
+ }
  if(replacementTest){
   window.syntheticCalls.push(payload.action);
   if(name==='announcementSettings')return {data:{byKey:{}}};
@@ -107,12 +126,12 @@ base44.functions.invoke=async(name,payload)=>{
 };
 function App(){
  const [tournament,setTournament]=useState({id:'tournival-test',format:'Tournival',name:'Tournival Full Host Journey',
-    status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox'});
+    status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{})});
  updateParent=setTournament;
  return <main style={{maxWidth:1050,margin:'auto',padding:10}}>
   <h1>Full Tournival host journey — simulated backend</h1>
   <TournivalView tournament={tournament} players={players} allPlayers={players}
-    isAdmin={true} queryClient={queryClient}/>
+    isAdmin={true} rehearsal={rehearsalSchedule} queryClient={queryClient}/>
   <pre data-testid="server-revision" style={{display:'none'}}>{currentState?.revision||0}</pre>
   <pre data-testid="server-status" style={{display:'none'}}>{currentState?.status||'Draft'}</pre>
  </main>;

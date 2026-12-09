@@ -8,6 +8,7 @@ import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {knockoutOperation} from './knockoutOperation.ts';
 import {eventContacts} from './eventContacts.ts';
 import {nextPrize,prizePool} from './spotPrize.ts';
+import {saveTournivalSchedule} from './tournivalSchedule.ts';
 import {playerSport} from './playerSport.ts';
 import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} from './rehearsalStorage.ts';
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
@@ -337,6 +338,15 @@ Deno.serve(async (req) => {
       return Response.json({record:await hydrateRehearsalRecord(updated)});
     }
 
+    if(action==='set_tournival_schedule'){
+      const result=await saveTournivalSchedule(base44.asServiceRole.entities.Tournament,{
+        id:tournament.id,tenant_id:tournament.tenant_id,format:tournament.format,status:tournament.status,
+        event_start_time:tournament.event_start_time,event_end_time:tournament.event_end_time
+      },body);
+      if(result.body.success)await audit(base44,user,tournament,'tournival_schedule_updated',result.body);
+      return Response.json(result.body,{status:result.status});
+    }
+
     // Host-controlled public player-link stages and pre-event travel information.
     // This is intentionally separate from sporting state and does not reset links.
     if(action==='set_tournival_player_publishing'){
@@ -368,17 +378,23 @@ Deno.serve(async (req) => {
         arrival=clean(body.arrivalInfo,2000),phone=clean(body.contactPhone,60);
       if(mapUrl&&!/^https:\/\/(maps\.google\.com|www\.google\.com\/maps|goo\.gl\/maps|maps\.app\.goo\.gl)\//i.test(mapUrl))
         return Response.json({error:'Only approved Google Maps venue URLs are accepted'},{status:400});
-      const startTime=clean(body.startTime,5),endTime=clean(body.endTime,5);
-      for(const time of [startTime,endTime])
-        if(time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+      // Preserve scheduled times when changing only player-link settings.
+      // Keep older open screens compatible when they send these fields explicitly.
+      const legacyTimes: Record<string,string>={}, timeGuard: Record<string,string|null>={};
+      for(const [key,field] of [['startTime','event_start_time'],['endTime','event_end_time']]){
+        if(!Object.prototype.hasOwnProperty.call(body,key))continue;
+        const value=clean(body[key],5);
+        if(value&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))
           return Response.json({error:'Enter times in 24-hour HH:MM format'},{status:400});
+        legacyTimes[field]=value;
+        timeGuard[field]=tournament[field]??null;
+      }
       const changed=await base44.asServiceRole.entities.Tournament.updateMany({
         id:tournament.id,tenant_id:tournament.tenant_id,
-        tournival_player_stage:tournament.tournival_player_stage??null
+        tournival_player_stage:tournament.tournival_player_stage??null,...timeGuard
       },{$set:{
         tournival_player_stage:stage,location:venue,event_map_url:mapUrl,
-        event_player_info:arrival,event_contact_phone:phone,
-        event_start_time:startTime,event_end_time:endTime
+        event_player_info:arrival,event_contact_phone:phone,...legacyTimes
       }});
       if(changed.updated!==1)return Response.json({error:'Event details changed; refresh before saving'},{status:409});
       await audit(base44,user,tournament,'tournival_player_publication_updated',{stage});
