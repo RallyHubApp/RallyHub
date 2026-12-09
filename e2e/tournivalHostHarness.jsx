@@ -1,3 +1,4 @@
+import {rehearsalHostOperation} from '../base44/functions/legacyTournamentManager/rehearsalHostOperations.ts';
 import {replaceQualificationPlayer} from '../src/lib/tournivalRosterRehearsal.js';
 import React,{useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -32,6 +33,11 @@ base44.functions.invoke=async(name,payload)=>{
   if(name!=='legacyTournamentManager')throw Error('Blocked '+name);
   if(payload.action==='tournival_registrations')return {data:{registrations:syntheticRows}};
   if(payload.action==='rehearsal_load')return {data:{record:readRecord()}};
+  if(['rehearsal_host_candidates','rehearsal_list_host_links','rehearsal_appoint_host','rehearsal_revoke_host','rehearsal_contacts'].includes(payload.action)){
+   const record=readRecord(),data=JSON.parse(record.payload_json),result=rehearsalHostOperation(data.rows,data.simulatedOperations||{},payload.action,payload,Date.now());
+   if(result.operations)sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify({...data,simulatedOperations:result.operations})}));
+   return {data:result.response};
+  }
   if(attendanceTest&&payload.action==='rehearsal_registrations')return {data:{registrations:JSON.parse(readRecord().payload_json).rows,capacity:20}};
   if(attendanceTest&&payload.action==='rehearsal_check_in'){
    if(payload.registrationId==='r0')await new Promise(resolve=>{window.releaseFirstCheckIn=resolve;});

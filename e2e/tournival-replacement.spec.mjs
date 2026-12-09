@@ -71,3 +71,23 @@ test('second player can check in while the first save is pending',async({page})=
  await expect(second.getByRole('button',{name:'Undo check-in',exact:true})).toBeEnabled();
  expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a==='rehearsal_check_in'||a==='tournival_check_in'))).toEqual(['rehearsal_check_in','rehearsal_check_in']);
 });
+test('host appointment and participant contacts are rehearsal-only',async({page})=>{
+ await enterAttendance(page);
+ await page.getByText('People & Access',{exact:true}).click();
+ await page.getByRole('button',{name:'Manage Hosts',exact:true}).click();
+ await page.getByRole('checkbox',{name:'Synthetic Player 0',exact:true}).check();
+ await page.getByRole('button',{name:'Appoint hosts (1)',exact:true}).click();
+ await expect(page.getByText('Synthetic Player 0 — Active',{exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Host Preview'})).toHaveAttribute('href',/\/tournival\/rehearsal\/tournival-test\/host$/);
+ await expect(page.locator('a[href^="mailto:"], a[href*="wa.me"]')).toHaveCount(0);
+ await page.getByRole('button',{name:'Simulate email',exact:true}).click();
+ await expect(page.getByText('Email rehearsal only. No message sent.')).toBeVisible();
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Revoke',exact:true}).click();
+ await expect(page.getByText('Synthetic Player 0 — Revoked',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Participant Contacts',exact:true}).click();
+ await page.getByRole('button',{name:'Load participant contacts',exact:true}).click();
+ await expect(page.getByText('Rehearsal only · no personal contact details or calls')).toBeVisible();
+ await expect(page.locator('a[href^="tel:"]')).toHaveCount(0);
+ expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>['appoint_tournival_host','revoke_tournival_host_links','tournival_contacts'].includes(a)))).toEqual([]);
+});
