@@ -1,3 +1,5 @@
+import {AuthContext} from '../src/lib/AuthContext.jsx';
+import {rehearsalCommunication} from '../base44/functions/legacyTournamentManager/rehearsalCommunications.ts';
 import {rehearsalHostOperation} from '../base44/functions/legacyTournamentManager/rehearsalHostOperations.ts';
 import {replaceQualificationPlayer} from '../src/lib/tournivalRosterRehearsal.js';
 import React,{useState} from 'react';
@@ -30,6 +32,12 @@ base44.functions.invoke=async(name,payload)=>{
  if(replacementTest){
   window.syntheticCalls.push(payload.action);
   if(name==='announcementSettings')return {data:{byKey:{}}};
+  if(name==='communicationsEngine'&&payload.action==='rehearsal_tournival_update_preview')return {data:{success:true,html:'<p>Preview of simulated message</p>',text:'Rehearsal only',colours:{}}};
+  if(name==='legacyTournamentManager'&&payload.action==='rehearsal_communications'){
+   const record=readRecord(),data=JSON.parse(record.payload_json),result=rehearsalCommunication(data.rows,data.simulatedOperations||{},payload.operation,payload);
+   if(result.operations)sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify({...data,simulatedOperations:result.operations})}));
+   return {data:result.response};
+  }
   if(name!=='legacyTournamentManager')throw Error('Blocked '+name);
   if(payload.action==='tournival_registrations')return {data:{registrations:syntheticRows}};
   if(payload.action==='rehearsal_load')return {data:{record:readRecord()}};
@@ -91,4 +99,4 @@ function App(){
   <pre data-testid="server-status" style={{display:'none'}}>{currentState?.status||'Draft'}</pre>
  </main>;
 }
-createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><MemoryRouter><App/></MemoryRouter></QueryClientProvider>);
+createRoot(document.getElementById('root')).render(<AuthContext.Provider value={{user:{active_tenant_id:'synthetic-tenant',active_club_id:'sandbox'}}}><QueryClientProvider client={queryClient}><MemoryRouter><App/></MemoryRouter></QueryClientProvider></AuthContext.Provider>);

@@ -91,3 +91,18 @@ test('host appointment and participant contacts are rehearsal-only',async({page}
  await expect(page.locator('a[href^="tel:"]')).toHaveCount(0);
  expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>['appoint_tournival_host','revoke_tournival_host_links','tournival_contacts'].includes(a)))).toEqual([]);
 });
+test('shared composer queues a rehearsal message without external delivery',async({page})=>{
+ await enterAttendance(page);
+ await page.getByText('Communications',{exact:true}).click();
+ await page.getByRole('button',{name:'Player Communications',exact:true}).click();
+ await expect(page.getByText(/Queues and sends are simulated/)).toBeVisible();
+ await expect(page.getByTitle('Branded email preview')).toBeVisible();
+ await page.getByRole('checkbox',{name:'Synthetic Player 0',exact:true}).check();
+ await page.locator('[contenteditable=true]').first().fill('Rehearsal message only');
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'Simulate queue for selected players',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json).simulatedOperations.communications.length)).toBe(1);
+ const result=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json).simulatedOperations.communications[0]);
+ expect(result.deliveryStatus).toBe('queued');expect(result.sourceRecordId).toBe('r0');
+ expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>['tournival_update_queue','dispatch_tournival','handoff_tournival_whatsapp'].includes(a)))).toEqual([]);
+});
