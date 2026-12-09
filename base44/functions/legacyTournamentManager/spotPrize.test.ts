@@ -41,3 +41,12 @@ Deno.test('absent winner gets replaced idempotently and does not appear on publi
  const closed=publicPrizePresentation(nextPrize({...state,spotPrize:next},{action:'finish'}));
  check(closed.winners.length===0&&closed.candidateIds.length===0,'Closed draw exposes a result list');
 });
+
+Deno.test('a recovering organiser cannot draw an extra prize after another host changed the sequence',()=>{
+ const first=nextPrize(start(),{action:'draw',operationId:'confirmed',expectedPrizeNumber:1});
+ const state={...start(),spotPrize:{...first,excluded:[]}};
+ let blocked=false;
+ try{nextPrize(state,{action:'draw',operationId:'other-host-pending',expectedPrizeNumber:1});}catch{blocked=true;}
+ check(blocked,'A stale pending operation was allowed to draw the next prize');
+ check(nextPrize(state,{action:'draw',operationId:'confirmed',expectedPrizeNumber:1})===state.spotPrize,'Known award must reconcile before checking the stale ordinal');
+});

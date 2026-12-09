@@ -25,6 +25,12 @@ if(earlyPrize){
  const pairs=[pair(0,1,1),pair(2,3,2),pair(4,5,3),pair(6,7,4)];
  state={...state,status:'Completed',actualStartedAt:'2026-12-10T19:00:00Z',currentRound:5,matches:state.matches.map(m=>({...m,status:'completed',court:null,result:{scoreA:11,scoreB:7,winner:'A'}})),knockoutState:{currentStage:'Final',pairs,bracket:[completed('Final 1','Final',1,pairs[0],pairs[1]),completed('Bronze playoff','3rd',2,pairs[2],pairs[3])]}};
 }
+if(prizesOnly&&window.__prizeFault){
+ state={...state,spotPrize:{live:false,excluded:[],winners:roster.slice(6,14).map((playerId,i)=>({
+  playerId,operationId:'prior-test-prize-'+i,at:'2026-12-07T21:55:01Z',revealAt:'2026-12-07T21:55:09Z'
+ }))}};
+}
+let prizeFaultRead=false,prizeFaultSent=false;
 let stage=earlyPrize?'live':prizesOnly?'results':'registration', updateTournament;
 let tournament={id:'isolated-thursday',format:'Tournival',name:'Thursday Tournival rehearsal',status:'In Progress',kotc_num_courts:4,player_ids:roster,host_club_id:'sandbox',tournival_state:JSON.stringify(state),tournival_player_stage:stage};
 function refresh(){tournament={...tournament,status:state.status,tournival_state:JSON.stringify(state),tournival_player_stage:stage};updateTournament(tournament);}
@@ -34,9 +40,18 @@ base44.functions.invoke=async(name,p)=>{
  if(p.action==='get_state')return {data:{success:true,tournament}};
  if(p.action==='spot_prize'&&prizesOnly){
   const pool=prizePool(state);
+  if(p.prizeAction==='read'&&prizeFaultRead){
+   prizeFaultRead=false;
+   return {status:503,data:{error:'Injected confirmation read failure'}};
+  }
   if(p.prizeAction!=='read'){
    if(p.expectedRevision!==state.revision)return {status:409,data:{error:'Revision conflict'}};
    state={...state,revision:state.revision+1,spotPrize:nextPrize(state,{...p,action:p.prizeAction})};refresh();
+   if(window.__prizeFault&&!prizeFaultSent&&p.prizeAction==='draw'&&state.spotPrize.winners.length===9){
+    prizeFaultSent=true;prizeFaultRead=true;
+    if(window.__prizeFault==='hang')return new Promise(()=>{});
+    return {status:409,data:{error:'Request failed with status code 409'}};
+   }
   }
   return {data:{pool,draw:state.spotPrize||{excluded:[],winners:[]},revision:state.revision}};
  }
