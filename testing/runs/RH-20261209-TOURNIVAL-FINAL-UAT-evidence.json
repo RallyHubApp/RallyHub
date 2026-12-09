@@ -58,7 +58,7 @@
     "production_fingerprint_checked": true,
     "production_matches_release_candidate": true,
     "checkpoint_id": "6b19b1fe1125bd3d148c39e9",
-    "deployed_at": "2026-12-09T19:55:18.451488Z",
+    "deployed_at": "2026-12-09T19:55:18.451111Z",
     "entry": "/assets/index-MIBFVeIU.js",
     "entry_sha256_prefix": "3711fe16cf5a357f",
     "host_module": "/assets/PublicTournivalHost-BwBHMQbF.js",
