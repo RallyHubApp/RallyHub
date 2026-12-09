@@ -27,7 +27,7 @@ for(const width of [390,1280])test('live host view prioritises courts and keeps 
  const clock=page.getByLabel('Tournament Time Tracker',{exact:true});
  expect(await clock.evaluate(el=>el.open)).toBe(false);
  await clock.locator('summary').click();
- await expect(clock.getByText('Projected finish',{exact:true})).toBeVisible();
+ await expect(clock.getByText(/^Projected finish/)).toBeVisible();
  await clock.locator('summary').click();
  await courtTools.locator('summary').first().click();
  await expect(page.getByLabel('Recovery minutes')).toBeVisible();
