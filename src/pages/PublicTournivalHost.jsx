@@ -111,7 +111,13 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
  const effectiveRefereeId=refereeId||(rehearsalId&&view==='referee'?state?.knockoutState?.bracket.find(m=>m.stage==='Final')?.id:'');
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===effectiveRefereeId);
- if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={()=>{if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}setRefereeId('');setTab('knockout')}} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision})}/>;
+ const returnFromReferee=async()=>{
+  // Reconcile before leaving: the other court can finish while this phone scores.
+  await refresh();
+  if(rehearsalId&&view==='referee'){location.href='/tournival/rehearsal/'+rehearsalId+'/host';return;}
+  setRefereeId('');setTab('knockout');
+ };
+ if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={returnFromReferee} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision})}/>;
  const views=[
   ['scores','Courts & Scores'],...(hasKnockout?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']

@@ -100,7 +100,19 @@ export default function TournamentDetail() {
       }
       return row;
     },
-    enabled: !!tournamentId
+    enabled: !!tournamentId,
+    // Only poll a live medal match. Rehearsal is isolated and syncs its own record.
+    refetchInterval: query => {
+      const row=query.state.data;
+      if(String(row?.format||'').toLowerCase()!=='tournival')return false;
+      try{
+        const raw=row.tournival_state;
+        const sporting=typeof raw==='string'?JSON.parse(raw):raw;
+        return sporting?.knockoutState?.bracket?.some(match=>['Final','3rd'].includes(match.stage)&&match.actualMatchStartedAt&&!match.result)
+          ?(query.state.fetchFailureCount?30000:4500):false;
+      }catch{return false;}
+    },
+    refetchIntervalInBackground:false
   });
 
   const { data: allPlayers = [] } = useQuery({
