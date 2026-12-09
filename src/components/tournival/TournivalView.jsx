@@ -820,6 +820,11 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           locked={seedOrderLocked}
           existingState={state}
           onSaveState={saveState}
+          onScheduleSaved={times=>{
+            const queryKey=['tournament',tournament.id];
+            queryClient.setQueryData?.(queryKey, current=>current?{...current,...times}:current);
+            void queryClient.invalidateQueries({queryKey,exact:true});
+          }}
         />
       )}
 

@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { estimateDuration, generateQualificationFixtures } from '@/lib/tournivalEngine';
 import TournivalSeedOrder from './TournivalSeedOrder';
 import TournivalFixtures from './TournivalFixtures';
+import TournivalSchedule from './TournivalSchedule';
 import { toast } from 'sonner';
 import { base44 } from '@/api/base44Client';
 
@@ -26,7 +27,7 @@ const MATCH_FORMATS = [
   { value: 'first_11_by2', label: 'First to 11', icon: Hash, desc: 'Win by 2' },
 ];
 
-export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, rehearsal=false, duprDisabled=false }) {
+export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, onScheduleSaved, rehearsal=false, duprDisabled=false }) {
   const courtMax = /doora[\s-]*barefield/i.test(tournament.location||'') ? 4 : 8;
   const [numCourts, setNumCourts] = useState(Math.min(courtMax,existingState?.numCourts || tournament.kotc_num_courts || 4));
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
@@ -60,8 +61,6 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const [playerMapUrl,setPlayerMapUrl]=useState(tournament.event_map_url||'');
   const [playerArrival,setPlayerArrival]=useState(tournament.event_player_info||'');
   const [playerPhone,setPlayerPhone]=useState(tournament.event_contact_phone||'');
-  const [playerStart,setPlayerStart]=useState(tournament.event_start_time||'');
-  const [playerEnd,setPlayerEnd]=useState(tournament.event_end_time||'');
   const [playerPublishing,setPlayerPublishing]=useState(false);
   const useGalwayVenue=()=>{
     setPlayerVenue('St Joseph’s Doora Barefield GAA Sports Hall, Gurteen, Ennis, Co. Clare, V95 PD36');
@@ -75,7 +74,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       const result=await base44.functions.invoke('legacyTournamentManager',{
         action:'set_tournival_player_publishing',tournamentId:tournament.id,
         stage:playerStage,venue:playerVenue,mapUrl:playerMapUrl,arrivalInfo:playerArrival,
-        contactPhone:playerPhone,startTime:playerStart,endTime:playerEnd,confirmPublication:true
+        contactPhone:playerPhone,confirmPublication:true
       });
       if(!result.data?.success)throw Error(result.data?.error||'Could not save player-link details');
       toast.success('Player link publication stage and venue information saved');
@@ -233,6 +232,9 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         </div>
       </div>
 
+      <TournivalSchedule key={tournament.id} tournament={tournament} rehearsal={rehearsal} isAdmin={isAdmin}
+        onSaved={times=>{setVenueMinutes(eventVenueMinutes(times));onScheduleSaved?.(times);}} />
+
       {/* Persistent personal player link — organiser chooses when competition
           sections are released. No separate links or hidden data leakage. */}
       {!rehearsal&&<section className="glass rounded-xl p-5 space-y-3">
@@ -258,10 +260,6 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <textarea id="tournival-player-arrival" rows={5} maxLength={2000} value={playerArrival} onChange={e=>setPlayerArrival(e.target.value)} disabled={!isAdmin} className="w-full rounded-md border bg-secondary px-3 py-2 text-sm"/>
         <Label htmlFor="tournival-player-phone">Event contact phone</Label>
         <Input id="tournival-player-phone" type="tel" value={playerPhone} onChange={e=>setPlayerPhone(e.target.value)} disabled={!isAdmin}/>
-        <div className="grid grid-cols-2 gap-3">
-         <div><Label htmlFor="tournival-player-start">Start time</Label><Input id="tournival-player-start" type="time" value={playerStart} onChange={e=>setPlayerStart(e.target.value)} disabled={!isAdmin}/></div>
-         <div><Label htmlFor="tournival-player-end">Finish time</Label><Input id="tournival-player-end" type="time" value={playerEnd} onChange={e=>setPlayerEnd(e.target.value)} disabled={!isAdmin}/></div>
-        </div>
         <Button onClick={savePlayerPublishing} disabled={!isAdmin||playerPublishing} type="button">{playerPublishing?'Saving…':'Save player link & release stage'}</Button>
       </section>}
 
@@ -325,7 +323,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
             {bookedWindow&&<p className="text-xs text-muted-foreground">Booked venue: {bookedWindow.join('–')} Dublin time.</p>}
             <Select value={String(venueMinutes)} onValueChange={v => setVenueMinutes(Number(v))}>
               <SelectTrigger className="mt-1 bg-secondary border-border"><SelectValue /></SelectTrigger>
-              <SelectContent>{Array.from({ length: 15 }, (_, i) => 60 + i * 30).map(n =>
+              <SelectContent>{[...new Set([...Array.from({ length: 15 }, (_, i) => 60 + i * 30), Number(venueMinutes)])].sort((a,b)=>a-b).map(n =>
                 <SelectItem key={n} value={String(n)}>{n} min</SelectItem>)}</SelectContent>
             </Select>
           </div>
