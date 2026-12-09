@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
-import {PRIZE_REVEAL_MS} from '../../../base44/functions/tournivalPlayerPortal/prizePresentation.ts';
+import {prizeRevealDuration} from '@/lib/tournivalPrizeView';
 
 export default function PrizeDrum({names=[],winner,number,spinning=false,compact=false}){
  const [index,setIndex]=useState(0);
@@ -32,7 +32,7 @@ function useLocalPrizeReveal(latest,live){
  },[]);
  useEffect(()=>{
   if(!key||hidden){setSpinKey(null);return;}
-  if(observed.current?.key!==key)observed.current={key,until:Date.now()+(fresh?PRIZE_REVEAL_MS:0)};
+  if(observed.current?.key!==key)observed.current={key,until:Date.now()+(fresh?prizeRevealDuration(latest):0)};
   const remaining=observed.current.until-Date.now();
   setSpinKey(remaining>0?key:null);
   if(remaining>0){const stop=setTimeout(()=>setSpinKey(null),remaining);return()=>clearTimeout(stop);}

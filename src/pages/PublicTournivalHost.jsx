@@ -1,5 +1,5 @@
 import {LivePrizeScreen,PrizeNotice} from '@/components/tournival/PrizeDrum';
-import {publicPrizePresentation} from '../../base44/functions/tournivalPlayerPortal/prizePresentation.ts';
+import {publicPrizePresentation} from '@/lib/tournivalPrizeView';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
 import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScorer';
 import ParticipantContacts from '@/components/tournival/ParticipantContacts';

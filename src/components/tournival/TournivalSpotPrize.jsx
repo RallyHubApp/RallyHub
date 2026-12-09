@@ -1,7 +1,7 @@
 import React,{useEffect,useState,useRef} from 'react';
 import {base44} from '@/api/base44Client';
 import PrizeDrum from './PrizeDrum';
-import {PRIZE_REVEAL_MS,currentPrizeRecord} from '../../../base44/functions/tournivalPlayerPortal/prizePresentation.ts';
+import {prizeRevealDuration,currentPrizeRecord} from '@/lib/tournivalPrizeView';
 import {Button} from '@/components/ui/button';
 
 export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onReturn,medalsReady=true,breakAvailable=true}){
@@ -54,8 +54,8 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
     op={...op,expectedRevision:latest.revision,excluded:latest.draw.excluded};remember(op);
     setDrawNames(candidates(latest).map(id=>playerMap[id]||id));
    }
-   await request(action,op);if(action==='configure')setSaveStatus('saved');
-   if(selection){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),PRIZE_REVEAL_MS);}
+   const committed=await request(action,op);if(action==='configure')setSaveStatus('saved');
+   if(selection){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),prizeRevealDuration(currentPrizeRecord(committed.draw)));}
    return true;
   }catch(e){
    if(action==='configure')setSaveStatus('failed');setError(e.message);

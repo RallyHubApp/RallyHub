@@ -1,5 +1,5 @@
 import {LivePrizeScreen,PrizeNotice} from './PrizeDrum';
-import {publicPrizePresentation} from '../../../base44/functions/tournivalPlayerPortal/prizePresentation.ts';
+import {publicPrizePresentation} from '@/lib/tournivalPrizeView';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import React,{useEffect,useState,useRef} from 'react';
 import {base44} from '@/api/base44Client';
