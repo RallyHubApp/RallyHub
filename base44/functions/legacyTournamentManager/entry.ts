@@ -1,6 +1,7 @@
 import {rehearsalCommunication as simulateRehearsalCommunication} from './rehearsalCommunications.ts';
 import {hasRehearsalHostAccess,rehearsalHostOperation} from './rehearsalHostOperations.ts';
-import {saveRehearsalReplacement} from './rehearsalRoster.ts';
+import {saveRehearsalReplacement,saveRehearsalReplacementUndo} from './rehearsalRoster.ts';
+import {undoQualificationReplacement,ROSTER_UNDO_REASON} from './rosterUndo.mjs';
 import {rehearsalAttendance} from './rehearsalAttendance.ts';
 import {effectivePlayerStage} from './effectivePlayerStage.ts';
 import {validateDelegatedTournivalHostEdit} from './rehearsalHostPermissions.ts';
@@ -201,8 +202,9 @@ Deno.serve(async (req) => {
         }
         return Response.json(result.response);
       }
-      if(action==='rehearsal_roster_replace'){
-        try{return Response.json(await saveRehearsalReplacement({store,entities:base44.asServiceRole.entities,tournament,record,body,decode:decodeRehearsalPayload,encode:encodeRehearsalPayload,validate:validateTournivalStateTransition}));}
+      if(action==='rehearsal_roster_replace'||action==='rehearsal_roster_undo'){
+        const command=action==='rehearsal_roster_undo'?saveRehearsalReplacementUndo:saveRehearsalReplacement;
+        try{return Response.json(await command({store,entities:base44.asServiceRole.entities,tournament,record,body,decode:decodeRehearsalPayload,encode:encodeRehearsalPayload,validate:validateTournivalStateTransition}));}
         catch(e){return Response.json({error:e instanceof Error?e.message:String(e)},{status:409});}
       }
 
@@ -317,6 +319,8 @@ Deno.serve(async (req) => {
       const prior=record?await decodeRehearsalPayload(record.payload_json):null;
       if(prior?.simulatedOperations)payload.simulatedOperations=prior.simulatedOperations;
       else delete payload.simulatedOperations;
+      if(prior?.rosterUndoAttendance)payload.rosterUndoAttendance=prior.rosterUndoAttendance;
+      else delete payload.rosterUndoAttendance;
       if(payload.state?.rounds?.length){
         const eligible=payload.rows.filter((r:any)=>r.playerId&&r.status==='confirmed').map((r:any)=>r.playerId);
         const guard=validateTournivalStateTransition(prior?.state,payload.state,{playerIds:eligible,correctionReason:clean(body.correctionReason,500)});
@@ -1198,6 +1202,11 @@ Deno.serve(async (req) => {
       if (Number(current?.revision || 0) !== expectedRevision) {
         return Response.json({ error: 'Stale Tournival state. Refresh and reconcile before retrying.', currentRevision: current?.revision || 0 }, { status: 409 });
       }
+      const undoReplacement=clean(body.correctionReason,500)===ROSTER_UNDO_REASON;
+      if(undoReplacement){
+        try {next=undoQualificationReplacement(current);}
+        catch(e){return Response.json({error:e instanceof Error?e.message:String(e)},{status:409});}
+      }
       const eligibleIds=new Set(tournament.player_ids||[]);
       const additions=(next.playerIds||[]).filter((id:string)=>!eligibleIds.has(id));
       if(additions.length){
@@ -1225,8 +1234,8 @@ Deno.serve(async (req) => {
           const safeSubstitution=clean(body.correctionReason,500).startsWith('Roster substitution: ')&&priorMatches.length>0&&priorMatches.length===nextMatches.length&&current.rounds.length===next.rounds.length&&current.rounds.every((r:any,i:number)=>r.courts.length===next.rounds[i].courts.length&&r.courts.every((c:any,j:number)=>{
             const old=priorMatches.find((m:any)=>m.round===r.roundNumber&&m.order===j),updated=nextMatches.find((m:any)=>m.id===old?.id),nc=next.rounds[i].courts[j];
             if(!old||!updated)return false;
-            if(old.status!=='waiting')return JSON.stringify(old)===JSON.stringify(updated)&&JSON.stringify(c)===JSON.stringify(nc);
-            return updated.status==='waiting'&&JSON.stringify(nc.teamA)===JSON.stringify(updated.teamA)&&JSON.stringify(nc.teamB)===JSON.stringify(updated.teamB);
+            if(old.status!=='waiting'&&!(undoReplacement&&old.status==='playing'&&old.actualMatchStartedAt==null))return JSON.stringify(old)===JSON.stringify(updated)&&JSON.stringify(c)===JSON.stringify(nc);
+            return updated.status===old.status&&JSON.stringify(nc.teamA)===JSON.stringify(updated.teamA)&&JSON.stringify(nc.teamB)===JSON.stringify(updated.teamB);
           }));
           if(!safeSubstitution)return Response.json({error:'Draw cannot be replaced after results are recorded'},{status:409});
         }
