@@ -12,14 +12,20 @@ const roster=window.__rallyhubThursdayFixture||Array.from({length:20},(_,i)=>'se
 const players=roster.map((id,i)=>({id,full_name:'Seed '+(i+1),status:'Active'}));
 const rounds=generateQualificationFixtures(roster,4,4);
 let state={playerIds:roster,seedOrder:roster,seedOrderConfirmed:true,seedOrderLocked:true,rounds,numRounds:4,qualificationGames:4,numCourts:4,matchFormat:'first_11_by1',drawPreparedAt:'test',matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:4}).matches,results:{},currentRound:1,status:'In Progress',revision:0,knockoutPairs:8};
-const prizesOnly=new URLSearchParams(location.search).has('prizes');
-if(prizesOnly){
+const scenario=new URLSearchParams(location.search);
+const prizesOnly=scenario.has('prizes'),earlyPrize=scenario.get('prizes')==='early';
+if(earlyPrize){
+ const matches=state.matches.map((m,i)=>({...m,status:'completed',court:null,completedCourt:i%4+1,finishedAt:1700000000000+i*60000,result:i%3===0?{scoreA:6+i%4,scoreB:11,winner:'B'}:{scoreA:11,scoreB:5+i%6,winner:'A'}}));
+ const results={};
+ for(const m of matches)(results[m.round]??={})[m.order+1]=m.result;
+ state={...state,matches,results,currentRound:5,status:'Group Complete',actualStartedAt:'2026-12-10T19:00:00Z'};
+}else if(prizesOnly){
  const pair=(a,b,seed)=>({seed,player1:{id:roster[a],name:players[a].full_name},player2:{id:roster[b],name:players[b].full_name}});
  const completed=(id,stage,court,pair1,pair2)=>({id,label:id,stage,court,pair1,pair2,actualMatchStartedAt:1,finishedAt:2,result:{scoreA:11,scoreB:7,winner:'A'}});
  const pairs=[pair(0,1,1),pair(2,3,2),pair(4,5,3),pair(6,7,4)];
  state={...state,status:'Completed',actualStartedAt:'2026-12-10T19:00:00Z',currentRound:5,knockoutState:{currentStage:'Final',pairs,bracket:[completed('Final 1','Final',1,pairs[0],pairs[1]),completed('Bronze playoff','3rd',2,pairs[2],pairs[3])]}};
 }
-let stage=prizesOnly?'results':'registration', updateTournament;
+let stage=earlyPrize?'live':prizesOnly?'results':'registration', updateTournament;
 let tournament={id:'isolated-thursday',format:'Tournival',name:'Thursday Tournival rehearsal',status:'In Progress',kotc_num_courts:4,player_ids:roster,host_club_id:'sandbox',tournival_state:JSON.stringify(state),tournival_player_stage:stage};
 function refresh(){tournament={...tournament,status:state.status,tournival_state:JSON.stringify(state),tournival_player_stage:stage};updateTournament(tournament);}
 base44.functions.invoke=async(name,p)=>{
@@ -53,7 +59,7 @@ base44.functions.invoke=async(name,p)=>{
 function App(){
  const [current,update]=React.useState(tournament);updateTournament=update;
  return <main className="p-3"><TournivalView tournament={current} players={players} allPlayers={players} isAdmin={true} queryClient={{invalidateQueries:()=>{}}}/>
-  <div data-testid="stage-evidence">{stage}</div><div data-testid="qual-count">{state.matches.filter(m=>m.result).length}</div><div data-testid="cup-count">{state.knockoutState?.bracket.filter(m=>m.result).length||0}</div>
+  <div data-testid="stage-evidence">{stage}</div><div data-testid="prize-count">{state.spotPrize?.winners?.length||0}</div><div data-testid="qual-count">{state.matches.filter(m=>m.result).length}</div><div data-testid="cup-count">{state.knockoutState?.bracket.filter(m=>m.result).length||0}</div>
  </main>;
 }
 createRoot(document.getElementById('root')).render(<MemoryRouter><App/></MemoryRouter>);
