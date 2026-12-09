@@ -3,7 +3,6 @@
   "specifiers": {
     "npm:@base44/sdk@0.8.29": "0.8.29",
     "npm:@base44/sdk@0.8.48": "0.8.48",
-    "npm:@base44/sdk@~0.8.64": "0.8.64",
     "npm:@base44/vite-plugin@^1.0.56": "1.0.56",
     "npm:@eslint/js@^9.19.0": "9.39.5",
     "npm:@hello-pangea/dnd@17": "17.0.0_react@18.3.1_react-dom@18.3.1_@types+react@18.3.31",
@@ -5535,7 +5534,7 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
-        "npm:@base44/sdk@~0.8.64",
+        "npm:@base44/sdk@~0.8.65",
         "npm:@base44/vite-plugin@^1.0.56",
         "npm:@eslint/js@^9.19.0",
         "npm:@hello-pangea/dnd@17",
