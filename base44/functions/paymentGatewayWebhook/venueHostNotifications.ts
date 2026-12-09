@@ -44,6 +44,6 @@ export async function notifyJoiningVenueHosts(base44:any,config:any,club:any,app
       app=await base44.asServiceRole.entities.MembershipApplication.update(app.id,{host_notified_emails:[...sent],host_notification_status:'pending',host_notification_last_at:new Date().toISOString()});
     }catch(e:any){failed=true;console.error('member host notification delivery failed',e?.message||e)}
   }
-  return await base44.asServiceRole.entities.MembershipApplication.update(app.id,{host_notification_status:failed?'failed':emails.every((e:string)=>sent.has(e))?'sent':'pending'});
+  return await base44.asServiceRole.entities.MembershipApplication.update(app.id,{host_notification_status:failed?'failed':emails.every(e=>sent.has(e as string))?'sent':'pending'});
 }
 
