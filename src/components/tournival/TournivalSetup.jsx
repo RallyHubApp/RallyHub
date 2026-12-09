@@ -32,6 +32,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 8);
   const [venueMinutes, setVenueMinutes] = useState(eventVenueMinutes(tournament,existingState?.venueMinutes||180));
+  const bookedWindow=tournament.event_start_time&&tournament.event_end_time?[tournament.event_start_time.slice(0,5),tournament.event_end_time.slice(0,5)]:null;
   const [matchMinutes, setMatchMinutes] = useState(existingState?.matchMinutes ?? 15);
   const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 2);
   const [matchFormat, setMatchFormat] = useState(existingState?.matchFormat || 'first_11_by1');
@@ -321,6 +322,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label className="text-xs text-muted-foreground">Venue booked (minutes)</Label>
+            {bookedWindow&&<p className="text-xs text-muted-foreground">Booked venue: {bookedWindow.join('–')} Dublin time.</p>}
             <Select value={String(venueMinutes)} onValueChange={v => setVenueMinutes(Number(v))}>
               <SelectTrigger className="mt-1 bg-secondary border-border"><SelectValue /></SelectTrigger>
               <SelectContent>{Array.from({ length: 15 }, (_, i) => 60 + i * 30).map(n =>

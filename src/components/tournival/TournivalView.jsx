@@ -688,7 +688,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           <p className="text-lg font-semibold">{tournament.name}</p>
           <p className="text-sm text-slate-300">{tournament.location}</p>
           <div className="grid grid-cols-3 gap-3 mt-4 border-t border-white/20 pt-3">
-            <div><p className="text-xs text-slate-300">Players</p><strong className="text-2xl">{players.length}</strong></div>
+            <div><p className="text-xs text-slate-300">Players</p><strong className="text-2xl">{(state?.playerIds||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length}</strong></div>
             <div><p className="text-xs text-slate-300">Courts</p><strong className="text-2xl">{state?.numCourts||'—'}</strong></div>
             <div><p className="text-xs text-slate-300">Stage</p><strong className="text-sm">{state?.status||'Setup'}</strong></div>
           </div>

@@ -164,7 +164,8 @@ Deno.serve(async (req) => {
       if(action==='rehearsal_communications'){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
-        const result=simulateRehearsalCommunication(payload.rows,payload.simulatedOperations||{},clean(body.operation,80),body);
+        const activeRows=payload.rows.filter((r:any)=>!(payload.state?.withdrawnPlayerIds||[]).includes(r.playerId));
+        const result=simulateRehearsalCommunication(activeRows,payload.simulatedOperations||{},clean(body.operation,80),body);
         if(result.operations){
           const changed=await store.updateMany({id:record.id,tournament_id:tournament.id,tenant_id:tournament.tenant_id,revision:record.revision},{$set:{payload_json:await encodeRehearsalPayload({...payload,simulatedOperations:result.operations}),revision:record.revision+1}});
           if(changed.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
@@ -208,7 +209,7 @@ Deno.serve(async (req) => {
       if(['rehearsal_registrations','rehearsal_check_in','rehearsal_payment'].includes(action)){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
-        if(action==='rehearsal_registrations')return Response.json({registrations:payload.rows.map((r:any)=>({id:r.id,playerId:r.playerId,name:r.name,status:r.status,paymentStatus:r.paymentStatus,checkedIn:!!r.checkedIn})),capacity:tournament.max_players||32});
+        if(action==='rehearsal_registrations')return Response.json({registrations:payload.rows.map((r:any)=>({id:r.id,playerId:r.playerId,name:r.name,status:(payload.state?.withdrawnPlayerIds||[]).includes(r.playerId)?'withdrawn':r.status,paymentStatus:r.paymentStatus,checkedIn:!!r.checkedIn})),capacity:tournament.max_players||32});
         try{
           if(action==='rehearsal_payment'){
             const id=clean(body.registrationId,120),row=payload.rows.find((r:any)=>r.id===id);
