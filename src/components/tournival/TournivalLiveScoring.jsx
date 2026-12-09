@@ -79,6 +79,12 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    return next;
  },{correctionReason:reason});if(ok)setEditing(null);};
  const label=ids=>ids.map(id=>playerMap[id]||id).join(' & ');
+ const movable=m=>isAdmin&&!state.knockoutState&&!busy&&m?.status!=='completed'&&m?.actualMatchStartedAt==null;
+ const move=async(id,court)=>{if(id&&await apply(()=>moveUnstartedMatch(state,id,court)))setOpeningMatch('');};
+ const drag=m=>movable(m)?{draggable:true,onDragStart:e=>{e.dataTransfer.setData('text/plain',m.id);setOpeningMatch(m.id);}}:{};
+ const drop=(court,m)=>isAdmin&&!state.knockoutState&&!busy&&m?.actualMatchStartedAt==null?{onDragOver:e=>e.preventDefault(),onDrop:e=>{e.preventDefault();move(e.dataTransfer.getData('text/plain'),court);}}:{};
+ const selectMatch=m=>movable(m)&&<Button variant="outline" aria-pressed={openingMatch===m.id} onClick={()=>setOpeningMatch(m.id)}>Select match R{m.round} M{m.order+1}</Button>;
+ const destination=(court,m)=>isAdmin&&!state.knockoutState&&m?.actualMatchStartedAt==null&&<Button variant="outline" disabled={busy||!openingMatch||openingMatch===m?.id} onClick={()=>move(openingMatch,court)}>Move here — Court {court}</Button>;
  const missing=matches.length===0;
  return <section className="space-y-4">
   <div className="rounded-xl bg-[#0C3048] text-white p-4"><h3 className="font-bold text-lg">Continuous Tournival Court Control</h3>
@@ -97,7 +103,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>adjustOpeningMatches(state,{kind:'arrive',playerId:id}))}>{playerMap[id]||id} arrived</Button>)}
    <p className="text-xs">Use Retry automatic allocation after an adjustment to fill free courts.</p>
   </details>}
-  {isAdmin&&!state.knockoutState&&<details className="rounded-xl border p-3 space-y-3"><summary className="font-semibold">Move or swap whole matches</summary><select aria-label="Match to move" className="w-full border rounded p-3 bg-background" value={openingMatch} onChange={e=>setOpeningMatch(e.target.value)}><option value="">Select waiting or unstarted match</option>{matches.filter(m=>m.status!=='completed'&&m.actualMatchStartedAt==null).map(m=><option key={m.id} value={m.id}>R{m.round} M{m.order+1} · {label(m.teamA)} v {label(m.teamB)}</option>)}</select><div className="grid grid-cols-2 gap-2">{Array.from({length:courtLimit},(_,i)=>i+1).map(court=><Button key={court} className="min-h-12" variant="outline" disabled={busy||!openingMatch||active.some(m=>m.court===court&&m.actualMatchStartedAt!=null)} onClick={()=>apply(()=>moveUnstartedMatch(state,openingMatch,court))}>Move to court {court}</Button>)}</div><p className="text-xs">Rest may be overridden by the host. Started matches and player clashes remain protected.</p></details>}
+  {isAdmin&&!state.knockoutState&&<p className="text-sm">Drag an unstarted match onto a court, or tap Select match then Move here. An unstarted occupant is swapped back; started matches are protected.</p>}
   {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes||0} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
@@ -105,13 +111,13 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
   <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{Array.from({length:courtLimit},(_,i)=>{
     const court=i+1;
     const match=active.find(m=>m.court===court);
-    if(!match)return <article key={court} className="bg-card shadow-sm rounded-2xl overflow-hidden border border-blue-400"><div className="bg-blue-700 text-white p-3 flex justify-between items-center"><h4 className="font-bold text-base">Court {court}</h4><span className="text-xs font-bold">AVAILABLE</span></div><div className="p-4 space-y-2"><p className="font-semibold">{state.paused?"Allocations paused":waiting.length===0?"No remaining qualification matches":recommended?"Ready for allocation":"Waiting for eligible players"}</p><p className="text-sm text-muted-foreground">The court stays available until four eligible players can be allocated without a clash.</p></div></article>;
+    if(!match)return <article key={court} data-testid={"court-"+court} {...drop(court,match)} className="bg-card shadow-sm rounded-2xl overflow-hidden border border-blue-400"><div className="bg-blue-700 text-white p-3 flex justify-between items-center"><h4 className="font-bold text-base">Court {court}</h4><span className="text-xs font-bold">AVAILABLE</span></div><div className="p-4 space-y-2"><p className="font-semibold">{state.paused?"Allocations paused":waiting.length===0?"No remaining qualification matches":recommended?"Ready for allocation":"Waiting for eligible players"}</p><p className="text-sm text-muted-foreground">The court stays available until four eligible players can be allocated without a clash.</p>{destination(court,match)}</div></article>;
     const d=drafts[match.id]||{};
     const started=match.actualMatchStartedAt!=null;
     const valid=d.a!=null&&d.a!==''&&d.b!=null&&d.b!==''&&validateTournivalScore(d.a,d.b,format).valid;
     const winner=valid?(Number(d.a)>Number(d.b)?'A':'B'):null;
-    return <article key={court} className={'bg-card shadow-sm rounded-2xl overflow-hidden border space-y-0 '+(started?'border-emerald-500':'border-amber-500')}>
-      <div className={'p-3 text-white '+(started?'bg-emerald-700':'bg-amber-700')}>
+    return <article key={court} data-testid={"court-"+court} {...drop(court,match)} className={'bg-card shadow-sm rounded-2xl overflow-hidden border space-y-0 '+(started?'border-emerald-500':'border-amber-500')}>
+      <div {...drag(match)} className={'p-3 text-white '+(started?'bg-emerald-700':'bg-amber-700')}>
         <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-base">Court {match.court}</h4><span className="text-xs font-bold">{started?'IN PLAY':'AWAITING START'}</span></div>
         <div className="flex items-center justify-between gap-2"><span className="text-xs">Round {match.round} · Match {match.order+1}</span>{started&&<span className="rounded bg-white px-2 py-1"><TournivalMatchClock startedAt={match.actualMatchStartedAt}/></span>}</div>
       </div>
@@ -120,19 +126,20 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
         <div><p className="text-xs uppercase text-muted-foreground flex items-center gap-1">{wins&&<Trophy className="w-4 h-4 text-green-700"/>}Team {side}{wins?' — WINNERS':''}</p>{match['team'+side].map(id=><p key={id} className={'text-base font-bold break-words '+(wins?'text-green-700 dark:text-green-300':'')}>{playerMap[id]||id}</p>)}</div>
         {isAdmin&&started&&<Input aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={d[key]??''} disabled={busy||pending.includes(match.id)} onChange={e=>acceptScore(e.target.value)&&setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:e.target.value}}))}/>}
       </div>})}
+      {selectMatch(match)}{destination(court,match)}
       {winner&&<div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center text-sm font-bold text-green-700 dark:text-green-300">Winner preview · {label(match['team'+winner])} win {Math.max(Number(d.a),Number(d.b))}–{Math.min(Number(d.a),Number(d.b))}</div>}
       {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||pending.includes(match.id)||!valid}>Save Score &amp; End Match</Button>:<Button className="w-full min-h-12" disabled={busy||pending.includes(match.id)} onClick={()=>onMatchCommand?command(match,'start'):apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
       </div>
     </article>;
   })}</div>
   {queue.length>0&&<section aria-live="polite" className="space-y-2"><h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
-   {upcoming.map(m=><div key={m.id} data-testid="upcoming-match" className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
+   {upcoming.map(m=><div key={m.id} data-testid="upcoming-match" {...drag(m)} className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
     <p className="font-semibold text-sm">Round {m.round} · Match {m.order+1}</p>
     <p className={m.ready?'text-green-600 font-bold text-sm':'text-amber-600 text-sm'}>{m.ready?(m.id===recommended?.id?'Recommended next — get ready':'All four players ready'):'Waiting for '+m.unavailableIds.length+' player(s)'}</p>
     <p className="text-sm">{label(m.teamA)} v {label(m.teamB)}</p>
-    {!m.ready&&<p className="text-xs">Unavailable: {label(m.unavailableIds)}</p>}
+    {!m.ready&&<p className="text-xs">Unavailable: {label(m.unavailableIds)}</p>}{selectMatch(m)}
    </div>)}</section>}
-  {remaining.length>0&&<details className="rounded-lg border p-3"><summary className="font-semibold cursor-pointer">Waiting matches · {remaining.length}</summary>{remaining.map(m=><div key={m.id} className="border-b py-2 text-sm"><p className="font-semibold">Round {m.round} · Match {m.order+1}</p><p>{label(m.teamA)} v {label(m.teamB)}</p><p className="text-muted-foreground">{m.ready?"Ready for allocation":"Unavailable: "+label(m.unavailableIds)}</p></div>)}</details>}
+  {remaining.length>0&&<details className="rounded-lg border p-3"><summary className="font-semibold cursor-pointer">Waiting matches · {remaining.length}</summary>{remaining.map(m=><div key={m.id} {...drag(m)} className="border-b py-2 text-sm"><p className="font-semibold">Round {m.round} · Match {m.order+1}</p><p>{label(m.teamA)} v {label(m.teamB)}</p><p className="text-muted-foreground">{m.ready?"Ready for allocation":"Unavailable: "+label(m.unavailableIds)}</p>{selectMatch(m)}</div>)}</details>}
   {complete.length>0&&<section className="space-y-2"><h3 className="font-semibold">Completed results · {complete.length}</h3>{[...complete].sort((a,b)=>(b.finishedAt||0)-(a.finishedAt||0)).map(m=><article key={m.id} className="rounded-lg border border-green-500/40 bg-green-500/10 p-3 space-y-2">
     <div className="flex items-center justify-between gap-2"><p className="font-bold flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-700"/>Result saved — Court {m.completedCourt||'—'} · Round {m.round} · Match {m.order+1}</p>{isAdmin&&!state.knockoutState&&editing!==m.id&&<Button variant="outline" disabled={busy} onClick={()=>{setEditing(m.id);setDrafts(d=>({...d,[m.id]:{a:String(m.result.scoreA),b:String(m.result.scoreB)}}))}}>Edit Score</Button>}</div>
     {['A','B'].map(side=><div key={side} className="flex justify-between gap-3 items-center"><span className={m.result.winner===side?'font-bold':''}>{label(m['team'+side])}</span>{editing===m.id?<Input aria-label={'Corrected '+side+' score'} className="w-20 text-center" inputMode="numeric" maxLength={2} disabled={busy} value={drafts[m.id]?.[side.toLowerCase()]??''} onChange={e=>acceptScore(e.target.value)&&setDrafts(d=>({...d,[m.id]:{...d[m.id],[side.toLowerCase()]:e.target.value}}))}/>:<strong className="text-lg tabular-nums">{m.result['score'+side]}</strong>}</div>)}
