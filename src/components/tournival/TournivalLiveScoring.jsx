@@ -12,7 +12,7 @@ import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qual
  * All commands go through the enclosing authenticated version-checked host save.
  * No KOTC state or operations. The authoritative state is always the server reply.
  */
-export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin}) {
+export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false}) {
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
@@ -33,6 +33,23 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const recommended=queue.find(m=>m.ready);
  const upcoming=[...queue.filter(m=>m.ready),...queue.filter(m=>!m.ready).sort((a,b)=>a.unavailableIds.length-b.unavailableIds.length||a.round-b.round)].slice(0,4);
  const remaining=queue.filter(m=>!upcoming.some(u=>u.id===m.id));
+ const nextBlocked=upcoming.find(m=>!m.ready);
+ const blockedIds=nextBlocked?.unavailableIds||[];
+ const otherCourts=[...new Set(active.filter(m=>[...m.teamA,...m.teamB].some(id=>blockedIds.includes(id))).map(m=>m.court))];
+ const absent=blockedIds.some(id=>state.unavailablePlayerIds?.includes(id));
+ const inRecovery=blockedIds.some(id=>(state.restUntil?.[id]||0)>now);
+ const nextOnWait=nextBlocked?'R'+nextBlocked.round+' M'+(nextBlocked.order+1)+': ':'';
+ const waitingDetails=state.paused?'Resume allocations when play can continue.'
+   : !waiting.length?'All remaining fixtures are already assigned or completed.'
+   : recommended?'Round '+recommended.round+' · Match '+(recommended.order+1)+' is ready to call.'
+   : absent?nextOnWait+'Waiting for a late or unavailable player.'
+   : inRecovery?nextOnWait+'Waiting for player recovery to finish.'
+   : otherCourts.length?nextOnWait+'Waiting for players on '+(otherCourts.length===1?'Court ':'Courts ')+otherCourts.join(', ')+'.'
+   :'No waiting fixture has four eligible players yet.';
+ const durationSince=at=>{
+   const seconds=Math.max(0,Math.floor((now-Number(at))/1000));
+   return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+ };
  const format=state.matchFormat||'first_11_by1';
  const acceptScore=value=>/^\d{0,2}$/.test(value)&&(value===''||Number(value)<=(format==='first_11_by1'?11:99));
  const apply=async (makeNext,options={})=>{
@@ -96,14 +113,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const selectMatch=m=>movable(m)&&<Button variant="outline" aria-pressed={openingMatch===m.id} onClick={()=>setOpeningMatch(m.id)}>Select match R{m.round} M{m.order+1}</Button>;
  const destination=(court,m)=>isAdmin&&!state.knockoutState&&m?.actualMatchStartedAt==null&&<Button variant="outline" disabled={busy||!openingMatch||openingMatch===m?.id} onClick={()=>move(openingMatch,court)}>Move here — Court {court}</Button>;
  const missing=matches.length===0;
- return <section className="space-y-4">
-  <div className="rounded-xl bg-[#0C3048] text-white p-4"><h3 className="font-bold text-lg">Continuous Tournival Court Control</h3>
-   <p className="text-sm text-slate-200">{complete.length}/{matches.length} qualification matches confirmed · {active.length} active · {waiting.length} waiting · {courtLimit} courts</p>
-  </div>
-  {isAdmin&&<div className="flex flex-wrap gap-2">
-    <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
-    <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused,matches:state.paused?scheduleTournivalCourts(matches,{courts:courtLimit,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}}).matches:matches}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
-   </div>}
+ const courtTools=(<>
   {isAdmin&&!state.knockoutState&&matches.some(m=>m.round<=2&&m.status!=='completed')&&<details className="rounded-xl border p-3 space-y-3"><summary className="font-semibold cursor-pointer">Adjust opening matches</summary>
    <p className="text-sm">Move whole matches only. Started matches and the draw remain unchanged.</p>
    <select aria-label="Opening match" className="w-full border rounded p-2 bg-background" value={openingMatch} onChange={e=>setOpeningMatch(e.target.value)}><option value="">Select unstarted match</option>{matches.filter(m=>m.round<=2&&m.status!=='completed'&&m.actualMatchStartedAt==null).map(m=><option key={m.id} value={m.id}>R{m.round} M{m.order+1} · {label(m.teamA)} v {label(m.teamB)}</option>)}</select>
@@ -121,13 +131,37 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    <p className="text-xs">Free courts refill automatically after an adjustment when eligible players are ready.</p>
   </details>}
   {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes??DEFAULT_TOURNIVAL_RECOVERY_MINUTES} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value)}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
+ </>);
+ return <section className="space-y-4">
+  <div className={'rounded-xl bg-[#0C3048] text-white '+(compact?'px-3 py-2':'p-4')}><h3 className="font-bold text-lg">Continuous Tournival Court Control</h3>
+   <p className="text-sm text-slate-200">{complete.length}/{matches.length} qualification matches confirmed · {active.length} active · {waiting.length} waiting · {courtLimit} courts</p>
+  </div>
+  {isAdmin&&<div className="flex flex-wrap gap-2">
+    <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
+    <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused,matches:state.paused?scheduleTournivalCourts(matches,{courts:courtLimit,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}}).matches:matches}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
+   </div>}
+  {compact&&isAdmin?<details className="rounded-lg border px-3 py-2" data-testid="secondary-court-tools">
+    <summary className="cursor-pointer text-sm font-semibold">Court tools <span className="font-normal text-muted-foreground">· Move matches, late arrivals and recovery</span></summary>
+    <div className="mt-2 space-y-3">{courtTools}</div>
+  </details>:courtTools}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
   <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{Array.from({length:courtLimit},(_,i)=>{
     const court=i+1;
     const match=active.find(m=>m.court===court);
-    if(!match)return <article key={court} data-testid={"court-"+court} {...drop(court,match)} className="bg-card shadow-sm rounded-2xl overflow-hidden border border-blue-400"><div className="bg-blue-700 text-white p-3 flex justify-between items-center"><h4 className="font-bold text-base">Court {court}</h4><span className="text-xs font-bold">AVAILABLE</span></div><div className="p-4 space-y-2"><p className="font-semibold">{state.paused?"Allocations paused":waiting.length===0?"No remaining qualification matches":recommended?"Ready for allocation":"Waiting for eligible players"}</p><p className="text-sm text-muted-foreground">The court stays available until four eligible players can be allocated without a clash.</p>{destination(court,match)}</div></article>;
+    if(!match){
+      const lastResult=Math.max(0,...complete.filter(m=>m.completedCourt===court).map(m=>Number(m.finishedAt)||0));
+      return <article key={court} data-testid={"court-"+court} {...drop(court,match)} className="bg-card shadow-sm rounded-2xl overflow-hidden border border-blue-400">
+        <div className="bg-blue-700 text-white p-3 flex justify-between items-center"><h4 className="font-bold text-base">Court {court}</h4><span className="text-xs font-bold">{state.paused?'PAUSED':recommended?'READY TO CALL':'AVAILABLE'}</span></div>
+        <div className="p-3 space-y-2">
+          <p className="font-semibold">{state.paused?'Allocations paused':!waiting.length?'No matches waiting':recommended?'Ready for allocation':'Waiting for eligible players'}</p>
+          <p className="text-sm text-muted-foreground">{waitingDetails}</p>
+          {lastResult>0&&waiting.length>0&&<p className="text-xs text-muted-foreground">Since last confirmed score: <span className="tabular-nums">{durationSince(lastResult)}</span></p>}
+          {destination(court,match)}
+        </div>
+      </article>;
+    }
     const d=drafts[match.id]||{};
     const started=match.actualMatchStartedAt!=null;
     const valid=d.a!=null&&d.a!==''&&d.b!=null&&d.b!==''&&validateTournivalScore(d.a,d.b,format).valid;
@@ -135,7 +169,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
     return <article key={court} data-testid={"court-"+court} {...drop(court,match)} className={'bg-card shadow-sm rounded-2xl overflow-hidden border space-y-0 '+(started?'border-emerald-500':'border-amber-500')}>
       <div {...drag(match)} className={'p-3 text-white '+(started?'bg-emerald-700':'bg-amber-700')}>
         <div className="flex items-center justify-between gap-2"><h4 className="font-bold text-base">Court {match.court}</h4><span className="text-xs font-bold">{started?'IN PLAY':'AWAITING START'}</span></div>
-        <div className="flex items-center justify-between gap-2"><span className="text-xs">Round {match.round} · Match {match.order+1}</span>{started&&<span className="rounded bg-white px-2 py-1"><TournivalMatchClock startedAt={match.actualMatchStartedAt}/></span>}</div>
+        <div className="flex items-center justify-between gap-2"><span className="text-xs">Round {match.round} · Match {match.order+1}</span>{started?<span className="rounded bg-white px-2 py-1"><TournivalMatchClock startedAt={match.actualMatchStartedAt}/></span>:match.calledAt>0?<span className="text-xs tabular-nums">Called {durationSince(match.calledAt)} ago</span>:null}</div>
       </div>
       <div className="p-3 space-y-2">
       {['A','B'].map(side=>{const key=side.toLowerCase(),wins=winner===side;return <div key={side} className={'grid grid-cols-[minmax(0,1fr)_72px] gap-3 items-center rounded-lg p-2 border '+(wins?'border-green-500/50 bg-green-500/10':'border-transparent')}>
