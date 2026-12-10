@@ -10,7 +10,7 @@ async function rig(page, {mode='',flaky=false}={}) {
   let body={};try{body=q.postDataJSON()||{}}catch{}
   const fn=path.match(/\/functions\/([^/]+)/)?.[1];
   const entity=path.match(/\/entities\/([^/]+)/)?.[1];
-  const key=fn?(fn+':'+(body.action||'-')):entity?('entity:'+entity):path.includes('/public-settings/')?'public-settings':path.endsWith('/me')?'auth-me':path;
+  const key=fn?(fn+':'+(body.action||'-')):path.includes('/public-settings/')?'public-settings':path.endsWith('/me')?'auth-me':entity?('entity:'+entity):path;
   requests.push(key);
   let json={success:true},status=200;
   if(key==='public-settings') json={id:'synthetic',public_settings:{}};
