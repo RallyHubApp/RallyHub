@@ -42,7 +42,7 @@ export default function TournivalRosterManagement({tournament,state,players,allP
        </select>
      </label>
      {mode === 'replace' && <p className="text-sm text-muted-foreground">
-       {drawn ? 'A club member takes this player’s place in all their unplayed matches. The draw stays the same.'
+       {drawn ? 'A club member takes this player’s place in all their unplayed matches and inherits their seed. The draw stays the same.'
          : 'Choose the player leaving and the club member taking their place.'}
      </p>}
      {mode === 'add' ? <>

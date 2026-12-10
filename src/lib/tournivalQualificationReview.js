@@ -1,5 +1,13 @@
 import {validateTournivalScore,computeLeaderboard} from './tournivalEngine.js';
-export function effectiveSeedOrder(state){const ids=[...new Set(state.playerIds)];return [...new Set((state.seedOrder||[]).filter(id=>ids.includes(id)))].concat(ids.filter(id=>!(state.seedOrder||[]).includes(id)).sort());}
+export function effectiveSeedOrder(state){
+ const withdrawn=new Set(state.withdrawnPlayerIds||[]);
+ const ids=[...new Set(state.playerIds||[])].filter(id=>!withdrawn.has(id));
+ const active=new Set(ids),seeded=[...new Set((state.seedOrder||[]).filter(id=>active.has(id)))];
+ return seeded.concat(ids.filter(id=>!seeded.includes(id)).sort());
+}
+export function usesTwentyPlayerKnockoutPreview(state){
+ return !!state&&effectiveSeedOrder(state).length===20&&Number(state.knockoutPairs||8)===8;
+}
 export function reviewQualification(state,playerMap={}){
  const errors=[],counts=new Map(state.playerIds.map(id=>[id,0]));let total=0,completed=0;
  for(const r of state.rounds||[])for(const c of r.courts||[]){

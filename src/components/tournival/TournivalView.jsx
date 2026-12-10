@@ -14,7 +14,7 @@ import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
-import {reviewQualification,effectiveSeedOrder,resolveQualificationTies} from '@/lib/tournivalQualificationReview';
+import {reviewQualification,effectiveSeedOrder,resolveQualificationTies,usesTwentyPlayerKnockoutPreview} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo, useRef } from 'react';
@@ -533,7 +533,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [knockoutDraft,setKnockoutDraft]=useState(null);
   const qualificationStamp=()=>JSON.stringify([state.playerIds,state.seedOrder,state.rounds,state.results,
     state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
-  const canPreviewKnockout=state?.playerIds?.length===20&&Number(state.knockoutPairs||8)===8;
+  const canPreviewKnockout=usesTwentyPlayerKnockoutPreview(state);
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);

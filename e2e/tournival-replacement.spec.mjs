@@ -89,7 +89,8 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
    const swap=ids=>ids.map(id=>id==='p0'?'new':id);
    expect(next).toEqual({...old,teamA:swap(old.teamA),teamB:swap(old.teamB),revision:old.revision+1});
  }
- expect(saved.state.seedOrder).toEqual(original.seedOrder);
+ expect(saved.state.seedOrder).toEqual(original.seedOrder.map(id=>id==='p0'?'new':id));
+ expect(saved.state.seedOrder).toHaveLength(20);
  expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a&&!['tournival_registrations','rehearsal_load','rehearsal_roster_candidates','rehearsal_roster_replace'].includes(a)))).toEqual([]);
  await page.reload();await page.getByRole('button',{name:'Testing & Admin',exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await expect(page.getByLabel('Open rehearsal player preview').locator('option[value=new]')).toHaveText('Brian Example');
