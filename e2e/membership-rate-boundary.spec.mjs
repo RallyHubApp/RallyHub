@@ -56,11 +56,11 @@ test('real Membership Console approves once and retains correct state on 429',as
  expect(count(requests.slice(marker))).toEqual({'membershipApplication/admin_list':1,'membershipRecord/admin_dashboard_counts':1,'membershipRecord/admin_list':1,'membershipRecord/admin_meta':1});
  console.log('REFRESH_429_MOCK_HTTP',JSON.stringify(count(requests.slice(marker))));
  marker=requests.length;
- await page.getByRole('button',{name:'Show waiting-list summary'}).click();
+ await page.getByRole('button',{name:'Show waiting-list summary'}).press('Enter');
  await expect(page.getByText('3 active prospects',{exact:false})).toBeVisible();
- await page.getByRole('button',{name:'Show venue-host settings'}).click();
+ await page.getByRole('button',{name:'Show venue-host settings'}).press('Enter');
  await expect(page.getByRole('button',{name:'Save Ennistymon hosts'})).toBeVisible();
- await page.getByRole('button',{name:'Open saved membership lists'}).click();
+ await page.getByRole('button',{name:'Open saved membership lists'}).press('Enter');
  await expect(page.getByLabel('Open saved list')).toBeVisible();
  await expect.poll(()=>requests.slice(marker).length).toBe(3);
  expect(count(requests.slice(marker))).toEqual({'ClubCampaignAudience/filter':1,'membershipApplication/admin_venue_hosts_get':1,'waitingList/admin_count':1});
