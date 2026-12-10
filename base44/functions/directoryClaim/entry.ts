@@ -285,7 +285,7 @@ async function uniqueListingSlug(base44, clubName) {
     const candidates=Array.from({length:32},(_,i)=>offset+i===0?base:base+'-'+(offset+i+1)).filter(slug=>!staticSlugs.has(slug));
     if(!candidates.length)continue;
     const rows=await base44.asServiceRole.entities.DirectoryListingRecord.filter({slug:{$in:candidates}},'-published_at',candidates.length);
-    const used=new Set((rows||[]).map(row=>row.slug));
+    const used=new Set((rows||[]).map((row:any)=>row.slug));
     const available=candidates.find(slug=>!used.has(slug));
     if(available)return available;
   }
