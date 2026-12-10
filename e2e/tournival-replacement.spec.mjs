@@ -247,7 +247,7 @@ test('live host immediately shows the replacement name in every wave with a stal
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.goto('/e2e/tournivalHostHarness.html?live-name-refresh=1');
  await page.getByRole('button',{name:'People & Access',exact:true}).click();
- await page.getByRole('button',{name:'Roster Management',exact:true}).click();
+ await page.getByTestId('secondary-host-tools').getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
  await panel.getByLabel('Player to replace').selectOption('p0');
  await panel.getByRole('searchbox',{name:'Search eligible club members'}).fill('Brian');
