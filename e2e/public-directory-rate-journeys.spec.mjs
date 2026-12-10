@@ -6,7 +6,7 @@ async function rig(page, {mode='',flaky=false}={}) {
  if(mode){page.on('requestfailed',q=>console.log('RH_NET_FAILED',q.url(),q.failure()?.errorText));page.on('response',x=>{if(x.status()>=400)console.log('RH_NET_HTTP',x.status(),x.url());});}
  await page.context().route('**/*',async r=>{
   const q=r.request(), u=new URL(q.url()), path=u.pathname;
-  if(u.origin===local && !path.startsWith('/api/')) return r.continue();
+  if(u.origin===local && !path.startsWith('/api/')) return path.startsWith('/node_modules/.vite/deps/')&&u.search?r.continue({url:u.origin+path}):r.continue();
   if(!path.startsWith('/api/'))return r.abort();
   let body={};try{body=q.postDataJSON()||{}}catch{}
   const fn=path.match(/\/functions\/([^/]+)/)?.[1];
