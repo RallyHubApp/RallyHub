@@ -17,6 +17,8 @@ test('real Membership Console approves once and retains correct state on 429',as
    if(failRead){status=429;data={error:'Too many requests'};}
   }
   if(key==='ClubCampaignAudience/filter')data=[];
+  if(key==='waitingList/admin_count')data={success:true,counts:{active:3,targetExperience:2,priority:1}};
+  if(key==='membershipApplication/admin_venue_hosts_get')data={success:true,venues:[]};
   if(key==='membershipApplication/admin_approve_request'){
    expect(route.request().postDataJSON().requestId).toBe(applicant.id);
    if(failApproval){status=429;data={error:'Too many requests'};}
@@ -27,7 +29,11 @@ test('real Membership Console approves once and retains correct state on 429',as
  await page.goto('/e2e/membership-rate-harness.html?app_id=test&access_token=fixture');
  const approve=page.getByRole('button',{name:'Approve & create private link'});
  await expect(approve).toBeVisible();
- await expect.poll(()=>core(requests).length).toBe(8);
+ await expect.poll(()=>core(requests).length).toBe(5);
+ expect(requests).toHaveLength(8);
+ expect(requests).not.toContain('waitingList/admin_count');
+ expect(requests).not.toContain('membershipApplication/admin_venue_hosts_get');
+ expect(requests).not.toContain('ClubCampaignAudience/filter');
  console.log('COLD_MOCK_HTTP', JSON.stringify(count(requests)));
  let marker=requests.length;
  await approve.click();
@@ -49,4 +55,14 @@ test('real Membership Console approves once and retains correct state on 429',as
  await expect.poll(()=>requests.slice(marker).length).toBe(4);
  expect(count(requests.slice(marker))).toEqual({'membershipApplication/admin_list':1,'membershipRecord/admin_dashboard_counts':1,'membershipRecord/admin_list':1,'membershipRecord/admin_meta':1});
  console.log('REFRESH_429_MOCK_HTTP',JSON.stringify(count(requests.slice(marker))));
+ marker=requests.length;
+ await page.getByRole('button',{name:'Show waiting-list summary'}).click();
+ await expect(page.getByText('3 active prospects',{exact:false})).toBeVisible();
+ await page.getByRole('button',{name:'Show venue-host settings'}).click();
+ await expect(page.getByRole('button',{name:'Save Ennistymon hosts'})).toBeVisible();
+ await page.getByRole('button',{name:'Open saved membership lists'}).click();
+ await expect(page.getByLabel('Open saved list')).toBeVisible();
+ await expect.poll(()=>requests.slice(marker).length).toBe(3);
+ expect(count(requests.slice(marker))).toEqual({'ClubCampaignAudience/filter':1,'membershipApplication/admin_venue_hosts_get':1,'waitingList/admin_count':1});
+ console.log('ON_DEMAND_MOCK_HTTP',JSON.stringify(count(requests.slice(marker))));
 }); 

@@ -7,4 +7,4 @@ const dispatch=async(name,args)=>{const response=await fetch('/__membership-fixt
 base44.auth.me=async()=>user; base44.functions.invoke=dispatch;
 Object.defineProperty(base44,'entities',{value:{ClubCampaignAudience:{filter:async (...args)=>(await dispatch('ClubCampaignAudience',{args})).data}}});
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}},configurable:true});
-createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClientInstance}><BrowserRouter><AuthContext.Provider value={{user,isAuthenticated:true}}><Sidebar isOpen={false} onToggle={()=>{}}/><MembershipConsole/><Toaster/></AuthContext.Provider></BrowserRouter></QueryClientProvider>);
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClientInstance}><BrowserRouter><AuthContext.Provider value={{user,isAuthenticated:true}}><Sidebar isOpen={false} onToggle={()=>{}}/><main className="lg:ml-64"><MembershipConsole/></main><Toaster/></AuthContext.Provider></BrowserRouter></QueryClientProvider>);
