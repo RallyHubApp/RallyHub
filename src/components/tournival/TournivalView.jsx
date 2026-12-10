@@ -533,7 +533,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [knockoutDraft,setKnockoutDraft]=useState(null);
   const qualificationStamp=()=>JSON.stringify([state.playerIds,state.seedOrder,state.rounds,state.results,
     state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
-  const canPreviewKnockout=state?.playerIds?.length===20&&Number(state.knockoutPairs||8)===8;
+  const activeQualificationCount=(state?.playerIds||[]).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
+  const canPreviewKnockout=[20,24].includes(activeQualificationCount)&&Number(state.knockoutPairs||8)===8;
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);
@@ -542,14 +543,16 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     const qualified=resolved.ranked.slice(0,review.limit);
     const seeds=effectiveSeedOrder(state);
     if(canPreviewKnockout&&qualified.length===16){
-      setKnockoutDraft({ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:qualificationStamp()});
+      const stamp=qualificationStamp();
+      setKnockoutDraft(previous=>previous?.qualificationStamp===stamp&&JSON.stringify(previous.overrides)===JSON.stringify(resolved.overrides)
+        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp});
       return;
     }
     await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
   };
 
-  const commitKnockout = async (pairs,overrides) => {
-    const knockoutState=buildKnockoutState(pairs,overrides);
+  const commitKnockout = async (pairs,overrides,placement) => {
+    const knockoutState=buildKnockoutState(pairs,overrides,placement);
     await saveState({ ...state, knockoutState });
     setKnockoutDraft(null);
     toast.success('Cup matches created!');
@@ -882,12 +885,13 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           groupStageComplete={groupStageComplete && !state.knockoutState}
           qualificationReview={groupStageComplete&&!state.knockoutState?reviewQualification(state,playerMap):null}
         />
-        {isAdmin&&knockoutDraft&&!state.knockoutState&&<TournivalKnockoutDraft review={knockoutDraft} seeds={knockoutDraft.seeds} rounds={state.rounds} results={state.results||{}}
-          onCancel={()=>setKnockoutDraft(null)} onConfirm={async pairs=>{
+        {isAdmin&&knockoutDraft&&!state.knockoutState&&<TournivalKnockoutDraft review={knockoutDraft} seeds={knockoutDraft.seeds}
+          onDraftChange={editorDraft=>setKnockoutDraft(previous=>previous?{...previous,editorDraft}:previous)}
+          onCancel={()=>setKnockoutDraft(null)} onConfirm={async (pairs,placement)=>{
             if(qualificationStamp()!==knockoutDraft.qualificationStamp||!groupStageComplete||state.knockoutState)throw Error('Standings changed. Return to standings and reopen the draw.');
             const errors=knockoutDraftErrors(pairs,knockoutDraft.ranked.slice(0,16),knockoutDraft.seeds);
             if(errors.length)throw Error(errors.join(' '));
-            await commitKnockout(pairs,knockoutDraft.overrides);
+            await commitKnockout(pairs,knockoutDraft.overrides,placement);
           }}/>}
         </>
       )}

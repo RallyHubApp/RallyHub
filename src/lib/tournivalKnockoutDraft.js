@@ -98,8 +98,17 @@ export function suggestKnockout(qualifiers,seedOrder,rounds,results,weights){
   return best?best.map(({player1,player2},i)=>({player1,player2,seed:i+1})):safeKnockoutFallback(qualifiers,seedOrder);
 }
 
-export function buildKnockoutState(pairs,overrides=[]){
-  const bracket=createKnockoutBracket(pairs).map((m,i)=>({id:m.match+'_'+i,
+export function buildKnockoutState(pairs,overrides=[],placement){
+  const base=createKnockoutBracket(pairs);
+  const bySeed=new Map(pairs.map(p=>[p.seed,p]));
+  let ordered=base;
+  if(placement!=null){
+    const labels=Array.isArray(placement)&&placement.flat();
+    if(base.length!==4||!labels||placement.length!==4||!placement.every(row=>Array.isArray(row)&&row.length===2)||
+       new Set(labels).size!==8||labels.some(seed=>!bySeed.has(seed)))throw Error('Each of the eight pairs must appear on exactly one quarter-final court.');
+    ordered=placement.map(([a,b],i)=>({...base[i],pair1:bySeed.get(a),pair2:bySeed.get(b)}));
+  }
+  const bracket=ordered.map((m,i)=>({id:m.match+'_'+i,
     stage:m.match.startsWith('QF')?'QF':m.match.startsWith('SF')?'SF':m.match,
     label:'Match '+(i+1),pair1:m.pair1,pair2:m.pair2,result:null}));
   return {pairs,bracket,...(overrides.length?{tieOverrides:overrides}:{}),currentStage:bracket[0]?.stage||'Final'};
