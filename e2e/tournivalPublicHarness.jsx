@@ -44,7 +44,9 @@ if(scenario.has('handover')){
  window.__releaseHostKnockout=release;
  if(scenario.has('locked'))release();
 }
+window.hostPreviewCalls=[];
 const hostCall=(body)=>{
+ window.hostPreviewCalls.push({worker:'host',action:body.action});
  if(body.action==='get')return {success:true,event,role:'delegated_host',
    permissions:{score:true,courts:true,finance:false,dupr:false},
    state:hostState,playerMap:names};
@@ -69,8 +71,12 @@ const rehearsalPlayer=(body)=>{
 };
 const responses={
  tournivalHostAccess:hostCall,
- legacyTournamentManager:body=>body.action==='rehearsal_preview'&&body.view==='host'
-  ?{preview:{tournament:event,state:hostState,playerMap:names}}:body.view==='player'?rehearsalPlayer(body):{error:'Unexpected rehearsal operation'},
+ legacyTournamentManager:body=>{
+  window.hostPreviewCalls.push({worker:'organiser',action:body.action});
+  if(body.action==='get_state'&&body.tournamentId==='test')return {success:true,tournament:{...event,tournival_state:JSON.stringify(hostState)},players:ids.map(id=>({id,full_name:names[id]}))};
+  return body.action==='rehearsal_preview'&&body.view==='host'
+   ?{preview:{tournament:event,state:hostState,playerMap:names}}:body.view==='player'?rehearsalPlayer(body):{error:'Unexpected rehearsal operation'};
+ },
  tournivalRegistration:body=>body.action==='get'?{success:true,event}:{
  success:true,event,personalPath:'/tournival/player/trp_demo',
  registration:{id:'registration-demo',status:'pending_payment',paymentStatus:'pending',
@@ -87,7 +93,7 @@ base44.functions.invoke=async(name,body)=>{
  return {data:responses[name](body)};
 };
 const kind=new URLSearchParams(location.search).get('kind')||'register';
-const initial=kind==='rehearsal-player'?'/tournival/rehearsal/test/player/p0':kind==='rehearsal-host'?'/tournival/rehearsal/test/host':kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
+const initial=kind==='host-preview'?'/tournival/host/event_test?preview=1':kind==='rehearsal-host-preview'?'/tournival/rehearsal/test/host?preview=1':kind==='rehearsal-player'?'/tournival/rehearsal/test/player/p0':kind==='rehearsal-host'?'/tournival/rehearsal/test/host':kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
 createRoot(document.getElementById('root')).render(<AppearanceProvider><MemoryRouter initialEntries={[initial]}>
  <Routes>
   <Route path="/tournival/register/:token" element={<PublicTournivalRegistration/>}/>

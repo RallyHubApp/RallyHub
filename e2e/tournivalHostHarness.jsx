@@ -19,6 +19,10 @@ let updateParent;
 let currentState=null;
 const harnessMode=new URLSearchParams(location.search);
 const attendanceTest=harnessMode.has('attendance');
+const hostLinksPhase=harnessMode.get('host-links');
+let hostPackGrants=[];
+window.hostPackCalls=[];
+
 const bulkLive=harnessMode.has('bulk-live');
 const bulkFixture=harnessMode.has('bulk')||bulkLive;
 window.syntheticBulkCalls=[];
@@ -37,6 +41,11 @@ const attendanceInitial={...initial,rows:[...syntheticRows.map((r,i)=>({...r,che
 const bulkRows=[...attendanceInitial.rows.map((r,i)=>({...r,name:['Siobhán Example','Noel Example','Irene Example'][i]||r.name})),
  {id:'withdrawn',playerId:'removed',name:'A Withdrawn',status:'withdrawn',paymentStatus:'paid',checkedIn:false},
  {id:'waitlisted',playerId:'waiting',name:'A Waitlist',status:'waitlisted',paymentStatus:'paid',checkedIn:false}];
+const hostPhaseState=hostLinksPhase==='setup'?null:{
+ ...attendanceInitial.state,paused:true,actualStartedAt:['live','knockout','completed'].includes(hostLinksPhase)?'2026-12-10T19:00:00Z':null,
+ status:hostLinksPhase==='completed'?'Completed':hostLinksPhase==='knockout'?'Group Complete':'In Progress',
+ knockoutState:hostLinksPhase==='knockout'?{pairs:[],bracket:[],currentStage:'Quarter-Final'}:undefined
+};
 const completedInitial={...attendanceInitial,state:{...attendanceInitial.state,status:'Completed',actualStartedAt:'2026-12-09T19:00:00Z',matches:[{...match,status:'completed',court:null,result:{scoreA:11,scoreB:7},actualMatchStartedAt:100}]}};
 
 const futureFixtures=Array.from({length:3},(_,i)=>({...waiting,id:'future-'+(i+2),round:i+2,order:0,teamA:['p0','p'+(12+i)],teamB:['p'+(15+i),'p19']}));
@@ -62,6 +71,21 @@ base44.functions.invoke=async(name,payload)=>{
  if(scheduleTest&&name==='legacyTournamentManager'&&payload.action==='set_tournival_player_publishing'){
   window.syntheticPlayerLinkCalls.push(payload);
   return {data:{success:true}};
+ }
+ if(hostLinksPhase&&name==='legacyTournamentManager'){
+  window.hostPackCalls.push(payload.action);
+  if(payload.action==='tournival_host_candidates')return {data:{success:true,people:[{id:'p0',full_name:'Riley Host'},{id:'p1',full_name:'Alex Host'}]}};
+  if(payload.action==='list_tournival_host_links')return {data:{success:true,hosts:hostPackGrants}};
+  if(payload.action==='appoint_tournival_host'){
+   if(payload.tournamentId!=='tournival-test')throw Error('Wrong tournament');
+   hostPackGrants=[...hostPackGrants,{id:payload.personId,name:payload.personId==='p0'?'Riley Host':'Alex Host',expiresAt:'2099-01-01'}];
+   return {data:{success:true}};
+  }
+  if(payload.action==='revoke_tournival_host_links'){
+   hostPackGrants=hostPackGrants.map(h=>h.id===payload.hostLinkId?{...h,revokedAt:'2026-12-10T19:01:00Z'}:h);
+   return {data:{success:true}};
+  }
+  throw Error('Host management unexpectedly called '+payload.action);
  }
  if(bulkLive&&name==='legacyTournamentManager'){
   const rows=JSON.parse(sessionStorage.getItem('bulk-live-rows'))||bulkRows;
@@ -155,12 +179,15 @@ base44.functions.invoke=async(name,payload)=>{
 };
 function App(){
  const [tournament,setTournament]=useState({id:'tournival-test',format:'Tournival',name:'Tournival Full Host Journey',
-    status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{})});
+    status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{}),
+    ...(hostLinksPhase?{status:hostPhaseState?.status||'Draft',tournival_state:hostPhaseState?JSON.stringify(hostPhaseState):null,
+      tournival_player_stage:({setup:'registration',prepared:'fixtures',live:'live',knockout:'knockout',completed:'results'})[hostLinksPhase]}:{})});
  updateParent=setTournament;
  return <main style={{maxWidth:1050,margin:'auto',padding:10}}>
   <h1>Full Tournival host journey — simulated backend</h1>
   <TournivalView tournament={tournament} players={players} allPlayers={players}
     isAdmin={true} rehearsal={rehearsalSchedule} queryClient={queryClient}/>
+  {hostLinksPhase&&<output data-testid="host-pack-sporting-state" hidden>{tournament.tournival_state||"Draft"}</output>}
   <pre data-testid="server-revision" style={{display:'none'}}>{currentState?.revision||0}</pre>
   <pre data-testid="server-status" style={{display:'none'}}>{currentState?.status||'Draft'}</pre>
  </main>;
