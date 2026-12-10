@@ -14,7 +14,7 @@ async function rig(page, {mode='',flaky=false}={}) {
   requests.push(key);
   let json={success:true},status=200;
   if(key==='public-settings') json={id:'synthetic',public_settings:{}};
-  else if(key==='auth-me') json={id:'rate-test-user',email:'synthetic@example.test',full_name:'Synthetic User',role:mode==='admin'?'admin':'user',active_club_id:'rate-test-club',active_tenant_id:'rate-test-tenant',club_id:'rate-test-club',tenant_id:'rate-test-tenant',membership_status:'active',active_club_name:'Synthetic Club'};
+  else if(key==='auth-me') json={id:'rate-test-user',email:'synthetic@example.test',full_name:'Synthetic User',role:mode==='admin'?'admin':'user',active_club_id:'rate-test-club',active_tenant_id:'rate-test-tenant',club_id:'rate-test-club',tenant_id:'rate-test-tenant',membership_status:'active',approval_status:'approved',active_club_role:mode==='admin'?'club_admin':'member',active_club_name:'Synthetic Club'};
   else if(fn==='securityContext') json={success:true,context:{clubId:'rate-test-club',tenantId:'rate-test-tenant'}};
   else if(entity==='Club') json=[{id:'rate-test-club',tenant_id:'rate-test-tenant',name:'Synthetic Club',slug:'synthetic-club',status:'active'}];
   else if(entity) json=[];
@@ -24,7 +24,7 @@ async function rig(page, {mode='',flaky=false}={}) {
   }
   else if(fn==='directoryCategory') json={categories:[]};
   else if(fn==='publicEvents') json={events:[]};
-  else if(fn==='memberPortal') json={success:true,member:{id:'rate-test-user',name:'Synthetic User'},club:{id:'rate-test-club',name:'Synthetic Club'},relationship:{status:'active'},announcements:[],sessions:[],bookings:[],enoughData:false};
+  else if(fn==='memberPortal') json={success:true,member:{id:'rate-test-user',name:'Synthetic User'},club:{id:'rate-test-club',name:'Synthetic Club'},snapshot:{member:{id:'rate-test-user',name:'Synthetic User'},club:{id:'rate-test-club',name:'Synthetic Club'}},relationship:{status:'active'},announcements:[],sessions:[],bookings:[],enoughData:false};
   else if(fn==='performanceAnalytics') json={success:true,rows:[]};
   else if(fn==='siteAnalytics') json={enabled:false};
   return r.fulfill({status,json,headers:{'Access-Control-Allow-Origin':local,'Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'*'}});
