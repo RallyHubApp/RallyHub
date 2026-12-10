@@ -3,8 +3,8 @@
  * This guards sporting invariants and corrections but is NOT an atomic DB lock.
  */
 export function validateTournivalStateTransition(current:any,next:any,{
-  playerIds=[],correctionReason=''
-}: {playerIds?:string[];correctionReason?:string}={}) {
+  playerIds=[],correctionReason='',allowVariableQualificationWaves=false
+}: {playerIds?:string[];correctionReason?:string;allowVariableQualificationWaves?:boolean}={}) {
  const fail=(message:string):{valid:false;error:string;corrections?:number;added?:number}=>({valid:false,error:message});
  if(!next||typeof next!=='object'||!Array.isArray(next.rounds))
   return fail('A valid Tournival fixture structure is required.');
@@ -12,12 +12,16 @@ export function validateTournivalStateTransition(current:any,next:any,{
   return fail('Qualification rounds must be between 2 and 6.');
  if(!Number.isInteger(next.numCourts)||next.numCourts<1||next.numCourts>16)
   return fail('Invalid Tournival court count.');
- if(next.rounds.length!==0&&next.rounds.length!==next.numRounds)
+ // Club callers keep the original fixed-round contract. Only a trusted
+ // server-side social-session adapter can opt into variable waves.
+ if(!allowVariableQualificationWaves&&next.rounds.length!==0&&next.rounds.length!==next.numRounds)
   return fail('Draw must contain exactly the configured qualification rounds.');
  const eligible=new Set(playerIds);
+ if(allowVariableQualificationWaves&&next.rounds.length>eligible.size*next.numRounds/4)
+  return fail('Too many qualification waves for the number of fixtures.');
  for(const round of next.rounds) {
   const assigned=new Set<string>();
-  if(!Number.isInteger(round.roundNumber)||round.roundNumber<1||round.roundNumber>next.numRounds)
+  if(!Number.isInteger(round.roundNumber)||round.roundNumber<1||round.roundNumber>(allowVariableQualificationWaves?next.rounds.length:next.numRounds))
    return fail('Invalid qualification round number.');
   if(!Array.isArray(round.courts)||round.courts.length>(next.qualificationGames?Math.floor(eligible.size/4):next.numCourts))
    return fail('Too many fixtures for configured courts.');
