@@ -48,7 +48,7 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
  await page.setViewportSize({width,height:850});
  await page.goto('/e2e/tournivalHostHarness.html?replacement=1&all-rounds=1&replacement-az=1');
  await page.getByRole('button',{name:'Testing & Admin',exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
- await openPeople(page);
+ await page.getByRole('button',{name:'People & Access',exact:true}).click();
  await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
  await expect(panel.getByRole('option',{name:'Replace a player',exact:true})).toHaveCount(1);
