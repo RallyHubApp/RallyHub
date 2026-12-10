@@ -7,7 +7,7 @@ test('real Membership Console approves once and retains correct state on 429',as
  const requests=[];let state='pending', failApproval=true,failRead=false;
  await page.route('**/*',async route=>{
   const u=new URL(route.request().url());if(u.hostname!=='127.0.0.1')return route.abort();
-  if(!u.pathname.startsWith(prefix))return /\/api\//.test(u.pathname)?route.abort():route.continue();
+  if(!u.pathname.startsWith(prefix))return u.pathname.startsWith('/api/')?route.abort():route.continue();
   const key=u.pathname.slice(prefix.length); requests.push(key); let data={success:true};let status=200;
   if(key==='membershipRecord/admin_meta')data={club:{name:'Clare Pickleball'},fieldCatalog:[{key:'full_name',label:'Name'}],paymentStatuses:[],membershipStatuses:[]};
   if(key==='membershipRecord/admin_list')data={rows:[],counts:{}};
