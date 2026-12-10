@@ -2,6 +2,7 @@ import React,{useEffect,useState,useRef} from 'react';
 import {base44} from '@/api/base44Client';
 import PrizeDrum from './PrizeDrum';
 import {prizeRevealDuration,currentPrizeRecord} from '@/lib/tournivalPrizeView';
+import {personDisplayName} from '@/lib/personDisplayName.mjs';
 import {Button} from '@/components/ui/button';
 
 export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onReturn,medalsReady=true,breakAvailable=true}){
@@ -52,7 +53,7 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
      remember(null);throw Error('The active prize changed; review the draw before trying again.');
     }
     op={...op,expectedRevision:latest.revision,excluded:latest.draw.excluded};remember(op);
-    setDrawNames(candidates(latest).map(id=>playerMap[id]||id));
+    setDrawNames([...new Set(candidates(latest).map(id=>personDisplayName(playerMap[id]||'')).filter(Boolean))]);
    }
    const committed=await request(action,op);if(action==='configure')setSaveStatus('saved');
    if(selection){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),prizeRevealDuration(currentPrizeRecord(committed.draw)));}
@@ -96,7 +97,7 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
    {pending&&!busy&&<p role="status" className="text-sm text-muted-foreground">Recover the saved prize before drawing again. You can return to Match Control without losing this recovery.</p>}
    {!breakAvailable&&<p role="status" className="text-sm text-muted-foreground">Wait for the courts to finish before drawing the next prize.</p>}
    <span role="status" className="sr-only">{saveStatus==='saved'?'Eligibility saved successfully':saveStatus==='saving'?'Saving eligibility':''}</span>
-   {revealing?<div role="status" className="space-y-2 text-center"><PrizeDrum spinning names={drawNames} number={winners.length}/><Button size="sm" variant="outline" onClick={()=>{clearTimeout(timer.current);setRevealing(false)}}>Reveal winner now</Button></div>
+   {revealing?<div role="status" className="space-y-2 text-center"><PrizeDrum spinning names={drawNames} number={winners.length} drawKey={current?.operationId||current?.at} duration={prizeRevealDuration(current)}/><Button size="sm" variant="outline" onClick={()=>{clearTimeout(timer.current);setRevealing(false)}}>Reveal winner now</Button></div>
      :winners.length>0&&<div aria-live="polite"><PrizeDrum winner={playerMap[winners.at(-1).playerId]||winners.at(-1).playerId} number={winners.length}/></div>}
    {(winners.length>(revealing?1:0)||absent.length>0)&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Prize Winners <span className="font-normal text-muted-foreground">· Organiser only</span></summary><ol className="mt-2 space-y-1">
     {winners.slice(0,revealing?-1:undefined).map((w,i)=><li key={w.playerId}>Prize {i+1}: {playerMap[w.playerId]||w.playerId}</li>)}</ol>
