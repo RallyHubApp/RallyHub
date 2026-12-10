@@ -828,7 +828,6 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         />
       )}
 
-      {activeTab === 'fixtures' && state && preparedOnly && publication==='registration' && isAdmin && <TournivalDrawEditor state={state} playerMap={playerMap} onSave={async rounds=>{if(state.actualStartedAt||publication!=='registration'||validateDraw(rounds,state.playerIds,state.qualificationGames||4).length)throw Error('Invalid or locked draw');await saveState({...state,rounds,matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:state.numCourts}).matches},{correctionReason:'Host validated preview draw adjustment'});}}/>}
       {activeTab === 'fixtures' && state && publication!=='registration' && <p role="status" className="text-sm font-semibold">Qualification draw published and locked.</p>}
       {activeTab === 'fixtures' && state && (
         <TournivalFixtures
@@ -838,6 +837,17 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           isAdmin={isAdmin}
           seedOrderLocked={seedOrderLocked}
           hideFairness dynamic={!!state.qualificationGames || !!state.matches?.length} numCourts={state.numCourts} matches={state.matches} unavailable={state.unavailablePlayerIds} restUntil={state.restUntil}
+          preCompetition={preparedOnly}
+          afterCourtAllocation={preparedOnly&&isAdmin&&<div className="space-y-2" aria-label="Opening draw tools">
+            <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+              <p className="text-sm text-muted-foreground">Replacement needed? Use Roster Management. For a late arrival, move the whole match in Live Scoring before starting that match.</p>
+              <Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>
+            </section>
+            {publication==='registration'&&<details className="rounded-lg border p-3">
+              <summary className="cursor-pointer font-semibold">Edit player pairings <span className="font-normal text-muted-foreground">· Optional</span></summary>
+              <div className="mt-3"><TournivalDrawEditor state={state} playerMap={playerMap} onSave={async rounds=>{if(state.actualStartedAt||publication!=='registration'||validateDraw(rounds,state.playerIds,state.qualificationGames||4).length)throw Error('Invalid or locked draw');await saveState({...state,rounds,matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:state.numCourts}).matches},{correctionReason:'Host validated preview draw adjustment'});}}/></div>
+            </details>}
+          </div>}
         />
       )}
 

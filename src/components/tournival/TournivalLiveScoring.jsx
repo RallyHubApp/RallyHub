@@ -1,5 +1,6 @@
 import {changeQualificationAvailability,DEFAULT_TOURNIVAL_RECOVERY_MINUTES} from '@/lib/tournivalScheduler';
 import {Trophy,CheckCircle} from 'lucide-react';
+import TournivalCourtGrid from './TournivalCourtGrid';
 import TournivalMatchClock from './TournivalMatchClock';
 import React,{useRef,useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
@@ -151,7 +152,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
-  <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">{Array.from({length:courtLimit},(_,i)=>{
+  <TournivalCourtGrid numCourts={courtLimit}>{Array.from({length:courtLimit},(_,i)=>{
     const court=i+1;
     const match=active.find(m=>m.court===court);
     if(!match){
@@ -185,7 +186,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
       {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||pending.includes(match.id)||!valid}>Save Score &amp; End Match</Button>:<Button className="w-full min-h-12" disabled={busy||pending.includes(match.id)} onClick={()=>onMatchCommand?command(match,'start'):apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
       </div>
     </article>;
-  })}</div>
+  })}</TournivalCourtGrid>
   {queue.length>0&&<section aria-live="polite" className="space-y-2"><h3 className="font-semibold">Upcoming matches · {queue.filter(m=>m.ready).length} ready</h3>
    {upcoming.map(m=><div key={m.id} data-testid="upcoming-match" {...drag(m)} className={m.ready?'rounded-lg border border-green-500 bg-green-500/10 p-3':'rounded-lg border border-amber-500/40 p-3'}>
     <p className="font-semibold text-sm">Round {m.round} · Match {m.order+1}</p>
