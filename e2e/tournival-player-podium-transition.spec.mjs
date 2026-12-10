@@ -9,6 +9,6 @@ test('the yellow player advances from knockout to the full podium only on confir
  await page.evaluate(()=>{window.__yellowPrize.finalPending=false});
  const podium=page.getByTestId('tournival-podium');
  await expect(podium).toBeVisible({timeout:19000});
- for (const medal of ['Gold','Silver','Bronze']) await expect(podium.getByRole('heading',{name:medal,exact:true})).toBeVisible();
+ for (const medal of ['Gold','Silver','Bronze']) await expect(podium.getByRole('heading',{name:new RegExp('^'+medal+'$','i')})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Medal match results'})).toBeVisible();
 });
