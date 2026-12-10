@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, CheckCircle2, Clock3, PlusCircle, Search, ShieldCheck } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import { directoryRetryDelay, unwrapDirectoryResult, useDirectoryRetryCountdown } from '@/lib/directoryReadPolicy';
 import { useAuth } from '@/lib/AuthContext';
 import { directoryClubs, irelandCounties } from '@/data/directorySeed';
 import PublicDirectoryHeader from '@/components/public/PublicDirectoryHeader';
@@ -94,7 +95,9 @@ export default function AddDirectoryClub() {
     return () => window.clearTimeout(timer);
   }, [draftKey,isSuperAdmin,isAuthenticated,clubName,listingType,serviceArea,county,town,primaryVenue,address,venuePostcode,website,facebook,instagram,claimantName,claimantRole,claimantPhone,publishContact,networkUpdatesOptIn,notes]);
 
+  const needsListingSearch=existingSearch.trim().length>=2||clubName.trim().length>=2;
   useEffect(() => {
+    if(!needsListingSearch)return;
     let active = true;
     loadPublicDirectoryState()
       .then(listings => {
@@ -104,7 +107,7 @@ export default function AddDirectoryClub() {
       })
       .catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [needsListingSearch]);
 
   useEffect(() => {
     if (!isAuthenticated || user?.role === 'admin') return;
@@ -149,10 +152,12 @@ export default function AddDirectoryClub() {
     return knownClubs.find(club => (club.listingType || 'club') === listingType && normalise(club.name) === normalise(clubName) && (selectedCategory?.locationMode !== 'county' || normalise(club.county) === normalise(county))) || null;
   }, [listingType, selectedCategory?.locationMode, clubName, county, knownClubs]);
 
+  const [submissionThrottle,setSubmissionThrottle]=useState(null);
+  const submitRetrySeconds=useDirectoryRetryCountdown(submissionThrottle?.cause,submissionThrottle?.at||0);
   const submit = async event => {
     event.preventDefault();
     setError('');
-    if (exactExisting) return;
+    if (exactExisting||submitting||submitRetrySeconds) return;
     if (isSuperAdmin && !claimantEmail.trim() && !claimantPhone.trim()) {
       setError('For Super Admin outreach, enter either an email address or a mobile / WhatsApp number. You do not need both.');
       document.getElementById('claimantEmail')?.focus();
@@ -182,7 +187,7 @@ export default function AddDirectoryClub() {
           publishContact,
           notes,
         });
-        if (res.data?.error) throw new Error(res.data.error);
+        unwrapDirectoryResult(res);
         if (!res.data?.listingSlug) throw new Error('The listing was created but RallyHub did not return the listing address.');
         try { if (draftKey) localStorage.removeItem(draftKey); } catch {}
         navigate(`/directory/${res.data.listingSlug}/edit?created=1&guided=1`);
@@ -210,7 +215,7 @@ export default function AddDirectoryClub() {
         networkUpdatesOptIn,
         notes,
       });
-      if (res.data?.error) throw new Error(res.data.error);
+      unwrapDirectoryResult(res);
       try { if (draftKey) localStorage.removeItem(draftKey); } catch {}
       if (res.data?.status === 'approved' && res.data?.listingSlug) {
         navigate(`/directory/${res.data.listingSlug}/edit?created=1&guided=1`);
@@ -218,7 +223,13 @@ export default function AddDirectoryClub() {
       }
       setRequest(res.data?.request || { status: 'pending', club_name: clubName, county, town });
     } catch (err) {
-      setError(err?.response?.data?.error || (Number(err?.response?.status) === 429 ? 'Directory temporarily busy. Your details are retained. Wait at least one minute, then check whether your listing already exists before submitting again.' : err.message || 'Could not submit this listing for the directory.'));
+      const delay=directoryRetryDelay(err);
+      if(delay){
+        setSubmissionThrottle({cause:err,at:Date.now()});
+        setError('Directory is temporarily busy. Your details are still here. Check whether a listing already exists before trying again.');
+      }else{
+        setError(err?.response?.data?.error||err?.message||'Could not submit the listing.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -412,7 +423,7 @@ export default function AddDirectoryClub() {
 
                 {!isSuperAdmin && <p className="text-xs text-muted-foreground">Your progress is automatically saved on this device while you complete the form.</p>}
                 <p className="text-xs leading-5 text-muted-foreground">See how RallyHub handles your contact and listing details in our <Link to="/legal/privacy" target="_blank" rel="noreferrer" className="font-semibold text-primary underline">Privacy Policy</Link>. The <Link to="/legal/terms" target="_blank" rel="noreferrer" className="font-semibold text-primary underline">Directory Terms</Link> explain how free listings work.</p>
-                <Button type="submit" disabled={submitting || !!exactExisting} className="w-full sm:w-auto">
+                <Button type="submit" disabled={submitting || submitRetrySeconds>0 || !!exactExisting} className="w-full sm:w-auto">
                   {submitting ? (isSuperAdmin ? 'Creating…' : clubListing ? 'Submitting…' : 'Saving…') : (isSuperAdmin ? 'Create unclaimed listing & continue' : clubListing ? 'Submit listing for review' : 'Save & continue')}
                 </Button>
               </form>

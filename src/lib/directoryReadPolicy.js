@@ -8,6 +8,7 @@ const cleanSeconds = value => {
 export function directoryRetryDelay(error) {
   const data = error?.response?.data || error?.directoryData || {};
   const message = String(data.error || data.message || error?.message || '');
+  if (/too many new listing submissions|too many ownership claims/i.test(message)) return 0;
   if (Number(error?.response?.status ?? error?.status) !== 429 && data.code !== 'DIRECTORY_RATE_LIMIT' &&
       !/rate limit|too many requests|entity_list allows|directory data is temporarily busy/i.test(message)) return 0;
   return cleanSeconds(data.retryAfterSeconds) || cleanSeconds(error?.response?.headers?.['retry-after']) ||
@@ -20,10 +21,7 @@ export function directoryErrorText(error, fallback, delay = directoryRetryDelay(
 
 export function unwrapDirectoryResult(response) {
   if (response?.data?.error) {
-    const error = new Error(response.data.error);
-    error.directoryData = response.data;
-    error.status = response.status;
-    throw error;
+    throw Object.assign(new Error(response.data.error), {directoryData:response.data,status:response.status});
   }
   return response?.data || {};
 }

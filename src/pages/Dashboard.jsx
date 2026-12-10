@@ -1,3 +1,4 @@
+import { pendingDirectoryCountKey } from '@/lib/directoryReadPolicy';
 import React from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
@@ -106,14 +107,14 @@ export default function Dashboard() {
   const pendingMembershipDecisionCount = membershipAttention.approvalCount;
 
   const { data: pendingDirectoryApprovalCount = 0 } = useQuery({
-    queryKey: ['pending-directory-approval-count'],
+    queryKey: pendingDirectoryCountKey(currentUser?.id),
     queryFn: async () => {
       const res = await base44.functions.invoke('directoryClaim', { action: 'pending_admin_count' });
       if (res.data?.error) throw new Error(res.data.error);
       return Number(res.data?.pendingCount || 0);
     },
     enabled: currentUser?.role === 'admin',
-    staleTime:5*60_000,
+    retry:false,staleTime:5*60_000,
     refetchInterval:false,refetchOnWindowFocus:false
   });
 
