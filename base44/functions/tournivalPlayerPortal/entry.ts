@@ -97,7 +97,10 @@ Deno.serve(async(req)=>{
   },'-created_date',500):[];
   const displayNames=Object.fromEntries((roster||[]).filter((p:any)=>rosterIds.includes(p.id))
     .map((p:any)=>[p.id,clean(p.full_name,120)]));
-  return Response.json({...receipt,displayNames,...playerSport(state,stage,registration.player_id),revision:state?.revision||0});
+  const sport=playerSport(state,stage,registration.player_id);
+  // Only spin names the player view is already authorised to display.
+  sport.spotPrizeCandidateIds=sport.spotPrizeCandidateIds.filter((id:string)=>typeof displayNames[id]==='string'&&!!displayNames[id].trim());
+  return Response.json({...receipt,displayNames,...sport,revision:state?.revision||0});
  }catch(error){console.error('Tournival player portal error',(error as any)?.message||error);
   return Response.json({error:'Unable to retrieve personal tournament information'},{status:500});}
 });

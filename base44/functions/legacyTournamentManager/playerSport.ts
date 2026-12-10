@@ -1,4 +1,4 @@
-import {publicPrizePresentation} from '../tournivalPlayerPortal/prizePresentation.ts';
+import {publicPrizePresentation} from './prizePresentation.ts';
 
 // Read-only public sporting projection. Never return seed or rating metadata.
 export function playerSport(state:any,stage:string,pid:string){

@@ -1,4 +1,4 @@
-import {PRIZE_REVEAL_MS,currentPrizeRecord} from '../tournivalPlayerPortal/prizePresentation.ts';
+import {PRIZE_REVEAL_MS,currentPrizeRecord} from './prizePresentation.ts';
 
 export function prizePool(state:any){
  const bracket=state?.knockoutState?.bracket||[];

@@ -285,7 +285,10 @@ Deno.serve(async (req) => {
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
         const configuredPlayerStage=state.playerPublicationStage||'registration';
         const stage=effectivePlayerStage(configuredPlayerStage,state);
-        return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:!!row.checkedIn},displayNames:playerMap,stage,...playerSport(state,stage,pid)}});
+        const sport=playerSport(state,stage,pid);
+        // Match the live player link: the drum gets only names already visible on this link.
+        sport.spotPrizeCandidateIds=sport.spotPrizeCandidateIds.filter((id:string)=>typeof playerMap[id]==='string'&&!!playerMap[id].trim());
+        return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:!!row.checkedIn},displayNames:playerMap,stage,...sport}});
       }
       if(action==='rehearsal_host_save'){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
