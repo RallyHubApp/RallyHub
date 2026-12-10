@@ -47,7 +47,7 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.setViewportSize({width,height:850});
  await page.goto('/e2e/tournivalHostHarness.html?replacement=1&all-rounds=1&replacement-az=1');
- await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ await page.getByRole('button',{name:'Testing & Admin',exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await openPeople(page);
  await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
@@ -91,7 +91,7 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
  }
  expect(saved.state.seedOrder).toEqual(original.seedOrder);
  expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a&&!['tournival_registrations','rehearsal_load','rehearsal_roster_candidates','rehearsal_roster_replace'].includes(a)))).toEqual([]);
- await page.reload();await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ await page.reload();await page.getByRole('button',{name:'Testing & Admin',exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await expect(page.getByLabel('Open rehearsal player preview').locator('option[value=new]')).toHaveText('Brian Example');
  await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.locator('article').filter({hasText:'Brian Example'}).first()).toBeVisible();
