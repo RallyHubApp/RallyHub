@@ -3,6 +3,7 @@ import {operationalRequest} from '@/lib/tournivalOperationalAdapter.mjs';
 import {nextPlayerStage} from '@/lib/tournivalPlayerProgress';
 import TournivalKnockoutDraft from './TournivalKnockoutDraft';
 import {buildKnockoutState,knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
+import {tournivalHostNames} from '@/lib/tournivalHostNames.mjs';
 import TournivalDrawEditor from './TournivalDrawEditor';
 import {validateDraw} from '@/lib/tournivalDrawEditor';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
@@ -344,6 +345,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   </div>;
 }
 function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress,onRehearsalReplace }) {
+  const [savedReplacementNames,setSavedReplacementNames]=useState({});
   const [localState,setLocalState]=useState(()=>rehearsal?resumeState||null:null);
   React.useEffect(()=>{if(rehearsal&&resumeState)setLocalState(old=>(resumeState.revision||0)>(old?.revision||0)?resumeState:old)},[rehearsal,resumeState]);
   const [outgoing,setOutgoing]=useState('');
@@ -395,10 +397,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     setActiveTab(current=>current==='spotprize'?current:defaultSportTab);
   }, [defaultSportTab]);
 
-  const playerMap = Object.fromEntries([...players.map(p => [p.id, personDisplayName(p.full_name) || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,personDisplayName(r.name)])]);
+  const playerMap = tournivalHostNames({state,players,directory:allPlayers||[],
+    official:rehearsal?[]:(tournament.tournivalDisplayPlayers||[]),
+    recent:Object.values(savedReplacementNames[tournament.id]||{}),rehearsalRoster});
 
   const savingRef=useRef(false);
-  const saveState = async (newState, {correctionReason=''} = {}) => {
+  const saveState = async (newState, {correctionReason='',replacementPlayer} = {}) => {
     const currentPlayerStage=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
     const nextStage=nextPlayerStage(currentPlayerStage,state,newState);
     if(duprDisabled)newState={...newState,duprEnabled:false};
@@ -424,6 +428,10 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       correctionReason, tournival_state: JSON.stringify(newState), status: tournamentStatus,
     });
     if (response?.data?.error) throw new Error(response.data.error);
+    if(replacementPlayer?.id&&replacementPlayer?.full_name&&newState.playerIds?.includes(replacementPlayer.id)){
+      const {id,full_name}=replacementPlayer;
+      setSavedReplacementNames(previous=>({...previous,[tournament.id]:{...previous[tournament.id],[id]:{id,full_name}}}));
+    }
     if(nextStage){
       void base44.functions.invoke('legacyTournamentManager',{action:'set_tournival_player_publishing',tournamentId:tournament.id,stage:nextStage,stageOnly:true,confirmPublication:true}).then(async publication=>{
         if(!publication?.data?.success)throw Error('Player link update failed');

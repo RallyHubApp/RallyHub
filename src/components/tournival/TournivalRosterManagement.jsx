@@ -19,7 +19,7 @@ export default function TournivalRosterManagement({tournament,state,players,allP
  else {if(state.knockoutState)throw Error('Qualification roster changes are closed after knockout begins.');
  if(!roster.includes(id))throw Error('Select a roster player.');
  if(mode==='reinstate'&&(state.withdrawnPlayerIds||[]).includes(id))throw Error('A permanently replaced player cannot be reinstated automatically.');
- if(['replace','reserve','temporary'].includes(mode)){await onSaveState(replaceQualificationPlayer(state,id,incoming,{games:mode==='temporary'?1:Infinity,reason:mode}),{correctionReason:'Roster substitution: '+mode});setMessage('Roster change saved.');return;}
+ if(['replace','reserve','temporary'].includes(mode)){await onSaveState(replaceQualificationPlayer(state,id,incoming,{games:mode==='temporary'?1:Infinity,reason:mode}),{correctionReason:'Roster substitution: '+mode,replacementPlayer:eligible.find(p=>p.id===incoming)});setMessage('Roster change saved.');return;}
  await onSaveState(changeQualificationAvailability(state,id,mode),{correctionReason:'Roster: '+mode+' '+id});}
  setMessage('Roster change saved.');}catch(e){setMessage(e.message);}finally{setBusy(false);}};
  const actionOptions = tournament.rehearsalEventId

@@ -96,7 +96,7 @@ export default function TournamentDetail() {
       if(String(row?.format||'').toLowerCase()==='tournival'){
         const response=await base44.functions.invoke('legacyTournamentManager',{action:'get_state',tournamentId});
         if(!response?.data?.success||!response.data.tournament)throw Error(response?.data?.error||'Unable to load confirmed sporting state');
-        return response.data.tournament;
+        return {...response.data.tournament,tournivalDisplayPlayers:Array.isArray(response.data.players)?response.data.players:[]};
       }
       return row;
     },
