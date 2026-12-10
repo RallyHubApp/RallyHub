@@ -679,7 +679,8 @@ Deno.serve(async (req) => {
 
     if (action === 'pending_admin_count' || action === 'pending_admin_queue') {
       if (!authorisedDirectorySuperAdmin(user)) return Response.json({ error: 'Directory super-admin access required' }, { status: 403 });
-      const pending=await pendingDirectoryApprovals(base44.asServiceRole.entities, action === 'pending_admin_queue');
+      const {DirectoryClaim,DirectoryListingRequest,DirectoryClaimInvitation}=base44.asServiceRole.entities;
+      const pending=await pendingDirectoryApprovals({DirectoryClaim,DirectoryListingRequest,DirectoryClaimInvitation}, action === 'pending_admin_queue');
       const pendingClaims=pending.claims.length,pendingListingRequests=pending.listingRequests.length;
       const counts={pendingCount:pendingClaims+pendingListingRequests,pendingClaims,pendingListingRequests};
       return Response.json(action === 'pending_admin_queue' ? {success:true,...pending,...counts} : counts);
