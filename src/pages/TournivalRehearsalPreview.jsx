@@ -16,11 +16,38 @@ function RehearsalPlayerSelector({id}){
 }
 function RehearsalSpectator(){
  const {id,view,playerId}=useParams(),[data,setData]=useState(null),[error,setError]=useState('');
- useEffect(()=>{let alive=true,timer,delay=12000,busy=false;async function load(){if(!alive||busy)return;busy=true;try{if(scoring.current){delay=12000;return;}
- const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:id,view,playerId});
- if(!r.data?.preview)throw Error(r.data?.error||'Rehearsal unavailable');
- if(alive){setData(old=>old?.state?.revision>r.data.preview?.state?.revision?old:r.data.preview);delay=12000;if(!pending.current)setStep(r.data.preview.replayStep??null);setError('');}
- }catch(e){if(alive){setError('Connection temporarily interrupted — retrying');delay=Math.min(60000,Math.max(15000,delay*2));}}finally{busy=false;if(alive)timer=setTimeout(load,delay+Math.floor(Math.random()*3000));}}const wake=()=>{if(!document.hidden&&!busy){clearTimeout(timer);load();}};document.addEventListener("visibilitychange",wake);load();return()=>{alive=false;clearTimeout(timer);document.removeEventListener("visibilitychange",wake)}},[id,view,playerId]);
+ useEffect(()=>{
+  let alive=true,timer,delay=12000,prizeLive=false,busy=false;
+  async function load(){
+   if(!alive||busy)return;
+   busy=true;
+   try{
+    if(scoring.current){delay=12000;return;}
+    const r=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_preview',tournamentId:id,view,playerId});
+    const preview=r.data?.preview;
+    if(!preview)throw Error(r.data?.error||'Rehearsal unavailable');
+    if(alive){
+     setData(old=>old?.state?.revision>preview.state?.revision?old:preview);
+     // Only the visible player screen speeds up while the host is drawing.
+     // Idle rehearsals, hall previews and retry backoff keep the existing cadence.
+     prizeLive=view==='player'&&preview.spotPrizeLive===true;
+     delay=prizeLive?2500:12000;
+     if(!pending.current)setStep(preview.replayStep??null);
+     setError('');
+    }
+   }catch(e){
+    if(alive){setError('Connection temporarily interrupted — retrying');delay=Math.min(60000,Math.max(15000,delay*2));}
+   }finally{
+    busy=false;
+    const visibleDelay=delay+Math.floor(Math.random()*(prizeLive&&delay===2500?750:3000));
+    if(alive)timer=setTimeout(load,document.hidden?Math.max(60000,visibleDelay):visibleDelay);
+   }
+  }
+  const wake=()=>{if(!document.hidden&&!busy){clearTimeout(timer);load();}};
+  document.addEventListener('visibilitychange',wake);
+  load();
+  return()=>{alive=false;clearTimeout(timer);document.removeEventListener('visibilitychange',wake)};
+ },[id,view,playerId]);
  const scoring=useRef(false);
  const [scoreBusy,setScoreBusy]=useState(false);
  const acceptance=new URLSearchParams(location.search).get('acceptance')==='1';
