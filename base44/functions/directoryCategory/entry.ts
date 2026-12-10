@@ -28,16 +28,12 @@ async function rowsOrDefaults(base44:any){
 }
 
 let publicCache: { expiresAt: number, categories: any[] } | null = null;
-let publicFlight: Promise<any[]> | null = null;
 async function activePublicCategories(base44:any) {
   if(publicCache&&publicCache.expiresAt>Date.now())return publicCache.categories;
-  if(publicFlight)return publicFlight;
-  publicFlight=rowsOrDefaults(base44).then(({categories})=>{
-    const active=categories.filter((row:any)=>row.active);
-    publicCache={expiresAt:Date.now()+30_000,categories:active};
-    return active;
-  }).finally(()=>{publicFlight=null;});
-  return publicFlight;
+  const {categories}=await rowsOrDefaults(base44);
+  const active=categories.filter((row:any)=>row.active);
+  publicCache={expiresAt:Date.now()+30_000,categories:active};
+  return active;
 }
 
 Deno.serve(async(req)=>{

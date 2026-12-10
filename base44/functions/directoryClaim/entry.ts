@@ -1319,8 +1319,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'new_status') {
-      const requests = await base44.asServiceRole.entities.DirectoryListingRequest.filter({ claimant_user_id: user.id });
-      const latest = [...requests].sort((a, b) => String(b.created_date || '').localeCompare(String(a.created_date || '')))[0] || null;
+      const requests = await base44.asServiceRole.entities.DirectoryListingRequest.filter({ claimant_user_id: user.id }, '-created_date', 1);
+      const latest = requests?.[0] || null;
       const publicRequest = publicListingRequest(latest);
       if (latest?.status === 'approved' && latest?.approved_listing_slug) {
         const stillPublished = await resolveListing(base44, latest.approved_listing_slug);
@@ -1838,6 +1838,16 @@ Deno.serve(async (req) => {
         .filter((row:any)=>row.slug)
         .sort((a:any,b:any)=>String(a.name).localeCompare(String(b.name),'en',{sensitivity:'base'}));
       return Response.json({success:true,candidates,count:candidates.length});
+    }
+
+    if (action === 'admin_coach_review') {
+      if (!authorisedDirectorySuperAdmin(user)) return Response.json({ error: 'Directory super-admin access required' }, { status: 403 });
+      const slug=String(body.listingSlug||'').trim();
+      const scope={status:'active',listing_type:'coach',...(slug?{slug}:{})};
+      const listingRecords=await base44.asServiceRole.entities.DirectoryListingRecord.filter(scope,'-published_at',slug?1:200);
+      const slugs=(listingRecords||[]).map(row=>row.slug).filter(Boolean);
+      const listingProfiles=!slug&&slugs.length?await base44.asServiceRole.entities.DirectoryListingProfile.filter({listing_slug:{$in:slugs},status:'active'},'-updated_at',300):[];
+      return Response.json({success:true,listingRecords:listingRecords||[],listingProfiles:listingProfiles||[]});
     }
 
     if (action === 'list_admin') {

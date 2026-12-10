@@ -8,8 +8,8 @@ const parse = text => { try { return JSON.parse(text || '{}'); } catch { return 
 export default function CoachesReview() {
  const [selected,setSelected]=useState(new Set()),[preview,setPreview]=useState(-1),[confirm,setConfirm]=useState(null),[busy,setBusy]=useState(false),[report,setReport]=useState([]);
  const allRef=useRef(null);
- const query=useQuery({queryKey:['coach-review'],queryFn:async()=>{
- const response=await base44.functions.invoke('directoryClaim',{action:'list_admin'});
+ const query=useQuery({queryKey:['coach-review'],retry:false,staleTime:60_000,refetchOnWindowFocus:false,queryFn:async()=>{
+ const response=await base44.functions.invoke('directoryClaim',{action:'admin_coach_review'});
  if(response.data?.success!==true)throw Error(response.data?.error||'Directory administration unavailable');
  const rows=(response.data.listingRecords||[]).filter(r=>r.listing_type==='coach'&&r.status==='active');
  const profiles=response.data.listingProfiles||[];
@@ -17,7 +17,7 @@ export default function CoachesReview() {
  }});
  const rows=query.data||[],eligible=rows.filter(r=>r.visibility==='preview_only');
  const previewSlug=rows[preview]?.slug;
- const previewQuery=useQuery({queryKey:['coach-stored-preview',previewSlug],enabled:!!previewSlug,staleTime:0,queryFn:async()=>{const response=await base44.functions.invoke('directoryListingProfile',{action:'private_get',listingSlug:previewSlug});if(!response.data?.success)throw Error(response.data?.error||'Could not load stored coach profile');return {...response.data.base,...response.data.profile,slug:previewSlug};}});
+ const previewQuery=useQuery({queryKey:['coach-stored-preview',previewSlug],enabled:!!previewSlug,staleTime:30_000,retry:false,refetchOnWindowFocus:false,queryFn:async()=>{const response=await base44.functions.invoke('directoryListingProfile',{action:'private_get',listingSlug:previewSlug});if(!response.data?.success)throw Error(response.data?.error||'Could not load stored coach profile');return {...response.data.base,...response.data.profile,slug:previewSlug};}});
  useEffect(()=>{if(allRef.current)allRef.current.indeterminate=selected.size>0&&selected.size<eligible.length;},[selected.size,eligible.length]);
  const toggle=id=>setSelected(old=>{const next=new Set(old);next.has(id)?next.delete(id):next.add(id);return next;});
  const publish=async()=>{
@@ -25,14 +25,14 @@ export default function CoachesReview() {
  setBusy(true);const results=[];
  for(const row of confirm){
  try{
- const review=await base44.functions.invoke('directoryClaim',{action:'list_admin'});
+ const review=await base44.functions.invoke('directoryClaim',{action:'admin_coach_review',listingSlug:row.slug});
  if(review.data?.success!==true)throw Error(review.data?.error||'Could not recheck Directory listing');
  const fresh=(review.data.listingRecords||[]).find(item=>item.id===row.id);
  if(!fresh)throw Error('Listing no longer available');
  if(fresh.visibility!=='preview_only'||fresh.listing_type!=='coach')throw Error('Listing changed. Refresh and review again.');
  const res=await base44.functions.invoke('directoryClaim',{action:'set_visibility',listingSlug:row.slug,visibility:'public'});
  if(res.data?.success!==true)throw Error(res.data?.error||'Publication was not confirmed.');
- const verified=await base44.functions.invoke('directoryClaim',{action:'list_admin'});
+ const verified=await base44.functions.invoke('directoryClaim',{action:'admin_coach_review',listingSlug:row.slug});
  if(verified.data?.success!==true)throw Error(verified.data?.error||'Could not verify Directory listing visibility');
  const check=(verified.data.listingRecords||[]).find(item=>item.id===row.id);
  if(!check)throw Error('Listing verification failed');

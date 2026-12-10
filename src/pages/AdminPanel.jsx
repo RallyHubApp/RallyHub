@@ -254,7 +254,7 @@ export default function AdminPanel() {
       if (res.data?.error) throw new Error(res.data.error);
       return res.data?.rows || [];
     },
-    enabled: canAccessAdmin && ['linking','membership'].includes(activeAdminTab) && !!user?.active_tenant_id && !!user?.active_club_id,
+    enabled: canAccessAdmin && !requestedDirectoryWorkspace && ['linking','membership'].includes(activeAdminTab) && !!user?.active_tenant_id && !!user?.active_club_id,
     staleTime:5*60_000, refetchOnWindowFocus:false, retry:false
   });
 
@@ -275,14 +275,14 @@ export default function AdminPanel() {
       if (res.data?.error) throw new Error(res.data.error);
       return res.data?.users || [];
     },
-    enabled: canAccessAdmin && ['users','linking','preview','invitations'].includes(activeAdminTab),
+    enabled: canAccessAdmin && !requestedDirectoryWorkspace && ['users','linking','preview','invitations'].includes(activeAdminTab),
     staleTime: 5*60_000, refetchOnWindowFocus:false, retry:false
   });
 
   const { data: allClubUserAccesses = [] } = useQuery({
     queryKey: ['all-club-user-accesses'],
     queryFn: () => base44.entities.ClubUserAccess.list('-approved_at', 500),
-    enabled: canAccessAdmin && ['users','linking','preview','invitations'].includes(activeAdminTab),
+    enabled: canAccessAdmin && !requestedDirectoryWorkspace && ['users','linking','preview','invitations'].includes(activeAdminTab),
     staleTime: 5*60_000, refetchOnWindowFocus:false, retry:false
   });
 
