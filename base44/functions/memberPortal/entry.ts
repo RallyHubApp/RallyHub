@@ -604,7 +604,14 @@ Deno.serve(async (req) => {
     const action = String(body.action || 'self');
 
     if (action === 'header_profile') {
-      await requireRallyHubClubAccess(base44, user);
+      try {
+        await requireRallyHubClubAccess(base44, user);
+      } catch (error) {
+        if ((error as {status?:number})?.status === 403) {
+          return Response.json({ error:'Approved RallyHub Club access required' }, { status:403 });
+        }
+        throw error;
+      }
       const headerProfile=await buildPortalHeaderPhoto((entity,filters)=>firstBy(base44,entity,filters),user);
       return Response.json({ success: true, headerProfile });
     }
