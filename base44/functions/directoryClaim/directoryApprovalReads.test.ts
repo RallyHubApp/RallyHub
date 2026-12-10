@@ -21,7 +21,7 @@ Deno.test('pending claims retain relevant original invitation evidence without r
   const requests={filter:async()=>[]};
   const invites={filter:async(q:any)=>{inviteReads++;equal(q,{listing_slug:{$in:['listing-a']}});return [{listing_slug:'listing-a',status:'used'}]}};
   const rows=await pendingDirectoryApprovals({DirectoryClaim:claims,DirectoryListingRequest:requests,DirectoryClaimInvitation:invites},true);
-  equal(rows.invitations,[{listing_slug:'listing-a',status:'used'}]);
+  equal(("invitations" in rows?rows.invitations:null),[{listing_slug:'listing-a',status:'used'}]);
   equal(inviteReads,1);
   await pendingDirectoryApprovals({DirectoryClaim:claims,DirectoryListingRequest:requests,DirectoryClaimInvitation:invites});
   equal(inviteReads,1);

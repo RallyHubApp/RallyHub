@@ -15,7 +15,7 @@ const request={id:'synthetic-listing-request',status:'pending',club_name:'Synthe
 let queueReads=0;
 base44.functions.invoke=async(name,body)=>{
   replies.push([name,body?.action||null]);
-  if(name==='directoryAdminAccess')return {data:{success:true,allowed:true,canAccess:true,canManageDirectory:true,canAccessDirectoryAdmin:true}};
+  if(name==='directoryAdminAccess')return {data:{authorised:true}};
   if(name==='directoryClaim'&&body?.action==='pending_admin_queue'){
     queueReads++;
     if(mode.has('busy')&&queueReads===1)return {status:429,data:{error:'Directory data is temporarily busy.',code:'DIRECTORY_RATE_LIMIT',retryAfterSeconds:2}};
