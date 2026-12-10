@@ -13,7 +13,7 @@ export function proposeFourQuarterFinals(qualifiers,seeds){
   .sort((a,b)=>(rating(b.player1)+rating(b.player2))-(rating(a.player1)+rating(a.player2))
     ||Math.min(position.get(a.player1.id),position.get(a.player2.id))-Math.min(position.get(b.player1.id),position.get(b.player2.id)))
   .map((p,i)=>({...p,seed:i+1}));
- const pairs=knockoutDraftErrors(matches,qualifiers,seeds).length?safeKnockoutFallback(qualifiers,seeds):matches;
+ const pairs=seeds.length===24||knockoutDraftErrors(matches,qualifiers,seeds).length?safeKnockoutFallback(qualifiers,seeds):matches;
  return {pairs,placement:buildKnockoutState(pairs).bracket.map(m=>[m.pair1.seed,m.pair2.seed]),locks:[]};
 }
 

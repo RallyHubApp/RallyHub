@@ -28,8 +28,7 @@ for(const width of [390,1280])test('Thursday host, draw to medals at '+width,asy
  }
  await page.getByRole('button',{name:'Review standings & knockout',exact:true}).click();
  await page.getByRole('button',{name:'Preview knockout draw',exact:true}).click();
- await page.getByRole('button',{name:'Generate recommended preview',exact:true}).click();
- await expect(page.getByRole('heading',{name:/Quarter-final [1-4]/})).toHaveCount(4);
+ await expect(page.getByTestId('tournival-whole-court-4')).toBeVisible();
  await page.getByRole('button',{name:'Confirm and lock knockout draw',exact:true}).click();
  await expect(page.getByTestId('stage-evidence')).toHaveText('knockout');
  for(let i=0;i<8;i++){

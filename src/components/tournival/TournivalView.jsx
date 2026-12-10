@@ -541,7 +541,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(review.errors.length){toast.error(review.errors.join("; "));return;}
     const resolved=resolveQualificationTies(review,preferences);
     const qualified=resolved.ranked.slice(0,review.limit);
-    const seeds=effectiveSeedOrder(state);
+    const seeds=effectiveSeedOrder(state).filter(id=>!(state.withdrawnPlayerIds||[]).includes(id));
     if(canPreviewKnockout&&qualified.length===16){
       const stamp=qualificationStamp();
       setKnockoutDraft(previous=>previous?.qualificationStamp===stamp&&JSON.stringify(previous.overrides)===JSON.stringify(resolved.overrides)

@@ -13,6 +13,8 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
  const ordered=quarterFinalSlots(current),slots=Object.fromEntries(ordered.map(slot=>[slot.id,slot.participant_id]));
  const names=Object.fromEntries(qualifiers.map(p=>[p.id,p.name]));
  const seedOf=id=>seeds.indexOf(id)+1;
+ const labels=Object.fromEntries(qualifiers.map(p=>[p.id,p.name+' · #'+seedOf(p.id)]));
+ const topTwoSameHalf=[current.placement.slice(0,2).flat(),current.placement.slice(2).flat()].some(half=>half.includes(1)&&half.includes(2));
  const errors=knockoutDraftErrors(current.pairs,qualifiers,seeds);
  const setDraft=next=>onDraftChange?onDraftChange(next):setLocal(next);
  const update=next=>{setSelected(null);setError('');if(next!==current)setDraft({...draft,current:next,history:[...draft.history,current]});};
@@ -35,7 +37,7 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
    <Button variant="outline" type="button" disabled={busy} onClick={onCancel}><ArrowLeft className="w-4 h-4 mr-2"/>Back to standings without saving</Button></div>
   <p className="text-sm">The 16 qualifiers stay fixed. This is the proposed draw from original seeds and qualification standings. It doesn’t change any player links until you lock it.</p>
   <KotcCourtLayoutEditor session={{}} editorId="quarter-finals" ordered={ordered} draft={slots} selected={selected}
-    bench={[]} names={names} courts={[1,2,3,4]} moveWholeCourt={(a,b)=>update(moveQuarterFinalCourt(current,a,b))}
+    bench={[]} names={labels} courts={[1,2,3,4]} moveWholeCourt={(a,b)=>update(moveQuarterFinalCourt(current,a,b))}
     clickCourt={clickCourt} lockFor={ids=>current.locks.includes(findPair(ids)?.seed)}
     pairKey={pairKey} pairBusyKey="" togglePair={ids=>update(toggleQuarterFinalPair(current,findPair(ids)?.seed))}
     saving={busy} testPrefix="tournival" showCrown={false}
@@ -44,6 +46,7 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
   <p className="text-sm">Tap either player in a locked pair, then another team, to swap those two whole pairs. The lock moves with its players.</p>
   <div className="rounded-lg border p-2 text-sm" aria-label="Semi-final paths">
     <p><b>Semi-final 1:</b> winners of Courts 1 and 2</p><p><b>Semi-final 2:</b> winners of Courts 3 and 4</p>
+    {topTwoSameHalf&&<p className="font-semibold text-amber-700 dark:text-amber-300">Pairs 1 and 2 are in the same half and could meet before the final.</p>}
   </div>
   <p role="status" className={errors.length?'text-amber-700':'text-green-700'}>{errors.length?errors.join(' '):'Valid draw: all 16 qualifiers assigned once.'}</p>
   {error&&<p role="alert">{error}</p>}
