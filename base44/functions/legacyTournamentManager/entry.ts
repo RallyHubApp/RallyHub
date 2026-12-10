@@ -286,7 +286,7 @@ Deno.serve(async (req) => {
         const configuredPlayerStage=state.playerPublicationStage||'registration';
         const stage=effectivePlayerStage(configuredPlayerStage,state);
         const sport=playerSport(state,stage,pid);
-        // Rehearsal, like the live player link, only spins names already visible on that link.
+        // Match the live player link: the drum gets only names already visible on this link.
         sport.spotPrizeCandidateIds=sport.spotPrizeCandidateIds.filter((id:string)=>typeof playerMap[id]==='string'&&!!playerMap[id].trim());
         return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:!!row.checkedIn},displayNames:playerMap,stage,...sport}});
       }
