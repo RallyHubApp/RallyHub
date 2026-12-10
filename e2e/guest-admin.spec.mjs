@@ -27,7 +27,10 @@ async function stub(page,{limit=false}={}){
  page.on('dialog',d=>d.accept());
  return {calls,blocked,analytics};
 }
-for(const mode of ['session','crm'])for(const limit of [false,true])test(mode+' admin '+(limit?'429':'successful approval'),async({page})=>{
+for(const {mode,limit,openHistory=false} of [
+ {mode:'session',limit:false,openHistory:true},{mode:'session',limit:false},{mode:'session',limit:true},
+ {mode:'crm',limit:false},{mode:'crm',limit:true},
+])test(mode+' admin '+(limit?'429':openHistory?'successful approval with History open':'successful approval'),async({page})=>{
  const {calls,blocked,analytics}=await stub(page,{limit});await page.goto(route+'?app_id=fixture-only&mode='+mode);
  const button=page.getByRole('button',{name:/^Approve (?:&|and) send private link/});
  if(mode==='crm')await page.getByLabel('Date to offer').fill(sample.nextDate);
@@ -35,7 +38,7 @@ for(const mode of ['session','crm'])for(const limit of [false,true])test(mode+' 
  if(mode==='crm')await expect.poll(()=>calls.filter(v=>v.endsWith(':admin_lifecycle')).length).toBe(1);
  const cold=tally(calls); expect(cold).toEqual({'guestAccessJourney:admin_list':1,'guestSessionBooking:admin_templates':1,...(mode==='crm'?{'guestAccessJourney:admin_lifecycle':1}:{})});
  let history={};
- if(mode==='session'&&!limit){
+ if(openHistory){
   const before=calls.length;await page.getByRole('button',{name:'Load session bookings, attendance & history'}).click();await expect.poll(()=>calls.length).toBe(before+1);history=tally(calls.slice(before));expect(history).toEqual({'guestSessionBooking:admin_list':1});
  }
  const before=calls.length;
@@ -48,7 +51,7 @@ for(const mode of ['session','crm'])for(const limit of [false,true])test(mode+' 
  await expect(page.getByText(limit?/rate limit/i:mode==='session'?/Approved — confirmation email sent/:/Approval saved and invitation email sent/).first()).toBeVisible();
  await page.waitForTimeout(600);
  const post=tally(calls.slice(before));
- console.log(JSON.stringify({mode,limit,cold,history,post,blocked,mockedAnalytics:analytics.length}));
+ console.log(JSON.stringify({mode,limit,openHistory,cold,history,post,blocked,mockedAnalytics:analytics.length}));
  expect(blocked).toEqual([]);
- expect(post).toEqual({'guestAccessJourney:admin_approve':1,...(limit?{}:mode==='crm'?{'guestAccessJourney:admin_lifecycle':1,'guestAccessJourney:admin_list':2}:{'guestAccessJourney:admin_list':1,'guestSessionBooking:admin_list':1})});
+ expect(post).toEqual({'guestAccessJourney:admin_approve':1,...(limit?{}:mode==='crm'?{'guestAccessJourney:admin_lifecycle':1,'guestAccessJourney:admin_list':1}:{'guestAccessJourney:admin_list':1,...(openHistory?{'guestSessionBooking:admin_list':1}:{})})});
 });

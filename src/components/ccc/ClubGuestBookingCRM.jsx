@@ -42,7 +42,12 @@ export default function ClubGuestBookingCRM({tenantId,clubId}){
    const res=await base44.functions.invoke('guestAccessJourney',{action,requestId:active.id,...payload});
    if(res.data?.error)throw Error(res.data.error);
    if(!res.data?.success)throw Error('The booking service did not confirm the action');
-   if(refresh){await qc.invalidateQueries({queryKey});await qc.invalidateQueries({queryKey:['ccc-guest-lifecycle',tenantId,clubId]});await refetch()}
+   // Invalidation already refreshes the mounted list. Do not fetch it again
+   // after the invalidation completes. Keep the current lifecycle up to date.
+   if(refresh)await Promise.all([
+    qc.invalidateQueries({queryKey,exact:true}),
+    qc.invalidateQueries({queryKey:['ccc-guest-lifecycle',tenantId,clubId]}),
+   ]);
    const message=action==='admin_approve'?(res.data.emailSent?'Approval saved and invitation email sent.':'Approval saved, but email sending was not confirmed. Use Resend email.'):action==='admin_private_link'&&payload.sendEmail?(res.data.emailSent?'Invitation email sent.':'Email delivery not confirmed. Check the communications log before retrying.'):successMessage;
    setFeedback({kind:res.data.emailSent===false&&payload.sendEmail!==false?'warning':'success',message});
    if(action==='admin_edit_request')setEditing(false);
