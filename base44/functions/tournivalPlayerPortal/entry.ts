@@ -60,7 +60,8 @@ Deno.serve(async(req)=>{
   const raw=sessions?.[0]?.state_json||event.tournival_state;
   let state:any=null;
   try{state=raw?await decodeSportState(raw):null}catch{}
-  if(!['Draft','Registration Open','Cancelled'].includes(event.status))stage=effectivePlayerStage(stage,state);
+  const eventCanProgress=!['Draft','Registration Open','Cancelled'].includes(event.status);
+  if(eventCanProgress)stage=effectivePlayerStage(stage,state);
   stageIndex=stages.indexOf(stage);
   const version=await digest(JSON.stringify([stage,event.updated_date,event.status,registration.updated_date,registration.registration_status,registration.payment_status,registration.checked_in_at,state?.revision||0]));
   if(body.clientVersion===version)return Response.json({success:true,unchanged:true,version});

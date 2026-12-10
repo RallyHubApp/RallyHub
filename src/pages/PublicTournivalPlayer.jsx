@@ -2,6 +2,7 @@ import {PrizeNotice} from '@/components/tournival/PrizeDrum';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import {LivePrizeScreen} from '@/components/tournival/PrizeDrum';
 import PlayerSport from '@/components/tournival/PlayerSport';
+import {withConfirmedPlayerPodium} from '@/lib/tournivalPlayerPodium';
 import React,{useEffect,useState,useRef} from 'react';
 import {useParams} from 'react-router-dom';
 import {Button} from '@/components/ui/button';
@@ -20,14 +21,14 @@ function MyTournival({token}){
  return <>{valid?<><div className="p-2 text-center"><Button variant="outline" onClick={()=>{sessionStorage.removeItem('my-tournival:'+token);setSelected('')}}>Change player</Button></div><PublicTournivalPlayer key={selected} sharedPlayerId={selected}/></>:<main className="max-w-md mx-auto p-6 space-y-4"><h1 className="text-2xl font-bold">My Tournival</h1><p>{roster?.name||'Select your name to access live tournament information.'}</p>{error&&<p role="alert">{error}</p>}{roster&&<select aria-label="Select your name" className="w-full border rounded-lg p-3" value="" onChange={e=>{sessionStorage.setItem('my-tournival:'+token,e.target.value);setSelected(e.target.value)}}><option value="">Select your name</option>{[...roster.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>}</main>}</>;
 }
 function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,sharedPlayerId=null}){
- const {token}=useParams(),[data,setData]=useState(previewData),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
+ const {token}=useParams(),[data,setData]=useState(()=>withConfirmedPlayerPodium(previewData)),[error,setError]=useState(''),[loading,setLoading]=useState(!previewData);
  const version=useRef(null),lastRequest=useRef(0),inFlight=useRef(false),recentPresentation=useRef(0),lastPlayerStage=useRef(null);
  const [refreshCounter,setRefreshCounter]=useState(0);
  const [activeTab,setActiveTab]=useState('registration');
  const lastStage=useRef(null);
  useEffect(()=>{const stage=data?.stage;if(stage&&stage!==lastStage.current){lastStage.current=stage;setActiveTab(stage);}},[data?.stage]);
  useEffect(()=>{
-  if(previewData&&!previewRegistrationId){setData(previewData);setLoading(false);return;}
+  if(previewData&&!previewRegistrationId){setData(withConfirmedPlayerPodium(previewData));setLoading(false);return;}
   let mounted=true,timeout,failures=0;
   if(refreshCounter===0)version.current=null;
   async function load(){
@@ -38,7 +39,7 @@ function PublicTournivalPlayer({previewData=null,previewRegistrationId=null,shar
      const next=response?.data||{};
      if(!mounted)return;
      if(next.error)throw Error(next.error);
-     if(!next.unchanged){setData(next);version.current=next.version||null;}failures=0;setError('');setLoading(false);
+     if(!next.unchanged){setData(withConfirmedPlayerPodium(next));version.current=next.version||null;}failures=0;setError('');setLoading(false);
      const latest=next.unchanged?null:next;
      const finalTimes=(latest?.bracket||[]).filter(m=>['Final','3rd'].includes(m.stage)).map(m=>new Date(m.finishedAt||0).getTime());
      const lastPrize=(latest?.spotPrizeWinners||[]).at(-1);

@@ -283,7 +283,8 @@ Deno.serve(async (req) => {
         if(body.view==='player-select')return Response.json({preview:{players:rows.filter((r:any)=>r.playerId&&state.playerIds.includes(r.playerId)&&!(state.withdrawnPlayerIds||[]).includes(r.playerId)).map((r:any)=>({id:r.playerId,name:r.name}))}});
         const pid=clean(body.playerId,100),row=rows.find((r:any)=>r.playerId===pid);
         if(body.view!=='player'||!row||!state.playerIds.includes(pid))return Response.json({error:'Invalid rehearsal player'},{status:404});
-        const stage=effectivePlayerStage(state.playerPublicationStage||'registration',state);
+        const configuredPlayerStage=state.playerPublicationStage||'registration';
+        const stage=effectivePlayerStage(configuredPlayerStage,state);
         return Response.json({preview:{replayStep:record.replay_step??null,event,player:{id:pid,name:row.name,registrationStatus:'confirmed',paymentStatus:'simulated',checkedIn:!!row.checkedIn},displayNames:playerMap,stage,...playerSport(state,stage,pid)}});
       }
       if(action==='rehearsal_host_save'){
