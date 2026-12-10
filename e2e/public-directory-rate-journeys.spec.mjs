@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-const local='http://127.0.0.1:5186';
+const local='http://127.0.0.1:5173';
 async function rig(page, {mode='',flaky=false}={}) {
  let listAttempts=0; const requests=[], faults=[];
  page.on('pageerror', e=>faults.push(e.message));
