@@ -65,7 +65,10 @@ test('Directory injected 429 and recovery',async({page})=>{
 });
 for(const mode of ['member','admin'])test('RallyHub '+mode+' home cold and tab revisit',async({page})=>{
  const {requests,faults}=await rig(page,{mode});
- await page.goto(local+'/app?access_token=SYNTHETIC_OFFLINE_ONLY');
+ await page.addInitScript(()=>localStorage.setItem('base44_access_token','synthetic-offline-only'));
+ await page.goto(local+'/app',{waitUntil:'domcontentloaded'});
+ await page.waitForTimeout(1400);
+ console.log('RH_AUTH_DEBUG',mode,page.url(),JSON.stringify(requests),JSON.stringify(faults),(await page.locator('body').innerText()).slice(0,850));
  await expect(page).toHaveURL(/\/app(?:\?.*)?$/);
  await expect.poll(()=>requests.filter(k=>k=== (mode==='member'?'memberPortal:self':'membershipRecord:admin_dashboard_counts')).length,{timeout:15000}).toBeGreaterThan(0);
  await page.waitForTimeout(850);
