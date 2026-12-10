@@ -18,19 +18,21 @@ export default function AppLayout() {
   const { user, logout, isAuthenticated, navigateToLogin } = useAuth();
   const isMemberExperience = !!user?.id && user?.role !== 'admin' && user?.active_club_role !== 'club_admin';
   const { data: headerProfile } = useQuery({
-    queryKey: ['header-profile', user?.id],
+    queryKey: ['header-profile', user?.id, user?.active_tenant_id, user?.active_club_id],
     queryFn: async () => {
-      const res = await base44.functions.invoke('memberPortal', { action: 'self' });
+      const res = await base44.functions.invoke('memberPortal', { action: 'header_profile' });
       if (res.data?.error) throw new Error(res.data.error);
-      return res.data?.snapshot || null;
+      return res.data?.headerProfile || null;
     },
-    enabled: !!user?.id,
-    staleTime: 30_000,
+    enabled: !!user?.id && isAuthenticated,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
-  const headerPhoto = headerProfile?.person?.profile_photo_url || headerProfile?.player?.avatar_url || null;
-  const headerPositionX = Number(headerProfile?.photoSettings?.positionX ?? 50);
-  const headerPositionY = Number(headerProfile?.photoSettings?.positionY ?? 50);
-  const headerZoom = Number(headerProfile?.photoSettings?.zoom ?? 1);
+  const headerPhoto = headerProfile?.url || null;
+  const headerPositionX = Number(headerProfile?.positionX ?? 50);
+  const headerPositionY = Number(headerProfile?.positionY ?? 50);
+  const headerZoom = Number(headerProfile?.zoom ?? 1);
 
   const initials = (user?.full_name || user?.email || 'U')
     .split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);

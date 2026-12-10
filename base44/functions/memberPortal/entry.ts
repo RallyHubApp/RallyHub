@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
+import { buildPortalHeaderPhoto, readPortalPhotoSettings, resolvePortalIdentity } from './portalIdentity.ts';
 
 const clean = (value:any, max=500) => String(value ?? '').trim().slice(0, max);
 const lower = (value:any) => clean(value, 240).toLowerCase();
@@ -407,51 +408,8 @@ function safeMember(member:any) {
 }
 
 async function buildSnapshot(base44:any, targetUser:any, forcedContext:any = {}) {
-  const email = lower(targetUser?.email);
-  const tenantHint = clean(forcedContext?.tenant_id || targetUser?.active_tenant_id, 180);
-  const clubHint = clean(forcedContext?.club_id || targetUser?.active_club_id, 180);
-  let player = await firstBy(base44, 'Player', [
-    { user_id: targetUser?.id, tenant_id: tenantHint, club_id: clubHint },
-    { linked_user_email: email, tenant_id: tenantHint, club_id: clubHint },
-    { email, tenant_id: tenantHint, club_id: clubHint },
-    { user_id: targetUser?.id },
-    { linked_user_email: email },
-    { email },
-  ]);
-
-  let person = await firstBy(base44, 'Person', [
-    { linked_user_id: targetUser?.id },
-    { id: player?.person_id },
-    { primary_email: email },
-  ]);
-
-  if (!person && player?.person_id) {
-    person = await firstBy(base44, 'Person', [{ id: player.person_id }]);
-  }
-
-  // ClubMembership is the authoritative current membership relationship.
-  // Keep the older Member lookup only as a backwards-compatible fallback.
-  let member = await firstBy(base44, 'ClubMembership', [
-    { person_id: person?.id, tenant_id: tenantHint, club_id: clubHint },
-    { person_id: person?.id, club_id: clubHint },
-    { person_id: person?.id },
-  ]);
-
-  if (!member) {
-    member = await firstBy(base44, 'Member', [
-      { player_id: player?.id, tenant_id: tenantHint, club_id: clubHint },
-      { primary_email: email, tenant_id: tenantHint, club_id: clubHint },
-      { player_id: player?.id },
-      { primary_email: email },
-    ]);
-  }
-
-  if (!player && member?.player_id) {
-    player = await firstBy(base44, 'Player', [{ id: member.player_id }]);
-  }
-
-  const tenantId = clean(tenantHint || player?.tenant_id || person?.tenant_id || member?.tenant_id, 180);
-  const clubId = clean(clubHint || player?.club_id || member?.club_id, 180);
+  const identity=await resolvePortalIdentity((entity,filters)=>firstBy(base44,entity,filters),targetUser,forcedContext);
+  const { player, person, member, tenantId, clubId }=identity;
 
   let club:any = null;
   if (clubId) club = await firstBy(base44, 'Club', [{ id: clubId }]);
@@ -520,17 +478,7 @@ async function buildSnapshot(base44:any, targetUser:any, forcedContext:any = {})
   ];
   const completion = Math.round((profileFields.filter(Boolean).length / profileFields.length) * 100);
 
-  let photoSettings:any = null;
-  try {
-    photoSettings = await firstBy(base44, 'ProfilePhotoSetting', [
-      { user_id: targetUser?.id, tenant_id: tenantId, club_id: clubId },
-      { user_id: targetUser?.id },
-      { person_id: person?.id },
-      { player_id: player?.id },
-    ]);
-  } catch (error) {
-    console.warn('profile photo settings unavailable', error?.message || error);
-  }
+  const photoSettings=await readPortalPhotoSettings((entity,filters)=>firstBy(base44,entity,filters),targetUser,identity);
 
   return {
     user: {
@@ -555,11 +503,7 @@ async function buildSnapshot(base44:any, targetUser:any, forcedContext:any = {})
     member: safeMember(member),
     player: safePlayer(player),
     profileCompletion: completion,
-    photoSettings: {
-      positionX: Number(photoSettings?.position_x ?? 50),
-      positionY: Number(photoSettings?.position_y ?? 50),
-      zoom: Number(photoSettings?.zoom ?? 1),
-    },
+    photoSettings,
     playerDirectory,
     myCompetitions,
     clubCalendar,
@@ -658,6 +602,12 @@ Deno.serve(async (req) => {
     if (!user) return Response.json({ error: 'Authentication required' }, { status: 401 });
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || 'self');
+
+    if (action === 'header_profile') {
+      await requireRallyHubClubAccess(base44, user);
+      const headerProfile=await buildPortalHeaderPhoto((entity,filters)=>firstBy(base44,entity,filters),user);
+      return Response.json({ success: true, headerProfile });
+    }
 
     if (action === 'self') {
       await requireRallyHubClubAccess(base44, user);
