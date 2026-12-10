@@ -6,6 +6,7 @@ const FRESH_MS = 5 * 60 * 1000;
 
 let memoryCache = null;
 let inFlight = null;
+const listingsInFlight = new Map();
 
 function readStored() {
   if (memoryCache) return memoryCache;
@@ -34,19 +35,20 @@ function store(listings) {
 export function invalidatePublicDirectoryCache() {
   memoryCache = null;
   inFlight = null;
+  listingsInFlight.clear();
   try { window.localStorage.removeItem(CACHE_KEY); } catch {}
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const isBusyError = error => Number(error?.response?.status) === 503 || /temporarily busy|rate limit|too many requests|\b429\b/i.test(String(error?.response?.data?.error || error?.message || ''));
+const isBusyError = error => [429, 503].includes(Number(error?.response?.status)) || /temporarily busy|rate limit|too many requests|\b429\b/i.test(String(error?.response?.data?.error || error?.message || ''));
 
-async function fetchDirectoryList() {
+async function fetchDirectoryAction(payload) {
   let lastError;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const res = await base44.functions.invoke('directoryListingProfile', { action: 'public_list' });
+      const res = await base44.functions.invoke('directoryListingProfile', payload);
       if (res.data?.error) throw new Error(res.data.error);
-      return res.data?.listings || {};
+      return res.data || {};
     } catch (error) {
       lastError = error;
       if (!isBusyError(error) || attempt === 2) throw error;
@@ -61,8 +63,8 @@ export async function loadPublicDirectoryState({ force = false } = {}) {
   if (!force && cached && Date.now() - cached.savedAt < FRESH_MS) return cached.listings;
   if (inFlight) return inFlight;
 
-  inFlight = fetchDirectoryList()
-    .then(listings => store(listings))
+  inFlight = fetchDirectoryAction({ action: 'public_list' })
+    .then(data => store(data?.listings))
     .catch(error => {
       // If Base44 is briefly busy, a previously cached public snapshot is preferable
       // to a blank Directory. Authoritative edits still go through the live backend.
@@ -72,6 +74,27 @@ export async function loadPublicDirectoryState({ force = false } = {}) {
     .finally(() => { inFlight = null; });
 
   return inFlight;
+}
+
+// Detail views can reuse a fresh public snapshot but never need to fetch the
+// whole Directory. Scoped responses are not persisted to browser storage.
+export async function loadPublicDirectoryListing(listingSlug) {
+  if (!listingSlug) return {};
+  const cached = readStored();
+  const entry = Object.hasOwn(cached?.listings || {}, listingSlug) ? cached.listings[listingSlug] : null;
+  if (entry && Date.now() - cached.savedAt < FRESH_MS) return entry;
+  if (listingsInFlight.has(listingSlug)) return listingsInFlight.get(listingSlug);
+
+  const request = fetchDirectoryAction({ action: 'public_get', listingSlug })
+    .catch(error => {
+      if (entry && isBusyError(error)) return entry;
+      throw error;
+    })
+    .finally(() => {
+      if (listingsInFlight.get(listingSlug) === request) listingsInFlight.delete(listingSlug);
+    });
+  listingsInFlight.set(listingSlug, request);
+  return request;
 }
 
 // Protected profile reads deliberately bypass the persistent localStorage Directory cache.

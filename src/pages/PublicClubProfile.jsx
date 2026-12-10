@@ -13,7 +13,7 @@ import PublicDirectoryLogo, { normaliseDirectoryAssetUrl } from '@/components/di
 import ProtectedContactCard from '@/components/directory/ProtectedContactCard';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { loadPublicDirectoryState } from '@/lib/public-directory-cache';
+import { loadPublicDirectoryListing } from '@/lib/public-directory-cache';
 import { trackSiteEvent } from '@/lib/site-analytics';
 
 const weekOrder = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -89,7 +89,7 @@ export default function PublicClubProfile() {
             if (res.data?.error) throw new Error(res.data.error);
             return res.data || {};
           })
-      : loadPublicDirectoryState().then(listings => listings?.[slug] || {});
+      : loadPublicDirectoryListing(slug);
 
     request
       .then(state => {

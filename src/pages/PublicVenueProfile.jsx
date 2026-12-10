@@ -5,7 +5,7 @@ import PublicDirectoryHeader from '@/components/public/PublicDirectoryHeader';
 import PublicCopyrightFooter from '@/components/public/PublicCopyrightFooter';
 import Seo, { SITE_URL } from '@/components/public/Seo';
 import { getClub } from '@/data/directorySeed';
-import { loadPublicDirectoryState } from '@/lib/public-directory-cache';
+import { loadPublicDirectoryListing } from '@/lib/public-directory-cache';
 import { trackSiteEvent } from '@/lib/site-analytics';
 
 const countySlug = county => String(county || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -14,14 +14,15 @@ const venuePath = (clubSlug, venueId) => `/pickleball-venues/${encodeURIComponen
 export default function PublicVenueProfile() {
   const { clubSlug, venueId } = useParams();
   const seedClub = getClub(clubSlug);
-  const [directoryState, setDirectoryState] = useState(null);
+  const [loadedListing, setLoadedListing] = useState(null);
+  const directoryState = loadedListing?.slug === clubSlug ? loadedListing.state : null;
   const analyticsViewed = useRef(false);
 
   useEffect(() => {
     let active = true;
-    loadPublicDirectoryState()
-      .then(listings => { if (active) setDirectoryState(listings?.[clubSlug] || {}); })
-      .catch(() => { if (active) setDirectoryState({}); });
+    loadPublicDirectoryListing(clubSlug)
+      .then(state => { if (active) setLoadedListing({ slug: clubSlug, state }); })
+      .catch(() => { if (active) setLoadedListing({ slug: clubSlug, state: {} }); });
     return () => { active = false; };
   }, [clubSlug]);
 
@@ -54,7 +55,8 @@ export default function PublicVenueProfile() {
     }
   }, [club, venueId]);
 
-  if (!seedClub && directoryState === null) {
+  // A venue added to a seeded club may exist only in the public profile.
+  if (directoryState === null && !club?.venues?.some(item => String(item.id) === String(venueId))) {
     return <div className="min-h-screen bg-background text-foreground"><PublicDirectoryHeader /><main className="container mx-auto max-w-5xl px-4 py-10"><div className="glass rounded-2xl p-6">Loading venue…</div></main></div>;
   }
   if (!club) return <Navigate to="/directory" replace />;
