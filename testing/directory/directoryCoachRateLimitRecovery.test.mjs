@@ -5,9 +5,11 @@ const api=readFileSync('base44/functions/directoryClaim/entry.ts','utf8');
 const mail=readFileSync('src/components/admin/CoachInvitationBatch.jsx','utf8');
 const admin=readFileSync('src/pages/AdminPanel.jsx','utf8');
 test('provider entity-list rate limit is returned as retryable 429 not generic 500',()=>{
- assert.match(api,/rate limit exceeded\|too many requests\|entity_list allows/i);
- assert.match(api,/code:'DIRECTORY_RATE_LIMIT'/);
- assert.match(api,/retryAfterSeconds:60\},\{status:429,headers:\{'Retry-After':'60'\}/);
+ const protocol=readFileSync('base44/shared/directoryRateLimit.ts','utf8');
+ assert.match(api,/directoryBusyResponse\(retry\)/);
+ assert.match(protocol,/rate limit exceeded\|too many requests\|entity_list allows/i);
+ assert.match(protocol,/code: 'DIRECTORY_RATE_LIMIT'/);
+ assert.match(protocol,/status: 429, headers: \{ 'Retry-After': String\(retryAfterSeconds\) \}/);
 });
 test('only coach list read retries, with progressive backoff and no refetch storm',()=>{
  assert.match(mail,/queryKey:\['directory-coach-invitation-candidates'\]/);
