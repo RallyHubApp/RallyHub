@@ -1,6 +1,8 @@
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import MedalPodium from './MedalPodium';
-import React, { useState } from 'react';
+import React, { useEffect,useState } from 'react';
+import {knockoutPlayerIds,knockoutRecoveryWindows} from '@/lib/tournivalRecovery';
+import TournivalRecoveryNotice from './TournivalRecoveryNotice';
 import TournivalMatchClock from './TournivalMatchClock';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -13,13 +15,23 @@ import { validateTournivalScore } from '@/lib/tournivalEngine';
 const STAGE_ORDER = ['SF', 'QF'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 
-function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true, refereeLink, onReferee }) {
+function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true, refereeLink, onReferee, recoveryWindows }) {
   const [scores,setScores]=useState([String(match.result?.scoreA??match.refereeScore?.scoreA??''),String(match.result?.scoreB??match.refereeScore?.scoreB??'')]);
   const [editing,setEditing]=useState(false);
   const [refMode,setRefMode]=useState(false);
   const medal=['Final','3rd'].includes(match.stage);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const result=match.result, started=match.actualMatchStartedAt!=null;
+  const [now,setNow]=useState(Date.now);
+  const ids=result||started||!recoveryWindows?[]:knockoutPlayerIds(match);
+  const endsAt=Math.max(0,...ids.map(id=>recoveryWindows[id]||0));
+  useEffect(()=>{
+   setNow(Date.now());
+   if(endsAt<=Date.now())return;
+   const timer=setInterval(()=>{const t=Date.now();setNow(t);if(t>=endsAt)clearInterval(timer);},1000);
+   return ()=>clearInterval(timer);
+  },[endsAt]);
+  const recoveryNames=[match.pair1,match.pair2].flatMap(pair=>[pair?.player1,pair?.player2]).filter(p=>ids.includes(p?.id)&&(recoveryWindows[p.id]||0)>now).map(p=>personDisplayName(p.name));
   const refereeLocked=!!match.refereeScore&&!result&&(!allowCorrections||!match.refereeScore.submittedAt);
   const valid=scores.every(v=>v!=='')&&validateTournivalScore(...scores,matchFormat).valid;
   const winner=(!editing&&result?.winner)||(valid?(Number(scores[0])>Number(scores[1])?'A':'B'):null);
@@ -28,21 +40,23 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
     <header className={cn('p-3 text-white flex justify-between',match.stage==='Final'?'bg-yellow-500 !text-slate-950':match.stage==='3rd'?'bg-amber-800':result?'bg-slate-600':started?'bg-green-700':'bg-amber-600')}><strong>Court {court} · {match.label}</strong><span className={cn('rounded px-2 py-0.5 text-xs font-bold text-white',result?'bg-slate-700':started?'bg-green-700':'bg-amber-700')}>{result?'COMPLETE':started?'IN PLAY':'AWAITING START'}</span></header>
     <div className="p-3 space-y-3">
     <TournivalMatchClock startedAt={match.actualMatchStartedAt} finishedAt={match.finishedAt}/>
+    <TournivalRecoveryNotice endsAt={endsAt} now={now} players={recoveryNames}/>
     {[match.pair1,match.pair2].map((pair,i)=><div key={i} className={cn('grid grid-cols-[minmax(0,1fr)_72px] items-center gap-2 rounded-lg p-2',winner===(i?'B':'A')?'bg-green-100 text-green-900 border border-green-500':'bg-secondary')}>
       <div><p className="text-xs">Pair {i+1} · Seed {pair?.seed}</p><p className="font-bold">{personDisplayName(pair?.player1.name)}</p><p className="font-bold">{personDisplayName(pair?.player2.name)}</p>{winner===(i?'B':'A')&&<p className="text-xs font-bold flex gap-1"><Trophy size={14}/> WINNERS</p>}</div>
       {result&&!editing?<strong className="text-xl text-center">{i?result.scoreB:result.scoreA}</strong>:refereeLocked?<strong aria-label={'Confirmed referee score for pair '+(i+1)} className="text-center text-3xl tabular-nums">{i?match.refereeScore.scoreB:match.refereeScore.scoreA}</strong>:<Input aria-label={'Pair '+(i+1)+' score'} type="text" inputMode="numeric" maxLength={2} value={scores[i]} disabled={!isAdmin||refereeLocked||(!started&&!editing)||busy} onChange={e=>{const v=e.target.value;if(/^\d{0,2}$/.test(v)&&(v===''||Number(v)<=(matchFormat==='first_11_by1'?11:99)))setScores(old=>old.map((x,j)=>i===j?v:x))}} className="h-12 text-lg font-bold text-center"/>}
     </div>)}
     {isAdmin&&medal&&!result&&(refereeLink?.(match)||onReferee)&&<div className="rounded border p-3 space-y-2"><p className="font-bold text-sm">Scoring method</p><div className="flex gap-2"><Button variant={!refMode&&!match.refereeScore?.actor?'default':'outline'} disabled={!!match.refereeScore?.actor} onClick={()=>setRefMode(false)}>Host scoring</Button><Button variant={refMode||match.refereeScore?.actor?'default':'outline'} onClick={()=>setRefMode(true)}>Referee scoring</Button></div>{(refMode||match.refereeScore?.actor)&&<><p className="text-sm">{match.refereeScore?.actor?'Referee has control':started?'Open referee scoring to take control':'Start match first, then open referee scoring.'}</p><Button disabled={!started} onClick={()=>onReferee?onReferee(match.id):window.open(refereeLink(match),'_blank','noopener,noreferrer')}>Open referee scoring</Button>{refereeLink&&<Button variant="outline" disabled={!started} onClick={()=>navigator.clipboard.writeText(new URL(refereeLink(match),window.location.origin).href)}>Copy referee link</Button>}</>}</div>}
-    {isAdmin&&!result&&(!started?<Button className="w-full" disabled={busy} onClick={()=>run(()=>onStartMatch(match.id,court))}>Start Match</Button>:<Button className="w-full" disabled={!valid||busy||refereeLocked||refMode} onClick={()=>run(()=>onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner}))}>{match.refereeScore?.submittedAt?'Approve referee result':'Save Score & End Match'}</Button>)}
+    {isAdmin&&!result&&(!started?<Button className="w-full" disabled={busy} onClick={()=>run(()=>onStartMatch(match.id,court))}>{endsAt>now?'Start now (override break)':'Start Match'}</Button>:<Button className="w-full" disabled={!valid||busy||refereeLocked||refMode} onClick={()=>run(()=>onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner}))}>{match.refereeScore?.submittedAt?'Approve referee result':'Save Score & End Match'}</Button>)}
     {!result&&match.refereeScore&&<p className="text-sm font-semibold">{match.refereeScore.submittedAt?'Referee submitted — awaiting organiser approval':'Live referee score'}: {match.refereeScore.scoreA} – {match.refereeScore.scoreB}</p>}{result&&<p className="text-green-700 font-semibold text-sm">✓ Result confirmed</p>}
     {isAdmin&&allowCorrections&&result&&(!editing?<Button variant="outline" onClick={()=>{setScores([String(result.scoreA),String(result.scoreB)]);setEditing(true)}}>Edit Score</Button>:<div className="flex gap-2"><Button disabled={!valid||busy} onClick={()=>run(async()=>{await onSaveResult(match.id,{scoreA:Number(scores[0]),scoreB:Number(scores[1]),winner});setEditing(false)})}>Confirm correction</Button><Button variant="outline" onClick={()=>setEditing(false)}>Cancel</Button></div>)}{error&&<p role="alert">{error}</p>}
     </div></article>;
 }
 
-export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true, refereeLink, onReferee }) {
+export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true, refereeLink, onReferee, recoveryState }) {
   if (!knockoutState) return null;
 
   const { pairs, bracket, currentStage } = knockoutState;
+  const recoveryWindows=knockoutRecoveryWindows(recoveryState,bracket);
 
   // Group bracket by stage
   const stageMatches = {};
@@ -69,7 +83,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
       {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
           <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>
-          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee}/>
+          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={match.court||(stage==='3rd'?2:i+1)} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee} recoveryWindows={recoveryWindows}/>
         </section>))}
       </div>}
 
@@ -89,7 +103,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
                   onSaveResult={onSaveResult}
                   onStartMatch={onStartMatch}
                   court={match.court|| (stage==="3rd"?2:i+1)}
-                  allowCorrections={allowCorrections} matchFormat={matchFormat}
+                  allowCorrections={allowCorrections} matchFormat={matchFormat} recoveryWindows={recoveryWindows}
                 />
               ))}
             </div>

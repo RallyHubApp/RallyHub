@@ -898,6 +898,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         <TournivalKnockout
           tournament={tournament}
           knockoutState={state.knockoutState}
+          recoveryState={state}
           isAdmin={isAdmin}
           onSaveResult={handleKnockoutResult}
           onStartMatch={handleKnockoutStart}

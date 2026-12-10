@@ -2,9 +2,8 @@
  * Tournival V1 pure scheduling domain. No KOTC state, payment, network or
  * communication side effects. Server persistence must enforce compare-and-swap.
  */
+import {tournivalRecoveryMinutes,tournivalUnavailableIds} from './tournivalRecovery.js';
 const ids = match => [...(match.teamA || []), ...(match.teamB || [])];
-// Leave existing event behaviour unchanged unless the organiser chooses a recovery target.
-export const DEFAULT_TOURNIVAL_RECOVERY_MINUTES=0;
 export function indexTournivalMatches(rounds) {
   return rounds.flatMap(round => round.courts.map((court, i) => ({
     id: `qualification:${round.roundNumber}:${i + 1}`,
@@ -44,7 +43,13 @@ export function qualificationQueue(matches,{unavailable=[],restUntil={},at=Date.
  for(const m of matches.filter(m=>m.status==='completed'))for(const p of ids(m))last.set(p,Math.max(last.get(p)||0,m.finishedAt||0));
  return matches.filter(m=>m.status==='waiting').map(m=>{
   const players=ids(m), unavailableIds=players.filter(p=>blocked.has(p)||engaged.has(p)||(restUntil[p]??0)>at);
-  return {...m,ready:players.length===4&&new Set(players).size===4&&!unavailableIds.length,unavailableIds,
+  const onCourtIds=players.filter(p=>engaged.has(p));
+  const absentIds=players.filter(p=>blocked.has(p));
+  const restingIds=players.filter(p=>!blocked.has(p)&&!engaged.has(p)&&(restUntil[p]??0)>at);
+  const valid=players.length===4&&new Set(players).size===4;
+  return {...m,ready:valid&&!unavailableIds.length,unavailableIds,onCourtIds,absentIds,restingIds,
+   recoveryEndsAt:Math.max(0,...restingIds.map(p=>restUntil[p]||0)),
+   canOverrideRecovery:valid&&!absentIds.length&&!onCourtIds.length&&restingIds.length>0,
    waitPriority:players.reduce((sum,p)=>sum+(last.get(p)||0),0)};
  }).sort((a,b)=>(a.deferredUntilRound??a.round)-(b.deferredUntilRound??b.round)||a.waitPriority-b.waitPriority||a.order-b.order||a.id.localeCompare(b.id));
 }
@@ -137,12 +142,24 @@ export function adjustOpeningMatches(state,{kind,matchId,court,playerId}){
  return {...state,matches:next,unavailablePlayerIds:unavailable,delayedPlayerIds:delayed};
 }
 
-export function moveUnstartedMatch(state,matchId,court){
+export function callTournivalRecoveryMatch(state,matchId,at=Date.now()){
+ if(!state.actualStartedAt||state.knockoutState||state.paused)throw Error('Resume qualification allocations first');
+ const matches=state.matches||[],unavailable=tournivalUnavailableIds(state);
+ const restUntil=tournivalRecoveryMinutes(state.restMinutes)?state.restUntil||{}:{};
+ const entry=qualificationQueue(matches,{unavailable,restUntil,at}).find(m=>m.id===matchId);
+ if(!entry||(!entry.canOverrideRecovery&&!entry.ready))throw Error('A player is still on court or unavailable; only recovery can be overridden');
+ const occupied=new Set(matches.filter(m=>m.status==='playing').map(m=>m.court));
+ const court=Array.from({length:state.numCourts},(_,i)=>i+1).find(n=>!occupied.has(n));
+ if(!court)throw Error('No court is free');
+ return moveUnstartedMatch(state,matchId,court,at);
+}
+
+export function moveUnstartedMatch(state,matchId,court,at=Date.now()){
  const matches=state.matches||[],target=matches.find(m=>m.id===matchId),other=matches.find(m=>m.status==='playing'&&m.court===court);
  if(state.knockoutState||!target||target.status==='completed'||target.actualMatchStartedAt!=null||!Number.isInteger(court)||court<1||court>state.numCourts||other?.actualMatchStartedAt!=null)throw Error('Choose an unstarted match and available or unstarted court');
  if(target.id===other?.id)return state;
- const at=Date.now(),next=matches.map(m=>m.id===target.id?{...m,status:'playing',court,calledAt:at,startedAt:at,revision:m.revision+1}:m.id===other?.id?{...m,status:target.status,court:target.court??null,calledAt:target.status==='waiting'?null:m.calledAt,startedAt:target.status==='waiting'?null:m.startedAt,revision:m.revision+1}:m);
- if(ids(target).some(p=>(state.unavailablePlayerIds||[]).includes(p)))throw Error('Player unavailable');
+ const next=matches.map(m=>m.id===target.id?{...m,status:'playing',court,calledAt:at,startedAt:at,revision:m.revision+1}:m.id===other?.id?{...m,status:target.status,court:target.court??null,calledAt:target.status==='waiting'?null:m.calledAt,startedAt:target.status==='waiting'?null:m.startedAt,revision:m.revision+1}:m);
+ if(ids(target).some(p=>tournivalUnavailableIds(state).includes(p)))throw Error('Player unavailable');
  verifyCourtIntegrity(next,state.numCourts);return {...state,matches:next};
 }
 
