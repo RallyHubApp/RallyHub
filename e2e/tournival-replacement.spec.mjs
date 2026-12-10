@@ -46,20 +46,24 @@ for(const width of [390,1280])test('live host view prioritises courts and keeps 
 for(const width of [390,1280])test('isolated shared replacement '+width,async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.setViewportSize({width,height:850});
- await page.goto('/e2e/tournivalHostHarness.html?replacement=1&all-rounds=1');
+ await page.goto('/e2e/tournivalHostHarness.html?replacement=1&all-rounds=1&replacement-az=1');
  await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await openPeople(page);
  await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
  await expect(panel.getByRole('option',{name:'Replace a player',exact:true})).toHaveCount(1);
  await expect(panel.getByText(/takes this player’s place in all their unplayed matches/)).toBeVisible();
- await panel.getByLabel('Player to replace').selectOption('p0');
+ const departing=panel.getByLabel('Player to replace');
+ await expect(departing.locator('option').nth(1)).toHaveText('Áine Example');
+ await expect(departing.locator('option').last()).toHaveText('Zoe Example');
+ await departing.selectOption('p0');
  const search=panel.getByRole('searchbox',{name:'Search eligible club members'});
  const confirm=panel.getByRole('button',{name:'Confirm replacement'});
  await expect(confirm).toBeDisabled();
  await search.fill('Not a player');
  await expect(panel.getByText('No eligible club members match that name.')).toBeVisible();
  await search.fill('Brian');
+ await expect(panel.getByRole('list',{name:'Matching club members'}).getByRole('button')).toHaveText(['Áine Brian','Brian Example','Brianna Sample']);
  await expect(panel.getByRole('button',{name:'Brian Example',exact:true})).toBeVisible();
  await expect(panel.getByRole('button',{name:'Brianna Sample',exact:true})).toBeVisible();
  await expect(panel.getByRole('button',{name:'Brian Already Playing',exact:true})).toHaveCount(0);

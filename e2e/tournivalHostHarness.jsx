@@ -32,7 +32,7 @@ const readSchedule=()=>JSON.parse(sessionStorage.getItem('synthetic-event-times'
 window.syntheticScheduleCalls=[];
 window.syntheticPlayerLinkCalls=[];
 const replacementTest=harnessMode.has('replacement')||attendanceTest;
-const syntheticRows=Array.from({length:20},(_,i)=>({id:'r'+i,playerId:'p'+i,name:'Synthetic Player '+i,status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
+const syntheticRows=Array.from({length:20},(_,i)=>({id:'r'+i,playerId:'p'+i,name:(harnessMode.has('replacement-az')?['Zoe Example','Áine Example','Brian Example Roster'][i]:null)||'Synthetic Player '+i,status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
 const match={id:'m1',round:1,order:0,status:'playing',court:1,startedAt:123,actualMatchStartedAt:null,teamA:['p0','p1'],teamB:['p2','p3'],revision:1};
 const waiting={...match,id:'m2',order:1,status:'waiting',court:null,startedAt:null,teamA:['p4','p5'],teamB:['p6','p7']};
 const started={...match,id:'m3',order:2,court:2,actualMatchStartedAt:123,teamA:['p8','p9'],teamB:['p10','p11']};
@@ -50,7 +50,7 @@ const completedInitial={...attendanceInitial,state:{...attendanceInitial.state,s
 
 const futureFixtures=Array.from({length:3},(_,i)=>({...waiting,id:'future-'+(i+2),round:i+2,order:0,teamA:['p0','p'+(12+i)],teamB:['p'+(15+i),'p19']}));
 const allRoundsInitial={...initial,state:{...initial.state,numRounds:4,rounds:[...initial.state.rounds,...futureFixtures.map(f=>({roundNumber:f.round,courts:[f],bench:[]}))],matches:[...initial.state.matches,...futureFixtures]}};
-const replacementDirectory=[{player_id:'new',full_name:'Brian Example'},{player_id:'reserve-2',full_name:'Brianna Sample'},{player_id:'p1',full_name:'Brian Already Playing'}];
+const replacementDirectory=[{player_id:'new',full_name:'Brian Example'},{player_id:'reserve-2',full_name:'Brianna Sample'},{player_id:'p1',full_name:'Brian Already Playing'},...(harnessMode.has('replacement-az')?[{player_id:'other-name-match',full_name:'Áine Brian'}]:[])];
 const blockedWaiting={...waiting,teamA:['p0','p5']};
 const lastOnCourt={...match,id:'already-scored',order:3,status:'completed',court:null,completedCourt:3,finishedAt:Date.now()-40000,actualMatchStartedAt:100,teamA:['p12','p13'],teamB:['p14','p15'],result:{scoreA:11,scoreB:6,winner:'A'}};
 const waitingInitial={...initial,state:{...initial.state,rounds:[{roundNumber:1,courts:[match,blockedWaiting,started,lastOnCourt],bench:[]}],matches:[match,blockedWaiting,started,lastOnCourt]}};

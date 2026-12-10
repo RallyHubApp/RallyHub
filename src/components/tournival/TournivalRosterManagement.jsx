@@ -5,11 +5,13 @@ import {base44} from '@/api/base44Client';
 import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import TournivalReplacementPicker from './TournivalReplacementPicker';
+import {comparePersonDisplayNames} from '@/lib/personDisplayName.mjs';
 export default function TournivalRosterManagement({tournament,state,players,allPlayers,onSaveState,onAddPlayer,onRemovePlayer,onReplaceBeforeDraw,onRehearsalReplace}){
  const [id,setId]=useState(''),[search,setSearch]=useState(''),[incoming,setIncoming]=useState(''),[mode,setMode]=useState('replace'),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [directory,setDirectory]=useState([]),[directoryError,setDirectoryError]=useState('');
  useEffect(()=>{base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_roster_candidates'})).then(r=>{if(r.data?.error)throw Error(r.data.error);setDirectory((r.data?.people||[]).map(p=>({...p,id:p.player_id})));}).catch(e=>setDirectoryError(e.message));},[tournament.id,tournament.rehearsalEventId]);
  const roster=(state?.playerIds||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)), names=Object.fromEntries([...directory,...allPlayers,...players].map(p=>[p.id,p.full_name]));
+ const rosterByName=[...roster].sort((a,b)=>comparePersonDisplayNames(names[a],names[b]));
  const drawn=!!state?.rounds?.length;
  const apply=async()=>{setBusy(true);setMessage('');try{
  if(tournament.rehearsalEventId&&mode==='replace'){if(!drawn)throw Error('Generate fixtures before replacing a player in rehearsal.');await onRehearsalReplace(id,incoming);setMessage('Roster change saved.');return;}
@@ -47,14 +49,14 @@ export default function TournivalRosterManagement({tournament,state,players,allP
        <input className="w-full rounded border p-2" placeholder="Search player" value={search} onChange={e=>setSearch(e.target.value)}/>
        <select className="w-full rounded border p-2" value={incoming} onChange={e=>setIncoming(e.target.value)}>
          <option value="">Select player</option>
-         {directory.filter(p=>!roster.includes(p.id)&&String(p.full_name).toLowerCase().includes(search.toLowerCase())).map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}
+         {directory.filter(p=>!roster.includes(p.id)&&String(p.full_name).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>comparePersonDisplayNames(a.full_name,b.full_name)).map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}
        </select>
      </> : (
        <label className="block space-y-1">
          <span className="block text-sm font-medium">{isReplacement ? 'Player to replace' : 'Roster player'}</span>
          <select className="w-full rounded border p-2" value={roster.includes(id) ? id : ''} disabled={busy} onChange={e=>{setId(e.target.value);setIncoming('');setMessage('');}}>
            <option value="">Select roster player</option>
-           {roster.map(p=><option key={p} value={p}>{names[p]||p}{state?.unavailablePlayerIds?.includes(p)?' — unavailable':''}</option>)}
+           {rosterByName.map(p=><option key={p} value={p}>{names[p]||p}{state?.unavailablePlayerIds?.includes(p)?' — unavailable':''}</option>)}
          </select>
        </label>
      )}

@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { comparePersonDisplayNames } from '@/lib/personDisplayName.mjs';
 
 const normalise = (value) => String(value || '').normalize('NFD')
   .replace(/\p{M}/gu, '').toLocaleLowerCase().trim().replace(/\s+/g, ' ');
@@ -12,8 +13,7 @@ export default function TournivalReplacementPicker({ candidates, selectedId, onS
   const matches = needle ? candidates
     .map(player => ({ ...player, key: normalise(player.full_name) }))
     .filter(player => needle.split(' ').every(word => player.key.includes(word)))
-    .sort((a, b) => Number(b.key.startsWith(needle)) - Number(a.key.startsWith(needle)) ||
-      a.full_name.localeCompare(b.full_name, 'en-IE')) : [];
+    .sort((a, b) => comparePersonDisplayNames(a.full_name, b.full_name)) : [];
   const selected = candidates.find(player => player.id === selectedId);
   return (
     <div className="space-y-2">
