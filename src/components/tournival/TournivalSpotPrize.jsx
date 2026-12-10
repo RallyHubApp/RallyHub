@@ -41,6 +41,7 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
   const recorded=draw=>[...draw.winners,...(draw.absent||[])].some(w=>w.operationId===op.operationId);
   const candidates=source=>source.pool.roster.filter(id=>!source.pool.medals.includes(id)&&!source.draw.excluded.includes(id)&&
     !source.draw.winners.some(w=>w.playerId===id)&&!(source.draw.absent||[]).some(w=>w.playerId===id));
+  const namedPool=ids=>[...new Set(ids.map(id=>personDisplayName(playerMap[id]||'')).filter(Boolean))];
   try{
    if(selection){
     const latest=await request('read');
@@ -53,10 +54,10 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
      remember(null);throw Error('The active prize changed; review the draw before trying again.');
     }
     op={...op,expectedRevision:latest.revision,excluded:latest.draw.excluded};remember(op);
-    setDrawNames([...new Set(candidates(latest).map(id=>personDisplayName(playerMap[id]||'')).filter(Boolean))]);
+    setDrawNames(namedPool(candidates(latest)));
    }
    const committed=await request(action,op);if(action==='configure')setSaveStatus('saved');
-   if(selection){remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),prizeRevealDuration(currentPrizeRecord(committed.draw)));}
+   if(selection){if(committed.draw.spinIds?.length)setDrawNames(namedPool(committed.draw.spinIds));remember(null);setRevealing(true);timer.current=setTimeout(()=>setRevealing(false),prizeRevealDuration(currentPrizeRecord(committed.draw)));}
    return true;
   }catch(e){
    if(action==='configure')setSaveStatus('failed');setError(e.message);

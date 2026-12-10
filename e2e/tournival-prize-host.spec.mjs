@@ -15,6 +15,10 @@ for(const width of [390,1280])test(`compact prize draw, repeat prize and return 
  await expect(page.getByRole('checkbox').first()).not.toBeVisible();
  await commands.getByRole('button',{name:'Start Live Prize Draw'}).click();
  await commands.getByRole('button',{name:'Draw Prize 1',exact:true}).click();
+ const drum=page.getByTestId('spot-prize-drum-name');
+ await expect(drum).toHaveText(/\w{2,}/);
+ const firstName=await drum.textContent();
+ await expect(drum).not.toHaveText(firstName);
  await page.getByRole('button',{name:'Reveal winner now'}).click();
  const first=page.getByText('Names out of the hat · Prize 1',{exact:true});
  await expect(first).toBeInViewport();

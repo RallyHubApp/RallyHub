@@ -23,13 +23,30 @@ function playDrumSound(audio,final=false){
  });
 }
 
-export default function PrizeDrum({names=[],winner,number,spinning=false,compact=false,hall=false,drawKey,duration=8000}){
- const [index,setIndex]=useState(0),[sound,setSound]=useState(false);
- const audio=useRef(null),soundEnabled=useRef(false),wasSpinning=useRef(false);
+function useHallPrizeSound(enabled){
+ const [sound,setSound]=useState(false),audio=useRef(null),soundEnabled=useRef(false);
  useEffect(()=>()=>{const ctx=audio.current;audio.current=null;if(ctx)void ctx.close().catch(()=>{});},[]);
+ async function toggleSound(){
+  if(soundEnabled.current){soundEnabled.current=false;setSound(false);return;}
+  const Context=window.AudioContext||window.webkitAudioContext;
+  if(!Context)return;
+  try{
+   audio.current??=new Context();
+   if(audio.current.state!=='running')await audio.current.resume();
+   soundEnabled.current=true;setSound(true);
+  }catch{soundEnabled.current=false;setSound(false);}
+ }
+ const control=enabled&&typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext)
+  ?<Button aria-pressed={sound} size="sm" variant="outline" type="button" className="self-center" onClick={toggleSound}>{sound?'Mute hall sound':'Enable hall sound'}</Button>:null;
+ return {control,audio,soundEnabled};
+}
+
+export default function PrizeDrum({names=[],winner,number,spinning=false,compact=false,hallSound,drawKey,duration=8000}){
+ const [index,setIndex]=useState(0),wasSpinning=useRef(false);
+ const {audio,soundEnabled}=hallSound||{};
  useEffect(()=>{
   if(!spinning){
-   if(wasSpinning.current&&soundEnabled.current&&winner)playDrumSound(audio.current,true);
+   if(wasSpinning.current&&soundEnabled?.current&&winner)playDrumSound(audio.current,true);
    wasSpinning.current=false;return;
   }
   wasSpinning.current=true;
@@ -43,25 +60,14 @@ export default function PrizeDrum({names=[],winner,number,spinning=false,compact
    const remaining=duration-(performance.now()-started);
    if(remaining<=0)return;
    setIndex(i=>i+1);
-   if(soundEnabled.current)playDrumSound(audio.current);
+   if(soundEnabled?.current)playDrumSound(audio.current);
    timer=setTimeout(tick,prizeDrumTick(duration-remaining,duration));
   }
   timer=setTimeout(tick,prizeDrumTick(0,duration));
   return()=>clearTimeout(timer);
  },[spinning,drawKey,duration]);
- async function toggleSound(){
-  if(soundEnabled.current){soundEnabled.current=false;setSound(false);return;}
-  const Context=window.AudioContext||window.webkitAudioContext;
-  if(!Context)return;
-  try{
-   audio.current??=new Context();
-   if(audio.current.state!=='running')await audio.current.resume();
-   soundEnabled.current=true;setSound(true);
-  }catch{soundEnabled.current=false;setSound(false);}
- }
  return <section role="status" className={'rounded-3xl border-2 border-amber-500/45 bg-amber-500/5 text-center '+(compact?'p-2':'p-4 sm:p-6')}>
   <p className="text-sm font-black uppercase tracking-widest">Names out of the hat · Prize {number}</p>
-  {hall&&typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext)&&<Button aria-pressed={sound} size="sm" variant="outline" type="button" className="mt-2" onClick={toggleSound}>{sound?'Mute hall sound':'Enable hall sound'}</Button>}
   {spinning?<><div className={'relative mx-auto rounded-full border-secondary bg-card grid place-items-center overflow-hidden '+(compact?'mt-2 h-36 w-36 border-4':'mt-4 h-56 w-56 border-8 sm:h-72 sm:w-72')}>
    <div aria-hidden="true" className={'absolute rounded-full border-dashed border-primary motion-safe:animate-spin '+(compact?'inset-1 border-2':'inset-3 border-4')}/>
    <div className={'absolute rounded-full border bg-background grid place-items-center text-center '+(compact?'inset-3 px-2':'inset-7 px-3 sm:inset-9')}>
@@ -99,11 +105,12 @@ function useLocalPrizeReveal(latest,live){
 const drawNames=(ids,names)=>[...new Set((ids||[]).map(id=>personDisplayName(names?.[id]||'')).filter(Boolean))];
 const drawKey=draw=>draw?String(draw.at||draw.revealAt||'')+':'+draw.playerId:undefined;
 export function LivePrizeScreen({winners=[],names={},candidateIds=[],prizeNumber,playerId,live=true,hall=false}){
- const latest=winners.at(-1),spinning=useLocalPrizeReveal(latest,live);
+ const latest=winners.at(-1),spinning=useLocalPrizeReveal(latest,live),hallSound=useHallPrizeSound(hall);
  if(!live)return null;
  return <div className={hall?'flex-1 min-h-0 flex flex-col justify-center gap-3 text-center':'min-h-[55vh] flex flex-col justify-center gap-4'}>
   <h1 className="text-center text-3xl font-black">Live Spot Prize Draw</h1>
-  {latest?<div className={hall?'hall-prize':''}><PrizeDrum spinning={spinning} names={drawNames(candidateIds,names)} number={prizeNumber||winners.length} winner={names[latest.playerId]||'Player'} hall={hall} drawKey={drawKey(latest)} duration={prizeRevealDuration(latest)}/></div>
+  {hallSound.control}
+  {latest?<div className={hall?'hall-prize':''}><PrizeDrum spinning={spinning} names={drawNames(candidateIds,names)} number={prizeNumber||winners.length} winner={names[latest.playerId]||'Player'} hallSound={hall?hallSound:undefined} drawKey={drawKey(latest)} duration={prizeRevealDuration(latest)}/></div>
    :<p className="text-center text-2xl">Waiting for the host to draw the next prize</p>}
   {!spinning&&latest&&playerId&&latest.playerId===playerId&&<p className="text-center text-2xl font-bold">Congratulations! You've won a spot prize!</p>}
  </div>;
