@@ -16,10 +16,10 @@ function playDrumSound(audio,final=false){
   const t=audio.currentTime+i*.09,voice=audio.createOscillator(),gain=audio.createGain();
   voice.type='sine';voice.frequency.value=hz;
   gain.gain.setValueAtTime(0.001,t);
-  gain.gain.exponentialRampToValueAtTime(final?.09:.035,t+.016);
-  gain.gain.exponentialRampToValueAtTime(.001,t+(final?.21:.07));
+  gain.gain.exponentialRampToValueAtTime(final ? .09 : .035,t+.016);
+  gain.gain.exponentialRampToValueAtTime(.001,t+(final ? .21 : .07));
   voice.connect(gain);gain.connect(audio.destination);
-  voice.start(t);voice.stop(t+(final?.22:.08));
+  voice.start(t);voice.stop(t+(final ? .22 : .08));
  });
 }
 
