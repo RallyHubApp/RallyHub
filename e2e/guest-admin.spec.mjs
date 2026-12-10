@@ -27,7 +27,7 @@ async function stub(page,{limit=false}={}){
  return {calls,blocked};
 }
 for(const mode of ['session','crm'])for(const limit of [false,true])test(mode+' admin '+(limit?'429':'successful approval'),async({page})=>{
- const {calls,blocked}=await stub(page,{limit});await page.goto(route+'?mode='+mode);
+ const {calls,blocked}=await stub(page,{limit});await page.goto(route+'?app_id=fixture-only&mode='+mode);
  const button=page.getByRole('button',{name:/^Approve (?:&|and) send private link/});
  if(mode==='crm')await page.getByLabel('Date to offer').fill(sample.nextDate);
  await expect(button).toBeEnabled();
