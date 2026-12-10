@@ -44,7 +44,7 @@ export default function Sidebar({ isOpen, onToggle }) {
   const {data:pendingEventActionCount=0}=useEventActionCount(user,{enabled:location.pathname === '/app/events'});
   const {data:membershipAttentionCount=0,isError:membershipAttentionError}=useQuery({
     queryKey:['membership-application-attention-count',user?.active_tenant_id,user?.active_club_id],
-    enabled:!inApprovalWorkspace&&canManageMembership&&!!user?.active_tenant_id&&!!user?.active_club_id,
+    enabled:!inApprovalWorkspace&&!inDirectoryWorkspace&&canManageMembership&&!!user?.active_tenant_id&&!!user?.active_club_id,
     queryFn:async()=>{const res=await base44.functions.invoke('membershipApplication',{action:'admin_count'});if(res.data?.error||res.data?.success===false)throw Error(res.data?.error||'Membership count unavailable');return {approvalCount:Number(res.data?.approvalCount||0),paymentFollowUpCount:Number(res.data?.paymentFollowUpCount??res.data?.pendingCount??0)}},
     select:data=>Number(data.approvalCount||0)+Number(data.paymentFollowUpCount||0),
     retry:false,staleTime:5*60_000,refetchInterval:false,refetchOnWindowFocus:false

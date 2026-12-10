@@ -28,6 +28,7 @@ test('admin tabs are hidden unless capability is permitted',()=>{
 test('directory navigation is workspace-specific and does not show club controls',()=>{
  const sidebar=readFileSync('src/components/layout/Sidebar.jsx','utf8');
  assert.match(sidebar,/const mainNavItems = inDirectoryWorkspace && isSuperAdmin \? directoryWorkspaceNavItems/);
+ assert.match(sidebar,/!inApprovalWorkspace&&!inDirectoryWorkspace&&canManageMembership/);
  assert.match(sidebar,/Switch to RallyHub \/ Club Admin/);
  assert.match(code,/directoryContext \? \(<>[\s\S]*?value="directory-crm"/);
  assert.match(code,/<TabsTrigger value="players"[\s\S]*?Club Players/);
