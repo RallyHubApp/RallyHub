@@ -242,3 +242,30 @@ test('failed attendance lookup requires an explicit override and is recorded',as
  const saved=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json));
  expect(saved.state.attendanceAtCommencement).toEqual({verification:'unavailable',override:true});
 });
+
+test('live host immediately shows the replacement name in every wave with a stale roster',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalHostHarness.html?live-name-refresh=1');
+ await page.getByRole('button',{name:'People & Access',exact:true}).click();
+ await page.getByRole('button',{name:'Roster Management',exact:true}).click();
+ const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
+ await panel.getByLabel('Player to replace').selectOption('p0');
+ await panel.getByRole('searchbox',{name:'Search eligible club members'}).fill('Brian');
+ await panel.getByRole('button',{name:'Brian Example',exact:true}).click();
+ await panel.getByRole('button',{name:'Confirm replacement',exact:true}).click();
+ await expect(panel.getByRole('status')).toHaveText('Roster change saved.');
+ const incoming='abcdef0123456789abcdef01';
+ const {before,writes}=await page.evaluate(()=>({before:window.syntheticLiveNameBefore,writes:window.syntheticLiveNameWrites}));
+ expect(writes).toHaveLength(1);
+ const [after]=writes;
+ const swap=ids=>ids.map(id=>id==='p0'?incoming:id);
+ expect(after.seedOrder).toEqual(swap(before.seedOrder));
+ expect(after.rounds).toEqual(before.rounds.map(r=>({...r,courts:r.courts.map(m=>({...m,teamA:swap(m.teamA),teamB:swap(m.teamB)}))})));
+ expect(after.matches.filter(m=>[...m.teamA,...m.teamB].includes(incoming)).map(m=>m.round)).toEqual([1,2,3,4]);
+ await page.getByRole('button',{name:'Draw & Courts',exact:true}).click();
+ await expect(page.getByText('Brian Example',{exact:true})).toHaveCount(4);
+ await expect(page.getByText(incoming,{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
+ await expect(page.getByTestId('court-1')).toContainText('Brian Example');
+ await expect(page.getByText(incoming,{exact:true})).toHaveCount(0);
+});

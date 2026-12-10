@@ -32,6 +32,8 @@ const readSchedule=()=>JSON.parse(sessionStorage.getItem('synthetic-event-times'
 window.syntheticScheduleCalls=[];
 window.syntheticPlayerLinkCalls=[];
 const replacementTest=harnessMode.has('replacement')||attendanceTest;
+const liveNameRefresh=harnessMode.has('live-name-refresh');
+const syntheticIncomingId='abcdef0123456789abcdef01';
 const syntheticRows=Array.from({length:20},(_,i)=>({id:'r'+i,playerId:'p'+i,name:(harnessMode.has('replacement-az')?['Zoe Example','Áine Example','Brian Example Roster'][i]:null)||'Synthetic Player '+i,status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
 const match={id:'m1',round:1,order:0,status:'playing',court:1,startedAt:123,actualMatchStartedAt:null,teamA:['p0','p1'],teamB:['p2','p3'],revision:1};
 const waiting={...match,id:'m2',order:1,status:'waiting',court:null,startedAt:null,teamA:['p4','p5'],teamB:['p6','p7']};
@@ -55,9 +57,28 @@ const blockedWaiting={...waiting,teamA:['p0','p5']};
 const lastOnCourt={...match,id:'already-scored',order:3,status:'completed',court:null,completedCourt:3,finishedAt:Date.now()-40000,actualMatchStartedAt:100,teamA:['p12','p13'],teamB:['p14','p15'],result:{scoreA:11,scoreB:6,winner:'A'}};
 const waitingInitial={...initial,state:{...initial.state,rounds:[{roundNumber:1,courts:[match,blockedWaiting,started,lastOnCourt],bench:[]}],matches:[match,blockedWaiting,started,lastOnCourt]}};
 const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:bulkFixture?{...attendanceInitial,rows:bulkRows}:attendanceInitial):(harnessMode.has('all-rounds')?allRoundsInitial:harnessMode.has('waiting-layout')?waitingInitial:initial))}));
+const initialLiveNameState={...allRoundsInitial.state,rehearsal:false,actualStartedAt:null,
+ drawPreparedAt:'2026-12-10T17:00:00Z',playerPublicationStage:'fixtures',
+ seedOrderLocked:true,matches:allRoundsInitial.state.matches.map(m=>({...m,actualMatchStartedAt:null}))};
+window.syntheticLiveNameBefore=initialLiveNameState;
+window.syntheticLiveNameWrites=[];
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
+ if(liveNameRefresh&&name==='legacyTournamentManager'){
+  if(payload.action==='tournival_registrations')return {data:{registrations:syntheticRows,capacity:20}};
+  if(payload.action==='tournival_roster_candidates')return {data:{people:[{player_id:syntheticIncomingId,full_name:'Brian Example'}]}};
+  if(payload.action==='update_tournival'){
+   if(payload.tournamentId!=='tournival-test'||payload.expectedRevision!==initialLiveNameState.revision||
+      payload.correctionReason!=='Roster substitution: replace')throw Error('Incorrect live substitution save scope');
+   const next=JSON.parse(payload.tournival_state);
+   window.syntheticLiveNameWrites.push(next);
+   // Deliberately keep both the registered roster and directory stale.
+   updateParent(old=>({...old,tournival_state:JSON.stringify({...next,revision:initialLiveNameState.revision+1})}));
+   return {data:{success:true,revision:initialLiveNameState.revision+1}};
+  }
+  throw Error('Unexpected mocked live action '+payload.action);
+ }
  if(scheduleTest&&name==='legacyTournamentManager'&&payload.action==='set_tournival_schedule'){
   if(rehearsalSchedule)throw Error('Live schedule save must not run from rehearsal');
   window.syntheticScheduleCalls.push(payload);
@@ -180,12 +201,14 @@ base44.functions.invoke=async(name,payload)=>{
 function App(){
  const [tournament,setTournament]=useState({id:'tournival-test',format:'Tournival',name:'Tournival Full Host Journey',
     status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{}),
+    ...(liveNameRefresh?{status:'In Progress',player_ids:syntheticRows.map(r=>r.playerId),tournival_state:JSON.stringify(initialLiveNameState),tournival_player_stage:'fixtures'}:{}),
     ...(hostLinksPhase?{status:hostPhaseState?.status||'Draft',tournival_state:hostPhaseState?JSON.stringify(hostPhaseState):null,
       tournival_player_stage:({setup:'registration',prepared:'fixtures',live:'live',knockout:'knockout',completed:'results'})[hostLinksPhase]}:{})});
  updateParent=setTournament;
+ const rosterPlayers=liveNameRefresh?syntheticRows.map(p=>({id:p.playerId,full_name:p.name})):players;
  return <main style={{maxWidth:1050,margin:'auto',padding:10}}>
   <h1>Full Tournival host journey — simulated backend</h1>
-  <TournivalView tournament={tournament} players={players} allPlayers={players}
+  <TournivalView tournament={tournament} players={rosterPlayers} allPlayers={rosterPlayers}
     isAdmin={true} rehearsal={rehearsalSchedule} queryClient={queryClient}/>
   {hostLinksPhase&&<output data-testid="host-pack-sporting-state" hidden>{tournament.tournival_state||"Draft"}</output>}
   <pre data-testid="server-revision" style={{display:'none'}}>{currentState?.revision||0}</pre>
