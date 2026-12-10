@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {replaceQualificationPlayer as replaceLive} from '../src/lib/tournivalRosterRehearsal.js';
 import {replaceQualificationPlayer as replaceRehearsal} from '../base44/functions/legacyTournamentManager/rosterReplacement.js';
-import {effectiveSeedOrder,usesTwentyPlayerKnockoutPreview} from '../src/lib/tournivalQualificationReview.js';
+import {activeQualificationLeaderboard,effectiveSeedOrder,reviewQualification,usesTwentyPlayerKnockoutPreview} from '../src/lib/tournivalQualificationReview.js';
 
 const fixture=()=>{
  const players=Array.from({length:20},(_,i)=>'seed-'+(i+1));
@@ -78,3 +78,25 @@ for(const [path,replace] of [['live host',replaceLive],['yellow rehearsal functi
   assert.deepEqual(next.results,state.results);
  });
 }
+
+test('standings omit a withdrawn replacement, keep the same active ranking and never display an opaque player ID',()=>{
+ const {outgoing,state}=fixture(),incoming='abcdef0123456789abcdef01';
+ const next=replaceLive(state,outgoing,incoming,{reason:'replace'});
+ next.matchFormat='first_11_by1';
+ next.results=Object.fromEntries(next.rounds.map(r=>[r.roundNumber,Object.fromEntries(r.courts.map(c=>[c.courtNumber,{scoreA:11,scoreB:6,winner:'A'}]))]));
+ next.matches=next.matches.map(m=>({...m,status:'completed',result:next.results[m.round][m.courtNumber]}));
+ const snapshot=structuredClone(next);
+ const names=Object.fromEntries(state.playerIds.filter(id=>id!==outgoing).map(id=>[id,'Name for '+id]));
+ const unavailable=activeQualificationLeaderboard(next,{...names,[incoming]:incoming});
+ assert.equal(unavailable.find(r=>r.id===incoming).name,'Player name unavailable');
+ const map={...names,[incoming]:'Incoming Example'};
+ const rows=activeQualificationLeaderboard(next,map), review=reviewQualification(next,map);
+ assert.equal(rows.length,20);
+ assert.equal(rows.some(r=>r.id===outgoing),false);
+ assert.equal(rows.find(r=>r.id===incoming).name,'Incoming Example');
+ assert.equal(rows.find(r=>r.id===incoming).played,4);
+ assert.deepEqual(review.errors,[]);
+ assert.deepEqual(rows,review.ranked);
+ assert.equal(activeQualificationLeaderboard({...next,playerIds:undefined},map,next.playerIds).length,20);
+ assert.deepEqual(next,snapshot);
+});

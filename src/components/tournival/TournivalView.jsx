@@ -15,7 +15,7 @@ import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
-import {reviewQualification,effectiveSeedOrder,resolveQualificationTies,usesTwentyPlayerKnockoutPreview} from '@/lib/tournivalQualificationReview';
+import {activeQualificationLeaderboard,reviewQualification,effectiveSeedOrder,resolveQualificationTies,usesTwentyPlayerKnockoutPreview} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo, useRef } from 'react';
@@ -27,7 +27,7 @@ import { Zap, Users, UserPlus, X, List, BarChart2, Trophy, ClipboardList, Link2,
 import { cn } from '@/lib/utils';
 import {
   generateGroupFixtures, generateQualificationFixtures,
-  computeLeaderboard, checkFairness,
+  checkFairness,
   createKnockoutPairs,
   createKnockoutBracket,
 } from '@/lib/tournivalEngine';
@@ -660,7 +660,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const leaderboard = state
-    ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap,state.seedOrder||state.playerIds)
+    ? activeQualificationLeaderboard(state,playerMap,players.map(p=>p.id))
     : [];
 
   const [journeyBusy,setJourneyBusy]=useState(false);

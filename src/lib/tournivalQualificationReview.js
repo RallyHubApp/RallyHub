@@ -5,6 +5,15 @@ export function effectiveSeedOrder(state){
  const active=new Set(ids),seeded=[...new Set((state.seedOrder||[]).filter(id=>active.has(id)))];
  return seeded.concat(ids.filter(id=>!seeded.includes(id)).sort());
 }
+// Use the same active field for visible standings and knockout qualification.
+export function activeQualificationLeaderboard(state,playerMap={},fallbackPlayerIds=[]){
+ const playerIds=effectiveSeedOrder({...state,playerIds:state.playerIds||fallbackPlayerIds});
+ const names=Object.fromEntries(playerIds.map(id=>{
+  const name=typeof playerMap[id]==='string'?playerMap[id].trim():'';
+  return [id,name&&name!==id&&!/^[a-f0-9]{24}$/i.test(name)?name:'Player name unavailable'];
+ }));
+ return computeLeaderboard(playerIds,state.rounds||[],state.results||{},names,playerIds);
+}
 export function usesTwentyPlayerKnockoutPreview(state){
  return !!state&&effectiveSeedOrder(state).length===20&&Number(state.knockoutPairs||8)===8;
 }
@@ -17,7 +26,7 @@ export function reviewQualification(state,playerMap={}){
  }
  if(state.matches?.some(m=>m.status!=='completed'))errors.push('Outstanding qualification matches');
  for(const [id,n] of counts)if(!(state.withdrawnPlayerIds||[]).includes(id)&&n!==(state.qualificationGames||state.numRounds))errors.push((playerMap[id]||id)+': unexpected match count '+n);
- const ranked=computeLeaderboard(state.playerIds,state.rounds,state.results,playerMap,effectiveSeedOrder(state)).filter(p=>!(state.withdrawnPlayerIds||[]).includes(p.id));
+ const ranked=activeQualificationLeaderboard(state,playerMap);
  const limit=Math.max(4,Number(state.knockoutPairs||8)*2);
  const ties=[];
  

@@ -268,4 +268,11 @@ test('live host immediately shows the replacement name in every wave with a stal
  await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.getByTestId('court-1')).toContainText('Brian Example');
  await expect(page.getByText(incoming,{exact:true})).toHaveCount(0);
+ // Standings excludes the withdrawn player rather than showing a 21st row.
+ await page.getByRole('button',{name:'Standings',exact:true}).click();
+ await expect(page.getByText('Live Standings',{exact:true})).toBeVisible();
+ await expect(page.getByText('Brian Example',{exact:true})).toHaveCount(1);
+ await expect(page.getByText('Synthetic Player 0',{exact:true})).toHaveCount(0);
+ await expect(page.getByText(incoming,{exact:true})).toHaveCount(0);
+ expect(await page.evaluate(()=>window.syntheticLiveNameWrites.length)).toBe(1);
 });
