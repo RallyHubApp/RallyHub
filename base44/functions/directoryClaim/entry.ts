@@ -1,3 +1,5 @@
+import { directoryBusyResponse, directoryRetryAfter } from '../../shared/directoryRateLimit.ts';
+import { pendingDirectoryApprovals } from './directoryApprovalReads.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
 import { authorisedDirectorySuperAdmin } from '../../shared/directorySuperAdmin.ts';
 import { directoryVerificationIndex } from './contactIndex.ts';
@@ -224,7 +226,10 @@ async function directoryCategoryConfig(base44:any, keyRaw:any) {
       locationMode: rows[0].location_mode || 'none',
       commercialListing: rows[0].commercial_listing === true,
     };
-  } catch {}
+  } catch(error) {
+    // When the provider quota is exhausted, don't continue issuing pointless reads.
+    if(directoryRetryAfter(error))throw error;
+  }
   const fallback:any = {
     club: { label:'Club / place to play', pluralLabel:'Clubs & places to play', locationMode:'county', commercialListing:false },
     tournaments_events: { label:'Tournament / event organiser', pluralLabel:'Tournaments & events', locationMode:'service_area', commercialListing:false },
@@ -274,12 +279,17 @@ async function resolveListing(base44, listingSlug) {
 async function uniqueListingSlug(base44, clubName) {
   const base = slugify(clubName);
   const staticSlugs = new Set(directoryVerificationIndex.map(x => x.slug));
-  const rows = await base44.asServiceRole.entities.DirectoryListingRecord.list('-published_at', 500);
-  const used = new Set([...(rows || []).map(x => x.slug), ...staticSlugs]);
-  if (!used.has(base)) return base;
-  let n = 2;
-  while (used.has(`${base}-${n}`)) n += 1;
-  return `${base}-${n}`;
+  // Check a few exact slug candidates, including archived listings, rather than
+  // loading the full catalogue or missing a collision beyond its first page.
+  for(let offset=0;offset<96;offset+=32){
+    const candidates=Array.from({length:32},(_,i)=>offset+i===0?base:base+'-'+(offset+i+1)).filter(slug=>!staticSlugs.has(slug));
+    if(!candidates.length)continue;
+    const rows=await base44.asServiceRole.entities.DirectoryListingRecord.filter({slug:{$in:candidates}},'-published_at',candidates.length);
+    const used=new Set((rows||[]).map((row:any)=>row.slug));
+    const available=candidates.find(slug=>!used.has(slug));
+    if(available)return available;
+  }
+  throw new Error('No available Directory listing slug in the reserved range');
 }
 
 async function hardenDirectoryOnlyAccount(base44:any, userId:string) {
@@ -667,19 +677,13 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = body.action || 'submit';
 
-    if (action === 'pending_admin_count') {
+    if (action === 'pending_admin_count' || action === 'pending_admin_queue') {
       if (!authorisedDirectorySuperAdmin(user)) return Response.json({ error: 'Directory super-admin access required' }, { status: 403 });
-      const [claims, listingRequests] = await Promise.all([
-        base44.asServiceRole.entities.DirectoryClaim.filter({ status: 'pending' }, '-created_date', 300),
-        base44.asServiceRole.entities.DirectoryListingRequest.filter({ status: 'pending' }, '-created_date', 300),
-      ]);
-      const pendingClaims = (claims || []).length;
-      const pendingListingRequests = (listingRequests || []).length;
-      return Response.json({
-        pendingCount: pendingClaims + pendingListingRequests,
-        pendingClaims,
-        pendingListingRequests,
-      });
+      const {DirectoryClaim,DirectoryListingRequest,DirectoryClaimInvitation}=base44.asServiceRole.entities;
+      const pending=await pendingDirectoryApprovals({DirectoryClaim,DirectoryListingRequest,DirectoryClaimInvitation}, action === 'pending_admin_queue');
+      const pendingClaims=pending.claims.length,pendingListingRequests=pending.listingRequests.length;
+      const counts={pendingCount:pendingClaims+pendingListingRequests,pendingClaims,pendingListingRequests};
+      return Response.json(action === 'pending_admin_queue' ? {success:true,...pending,...counts} : counts);
     }
 
     if (action === 'test_clare_mail_gateway') {
@@ -1316,8 +1320,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'new_status') {
-      const requests = await base44.asServiceRole.entities.DirectoryListingRequest.filter({ claimant_user_id: user.id });
-      const latest = [...requests].sort((a, b) => String(b.created_date || '').localeCompare(String(a.created_date || '')))[0] || null;
+      const requests = await base44.asServiceRole.entities.DirectoryListingRequest.filter({ claimant_user_id: user.id }, '-created_date', 1);
+      const latest = requests?.[0] || null;
       const publicRequest = publicListingRequest(latest);
       if (latest?.status === 'approved' && latest?.approved_listing_slug) {
         const stillPublished = await resolveListing(base44, latest.approved_listing_slug);
@@ -1835,6 +1839,16 @@ Deno.serve(async (req) => {
         .filter((row:any)=>row.slug)
         .sort((a:any,b:any)=>String(a.name).localeCompare(String(b.name),'en',{sensitivity:'base'}));
       return Response.json({success:true,candidates,count:candidates.length});
+    }
+
+    if (action === 'admin_coach_review') {
+      if (!authorisedDirectorySuperAdmin(user)) return Response.json({ error: 'Directory super-admin access required' }, { status: 403 });
+      const slug=String(body.listingSlug||'').trim();
+      const scope={status:'active',listing_type:'coach',...(slug?{slug}:{})};
+      const listingRecords=await base44.asServiceRole.entities.DirectoryListingRecord.filter(scope,'-published_at',slug?1:200);
+      const slugs=(listingRecords||[]).map(row=>row.slug).filter(Boolean);
+      const listingProfiles=!slug&&slugs.length?await base44.asServiceRole.entities.DirectoryListingProfile.filter({listing_slug:{$in:slugs},status:'active'},'-updated_at',300):[];
+      return Response.json({success:true,listingRecords:listingRecords||[],listingProfiles:listingProfiles||[]});
     }
 
     if (action === 'list_admin') {
@@ -2528,13 +2542,12 @@ Deno.serve(async (req) => {
 
     return Response.json({ error: 'Unknown action' }, { status: 400 });
   } catch (error) {
-    console.error('directoryClaim error', error);
-    // Entity-list throttling is a transient provider limit, not a server fault.
-    // Give read-only screens a recoverable status; never auto-retry send actions.
-    const detail=String(error?.message||'');
-    if (/rate limit exceeded|too many requests|entity_list allows/i.test(detail)) {
-      return Response.json({error:'Directory data is temporarily busy. Please retry after a short interval.',code:'DIRECTORY_RATE_LIMIT',retryAfterSeconds:60},{status:429,headers:{'Retry-After':'60'}});
+    const retry=directoryRetryAfter(error);
+    if(retry){
+      console.warn('directoryClaim entity reads throttled; retry in seconds:',retry);
+      return directoryBusyResponse(retry);
     }
+    console.error('directoryClaim error', error);
     return Response.json({ error: 'Directory request failed. Please refresh or contact support.', code:'DIRECTORY_ERROR' }, { status: 500 });
   }
 });

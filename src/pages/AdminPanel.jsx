@@ -23,6 +23,7 @@ import CoachesReview from '@/components/admin/CoachesReview';
 import CoachInvitationBatch from '@/components/admin/CoachInvitationBatch';
 import SupplierInvitationBatch from '@/components/admin/SupplierInvitationBatch';
 import DirectoryCategoryManager from '@/components/admin/DirectoryCategoryManager';
+import { directoryErrorText, pendingDirectoryCountKey, unwrapDirectoryResult, useDirectoryRetryCountdown } from '@/lib/directoryReadPolicy';
 import AnnouncementSettingsPanel from '@/components/admin/AnnouncementSettingsPanel';
 import ControlLibraryPanel from '@/components/admin/ControlLibraryPanel';
 import DuprUatAccounts from '@/components/admin/DuprUatAccounts';
@@ -53,6 +54,7 @@ export default function AdminPanel() {
   const activeAdminTab = directoryTabNames.includes(rawAdminTab) && !canAccessDirectoryAdmin ? 'linking' : rawAdminTab;
   const directoryContext = directoryTabNames.includes(activeAdminTab);
   const directoryFocus = searchParams.get('focus');
+  const directoryApprovalOnly = activeAdminTab === 'directory' && directoryFocus === 'pending-actions';
   useEffect(() => {
     if (activeAdminTab !== 'directory-crm' || directoryFocus !== 'enquiries') return;
     const timer = window.setTimeout(() => document.getElementById('directory-enquiries-inbox')?.scrollIntoView({ behavior:'smooth',block:'start' }), 130);
@@ -61,6 +63,7 @@ export default function AdminPanel() {
 
   const queryClient = useQueryClient();
   const approvalInFlight = useRef(false);
+  const directoryReviewsInFlight = useRef(new Set());
 
   useEffect(() => {
     if (activeAdminTab !== 'directory' || directoryFocus !== 'pending-actions') return;
@@ -251,7 +254,7 @@ export default function AdminPanel() {
       if (res.data?.error) throw new Error(res.data.error);
       return res.data?.rows || [];
     },
-    enabled: canAccessAdmin && ['linking','membership'].includes(activeAdminTab) && !!user?.active_tenant_id && !!user?.active_club_id,
+    enabled: canAccessAdmin && !requestedDirectoryWorkspace && ['linking','membership'].includes(activeAdminTab) && !!user?.active_tenant_id && !!user?.active_club_id,
     staleTime:5*60_000, refetchOnWindowFocus:false, retry:false
   });
 
@@ -272,14 +275,14 @@ export default function AdminPanel() {
       if (res.data?.error) throw new Error(res.data.error);
       return res.data?.users || [];
     },
-    enabled: canAccessAdmin && ['users','linking','preview','invitations'].includes(activeAdminTab),
+    enabled: canAccessAdmin && !requestedDirectoryWorkspace && ['users','linking','preview','invitations'].includes(activeAdminTab),
     staleTime: 5*60_000, refetchOnWindowFocus:false, retry:false
   });
 
   const { data: allClubUserAccesses = [] } = useQuery({
     queryKey: ['all-club-user-accesses'],
     queryFn: () => base44.entities.ClubUserAccess.list('-approved_at', 500),
-    enabled: canAccessAdmin && ['users','linking','preview','invitations'].includes(activeAdminTab),
+    enabled: canAccessAdmin && !requestedDirectoryWorkspace && ['users','linking','preview','invitations'].includes(activeAdminTab),
     staleTime: 5*60_000, refetchOnWindowFocus:false, retry:false
   });
 
@@ -369,12 +372,23 @@ export default function AdminPanel() {
     staleTime: 5*60_000, refetchOnWindowFocus:false
   });
 
-  const { data: directoryVerification = { claims: [], accesses: [], listingRequests: [], listingRecords: [], listingProfiles: [], invitations: [] }, isFetched: directoryVerificationFetched, isError: directoryVerificationError, error: directoryVerificationFailure, refetch: retryDirectoryVerification, isFetching: directoryVerificationFetching } = useQuery({
-    queryKey: ['directory-verification'],
+  const directoryCountKey = pendingDirectoryCountKey(user?.id);
+  const directoryVerificationKey = ['directory-verification', directoryApprovalOnly ? 'approval-queue' : 'full', user?.id];
+  const { data: directoryData, isError: directoryVerificationError, error: directoryVerificationFailure,
+    errorUpdatedAt: directoryVerificationErrorAt, isFetching: directoryVerificationFetching, refetch: retryDirectoryVerification } = useQuery({
+    queryKey: directoryVerificationKey,
     queryFn: async () => {
-      const res = await Promise.race([base44.functions.invoke('directoryClaim', { action: 'list_admin' }), new Promise((_, reject) => setTimeout(() => reject(new Error('Directory administration did not respond within 15 seconds')), 15000))]);
-      if (res.data?.error) throw new Error(res.data.error);
-      return { claims: res.data?.claims || [], accesses: res.data?.accesses || [], listingRequests: res.data?.listingRequests || [], listingRecords: res.data?.listingRecords || [], listingProfiles: res.data?.listingProfiles || [], invitations: res.data?.invitations || [] }; 
+      let timer;
+      try {
+        const response=await Promise.race([
+          base44.functions.invoke('directoryClaim', {action:directoryApprovalOnly?'pending_admin_queue':'list_admin'}),
+          new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Directory administration did not respond within 15 seconds')),15000);}),
+        ]);
+        const data=unwrapDirectoryResult(response);
+        if(data.success!==true)throw new Error('Directory administration returned no confirmed data.');
+        if(directoryApprovalOnly)queryClient.setQueryData(directoryCountKey, Number(data.pendingCount||0));
+        return { claims:data.claims||[], accesses:data.accesses||[], listingRequests:data.listingRequests||[], listingRecords:data.listingRecords||[], listingProfiles:data.listingProfiles||[], invitations:data.invitations||[] };
+      } finally { clearTimeout(timer); }
     },
     enabled: canAccessDirectoryAdmin && ['directory-command','directory-crm','directory','directory-contacts','directory-analytics','directory-campaigns','directory-governance'].includes(activeAdminTab),
     staleTime: 5 * 60_000,
@@ -382,6 +396,21 @@ export default function AdminPanel() {
     refetchOnMount: false,
     refetchOnWindowFocus: false
   });
+  const directoryVerificationFetched = Boolean(directoryData);
+  const directoryVerification = directoryData || {claims:[],accesses:[],listingRequests:[],listingRecords:[],listingProfiles:[],invitations:[]};
+  const directoryRetrySeconds=useDirectoryRetryCountdown(directoryVerificationFailure,directoryVerificationErrorAt);
+  const directoryQueueError=directoryErrorText(directoryVerificationFailure,'Unable to check Directory approvals.',directoryRetrySeconds);
+  const recordDirectoryDecision=(key,id,status)=>{
+    const updated=queryClient.setQueryData(directoryVerificationKey, current=>current?{
+      ...current,[key]:(current[key]||[]).map(row=>row.id===id?{...row,status}:row),
+    }:current);
+    if(updated){
+      const count=[...updated.claims,...updated.listingRequests].filter(row=>row.status==='pending').length;
+      queryClient.setQueryData(directoryCountKey,count);
+    }
+    // A confirmed decision needs no immediate full refresh or second read for the badge.
+    void queryClient.invalidateQueries({queryKey:['directory-verification'],predicate:query=>query.queryKey[1]!=='pending-count',refetchType:'none'});
+  };
 
   const { data: directoryPlayerNetwork = { counts: {}, subscribers: [] } } = useQuery({
     queryKey: ['directory-player-network'],
@@ -639,19 +668,15 @@ export default function AdminPanel() {
   };
 
   const reviewDirectoryClaim = async (claimId, decision) => {
+    const key='claim:'+claimId;
+    if(directoryReviewsInFlight.current.has(key))return;
+    directoryReviewsInFlight.current.add(key);
     setReviewingDirectoryClaim(claimId);
     const toastId = toast.loading(decision === 'approved' ? 'Approving Directory claim…' : 'Rejecting Directory claim…');
     try {
       const res = await base44.functions.invoke('directoryClaim', { action: 'review', claimId, decision });
-      if (res.data?.error) throw new Error(res.data.error);
-
-      // Reflect the confirmed backend result immediately so the admin never has to refresh
-      // to discover whether the key press worked. The normal refetch then reconciles the
-      // complete Directory state (access records, listing verification and invitations).
-      queryClient.setQueryData(['directory-verification'], (/** @type {any} */ current) => current ? ({
-        ...current,
-        claims: (current.claims || []).map(claim => claim.id === claimId ? { ...claim, status: decision } : claim),
-      }) : current);
+      if(unwrapDirectoryResult(res).success!==true)throw new Error('Directory claim was not confirmed.');
+      recordDirectoryDecision('claims',claimId,decision);
 
       if (decision === 'approved') {
         toast.success(res.data?.welcomeEmail?.sent ? 'Directory claim approved and welcome email sent' : 'Directory claim approved', { id: toastId });
@@ -659,34 +684,34 @@ export default function AdminPanel() {
       } else {
         toast.success('Directory claim rejected', { id: toastId });
       }
-      await queryClient.invalidateQueries({ queryKey: ['directory-verification'] });
     } catch (error) {
-      toast.error(error.message || 'Could not update directory claim', { id: toastId });
+      toast.error(directoryErrorText(error,error?.response?.data?.error||error.message||'Could not update Directory claim.'),{id:toastId});
     } finally {
+      directoryReviewsInFlight.current.delete(key);
       setReviewingDirectoryClaim(null);
     }
   };
 
   const reviewNewDirectoryRequest = async (requestId, decision) => {
+    const key='request:'+requestId;
+    if(directoryReviewsInFlight.current.has(key))return;
+    directoryReviewsInFlight.current.add(key);
     setReviewingNewDirectoryRequest(requestId);
     const toastId = toast.loading(decision === 'approved' ? 'Approving and publishing new Directory club…' : 'Rejecting new Directory club…');
     try {
       const res = await base44.functions.invoke('directoryClaim', { action: 'review_new', requestId, decision });
-      if (res.data?.error) throw new Error(res.data.error);
-      queryClient.setQueryData(['directory-verification'], (/** @type {any} */ current) => current ? ({
-        ...current,
-        listingRequests: (current.listingRequests || []).map(request => request.id === requestId ? { ...request, status: decision } : request),
-      }) : current);
+      if(unwrapDirectoryResult(res).success!==true)throw new Error('Listing decision was not confirmed.');
+      recordDirectoryDecision('listingRequests',requestId,decision);
       if (decision === 'approved') {
         toast.success(res.data?.welcomeEmail?.sent ? 'New club published, access granted and welcome email sent' : 'New club published and access granted', { id: toastId });
         if (res.data?.welcomeEmail?.error) toast.warning(`Access was granted, but the welcome email was not sent: ${res.data.welcomeEmail.error}`);
       } else {
         toast.success('New club request rejected', { id: toastId });
       }
-      await queryClient.invalidateQueries({ queryKey: ['directory-verification'] });
     } catch (error) {
-      toast.error(error.message || 'Could not update new club request', { id: toastId });
+      toast.error(directoryErrorText(error,error?.response?.data?.error||error.message||'Could not update listing request.'),{id:toastId});
     } finally {
+      directoryReviewsInFlight.current.delete(key);
       setReviewingNewDirectoryRequest(null);
     }
   };
@@ -1495,7 +1520,7 @@ Brian`;
       });
       if (res.data?.error) throw new Error(res.data.error);
       if (res.data?.claim) {
-        queryClient.setQueryData(['directory-verification'], (/** @type {any} */ current) => {
+        queryClient.setQueryData(directoryVerificationKey, (/** @type {any} */ current) => {
           if (!current) return current;
           return {
             ...current,
@@ -1750,10 +1775,10 @@ Brian`;
       </button>}
 
       {/* Context-specific dashboard summary */}
-      {['directory', 'directory-command'].includes(activeAdminTab) ? (
+      {directoryApprovalOnly ? null : ['directory', 'directory-command'].includes(activeAdminTab) ? (
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
           <GlassCard role="button" tabIndex={0} onClick={() => scrollToDirectorySection('directory-clubs')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scrollToDirectorySection('directory-clubs'); } }} delay={0} className="min-h-[112px] p-3 sm:p-4 text-left cursor-pointer select-none transition hover:border-primary/40 hover:bg-primary/5 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-            <p className="text-2xl sm:text-3xl font-black text-foreground">{directoryVerificationError ? <button type="button" className="text-sm underline text-destructive" disabled={directoryVerificationFetching} onClick={() => retryDirectoryVerification()} title={directoryVerificationFailure?.message || 'Directory load failed'}>{directoryVerificationFetching ? 'Retrying…' : 'Load failed — Retry'}</button> : directoryVerificationFetched ? directoryAdminListings.length : '—'}</p>
+            <p className="text-2xl sm:text-3xl font-black text-foreground">{directoryVerificationError ? <button type="button" className="text-sm underline text-destructive" disabled={directoryVerificationFetching||directoryRetrySeconds>0} onClick={() => retryDirectoryVerification({cancelRefetch:false})} title={directoryVerificationFailure?.message || 'Directory load failed'}>{directoryVerificationFetching ? 'Retrying…' : 'Load failed — Retry'}</button> : directoryVerificationFetched ? directoryAdminListings.length : '—'}</p>
             <p className="mt-1 text-xs sm:text-sm font-semibold">Directory listings</p>
             <p className="mt-1 text-[10px] sm:text-xs text-muted-foreground">All current club listings</p>
           </GlassCard>
@@ -1966,11 +1991,23 @@ Brian`;
 
         {/* ── DIRECTORY CLAIMS TAB ── */}
         <TabsContent value="directory" className="mt-4">
-          <div className="mb-5"><a href="?tab=directory&focus=coaches#coaches" className="inline-flex rounded-xl bg-primary px-4 py-3 font-bold text-primary-foreground">Coaches · Review profiles</a></div>
-          <CoachesReview />
-          <CoachInvitationBatch />
-          <SupplierInvitationBatch />
+          {directoryApprovalOnly ? <section aria-label="Directory approvals" className="mb-4 rounded-xl border p-4 space-y-2">
+            <h2 className="text-lg font-bold">Directory approvals</h2>
+            <p className="text-sm text-muted-foreground">Only pending claims and new listing requests are loaded here.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" disabled={directoryVerificationFetching||directoryRetrySeconds>0} onClick={()=>retryDirectoryVerification({cancelRefetch:false})}>{directoryVerificationFetching?'Checking…':directoryRetrySeconds>0?'Try again in '+directoryRetrySeconds+'s':'Refresh approvals'}</Button>
+              <Button type="button" variant="outline" onClick={()=>setSearchParams({tab:'directory',focus:'tools'})}>Full Directory tools</Button>
+            </div>
+            {directoryVerificationError&&<p role="alert" className="text-sm text-destructive">{directoryQueueError}{directoryVerificationFetched?' Showing the last loaded queue.':''}</p>}
+          </section> : <>
+            <div className="mb-5 flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={()=>setSearchParams({tab:'directory',focus:'pending-actions'})}>Review pending approvals</Button>
+              {directoryFocus!=='coaches'&&<Button type="button" variant="outline" onClick={()=>setSearchParams({tab:'directory',focus:'coaches'})}>Coaches and supplier tools</Button>}
+            </div>
+            {directoryFocus==='coaches'&&<><CoachesReview /><CoachInvitationBatch /><SupplierInvitationBatch /></>}
+          </>}
           <div className="flex flex-col gap-5">
+            {!directoryApprovalOnly&&<>
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4" data-testid="directory-events-editor-entry">
               <div><p className="text-sm font-bold">Directory Events & poster management</p><p className="text-xs text-muted-foreground">Open the Events editor to discover posters from organiser websites, verify original artwork and manage published events.</p></div>
               <Link to="/app/events" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-bold text-primary-foreground hover:opacity-90">Open Events editor</Link>
@@ -1995,7 +2032,7 @@ Brian`;
                 {filteredDirectoryAdminListings.length > 30 && <p className="p-3 text-xs text-muted-foreground">Showing first 30 matches. Refine your search.</p>}
               </div> : <p className="text-xs text-muted-foreground">{directoryVerificationFetched ? `${directoryAdminListings.length} clubs available. Type to find one.` : 'Loading Directory clubs…'}</p>}
             </div>
-            <DirectoryCategoryManager />
+            {directoryToolsOpen&&<DirectoryCategoryManager />}
 
             <div className="order-5 grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button type="button" onClick={() => scrollToDirectorySection('directory-pending-claims')} className="glass rounded-xl p-3 text-left hover:bg-secondary/40 transition-colors">
@@ -2012,7 +2049,9 @@ Brian`;
               </button>
             </div>
 
-            {directoryToolsOpen && <div id="directory-clubs" className="order-80 glass rounded-xl p-4 sm:p-5 space-y-4 scroll-mt-24">
+            </>}
+
+            {!directoryApprovalOnly && directoryToolsOpen && <div id="directory-clubs" className="order-80 glass rounded-xl p-4 sm:p-5 space-y-4 scroll-mt-24">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">Directory clubs</p>
@@ -2045,7 +2084,7 @@ Brian`;
               <p className="text-xs text-muted-foreground">{directoryVerificationFetched ? `${directoryAdminListings.length} Directory clubs available · showing ${filteredDirectoryAdminListings.length}` : 'Loading current Directory build…'}</p>
             </div>}
 
-            {directoryToolsOpen && <div id="directory-event-host-placeholder" className="order-80 glass rounded-xl p-4 sm:p-5 space-y-4 border border-blue-400/25 scroll-mt-24">
+            {!directoryApprovalOnly && directoryToolsOpen && <div id="directory-event-host-placeholder" className="order-80 glass rounded-xl p-4 sm:p-5 space-y-4 border border-blue-400/25 scroll-mt-24">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-blue-500">Super Admin event host</p>
@@ -2080,7 +2119,7 @@ Brian`;
               </div>}
             </div>}
 
-            {directoryToolsOpen && <div id="directory-claim-invite" className="order-80 glass rounded-xl p-4 sm:p-5 space-y-4 border border-primary/25 scroll-mt-24">
+            {!directoryApprovalOnly && directoryToolsOpen && <div id="directory-claim-invite" className="order-80 glass rounded-xl p-4 sm:p-5 space-y-4 border border-primary/25 scroll-mt-24">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-primary">Club claim invitation</p>
@@ -2175,7 +2214,7 @@ Brian`;
             <div id="directory-pending-actions" className="order-20 space-y-2 scroll-mt-24" data-directory-action="new-club" data-has-pending={pendingNewDirectoryRequests.length > 0 ? "true" : "false"}>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">New club requests</p>
               {pendingNewDirectoryRequests.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 px-1">No new clubs are waiting to be added.</p>
+                <p className="text-xs text-muted-foreground py-4 px-1">{directoryVerificationFetched?'No new listings are waiting for review.':directoryVerificationError?'Listing requests could not be checked.':'Checking for new listing requests…'}</p>
               ) : pendingNewDirectoryRequests.map(request => (
                 <div key={request.id} aria-busy={reviewingNewDirectoryRequest === request.id} className={`glass rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition ${reviewingNewDirectoryRequest === request.id ? 'ring-2 ring-primary/35 bg-primary/5' : ''}`}>
                   <div className="min-w-0 space-y-1">
@@ -2203,7 +2242,7 @@ Brian`;
               ))}
             </div>
 
-            {directoryToolsOpen && <div className="order-80 space-y-2">
+            {!directoryApprovalOnly && directoryToolsOpen && <div className="order-80 space-y-2">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">All directory listings · public / hidden / archived</p>
               {activeDynamicDirectoryListings.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-4 px-1">No active database-backed Directory listings.</p>
@@ -2229,7 +2268,7 @@ Brian`;
             <div id="directory-pending-claims" className="order-10 space-y-2 scroll-mt-24" data-directory-action="pending-claim" data-has-pending={pendingDirectoryClaims.length > 0 ? "true" : "false"}>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">Pending verification</p>
               {pendingDirectoryClaims.length === 0 ? (
-                <p className="text-xs text-muted-foreground py-4 px-1">No directory claims are waiting for review.</p>
+                <p className="text-xs text-muted-foreground py-4 px-1">{directoryVerificationFetched?'No directory claims are waiting for review.':directoryVerificationError?'Listing claims could not be checked.':'Checking for pending claims…'}</p>
               ) : pendingDirectoryClaims.map(claim => {
                 const identityComplete = directoryClaimIdentityLooksComplete(claim);
                 const adminIdentityConfirmed = !!claim.identity_admin_confirmed_at;
@@ -2343,6 +2382,7 @@ Brian`;
               </DialogContent>
             </Dialog>
 
+            {!directoryApprovalOnly&&<>
             <div id="directory-outstanding-invitations" className="order-30 space-y-2 scroll-mt-24">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">Owner invitations awaiting acceptance {pendingDirectoryInvitations.length ? `· ${pendingDirectoryInvitations.length}` : ''}</p>
               {directoryInvitations.length === 0 ? (
@@ -2405,7 +2445,9 @@ Brian`;
               </button>
             </div>
 
-            {directoryToolsOpen && <div id="directory-verified-access" className="order-80 space-y-2 scroll-mt-24">
+            </>}
+
+            {!directoryApprovalOnly && directoryToolsOpen && <div id="directory-verified-access" className="order-80 space-y-2 scroll-mt-24">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">Verified directory owners & editors</p>
               {activeDirectoryAccesses.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-4 px-1">No directory editor access has been granted yet.</p>

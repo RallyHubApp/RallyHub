@@ -11,7 +11,10 @@ test('capability probe uses server side directory policy',()=>{
 test('frontend never uses generic admin flag for directory queries',()=>{
  assert.match(code,/const canAccessDirectoryAdmin = canAccessAdmin && directoryCapability === true/);
  const block=key=>code.slice(code.indexOf("queryKey: ['"+key+"']"),code.indexOf('\n  });',code.indexOf("queryKey: ['"+key+"']"))+3);
- const verification=block('directory-verification');
+ const queue=code.indexOf('queryKey: directoryVerificationKey');
+ const verification=code.slice(queue,code.indexOf('\n  });',queue)+3);
+ assert.match(code,/directoryApprovalOnly \? 'approval-queue' : 'full'/);
+ assert.match(verification,/'pending_admin_queue':'list_admin'/);
  assert.match(verification,/enabled: canAccessDirectoryAdmin && \['directory-command','directory-crm','directory','directory-contacts','directory-analytics','directory-campaigns','directory-governance'\]\.includes\(activeAdminTab\)/);
  assert.match(verification,/staleTime: 5 \* 60_000/);
  assert.match(verification,/refetchOnWindowFocus: false/);
@@ -25,6 +28,7 @@ test('admin tabs are hidden unless capability is permitted',()=>{
 test('directory navigation is workspace-specific and does not show club controls',()=>{
  const sidebar=readFileSync('src/components/layout/Sidebar.jsx','utf8');
  assert.match(sidebar,/const mainNavItems = inDirectoryWorkspace && isSuperAdmin \? directoryWorkspaceNavItems/);
+ assert.match(sidebar,/!inApprovalWorkspace&&!inDirectoryWorkspace&&canManageMembership/);
  assert.match(sidebar,/Switch to RallyHub \/ Club Admin/);
  assert.match(code,/directoryContext \? \(<>[\s\S]*?value="directory-crm"/);
  assert.match(code,/<TabsTrigger value="players"[\s\S]*?Club Players/);

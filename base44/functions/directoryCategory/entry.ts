@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 import { authorisedDirectorySuperAdmin } from '../../shared/directorySuperAdmin.ts';
+import { directoryBusyResponse, directoryRetryAfter } from '../../shared/directoryRateLimit.ts';
 
 const DEFAULTS = [
   { key:'club', label:'Club / place to play', plural_label:'Clubs & places to play', description:'Clubs, playing groups and regular places to play pickleball.', active:true, sort_order:10, club_first:true, location_mode:'county', show_public_filter:true, show_listing_form:true, allow_player_notifications:true, commercial_listing:false, entitlement_mode:'free' },
@@ -22,8 +23,17 @@ const safe=(r:any)=>({
 
 async function rowsOrDefaults(base44:any){
   const rows=await base44.asServiceRole.entities.DirectoryCategory.list('sort_order',200);
-  if(rows?.length)return rows.map(safe).sort((a:any,b:any)=>a.sortOrder-b.sortOrder||a.label.localeCompare(b.label));
-  return DEFAULTS.map(safe);
+  const categories=rows?.length?rows.map(safe).sort((a:any,b:any)=>a.sortOrder-b.sortOrder||a.label.localeCompare(b.label)):DEFAULTS.map(safe);
+  return { categories, usingDefaults: !rows?.length };
+}
+
+let publicCache: { expiresAt: number, categories: any[] } | null = null;
+async function activePublicCategories(base44:any) {
+  if(publicCache&&publicCache.expiresAt>Date.now())return publicCache.categories;
+  const {categories}=await rowsOrDefaults(base44);
+  const active=categories.filter((row:any)=>row.active);
+  publicCache={expiresAt:Date.now()+30_000,categories:active};
+  return active;
 }
 
 Deno.serve(async(req)=>{
@@ -33,15 +43,14 @@ Deno.serve(async(req)=>{
     const action=clean(body.action||'public_list',60);
 
     if(action==='public_list'){
-      const rows=await rowsOrDefaults(base44);
-      return Response.json({success:true,categories:rows.filter((x:any)=>x.active)});
+      return Response.json({success:true,categories:await activePublicCategories(base44)});
     }
 
     const user=await base44.auth.me();
     if(!authorisedDirectorySuperAdmin(user))return Response.json({error:'Admin access required'},{status:403});
 
     if(action==='admin_list'){
-      return Response.json({success:true,categories:await rowsOrDefaults(base44),usingDefaults:(await base44.asServiceRole.entities.DirectoryCategory.list('sort_order',1)).length===0});
+      return Response.json({success:true,...await rowsOrDefaults(base44)});
     }
 
     if(action==='admin_seed_defaults'){
@@ -49,7 +58,8 @@ Deno.serve(async(req)=>{
       if(existing?.length)return Response.json({success:true,categories:existing.map(safe)});
       const now=new Date().toISOString();
       for(const row of DEFAULTS) await base44.asServiceRole.entities.DirectoryCategory.create({...row,created_at:now,updated_at:now});
-      return Response.json({success:true,categories:await rowsOrDefaults(base44)});
+      publicCache=null;
+      return Response.json({success:true,...await rowsOrDefaults(base44)});
     }
 
     if(action==='admin_save'){
@@ -70,7 +80,8 @@ Deno.serve(async(req)=>{
       let saved;
       if(rows?.[0]) saved=await base44.asServiceRole.entities.DirectoryCategory.update(rows[0].id,data);
       else saved=await base44.asServiceRole.entities.DirectoryCategory.create({...data,created_at:now});
-      return Response.json({success:true,category:safe(saved),categories:await rowsOrDefaults(base44)});
+      publicCache=null;
+      return Response.json({success:true,category:safe(saved),...await rowsOrDefaults(base44)});
     }
 
     if(action==='admin_toggle'){
@@ -78,12 +89,18 @@ Deno.serve(async(req)=>{
       const rows=await base44.asServiceRole.entities.DirectoryCategory.filter({key},'sort_order',10);
       if(!rows?.[0])return Response.json({error:'Category not found. Seed or save it first.'},{status:404});
       await base44.asServiceRole.entities.DirectoryCategory.update(rows[0].id,{active:body.active===true,updated_at:new Date().toISOString()});
-      return Response.json({success:true,categories:await rowsOrDefaults(base44)});
+      publicCache=null;
+      return Response.json({success:true,...await rowsOrDefaults(base44)});
     }
 
     return Response.json({error:'Invalid directory category action.'},{status:400});
   }catch(e){
-    console.error('directoryCategory failed',e?.message||e);
-    return Response.json({error:e?.message||'Unable to load directory categories.'},{status:500});
+    const retry=directoryRetryAfter(e);
+    if(retry){
+      console.warn('directoryCategory entity reads throttled; retry in seconds:',retry);
+      return directoryBusyResponse(retry);
+    }
+    console.error('directoryCategory failed',e instanceof Error?e.message:String(e));
+    return Response.json({error:'Unable to load directory categories.'},{status:500});
   }
 });

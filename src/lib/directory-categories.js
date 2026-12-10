@@ -9,15 +9,25 @@ export const DIRECTORY_CATEGORY_FALLBACK = [
   { key:'other', label:'Other pickleball service', pluralLabel:'Other pickleball services', active:true, sortOrder:90, clubFirst:false, locationMode:'service_area', showPublicFilter:false, showListingForm:true, allowPlayerNotifications:false, commercialListing:true, entitlementMode:'free' },
 ];
 
-export async function loadDirectoryCategories(){
-  try{
-    const res=await base44.functions.invoke('directoryCategory',{action:'public_list'});
-    if(res.data?.error)throw new Error(res.data.error);
-    const rows=Array.isArray(res.data?.categories)?res.data.categories:[];
-    return rows.length?rows:DIRECTORY_CATEGORY_FALLBACK;
-  }catch{
-    return DIRECTORY_CATEGORY_FALLBACK;
-  }
+let categoryCache = null;
+let categoryFlight = null;
+let categoryGeneration = 0;
+export function invalidateDirectoryCategoryCache(){
+  categoryGeneration++;
+  categoryCache=null;
+  categoryFlight=null;
+}
+export function loadDirectoryCategories(){
+  if(categoryCache&&categoryCache.expiresAt>Date.now())return Promise.resolve(categoryCache.rows);
+  if(categoryFlight)return categoryFlight;
+  const generation=categoryGeneration;
+  categoryFlight=base44.functions.invoke('directoryCategory',{action:'public_list'}).then(res=>{
+    if(!res.data?.success||res.data.error)throw new Error('Directory categories unavailable');
+    const rows=Array.isArray(res.data.categories)&&res.data.categories.length?res.data.categories:DIRECTORY_CATEGORY_FALLBACK;
+    if(generation===categoryGeneration)categoryCache={rows,expiresAt:Date.now()+30_000};
+    return rows;
+  }).catch(()=>DIRECTORY_CATEGORY_FALLBACK).finally(()=>{if(generation===categoryGeneration)categoryFlight=null;});
+  return categoryFlight;
 }
 
 export const isClubCategory = category => category?.clubFirst === true || category?.locationMode === 'county' || category?.key === 'club';

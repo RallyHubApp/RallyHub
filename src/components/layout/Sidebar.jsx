@@ -1,3 +1,4 @@
+import { pendingDirectoryCountKey } from '@/lib/directoryReadPolicy';
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -33,7 +34,9 @@ export default function Sidebar({ isOpen, onToggle }) {
   const canManageMembership = user?.role === 'admin' || user?.active_club_role === 'club_admin';
   const isMemberExperience = !!user?.id && user?.role !== 'admin' && user?.active_club_role !== 'club_admin';
   const isSuperAdmin = role === 'super_admin';
-  const currentAdminTab = new URLSearchParams(location.search).get('tab');
+  const adminParams = new URLSearchParams(location.search);
+  const currentAdminTab = adminParams.get('tab');
+  const inDirectoryApprovalQueue = currentAdminTab === 'directory' && adminParams.get('focus') === 'pending-actions';
   const directoryWorkspaceTabs = new Set(['directory-command','directory-crm','directory','directory-contacts','directory-players','directory-analytics','directory-campaigns','directory-governance']);
   const inDirectoryWorkspace = location.pathname === '/app/admin' && directoryWorkspaceTabs.has(currentAdminTab);
   const inApprovalWorkspace = location.pathname === '/app/admin' && (!currentAdminTab || ['linking','approvals'].includes(currentAdminTab));
@@ -41,7 +44,7 @@ export default function Sidebar({ isOpen, onToggle }) {
   const {data:pendingEventActionCount=0}=useEventActionCount(user,{enabled:location.pathname === '/app/events'});
   const {data:membershipAttentionCount=0,isError:membershipAttentionError}=useQuery({
     queryKey:['membership-application-attention-count',user?.active_tenant_id,user?.active_club_id],
-    enabled:!inApprovalWorkspace&&canManageMembership&&!!user?.active_tenant_id&&!!user?.active_club_id,
+    enabled:!inApprovalWorkspace&&!inDirectoryWorkspace&&canManageMembership&&!!user?.active_tenant_id&&!!user?.active_club_id,
     queryFn:async()=>{const res=await base44.functions.invoke('membershipApplication',{action:'admin_count'});if(res.data?.error||res.data?.success===false)throw Error(res.data?.error||'Membership count unavailable');return {approvalCount:Number(res.data?.approvalCount||0),paymentFollowUpCount:Number(res.data?.paymentFollowUpCount??res.data?.pendingCount??0)}},
     select:data=>Number(data.approvalCount||0)+Number(data.paymentFollowUpCount||0),
     retry:false,staleTime:5*60_000,refetchInterval:false,refetchOnWindowFocus:false
@@ -134,14 +137,14 @@ export default function Sidebar({ isOpen, onToggle }) {
   });
 
   const { data: pendingDirectoryAdminCount = 0 } = useQuery({
-    queryKey: ['directory-verification', 'pending-count'],
+    queryKey: pendingDirectoryCountKey(user?.id),
     queryFn: async () => {
       const res = await base44.functions.invoke('directoryClaim', { action: 'pending_admin_count' });
       if (res.data?.error) throw new Error(res.data.error);
       return Number(res.data?.pendingCount || 0);
     },
-    enabled: canAccessAdmin && isSuperAdmin && inDirectoryWorkspace,
-    staleTime:5*60_000,refetchInterval:false,refetchOnWindowFocus:false
+    enabled: canAccessAdmin && isSuperAdmin && inDirectoryWorkspace && !inDirectoryApprovalQueue,
+    retry:false,staleTime:5*60_000,refetchInterval:false,refetchOnWindowFocus:false
   });
 
   return (
