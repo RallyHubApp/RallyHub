@@ -1,0 +1,10 @@
+import React from 'react'; import {createRoot} from 'react-dom/client';
+import {BrowserRouter} from 'react-router-dom'; import {QueryClientProvider} from '@tanstack/react-query'; import {Toaster} from 'sonner';
+import {AuthContext} from '@/lib/AuthContext'; import {queryClientInstance} from '@/lib/query-client'; import {base44} from '@/api/base44Client';
+import Sidebar from '@/components/layout/Sidebar'; import MembershipConsole from '@/pages/MembershipConsole'; import '@/index.css';
+const user={id:'fixture-admin',role:'admin',kotc_role:'super_admin',active_tenant_id:'fixture-tenant',active_club_id:'fixture-club',email:'admin@example.invalid'};
+const dispatch=async(name,args)=>{const response=await fetch('/__membership-fixture__/'+name+'/'+(args.action||'filter'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)});const data=await response.json();if(!response.ok)throw Object.assign(new Error(data.error),{response:{status:response.status,data}});return {data};};
+base44.auth.me=async()=>user; base44.functions.invoke=dispatch;
+Object.defineProperty(base44,'entities',{value:{ClubCampaignAudience:{filter:async (...args)=>(await dispatch('ClubCampaignAudience',{args})).data}}});
+Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}},configurable:true});
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClientInstance}><BrowserRouter><AuthContext.Provider value={{user,isAuthenticated:true}}><Sidebar isOpen={false} onToggle={()=>{}}/><MembershipConsole/><Toaster/></AuthContext.Provider></BrowserRouter></QueryClientProvider>);
