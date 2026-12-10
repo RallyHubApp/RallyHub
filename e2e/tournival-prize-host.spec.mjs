@@ -187,4 +187,3 @@ test('organiser music is off by default, can be enabled and muted from the deskt
  await expect(page.getByTestId('spot-prize-winner')).toBeVisible();
  expect(await page.evaluate(()=>window.__prizeNotes)).toBe(before);
 });
-
