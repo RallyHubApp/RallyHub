@@ -8,6 +8,7 @@ import PublicTournivalPlayer from '../src/pages/PublicTournivalPlayer.jsx';
 import PublicTournivalHall from '../src/pages/PublicTournivalHall.jsx';
 import TournivalRehearsalPreview from '../src/pages/TournivalRehearsalPreview.jsx';
 import {playerSport as rehearsalPlayerSport} from '../base44/functions/legacyTournamentManager/playerSport.ts';
+import {effectivePlayerStage as rehearsalStage} from '../base44/functions/legacyTournamentManager/effectivePlayerStage.ts';
 import PublicTournivalHost from '../src/pages/PublicTournivalHost.jsx';
 import {createKnockoutPairs,generateGroupFixtures} from '../src/lib/tournivalEngine.js';
 import {buildKnockoutState} from '../src/lib/tournivalKnockoutDraft.js';
@@ -57,9 +58,12 @@ const hostCall=(body)=>{
 };
 const rehearsalPlayer=(body)=>{
  if(body.action!=='rehearsal_preview'||body.view!=='player')throw Error('Unexpected rehearsal player request');
- const next=window.__yellowPrize||{},stage=next.stage||'results';
+ const next=window.__yellowPrize||{};
  const sport={...hostState,spotPrize:next.draw,
+  ...(next.finalPending?{knockoutState:{...hostState.knockoutState,
+   bracket:hostState.knockoutState.bracket.map(m=>m.stage==='Final'?{...m,result:null,refereeScore:{scoreA:11,scoreB:7}}:m)}}:{}),
   matches:[{id:'Q1',round:1,status:'completed',court:1,teamA:['p0','p1'],teamB:['p2','p3'],result:{scoreA:11,scoreB:6,winner:'A'}}]};
+ const stage=rehearsalStage(next.stage||'results',sport);
  (window.__yellowPolls??=[]).push(Date.now());
  return {preview:{event,stage,displayNames:names,player:{id:body.playerId,name:names[body.playerId]},...rehearsalPlayerSport(sport,stage,body.playerId)}};
 };
