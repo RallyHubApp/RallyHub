@@ -8,11 +8,12 @@ import {indexTournivalMatches,scheduleTournivalCourts} from '../src/lib/tourniva
 import {validateTournivalStateTransition} from '../base44/functions/legacyTournamentManager/tournivalStateValidation.ts';
 import {nextPrize,prizePool} from '../base44/functions/legacyTournamentManager/spotPrize.ts';
 import '../src/index.css';
+const scenario=new URLSearchParams(location.search);
+const initialCourts=scenario.get('courts')==='3'?3:4;
 const roster=window.__rallyhubThursdayFixture||Array.from({length:20},(_,i)=>'seed-'+(i+1));
 const players=roster.map((id,i)=>({id,full_name:'Seed '+(i+1),status:'Active'}));
-const rounds=generateQualificationFixtures(roster,4,4);
-let state={playerIds:roster,seedOrder:roster,seedOrderConfirmed:true,seedOrderLocked:true,rounds,numRounds:4,qualificationGames:4,numCourts:4,matchFormat:'first_11_by1',drawPreparedAt:'test',matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:4}).matches,results:{},currentRound:1,status:'In Progress',revision:0,knockoutPairs:8};
-const scenario=new URLSearchParams(location.search);
+const rounds=generateQualificationFixtures(roster,initialCourts,4);
+let state={playerIds:roster,seedOrder:roster,seedOrderConfirmed:true,seedOrderLocked:true,rounds,numRounds:4,qualificationGames:4,numCourts:initialCourts,matchFormat:'first_11_by1',drawPreparedAt:'test',matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:initialCourts}).matches,results:{},currentRound:1,status:'In Progress',revision:0,knockoutPairs:8};
 const prizesOnly=scenario.has('prizes'),earlyPrize=scenario.get('prizes')==='early';
 if(earlyPrize){
  const matches=state.matches.map((m,i)=>({...m,status:'completed',court:null,completedCourt:i%4+1,finishedAt:1700000000000+i*60000,result:i%3===0?{scoreA:6+i%4,scoreB:11,winner:'B'}:{scoreA:11,scoreB:5+i%6,winner:'A'}}));
@@ -31,8 +32,8 @@ if(prizesOnly&&window.__prizeFault){
  }))}};
 }
 let prizeFaultRead=false,prizeFaultSent=false;
-let stage=earlyPrize?'live':prizesOnly?'results':'registration', updateTournament;
-let tournament={id:'isolated-thursday',format:'Tournival',name:'Thursday Tournival rehearsal',status:'In Progress',kotc_num_courts:4,player_ids:roster,host_club_id:'sandbox',tournival_state:JSON.stringify(state),tournival_player_stage:stage};
+let stage=earlyPrize?'live':prizesOnly?'results':scenario.has('published')?'fixtures':'registration', updateTournament;
+let tournament={id:'isolated-thursday',format:'Tournival',name:'Thursday Tournival rehearsal',status:'In Progress',kotc_num_courts:initialCourts,player_ids:roster,host_club_id:'sandbox',tournival_state:JSON.stringify(state),tournival_player_stage:stage};
 function refresh(){tournament={...tournament,status:state.status,tournival_state:JSON.stringify(state),tournival_player_stage:stage};updateTournament(tournament);}
 base44.functions.invoke=async(name,p)=>{
  if(name==='announcementSettings')return {data:{byKey:{}}};
@@ -74,7 +75,7 @@ base44.functions.invoke=async(name,p)=>{
 function App(){
  const [current,update]=React.useState(tournament);updateTournament=update;
  return <main className="p-3"><TournivalView tournament={current} players={players} allPlayers={players} isAdmin={true} queryClient={{invalidateQueries:()=>{}}}/>
-  <div data-testid="stage-evidence">{stage}</div><div data-testid="prize-count">{state.spotPrize?.winners?.length||0}</div><div data-testid="qual-count">{state.matches.filter(m=>m.result).length}</div><div data-testid="cup-count">{state.knockoutState?.bracket.filter(m=>m.result).length||0}</div>
+  <div data-testid="stage-evidence">{stage}</div><div data-testid="sporting-revision">{state.revision}</div><div data-testid="prize-count">{state.spotPrize?.winners?.length||0}</div><div data-testid="qual-count">{state.matches.filter(m=>m.result).length}</div><div data-testid="cup-count">{state.knockoutState?.bracket.filter(m=>m.result).length||0}</div>
  </main>;
 }
 createRoot(document.getElementById('root')).render(<MemoryRouter><App/></MemoryRouter>);
