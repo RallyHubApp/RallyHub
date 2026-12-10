@@ -27,6 +27,8 @@ async function rig(page, {mode='',flaky=false}={}) {
   else if(fn==='directoryCategory') json={categories:[]};
   else if(fn==='publicEvents') json={events:[]};
   else if(fn==='memberPortal') json={success:true,member:{id:'rate-test-user',name:'Synthetic User'},club:{id:'rate-test-club',name:'Synthetic Club'},snapshot:{member:{id:'rate-test-user',name:'Synthetic User'},club:{id:'rate-test-club',name:'Synthetic Club'}},relationship:{status:'active'},announcements:[],sessions:[],bookings:[],enoughData:false};
+  else if(fn==='cccActivity') json={success:true,hosts:[],templates:[],events:[],courts:[],activities:[],rows:[],queue:[],items:[],groups:[],data:[],summary:{}};
+  else if(fn==='clubNotifications') json={success:true,groups:[]};
   else if(fn==='performanceAnalytics') json={success:true,rows:[]};
   else if(fn==='siteAnalytics') json={enabled:false};
   return r.fulfill({status,json,headers:{'Access-Control-Allow-Origin':local,'Access-Control-Allow-Credentials':'true','Access-Control-Allow-Headers':'*'}});
@@ -69,8 +71,7 @@ for(const mode of ['member','admin'])test('RallyHub '+mode+' home cold and tab r
  const {requests,faults}=await rig(page,{mode});
  await page.addInitScript(()=>localStorage.setItem('base44_access_token','synthetic-offline-only'));
  await page.goto(local+'/app',{waitUntil:'domcontentloaded'});
- await page.waitForTimeout(1400);
- console.log('RH_AUTH_DEBUG',mode,page.url(),JSON.stringify(requests),JSON.stringify(faults),(await page.locator('body').innerText()).slice(0,850));
+ await expect(page.getByRole('heading',{name:mode==='member'?/Hi Member/i:/^Dashboard$/i})).toBeVisible({timeout:15000});
  await expect(page).toHaveURL(/\/app(?:\?.*)?$/);
  await expect.poll(()=>requests.filter(k=>k=== (mode==='member'?'memberPortal:self':'membershipRecord:admin_dashboard_counts')).length,{timeout:15000}).toBeGreaterThan(0);
  await page.waitForTimeout(850);
