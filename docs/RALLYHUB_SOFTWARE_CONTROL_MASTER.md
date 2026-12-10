@@ -26,6 +26,10 @@ For protected modules the sequence is mandatory:
 
 Silence is not permission to alter a protected behaviour. A protected behaviour may change only by explicit approval.
 
+### 1.1 Default ordering for names
+
+Show names A–Z by displayed name (case- and accent-insensitive) in host, member and directory selection or lookup lists, unless a different order is specified or has a clear purpose. Preserve seed, standings, waitlist, match, court and other meaningful orders. Sort a copy for display only; never let display order change recorded rankings, selection priority or the draw.
+
 ## 2. Platform architecture — protected
 
 - Permanent hierarchy: platform → tenant → club → venue/courts → session series/occurrences/events.

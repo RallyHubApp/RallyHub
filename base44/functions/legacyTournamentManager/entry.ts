@@ -2,6 +2,7 @@ import {rehearsalCommunication as simulateRehearsalCommunication} from './rehear
 import {hasRehearsalHostAccess,rehearsalHostOperation} from './rehearsalHostOperations.ts';
 import {saveRehearsalReplacement} from './rehearsalRoster.ts';
 import {rehearsalAttendance} from './rehearsalAttendance.ts';
+import {bulkRegistrationIds,rehearseBulkCheckIn,saveBulkCheckIn} from './tournivalBulkCheckIn.ts';
 import {effectivePlayerStage} from './effectivePlayerStage.ts';
 import {validateDelegatedTournivalHostEdit} from './rehearsalHostPermissions.ts';
 import {decodeSportState,encodeSportState} from './sportStorage.ts';
@@ -207,11 +208,22 @@ Deno.serve(async (req) => {
         catch(e){return Response.json({error:e instanceof Error?e.message:String(e)},{status:409});}
       }
 
-      if(['rehearsal_registrations','rehearsal_check_in','rehearsal_payment'].includes(action)){
+      if(['rehearsal_registrations','rehearsal_check_in','rehearsal_check_in_all','rehearsal_payment'].includes(action)){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
         if(action==='rehearsal_registrations')return Response.json({registrations:payload.rows.map((r:any)=>({id:r.id,playerId:r.playerId,name:r.name,status:(payload.state?.withdrawnPlayerIds||[]).includes(r.playerId)?'withdrawn':r.status,paymentStatus:r.paymentStatus,checkedIn:!!r.checkedIn})),capacity:tournament.max_players||32});
         try{
+          if(action==='rehearsal_check_in_all'){
+            const ids=bulkRegistrationIds(body.registrationIds);
+            if(!ids)return Response.json({error:'Invalid check-in list'},{status:400});
+            const result=rehearseBulkCheckIn(payload,ids);
+            if(result.updated){
+              const saved=await store.updateMany({id:record.id,tournament_id:tournament.id,tenant_id:tournament.tenant_id,revision:record.revision},
+                {$set:{payload_json:await encodeRehearsalPayload(result.payload),revision:record.revision+1}});
+              if(saved.updated!==1)return Response.json({error:'Rehearsal changed; refresh and retry'},{status:409});
+            }
+            return Response.json({success:true,confirmedIds:result.confirmedIds});
+          }
           if(action==='rehearsal_payment'){
             const id=clean(body.registrationId,120),row=payload.rows.find((r:any)=>r.id===id);
             if(!row||row.status!=='pending_payment'||!row.playerId)return Response.json({error:'This rehearsal registration is not awaiting payment'},{status:409});
@@ -625,6 +637,15 @@ Deno.serve(async (req) => {
         paymentReference:r.payment_reference,amountDue:r.amount_due,waitlistPosition:r.waitlist_position||null,
         checkedIn:!!r.checked_in_at,registeredAt:r.registered_at
       }))});
+    }
+    if (action === 'tournival_check_in_all') {
+      if (String(tournament.format).toLowerCase() !== 'tournival')
+        return Response.json({error:'Not a Tournival tournament'},{status:400});
+      const ids=bulkRegistrationIds(body.registrationIds);
+      if(!ids)return Response.json({error:'Invalid check-in list'},{status:400});
+      const result=await saveBulkCheckIn(base44.asServiceRole.entities.TournivalRegistration,tournament,ids,new Date().toISOString());
+      if(result.updated)await audit(base44,user,tournament,'tournival_check_in_all',{registrationIds:result.confirmedIds,updated:result.updated});
+      return Response.json({success:true,confirmedIds:result.confirmedIds});
     }
     if (action === 'tournival_check_in') {
       if (String(tournament.format).toLowerCase() !== 'tournival')
