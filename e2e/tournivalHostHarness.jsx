@@ -1,3 +1,4 @@
+import {rehearseBulkCheckIn} from '../base44/functions/legacyTournamentManager/tournivalBulkCheckIn.ts';
 import {AuthContext} from '../src/lib/AuthContext.jsx';
 import {rehearsalCommunication} from '../base44/functions/legacyTournamentManager/rehearsalCommunications.ts';
 import {rehearsalHostOperation} from '../base44/functions/legacyTournamentManager/rehearsalHostOperations.ts';
@@ -18,6 +19,9 @@ let updateParent;
 let currentState=null;
 const harnessMode=new URLSearchParams(location.search);
 const attendanceTest=harnessMode.has('attendance');
+const bulkLive=harnessMode.has('bulk-live');
+const bulkFixture=harnessMode.has('bulk')||bulkLive;
+window.syntheticBulkCalls=[];
 const scheduleTest=harnessMode.has('schedule');
 const rehearsalSchedule=harnessMode.has('schedule-rehearsal');
 const readSchedule=()=>JSON.parse(sessionStorage.getItem('synthetic-event-times')||'{"event_start_time":"19:00","event_end_time":"22:00"}');
@@ -30,6 +34,9 @@ const waiting={...match,id:'m2',order:1,status:'waiting',court:null,startedAt:nu
 const started={...match,id:'m3',order:2,court:2,actualMatchStartedAt:123,teamA:['p8','p9'],teamB:['p10','p11']};
 const initial={rows:syntheticRows,state:{rehearsal:true,revision:14,numCourts:4,numRounds:1,playerIds:syntheticRows.map(r=>r.playerId),seedOrder:syntheticRows.map(r=>r.playerId),seedOrderConfirmed:true,rounds:[{roundNumber:1,courts:[match,waiting,started],bench:[]}],matches:[match,waiting,started],results:{},currentRound:1,status:'In Progress',actualStartedAt:'2026-12-09T19:00:00Z',playerPublicationStage:'live'},checks:{}};
 const attendanceInitial={...initial,rows:[...syntheticRows.map((r,i)=>({...r,checkedIn:i>=2})),{id:'payment-test',playerId:'pending-player',name:'Synthetic Pending Payment',status:'pending_payment',paymentStatus:'pending',checkedIn:false}],state:{...initial.state,actualStartedAt:null,drawPreparedAt:'2026-12-09T17:00:00Z',playerPublicationStage:'fixtures',matches:initial.state.matches.map(m=>({...m,actualMatchStartedAt:null}))}};
+const bulkRows=[...attendanceInitial.rows.map((r,i)=>({...r,name:['Siobhán Example','Noel Example','Irene Example'][i]||r.name})),
+ {id:'withdrawn',playerId:'removed',name:'A Withdrawn',status:'withdrawn',paymentStatus:'paid',checkedIn:false},
+ {id:'waitlisted',playerId:'waiting',name:'A Waitlist',status:'waitlisted',paymentStatus:'paid',checkedIn:false}];
 const completedInitial={...attendanceInitial,state:{...attendanceInitial.state,status:'Completed',actualStartedAt:'2026-12-09T19:00:00Z',matches:[{...match,status:'completed',court:null,result:{scoreA:11,scoreB:7},actualMatchStartedAt:100}]}};
 
 const futureFixtures=Array.from({length:3},(_,i)=>({...waiting,id:'future-'+(i+2),round:i+2,order:0,teamA:['p0','p'+(12+i)],teamB:['p'+(15+i),'p19']}));
@@ -38,7 +45,7 @@ const replacementDirectory=[{player_id:'new',full_name:'Brian Example'},{player_
 const blockedWaiting={...waiting,teamA:['p0','p5']};
 const lastOnCourt={...match,id:'already-scored',order:3,status:'completed',court:null,completedCourt:3,finishedAt:Date.now()-40000,actualMatchStartedAt:100,teamA:['p12','p13'],teamB:['p14','p15'],result:{scoreA:11,scoreB:6,winner:'A'}};
 const waitingInitial={...initial,state:{...initial.state,rounds:[{roundNumber:1,courts:[match,blockedWaiting,started,lastOnCourt],bench:[]}],matches:[match,blockedWaiting,started,lastOnCourt]}};
-const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:attendanceInitial):(harnessMode.has('all-rounds')?allRoundsInitial:harnessMode.has('waiting-layout')?waitingInitial:initial))}));
+const readRecord=()=>JSON.parse(sessionStorage.getItem('synthetic-roster-record')||JSON.stringify({revision:14,payload_json:JSON.stringify(attendanceTest?(harnessMode.has('dupr')?completedInitial:bulkFixture?{...attendanceInitial,rows:bulkRows}:attendanceInitial):(harnessMode.has('all-rounds')?allRoundsInitial:harnessMode.has('waiting-layout')?waitingInitial:initial))}));
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
@@ -55,6 +62,22 @@ base44.functions.invoke=async(name,payload)=>{
  if(scheduleTest&&name==='legacyTournamentManager'&&payload.action==='set_tournival_player_publishing'){
   window.syntheticPlayerLinkCalls.push(payload);
   return {data:{success:true}};
+ }
+ if(bulkLive&&name==='legacyTournamentManager'){
+  const rows=JSON.parse(sessionStorage.getItem('bulk-live-rows'))||bulkRows;
+  if(payload.action==='tournival_registrations')return {data:{registrations:rows,capacity:20}};
+  if(payload.action==='tournival_check_in_all'){
+   window.syntheticBulkCalls.push(payload);
+   const ids=harnessMode.has('partial')?payload.registrationIds.slice(0,1):payload.registrationIds;
+   const result=rehearseBulkCheckIn({rows},ids);
+   sessionStorage.setItem('bulk-live-rows',JSON.stringify(result.payload.rows));
+   return {data:{success:true,confirmedIds:result.confirmedIds}};
+  }
+  if(payload.action==='tournival_check_in'){
+   sessionStorage.setItem('bulk-live-rows',JSON.stringify(rows.map(r=>r.id===payload.registrationId?{...r,checkedIn:payload.checkedIn}:r)));
+   return {data:{success:true,checkedIn:payload.checkedIn}};
+  }
+  throw Error('Unsupported live harness call: '+payload.action);
  }
  if(replacementTest){
   window.syntheticCalls.push(payload.action);
@@ -79,6 +102,12 @@ base44.functions.invoke=async(name,payload)=>{
    data.rows=data.rows.map(r=>r.id===payload.registrationId&&r.status==='pending_payment'?{...r,status:'confirmed',paymentStatus:'simulated'}:r);
    sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(data)}));
    return {data:{success:true,simulated:true,providerCalled:false}};
+  }
+  if(attendanceTest&&payload.action==='rehearsal_check_in_all'){
+   window.syntheticBulkCalls.push(payload);
+   const record=readRecord(),data=JSON.parse(record.payload_json),result=rehearseBulkCheckIn(data,payload.registrationIds);
+   sessionStorage.setItem('synthetic-roster-record',JSON.stringify({revision:record.revision+1,payload_json:JSON.stringify(result.payload)}));
+   return {data:{success:true,confirmedIds:result.confirmedIds}};
   }
   if(attendanceTest&&payload.action==='rehearsal_check_in'){
    if(payload.registrationId==='r0')await new Promise(resolve=>{window.releaseFirstCheckIn=resolve;});

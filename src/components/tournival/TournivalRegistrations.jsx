@@ -1,5 +1,5 @@
 import {operationalRequest} from '@/lib/tournivalOperationalAdapter.mjs';
-import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
+import {personDisplayName,displayNameMap,comparePersonDisplayNames} from '@/lib/personDisplayName.mjs';
 import React,{useCallback,useEffect,useState,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import {Button} from '@/components/ui/button';
@@ -17,6 +17,8 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
  const pendingCheckIn=useRef(new Set());
  const checkInQueue=useRef(Promise.resolve());
  const [pendingRows,setPendingRows]=useState([]);
+ const [bulkSaving,setBulkSaving]=useState(false);
+ const [bulkStatus,setBulkStatus]=useState('');
  const [adding,setAdding]=useState(false),[search,setSearch]=useState(''),[choices,setChoices]=useState([]),[selected,setSelected]=useState(''),[personalPath,setPersonalPath]=useState('');
  const [transfer,setTransfer]=useState(null),[targets,setTargets]=useState([]),[destination,setDestination]=useState('');
  const [preview,setPreview]=useState(null);
@@ -31,7 +33,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
  const refresh=useCallback(async()=>{
   setReminder(null);
   try{
-   setLoading(true);setError('');
+   setLoading(true);setError('');setBulkStatus('');
    const data=await registrationRead(tournament.id,invoke);
    setRows(data.registrations||[]);
    setCapacity(Number.isInteger(data.capacity)&&data.capacity>0?data.capacity:null);
@@ -44,7 +46,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   if(action==='tournival_check_in'){
    if(pendingCheckIn.current.has(row.id))return;
    pendingCheckIn.current.add(row.id);
-   setPendingRows([...pendingCheckIn.current]);setError('');
+   setPendingRows([...pendingCheckIn.current]);setError('');setBulkStatus('');
    // Accept each row independently, while sequencing writes to the shared rehearsal revision.
    const result=checkInQueue.current.then(()=>checkInRequest(invoke,row.id,more.checkedIn));
    checkInQueue.current=result.catch(()=>{});
@@ -122,7 +124,26 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   try{setError('');const response=await base44.functions.invoke('tournivalPlayerPortal',{action:'organiser_preview',tournamentId:tournament.id,registrationId:r.id});if(!response.data?.success)throw Error(response.data?.error||'Preview unavailable');setPreview({...response.data,registrationId:r.id});}
   catch(e){setError(e.message||'Preview unavailable');}
  };
- const previewRows=rows.filter(r=>r.status==='confirmed').sort((a,b)=>String(personDisplayName(a.name)||'').localeCompare(String(personDisplayName(b.name)||''),'en-IE',{sensitivity:'base'}));
+ const confirmedRows=rows.filter(r=>r.status==='confirmed').sort((a,b)=>comparePersonDisplayNames(a.name,b.name));
+ const displayedRows=[...confirmedRows,...rows.filter(r=>r.status!=='confirmed')];
+ const eligible=r=>r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus);
+ const notCheckedIn=confirmedRows.filter(r=>eligible(r)&&!r.checkedIn);
+ const previewRows=confirmedRows;
+ const checkInAll=async()=>{
+  if(!isAdmin||working||loading||checkInBusy.current||pendingCheckIn.current.size||!notCheckedIn.length)return;
+  const ids=notCheckedIn.map(r=>r.id);
+  if(!window.confirm('Check in '+ids.length+' '+(ids.length===1?'player':'players')+'? Undo check-in for anyone who is not there before commencing play.'))return;
+  checkInBusy.current=true;setBulkSaving(true);setError('');setBulkStatus('');
+  try{
+   const data=await invoke({action:'tournival_check_in_all',registrationIds:ids});
+   if(!data.success||!Array.isArray(data.confirmedIds))throw Error('Bulk check-in not confirmed. Refresh to see who is checked in.');
+   const confirmedIds=new Set(ids.filter(id=>data.confirmedIds.includes(id)));
+   setRows(previous=>previous.map(r=>confirmedIds.has(r.id)?{...r,checkedIn:true}:r));
+   if(confirmedIds.size<ids.length)setError(confirmedIds.size+' of '+ids.length+' check-ins confirmed. Refresh and retry the remaining players before starting.');
+   else setBulkStatus(ids.length+' '+(ids.length===1?'player':'players')+' checked in. Use Undo check-in for anyone who is not there.');
+  }catch(e){setError(Number(e?.response?.status??e?.status)===429?'Check-in temporarily rate limited. Refresh before retrying.':e.message||'Bulk check-in failed. Refresh before retrying.');}
+  finally{checkInBusy.current=false;setBulkSaving(false);}
+ };
  return <section className="glass rounded-xl p-4 space-y-3">
   {preview&&createPortal(<div role="dialog" aria-modal="true" aria-label="Organiser player page preview" className="fixed inset-0 z-[10000] overflow-y-auto bg-black/75 p-3 sm:p-8">
    <div className="mx-auto max-w-3xl rounded-xl bg-background p-3">
@@ -134,7 +155,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   <div className="flex justify-between items-center">
    <div><h3 className="font-semibold">Tournival Registrations & Check-in</h3>
     <p className="text-xs text-muted-foreground">Only confirmed and paid/free registrations may check in.</p></div>
-   <Button size="sm" variant="outline" disabled={!!working||loading||pendingRows.length>0} onClick={refresh}>Refresh</Button>
+   <Button size="sm" variant="outline" disabled={!!working||loading||bulkSaving||pendingRows.length>0} onClick={refresh}>Refresh</Button>
   </div>
   {isAdmin&&!tournament.rehearsalEventId&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={prepareInvite}>Prepare WhatsApp invitation</Button>{invite&&<><Button variant="outline" onClick={()=>window.open('https://wa.me/?text='+encodeURIComponent(invite),'_blank','noopener,noreferrer')}>Share via WhatsApp</Button><Button variant="outline" onClick={()=>navigator.clipboard.writeText(invite).then(()=>toast.success('Invitation copied')).catch(()=>toast.error('Copy failed'))}>Copy invitation</Button></>}</div>}
   {isAdmin&&['Draft','Registration Open'].includes(tournament.status)&&<Button onClick={()=>setAdding(!adding)}>Add Player</Button>}
@@ -142,11 +163,18 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   {transfer&&<div className="border rounded-lg p-3 space-y-2"><strong>Transfer {personDisplayName(transfer.name)}</strong><p className="text-sm">Original payment and personal link retained. No additional payment.</p><select className="block border rounded p-2 w-full" value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Select destination</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name} — {t.date} {t.time} ({t.available} places)</option>)}</select>{!targets.length&&<p>No eligible destination with available places.</p>}<Button disabled={!destination||!!working} onClick={confirmTransfer}>Confirm transfer</Button> <Button variant="outline" disabled={!!working} onClick={()=>setTransfer(null)}>Cancel</Button></div>}
   {personalPath&&<p>Personal player link: <a className="underline" href={personalPath}>Open player page</a> <Button variant="outline" onClick={()=>navigator.clipboard.writeText(window.location.origin+personalPath)}>Copy link</Button></p>}
   {!loading&&!error&&(()=>{const active=rows.filter(r=>['confirmed','pending_payment'].includes(r.status)),cap=capacity??(tournament.max_players||32);return <div className="space-y-2"><strong>{active.length}/{cap} registered · {Math.max(0,cap-active.length)} places left</strong><progress className="w-full" value={active.length} max={cap}/><div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">{[['Paid',active.filter(r=>r.paymentStatus==='paid').length],['Complimentary',active.filter(r=>r.paymentReference==='manual:complimentary').length],['Awaiting payment',active.filter(r=>r.status==='pending_payment').length],['Checked in',active.filter(r=>r.checkedIn).length],['Waitlist',rows.filter(r=>r.status==='waitlisted').length]].map(([label,n])=><div className="border rounded p-2" key={label}>{label}: <strong>{n}</strong></div>)}</div></div>})()}
+  {isAdmin&&!loading&&confirmedRows.some(eligible)&&<div className="flex flex-wrap items-center gap-2">
+   <Button disabled={!!working||bulkSaving||pendingRows.length>0||!notCheckedIn.length} onClick={checkInAll}>
+    {bulkSaving?'Checking in…':notCheckedIn.length?'Check in all ('+notCheckedIn.length+')':'All eligible players checked in'}
+   </Button>
+   <span className="text-xs text-muted-foreground">Confirmed players A–Z. Use Undo check-in for anyone who is not there.</span>
+  </div>}
+  {bulkStatus&&<p role="status" className="text-sm">{bulkStatus}</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {loading?<p className="text-xs">Loading registrations…</p>:
    <div className="space-y-2">
     {rows.length===0&&<p className="text-sm">No registered players yet.</p>}
-    {rows.map(r=><article className="border border-border rounded-lg p-3 text-xs space-y-1" key={r.id}>
+    {displayedRows.map(r=><article className="border border-border rounded-lg p-3 text-xs space-y-1" key={r.id}>
       <div className="flex justify-between gap-2"><span className="font-semibold">{personDisplayName(r.name)}</span>
        <span>{r.status?.replaceAll('_',' ')}</span></div>
       <p className="text-muted-foreground">{r.email} · Payment: {r.paymentStatus}</p>
@@ -154,8 +182,8 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
       <p>{r.checkedIn?'Checked in':'Not checked in'}</p>
       {isAdmin&&<div className="flex flex-wrap gap-2">
        <Button size="sm" variant="outline" onClick={()=>openPreview(r)}>View Player Page</Button>
-       {r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus)&&
-        <Button disabled={!!working||pendingRows.includes(r.id)} size="sm" onClick={()=>act(r,'tournival_check_in',{checkedIn:!r.checkedIn})}>
+       {eligible(r)&&
+        <Button disabled={!!working||bulkSaving||pendingRows.includes(r.id)} size="sm" onClick={()=>act(r,'tournival_check_in',{checkedIn:!r.checkedIn})}>
           {pendingRows.includes(r.id)?'Saving check-in…':r.checkedIn?'Undo check-in':'Check in'}</Button>}
        {r.status==='confirmed'&&!r.checkedIn&&['paid','not_required','simulated'].includes(r.paymentStatus)&&['Draft','Registration Open'].includes(tournament.status)&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>prepareTransfer(r)}>Transfer Player</Button>}
        {r.id==='6b11e081f587f5f720c9c1f6'&&r.status==='confirmed'&&r.paymentStatus==='not_required'&&!r.paymentReference&&!r.checkedIn&&<Button disabled={!!working} size="sm" onClick={()=>requestPayment(r)}>Create €21 Payment Request</Button>}
