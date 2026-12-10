@@ -14,7 +14,7 @@ const score=async page=>{
 const saves=page=>page.evaluate(()=>window.recoveryHarnessSaves);
 test('visible countdown ends, restores eligibility, then allocates once without a page refresh',async({page})=>{
  await page.setViewportSize({width:390,height:900});await setup(page,'?delegated=1');await score(page);
- const breakTimer=page.getByRole('timer',{name:'Player break'});
+ const breakTimer=page.getByTestId('upcoming-match').filter({hasText:'Round 2 · Match 1'}).getByRole('timer',{name:'Player break'});
  await expect(breakTimer).toBeVisible();
  await expect(page.getByTestId('court-1')).toContainText('PLAYER BREAK');
  await expect(page.getByText('Unavailable or late: Hugh Example')).toBeVisible();

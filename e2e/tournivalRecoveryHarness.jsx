@@ -6,7 +6,7 @@ import {applyMatchCommand} from '../src/lib/tournivalMatchCommand.js';
 import '../src/index.css';
 const clock=Date.now(),names={a:'Alex Example',b:'Brooke Example',c:'Cian Example',d:'Dee Example',e:'Evan Example',f:'Fran Example',g:'Gail Example',h:'Hugh Example'};
 const first={id:'first',teamA:['a','b'],teamB:['c','d'],round:1,order:0,revision:1,status:'playing',court:1,calledAt:clock-61000,actualMatchStartedAt:clock-60000};
-const next={id:'next',teamA:['a','e'],teamB:['f','g'],round:2,order:0,revision:0,status:'waiting',court:null};
+const next={id:'next',teamA:['a','e'],teamB:['f','g'],round:2,order:0,revision:0,status:'waiting',court:null,actualMatchStartedAt:null};
 const late={...next,id:'late',teamA:['b','h'],order:1};
 const pair=(n,a,b)=>({seed:n,player1:{id:a,name:names[a]},player2:{id:b,name:names[b]}});
 const p1=pair(1,'a','b'),p2=pair(2,'c','d'),p3=pair(3,'e','f'),p4=pair(4,'g','h');

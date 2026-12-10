@@ -4,7 +4,7 @@ import {applyMatchCommand} from '../src/lib/tournivalMatchCommand.js';
 import {callTournivalRecoveryMatch,qualificationQueue,scheduleTournivalCourts,verifyCourtIntegrity} from '../src/lib/tournivalScheduler.js';
 import {knockoutRecoveryWindows,recoveryClock,tournivalRecoveryMinutes} from '../src/lib/tournivalRecovery.js';
 
-const match=(id,teamA,teamB,props={})=>({id,teamA,teamB,revision:0,round:2,order:0,status:'waiting',court:null,...props});
+const match=(id,teamA,teamB,props={})=>({id,teamA,teamB,revision:0,round:2,order:0,status:'waiting',court:null,actualMatchStartedAt:null,...props});
 const initial=()=>({numCourts:2,actualStartedAt:1,matchFormat:'first_11_by1',rounds:[{},{}],matches:[
  match('first',['a','b'],['c','d'],{round:1,status:'playing',court:1,actualMatchStartedAt:1}),
  match('rest',['a','e'],['f','g']),
