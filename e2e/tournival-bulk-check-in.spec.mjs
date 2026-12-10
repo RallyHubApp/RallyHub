@@ -4,7 +4,7 @@ async function open(page,mode) {
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.goto('/e2e/tournivalHostHarness.html?'+mode);
  if(mode.startsWith('attendance')){
-  await page.getByText('Testing & Administration',{exact:true}).click();
+  await page.getByRole('button',{name:'Testing & Admin',exact:true}).click();
   await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
   await page.getByRole('button',{name:'Check in players',exact:true}).click();
  }else{
