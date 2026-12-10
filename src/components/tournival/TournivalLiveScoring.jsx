@@ -16,7 +16,7 @@ import {indexTournivalMatches,scheduleTournivalCourts,qualificationQueue,startTo
  * All commands go through the enclosing authenticated version-checked host save.
  * No KOTC state or operations. The authoritative state is always the server reply.
  */
-export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,nextHostAction=null,canConfigureRecovery=isAdmin}) {
+export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,nextHostAction=null}) {
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
@@ -132,7 +132,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>changeQualificationAvailability(state,id,'reinstate'))}>{playerMap[id]||id} arrived</Button>)}
    <p className="text-xs">Free courts refill automatically after an adjustment when eligible players are ready.</p>
   </details>}
-  {canConfigureRecovery&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={tournivalRecoveryMinutes(state.restMinutes)} disabled={busy} onChange={e=>{
+  {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={tournivalRecoveryMinutes(state.restMinutes)} disabled={busy} onChange={e=>{
     const restMinutes=Number(e.target.value);
     void apply(()=>({...state,restMinutes,...(restMinutes===0?{restUntil:{}}:{})}));
    }}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label><p className="text-xs">The countdown starts when a score is saved. Hosts can call a match early when all four players are available.</p></div>}

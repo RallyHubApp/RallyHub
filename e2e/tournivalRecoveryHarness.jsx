@@ -22,7 +22,7 @@ function App(){
  const [state,setState]=useState({...base,...(params.has('knockout')?{knockoutState}:{}),...(params.has('off')?{restMinutes:0}:{})});
  const save=async next=>{window.recoveryHarnessSaves.push(structuredClone(next));setState({...next,revision:state.revision+1});};
  if(state.knockoutState)return <TournivalKnockout tournament={{name:'Synthetic recovery'}} knockoutState={state.knockoutState} recoveryState={state} isAdmin matchFormat={state.matchFormat} onStartMatch={async(id,court)=>save({...state,knockoutState:{...state.knockoutState,bracket:state.knockoutState.bracket.map(m=>m.id===id?{...m,court,actualMatchStartedAt:Date.now()}:m)}})} />;
- return <TournivalLiveScoring compact state={state} playerMap={names} isAdmin canConfigureRecovery={!params.has('delegated')} onSaveState={save} onMatchCommand={async cmd=>save(applyMatchCommand(state,cmd))}/>;
+ return <TournivalLiveScoring compact state={state} playerMap={names} isAdmin onSaveState={save} onMatchCommand={async cmd=>save(applyMatchCommand(state,cmd))}/>;
 }
 createRoot(document.getElementById('root')).render(<main className="p-3"><App/></main>);
 
