@@ -1,12 +1,12 @@
 import {test,expect} from '@playwright/test';
-const local='http://127.0.0.1:5173';
+const local=process.env.RH_TEST_ORIGIN||'http://127.0.0.1:5173';
 async function rig(page, {mode='',flaky=false}={}) {
  let listAttempts=0; const requests=[], faults=[];
  page.on('pageerror', e=>faults.push(e.message));
  if(mode){page.on('requestfailed',q=>console.log('RH_NET_FAILED',q.url(),q.failure()?.errorText));page.on('response',x=>{if(x.status()>=400)console.log('RH_NET_HTTP',x.status(),x.url());});}
  await page.context().route('**/*',async r=>{
   const q=r.request(), u=new URL(q.url()), path=u.pathname;
-  if(u.origin===local && !path.startsWith('/api/')) return path.startsWith('/node_modules/.vite/deps/')&&u.search?r.continue({url:u.origin+path}):r.continue();
+  if(u.origin===local && !path.startsWith('/api/')) return r.continue();
   if(!path.startsWith('/api/'))return r.abort();
   let body={};try{body=q.postDataJSON()||{}}catch{}
   const fn=path.match(/\/functions\/([^/]+)/)?.[1];
