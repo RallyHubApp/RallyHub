@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {Link,MemoryRouter,Routes,Route} from 'react-router-dom';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {AuthContext} from '../src/lib/AuthContext.jsx';
+import {AppearanceProvider} from '../src/lib/AppearanceContext.jsx';
 import {base44} from '../src/api/base44Client.js';
 import AppLayout from '../src/components/layout/AppLayout.jsx';
 import '../src/index.css';
@@ -22,10 +23,10 @@ base44.functions.invoke=async(name,payload)=>{
 };
 const qc=new QueryClient({defaultOptions:{queries:{retry:false}}});
 createRoot(document.getElementById('root')).render(<AuthContext.Provider value={{user:actor,isAuthenticated:!mode.has('signedout'),isLoadingAuth:false,logout:()=>{}}}>
- <QueryClientProvider client={qc}><MemoryRouter initialEntries={['/app']}><Routes>
+ <QueryClientProvider client={qc}><AppearanceProvider><MemoryRouter initialEntries={['/app']}><Routes>
   <Route element={<AppLayout/>}>
    <Route path="/app" element={<Link to="/app/next">Open the next test page</Link>}/>
    <Route path="/app/next" element={<h2>Next test page</h2>}/>
   </Route>
- </Routes></MemoryRouter></QueryClientProvider>
+ </Routes></MemoryRouter></AppearanceProvider></QueryClientProvider>
 </AuthContext.Provider>);
