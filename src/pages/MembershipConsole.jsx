@@ -116,11 +116,14 @@ export default function MembershipConsole() {
   const [savedListId,setSavedListId]=useState('');
   const [excludeListId,setExcludeListId]=useState('');
   const [savedListName,setSavedListName]=useState('');
+  const [savedListsOpen,setSavedListsOpen]=useState(false);
+  const [venueHostsOpen,setVenueHostsOpen]=useState(false);
+  const [waitingSummaryOpen,setWaitingSummaryOpen]=useState(false);
   const [listBusy,setListBusy]=useState(false);
   const scope={tenant_id:user?.active_tenant_id,club_id:user?.active_club_id,activity_id:'general_campaign'};
   const {data:savedLists=[],refetch:reloadSavedLists,isError:savedListsError,isSuccess:savedListsReady}=useQuery({
     queryKey:['membership-saved-lists',scope.tenant_id,scope.club_id],
-    enabled:canManage&&!!scope.tenant_id&&!!scope.club_id,
+    enabled:canManage&&savedListsOpen&&!!scope.tenant_id&&!!scope.club_id,
     queryFn:async()=>{const result=await base44.entities.ClubCampaignAudience.filter(scope,'-updated_date',500);if(result.length>=500)throw Error('Saved list limit reached');return result.filter(a=>a.status==='saved').map(a=>{const ids=JSON.parse(a.recipient_ids_json||'[]');if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))throw Error('Invalid saved list');return a;});}
   });
   const listIds=a=>{const ids=JSON.parse(a?.recipient_ids_json||'[]');if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'))throw Error('Invalid saved list');return ids;};
@@ -172,10 +175,10 @@ export default function MembershipConsole() {
 
   const membershipRead = (name, payload) => invokeReadWithDeadline((service,args)=>base44.functions.invoke(service,args),name,payload);
 
-  const {data:venueHostConfig={venues:[]}}=useQuery({
+  const {data:venueHostConfig={venues:[]},isFetching:venueHostsFetching,isError:venueHostsError,isSuccess:venueHostsReady,refetch:retryVenueHosts}=useQuery({
     queryKey:['membership-venue-hosts',user?.active_tenant_id,user?.active_club_id],
     queryFn:async()=>{const res=await membershipRead('membershipApplication',{action:'admin_venue_hosts_get'});if(res.data?.error)throw new Error(res.data.error);return res.data||{venues:[]}},
-    enabled:canManage&&!!user?.active_club_id,refetchOnWindowFocus:false
+    enabled:canManage&&venueHostsOpen&&!!user?.active_tenant_id&&!!user?.active_club_id,staleTime:5*60_000,retry:false,refetchOnWindowFocus:false
   });
   const saveVenueHosts=async(venue)=>{
     const existing=(venueHostConfig.venues||[]).find(row=>row.venue_key===venue);
@@ -272,15 +275,16 @@ export default function MembershipConsole() {
     enabled: canManage
   });
 
-  const { data: waitingListData = { counts: {} } } = useQuery({
+  const { data: waitingListData, isFetching: waitingSummaryFetching, isError: waitingSummaryError, refetch: retryWaitingSummary } = useQuery({
     queryKey: ['waiting-list-count', user?.active_tenant_id, user?.active_club_id],
     queryFn: async () => {
       const response = await base44.functions.invoke('waitingList', { action: 'admin_count' });
       if (response.data?.error) throw new Error(response.data.error);
       return response.data || { counts: {} };
     },
-    enabled: canManage,
+    enabled: canManage && waitingSummaryOpen && !!user?.active_tenant_id && !!user?.active_club_id,
     staleTime: READ_STALE_MS,
+    retry: false,
     refetchOnWindowFocus: false
   });
 
@@ -1254,7 +1258,11 @@ export default function MembershipConsole() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2"><Users className="w-5 h-5 text-primary" /><h2 className="font-bold">Waiting list</h2><Badge variant="outline">Separate from membership</Badge></div>
-                <p className="mt-1 text-sm text-muted-foreground">{waitingListData.counts?.active || 0} active prospects · {waitingListData.counts?.targetExperience || 0} with recorded target-sport experience · {waitingListData.counts?.priority || 0} manually flagged</p>
+                {!waitingSummaryOpen ? <Button size="sm" variant="outline" className="mt-2" onClick={()=>setWaitingSummaryOpen(true)}>Show waiting-list summary</Button> : <>
+                  {waitingSummaryFetching && <p role="status" className="mt-1 text-sm text-muted-foreground">Loading waiting-list summary…</p>}
+                  {waitingSummaryError && <p role="alert" className="mt-1 text-sm">Waiting-list summary unavailable. <Button size="sm" variant="outline" disabled={waitingSummaryFetching} onClick={()=>retryWaitingSummary()}>Retry waiting-list summary</Button></p>}
+                  {waitingListData?.counts && <p className="mt-1 text-sm text-muted-foreground">{waitingListData.counts.active || 0} active prospects · {waitingListData.counts.targetExperience || 0} with recorded target-sport experience · {waitingListData.counts.priority || 0} manually flagged</p>}
+                </>}
                 <p className="mt-1 text-xs text-muted-foreground">Waiting-list records never count towards member totals or grant member access.</p>
               </div>
               <a href="/app/waiting-list"><Button variant="outline">Open waiting list</Button></a>
@@ -1280,10 +1288,14 @@ export default function MembershipConsole() {
               {canManage&&applicationData.config?.club?.name?.trim().toLowerCase()==='clare pickleball'&&<div className="mb-5 rounded-xl border border-border p-4 space-y-3">
                 <h3 className="font-bold">New member — venue host notifications</h3>
                 <p className="text-xs text-muted-foreground">Set the email addresses for the venue hosts. Two different hosts are required for Ennistymon (7 p.m. and 8 p.m.). Notifications go only after activation; unconfigured venues are flagged instead of sending to an assumed address.</p>
-                <div className="grid gap-3 sm:grid-cols-2">{['ennistymon','shannon','corofin','clarecastle'].map(venue=>{
+                {!venueHostsOpen ? <Button size="sm" variant="outline" className="mt-2" onClick={()=>setVenueHostsOpen(true)}>Show venue-host settings</Button> : <>
+                  {venueHostsFetching && <p role="status">Loading venue-host settings…</p>}
+                  {venueHostsError && <p role="alert">Venue-host settings unavailable. <Button size="sm" variant="outline" disabled={venueHostsFetching} onClick={()=>retryVenueHosts()}>Retry venue-host settings</Button></p>}
+                  {venueHostsReady && <div className="grid gap-3 sm:grid-cols-2">{['ennistymon','shannon','corofin','clarecastle'].map(venue=>{
                   const saved=(venueHostConfig.venues||[]).find(row=>row.venue_key===venue);
-                  return <div key={venue} className="space-y-2"><Label>{label(venue)} host email{venue==='ennistymon'?'s (both sessions)':''}</Label><Input aria-label={label(venue)+' host emails'} placeholder={venue==='ennistymon'?'host7@example.ie, host8@example.ie':'host@example.ie'} value={venueHostDrafts[venue]??(saved?.host_emails||[]).join(', ')} onChange={e=>setVenueHostDrafts(x=>({...x,[venue]:e.target.value}))}/><Button size="sm" variant="outline" disabled={!!venueHostBusy} onClick={()=>saveVenueHosts(venue)}>Save {label(venue)} hosts</Button></div>
-                })}</div>
+                  return <div key={venue} className="space-y-2"><Label>{label(venue)} host email{venue==='ennistymon'?'s (both sessions)':''}</Label><Input aria-label={label(venue)+' host emails'} placeholder={venue==='ennistymon'?'host7@example.ie, host8@example.ie':'host@example.ie'} value={venueHostDrafts[venue]??(saved?.host_emails||[]).join(', ')} onChange={e=>setVenueHostDrafts(x=>({...x,[venue]:e.target.value}))}/><Button size="sm" variant="outline" disabled={!!venueHostBusy||venueHostsFetching} onClick={()=>saveVenueHosts(venue)}>Save {label(venue)} hosts</Button></div>
+                })}</div>}
+                </>}
               </div>}
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 mb-4">
                 <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Applications</p><p className="mt-1 text-xl font-black">{applicationData.counts?.total || 0}</p></div>
@@ -1521,7 +1533,9 @@ export default function MembershipConsole() {
           <section className="glass rounded-xl p-4 space-y-3">
             <h2 className="font-semibold">Saved membership lists</h2>
             <p className="text-xs text-muted-foreground">Use the existing filters and tick boxes. Lists are shared with Communications Centre; no messages are sent when saving.</p>
-            {savedListsError&&<p role="alert">Could not load saved lists. Saving is disabled.</p>}
+            {!savedListsOpen ? <Button size="sm" variant="outline" onClick={()=>setSavedListsOpen(true)}>Open saved membership lists</Button> : <>
+            {!savedListsReady && !savedListsError && <p role="status">Loading saved membership lists…</p>}
+            {savedListsError&&<p role="alert">Could not load saved lists. Saving is disabled. <Button size="sm" variant="outline" onClick={()=>reloadSavedLists()}>Retry saved lists</Button></p>}
             <div className="flex flex-wrap gap-2">
               <select aria-label="Open saved list" value={savedListId} onChange={e=>openSavedList(e.target.value)} className="border rounded p-2"><option value="">Open saved list</option>{savedLists.map(a=><option key={a.id} value={a.id}>{a.name} ({a.recipient_count})</option>)}</select>
               <select aria-label="Exclude saved list" value={excludeListId} onChange={e=>changeExclusion(e.target.value)} className="border rounded p-2"><option value="">Exclude no list</option>{savedLists.map(a=><option key={a.id} value={a.id}>{a.name} ({a.recipient_count})</option>)}</select>
@@ -1535,6 +1549,7 @@ export default function MembershipConsole() {
               <Button variant="outline" disabled={listBusy||!savedListsReady||!savedListId} onClick={()=>persistList('add')}>Add to opened list</Button>
             </div>
             <p className="text-sm">{rows.length} matching filters · {selected.size} selected · {excluded.size} excluded by list</p>
+            </>}
           </section>
           <div className="glass rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
