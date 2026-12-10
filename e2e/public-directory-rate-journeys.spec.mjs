@@ -16,6 +16,7 @@ async function rig(page, {mode='',flaky=false}={}) {
   if(key==='public-settings') json={id:'synthetic',public_settings:{}};
   else if(key==='auth-me') json={id:'rate-test-user',email:'synthetic@example.test',full_name:'Synthetic User',role:mode==='admin'?'admin':'user',active_club_id:'rate-test-club',active_tenant_id:'rate-test-tenant',club_id:'rate-test-club',tenant_id:'rate-test-tenant',membership_status:'active',approval_status:'approved',active_club_role:mode==='admin'?'club_admin':'member',active_club_name:'Synthetic Club'};
   else if(fn==='securityContext') json={success:true,context:{clubId:'rate-test-club',tenantId:'rate-test-tenant'}};
+  else if(entity==='ClubUserAccess') json=[{id:'offline-member-grant',user_id:'rate-test-user',status:'active',tenant_id:'rate-test-tenant',club_id:'rate-test-club',role:'member',permission_bundle:'member'}];
   else if(entity==='Club') json=[{id:'rate-test-club',tenant_id:'rate-test-tenant',name:'Synthetic Club',slug:'synthetic-club',status:'active'}];
   else if(entity) json=[];
   else if(fn==='directoryListingProfile'){
