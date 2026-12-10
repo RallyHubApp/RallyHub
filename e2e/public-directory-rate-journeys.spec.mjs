@@ -1,5 +1,7 @@
 import {test,expect} from '@playwright/test';
 const local=process.env.RH_TEST_ORIGIN||'http://127.0.0.1:5173';
+const clubSlug='test-only-club', venueId='test-only-venue';
+const listing={base:{id:clubSlug,name:'Network fixture club',slug:clubSlug,listingType:'club',county:'Clare'},profile:{venues:[{id:venueId,name:'Network fixture venue'}],sessions:[]},contactProtection:'protected-v1',verificationStatus:'verified'};
 async function rig(page, {mode='',flaky=false}={}) {
  let listAttempts=0; const requests=[], faults=[];
  page.on('pageerror', e=>faults.push(e.message));
@@ -21,7 +23,15 @@ async function rig(page, {mode='',flaky=false}={}) {
   else if(entity==='Club') json=[{id:'rate-test-club',tenant_id:'rate-test-tenant',name:'Synthetic Club',slug:'synthetic-club',status:'active'}];
   else if(entity) json=[];
   else if(fn==='directoryListingProfile'){
-   ++listAttempts;json={success:true,listings:{'test-only-club':{base:{id:'test-only-club',name:'Network fixture club',slug:'test-only-club',listingType:'club',county:'Clare'},profile:null}}};
+   ++listAttempts;
+   if(body.action==='public_list') json={success:true,listings:{[clubSlug]:listing}};
+   if(body.action==='public_get') json=body.listingSlug===clubSlug
+    ? {success:true,listingSlug:clubSlug,...listing}
+    : {success:true,listingSlug:body.listingSlug,base:null,profile:null,verificationStatus:'unclaimed'};
+   if(body.action==='private_get'){
+    if(mode==='admin') json={success:true,listingSlug:body.listingSlug,visibility:'preview_only',...listing,base:{...listing.base,name:'Synthetic private preview',slug:body.listingSlug}};
+    else { status=401;json={error:'Sign in required'}; }
+   }
    if(flaky&&listAttempts===1){status=429;json={error:'Directory temporarily busy'};}
   }
   else if(fn==='directoryCategory') json={categories:[]};
@@ -82,4 +92,40 @@ for(const mode of ['member','admin'])test('RallyHub '+mode+' home cold and tab r
  line(mode+'-immediate-focus',requests.slice(cut));
  expect(faults).toEqual([]);
  expect(calls['auth-me']).toBeGreaterThan(0);
+});
+
+const detail='directoryListingProfile:public_get';
+for(const [target, fixture] of [
+ ['/directory/'+clubSlug,'Network fixture club'],
+ ['/pickleball-venues/'+clubSlug+'/'+venueId,'Network fixture venue'],
+]){
+ for(const warm of [false,true]) test('Scoped detail '+target+' '+(warm?'warm':'cold'),async({page})=>{
+  const {requests,faults}=await rig(page);
+  if(warm) await page.addInitScript(({slug,entry})=>localStorage.setItem('rallyhub.publicDirectory.v3',JSON.stringify({savedAt:Date.now(),listings:{[slug]:entry}})),{slug:clubSlug,entry:listing});
+  await page.goto(local+target);
+  await expect(page.getByRole('heading',{name:fixture,exact:true})).toBeVisible({timeout:15000});
+  expect(faults).toEqual([]);
+  const counts=line((warm?'warm-detail:':'cold-detail:')+target,requests);
+  expect(counts[directory]||0).toBe(warm?0:Number(process.env.RH_DETAIL_BEFORE==='1'));
+  expect(counts[detail]||0).toBe(warm||process.env.RH_DETAIL_BEFORE==='1'?0:1);
+  if(!warm&&process.env.RH_DETAIL_BEFORE!=='1') expect(await page.evaluate(()=>localStorage.getItem('rallyhub.publicDirectory.v3'))).toBeNull();
+ });
+}
+test('Scoped detail retries one injected 429 without fetching all listings',async({page})=>{
+ const {requests}=await rig(page,{flaky:true});
+ await page.goto(local+'/directory/'+clubSlug);
+ await expect(page.getByRole('heading',{name:'Network fixture club',exact:true})).toBeVisible({timeout:15000});
+ const counts=line('scoped-detail-429',requests);
+ expect(counts[detail]).toBe(2);
+ expect(counts[directory]||0).toBe(0);
+});
+test('Scoped detail never switches a private preview to a public endpoint',async({page})=>{
+ const {requests}=await rig(page,{mode:'admin'});
+ await page.addInitScript(()=>localStorage.setItem('base44_access_token','synthetic-offline-only'));
+ await page.goto(local+'/directory/preview-fixture?preview=1');
+ await expect(page.getByRole('heading',{name:'Synthetic private preview',exact:true})).toBeVisible({timeout:15000});
+ const counts=line('scoped-detail-private-preview',requests);
+ expect(counts['directoryListingProfile:private_get']).toBe(1);
+ expect(counts[detail]||0).toBe(0);
+ expect(counts[directory]||0).toBe(0);
 });

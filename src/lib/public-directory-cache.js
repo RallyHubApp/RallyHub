@@ -86,10 +86,6 @@ export async function loadPublicDirectoryListing(listingSlug) {
   if (listingsInFlight.has(listingSlug)) return listingsInFlight.get(listingSlug);
 
   const request = fetchDirectoryAction({ action: 'public_get', listingSlug })
-    .catch(error => {
-      if (entry && isBusyError(error)) return entry;
-      throw error;
-    })
     .finally(() => {
       if (listingsInFlight.get(listingSlug) === request) listingsInFlight.delete(listingSlug);
     });
