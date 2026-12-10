@@ -3,6 +3,7 @@ const local='http://127.0.0.1:5173';
 async function rig(page, {mode='',flaky=false}={}) {
  let listAttempts=0; const requests=[], faults=[];
  page.on('pageerror', e=>faults.push(e.message));
+ if(mode){page.on('requestfailed',q=>console.log('RH_NET_FAILED',q.url(),q.failure()?.errorText));page.on('response',x=>{if(x.status()>=400)console.log('RH_NET_HTTP',x.status(),x.url());});}
  await page.context().route('**/*',async r=>{
   const q=r.request(), u=new URL(q.url()), path=u.pathname;
   if(u.origin===local && !path.startsWith('/api/')) return r.continue();
