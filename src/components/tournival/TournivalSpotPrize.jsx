@@ -1,6 +1,6 @@
 import React,{useEffect,useState,useRef} from 'react';
 import {base44} from '@/api/base44Client';
-import PrizeDrum from './PrizeDrum';
+import PrizeDrum,{usePrizeSound} from './PrizeDrum';
 import {prizeRevealDuration,currentPrizeRecord} from '@/lib/tournivalPrizeView';
 import {personDisplayName} from '@/lib/personDisplayName.mjs';
 import {Button} from '@/components/ui/button';
@@ -8,6 +8,7 @@ import {Button} from '@/components/ui/button';
 export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onReturn,medalsReady=true,breakAvailable=true}){
  const [data,setData]=useState(null),[excluded,setExcluded]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[revealing,setRevealing]=useState(false);
  const [saveStatus,setSaveStatus]=useState('idle'),[drawNames,setDrawNames]=useState([]);
+ const soundOutput=usePrizeSound(true,'draw');
  const lock=useRef(false),timer=useRef(null),panel=useRef(null);
  const key='tournival-prize-pending:'+(tournament.rehearsalEventId||tournament.id)+':'+!!rehearsal;
  const [pending,setPending]=useState(()=>{try{return JSON.parse(sessionStorage.getItem(key)||'null')}catch{return null}});
@@ -93,13 +94,17 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
     {current&&<Button size="sm" variant="outline" disabled={saving||!!pending||!breakAvailable||!remaining||JSON.stringify(excluded)!==JSON.stringify(data.draw.excluded)} onClick={()=>{
      if(window.confirm('Mark '+(playerMap[current.playerId]||'this player')+' absent and redraw Prize '+winners.length+'?'))void act('redraw');
     }}>Redraw (winner absent)</Button>}
+    {soundOutput.control}
     <p className="text-sm text-muted-foreground">{remaining} in the hat · {winners.length} {winners.length===1?'prize':'prizes'} drawn</p>
    </div>
    {pending&&!busy&&<p role="status" className="text-sm text-muted-foreground">Recover the saved prize before drawing again. You can return to Match Control without losing this recovery.</p>}
    {!breakAvailable&&<p role="status" className="text-sm text-muted-foreground">Wait for the courts to finish before drawing the next prize.</p>}
    <span role="status" className="sr-only">{saveStatus==='saved'?'Eligibility saved successfully':saveStatus==='saving'?'Saving eligibility':''}</span>
-   {revealing?<div role="status" className="space-y-2 text-center"><PrizeDrum spinning names={drawNames} number={winners.length} drawKey={current?.operationId||current?.at} duration={prizeRevealDuration(current)}/><Button size="sm" variant="outline" onClick={()=>{clearTimeout(timer.current);setRevealing(false)}}>Reveal winner now</Button></div>
-     :winners.length>0&&<div aria-live="polite"><PrizeDrum winner={playerMap[winners.at(-1).playerId]||winners.at(-1).playerId} number={winners.length}/></div>}
+   {winners.length>0&&<div className="space-y-2 text-center">
+    <PrizeDrum spinning={revealing} names={drawNames} winner={playerMap[winners.at(-1).playerId]||'Player'} number={winners.length}
+      drawKey={current?.operationId||current?.at} duration={prizeRevealDuration(current)} soundOutput={soundOutput}/>
+    {revealing&&<Button size="sm" variant="outline" onClick={()=>{clearTimeout(timer.current);setRevealing(false)}}>Reveal winner now</Button>}
+   </div>}
    {(winners.length>(revealing?1:0)||absent.length>0)&&<details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Prize Winners <span className="font-normal text-muted-foreground">· Organiser only</span></summary><ol className="mt-2 space-y-1">
     {winners.slice(0,revealing?-1:undefined).map((w,i)=><li key={w.playerId}>Prize {i+1}: {playerMap[w.playerId]||w.playerId}</li>)}</ol>
     {absent.length>0&&<div className="mt-2 text-sm text-muted-foreground"><strong>Redrawn because absent</strong><ul>{absent.map(w=><li key={w.operationId||w.playerId}>Prize {w.prizeNumber}: {playerMap[w.playerId]||w.playerId}</li>)}</ul></div>}

@@ -23,7 +23,7 @@ function playDrumSound(audio,final=false){
  });
 }
 
-function useHallPrizeSound(enabled){
+export function usePrizeSound(enabled,label){
  const [sound,setSound]=useState(false),audio=useRef(null),soundEnabled=useRef(false);
  useEffect(()=>()=>{const ctx=audio.current;audio.current=null;if(ctx)void ctx.close().catch(()=>{});},[]);
  async function toggleSound(){
@@ -37,13 +37,13 @@ function useHallPrizeSound(enabled){
   }catch{soundEnabled.current=false;setSound(false);}
  }
  const control=enabled&&typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext)
-  ?<Button aria-pressed={sound} size="sm" variant="outline" type="button" className="self-center" onClick={toggleSound}>{sound?'Mute hall sound':'Enable hall sound'}</Button>:null;
+  ?<Button aria-pressed={sound} size="sm" variant="outline" type="button" className="self-center" onClick={toggleSound}>{sound?'Mute '+label+' sound':'Enable '+label+' sound'}</Button>:null;
  return {control,audio,soundEnabled};
 }
 
-export default function PrizeDrum({names=[],winner,number,spinning=false,compact=false,hallSound,drawKey,duration=8000}){
+export default function PrizeDrum({names=[],winner,number,spinning=false,compact=false,soundOutput,drawKey,duration=8000}){
  const [index,setIndex]=useState(0),wasSpinning=useRef(false);
- const {audio,soundEnabled}=hallSound||{};
+ const {audio,soundEnabled}=soundOutput||{};
  useEffect(()=>{
   if(!spinning){
    if(wasSpinning.current&&soundEnabled?.current&&winner)playDrumSound(audio.current,true);
@@ -105,12 +105,12 @@ function useLocalPrizeReveal(latest,live){
 const drawNames=(ids,names)=>[...new Set((ids||[]).map(id=>personDisplayName(names?.[id]||'')).filter(Boolean))];
 const drawKey=draw=>draw?String(draw.at||draw.revealAt||'')+':'+draw.playerId:undefined;
 export function LivePrizeScreen({winners=[],names={},candidateIds=[],prizeNumber,playerId,live=true,hall=false}){
- const latest=winners.at(-1),spinning=useLocalPrizeReveal(latest,live),hallSound=useHallPrizeSound(hall);
+ const latest=winners.at(-1),spinning=useLocalPrizeReveal(latest,live),soundOutput=usePrizeSound(hall,'hall');
  if(!live)return null;
  return <div className={hall?'flex-1 min-h-0 flex flex-col justify-center gap-3 text-center':'min-h-[55vh] flex flex-col justify-center gap-4'}>
   <h1 className="text-center text-3xl font-black">Live Spot Prize Draw</h1>
-  {hallSound.control}
-  {latest?<div className={hall?'hall-prize':''}><PrizeDrum spinning={spinning} names={drawNames(candidateIds,names)} number={prizeNumber||winners.length} winner={names[latest.playerId]||'Player'} hallSound={hall?hallSound:undefined} drawKey={drawKey(latest)} duration={prizeRevealDuration(latest)}/></div>
+  {soundOutput.control}
+  {latest?<div className={hall?'hall-prize':''}><PrizeDrum spinning={spinning} names={drawNames(candidateIds,names)} number={prizeNumber||winners.length} winner={names[latest.playerId]||'Player'} soundOutput={hall?soundOutput:undefined} drawKey={drawKey(latest)} duration={prizeRevealDuration(latest)}/></div>
    :<p className="text-center text-2xl">Waiting for the host to draw the next prize</p>}
   {!spinning&&latest&&playerId&&latest.playerId===playerId&&<p className="text-center text-2xl font-bold">Congratulations! You've won a spot prize!</p>}
  </div>;

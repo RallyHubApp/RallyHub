@@ -161,3 +161,30 @@ for(const fault of ['conflict','hang'])test(`Prize 9 saved but response ${fault}
  await page.getByRole('button',{name:'End Draw & Return',exact:true}).click();
  await expect(page.getByTestId('tournival-podium')).toBeVisible();
 });
+
+test('organiser music is off by default, can be enabled and muted from the desktop',async({page})=>{
+ await sandboxOnly(page);
+ await page.addInitScript(()=>{
+  window.__prizeNotes=0;
+  window.AudioContext=class {
+   currentTime=0; state='running';destination={};
+   createOscillator(){return {frequency:{},connect(){},start(){window.__prizeNotes++},stop(){}}}
+   createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}
+   close(){return Promise.resolve()}
+  };
+ });
+ await page.goto(local+'/e2e/tournivalThursdayHarness.html?prizes');
+ await page.getByLabel('Match day controls').getByRole('button',{name:'Prize Draw',exact:true}).click();
+ await page.getByRole('button',{name:'Start Live Prize Draw'}).click();
+ const enable=page.getByRole('button',{name:'Enable draw sound'});
+ await expect(enable).toHaveAttribute('aria-pressed','false');
+ await enable.click();
+ await page.getByRole('button',{name:'Draw Prize 1',exact:true}).click();
+ await expect.poll(()=>page.evaluate(()=>window.__prizeNotes)).toBeGreaterThan(0);
+ await page.getByRole('button',{name:'Mute draw sound'}).click();
+ const before=await page.evaluate(()=>window.__prizeNotes);
+ await page.getByRole('button',{name:'Reveal winner now'}).click();
+ await expect(page.getByTestId('spot-prize-winner')).toBeVisible();
+ expect(await page.evaluate(()=>window.__prizeNotes)).toBe(before);
+});
+
