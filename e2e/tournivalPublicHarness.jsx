@@ -6,6 +6,8 @@ import {base44} from '../src/api/base44Client.js';
 import PublicTournivalRegistration from '../src/pages/PublicTournivalRegistration.jsx';
 import PublicTournivalPlayer from '../src/pages/PublicTournivalPlayer.jsx';
 import PublicTournivalHall from '../src/pages/PublicTournivalHall.jsx';
+import TournivalRehearsalPreview from '../src/pages/TournivalRehearsalPreview.jsx';
+import {playerSport as rehearsalPlayerSport} from '../base44/functions/legacyTournamentManager/playerSport.ts';
 import PublicTournivalHost from '../src/pages/PublicTournivalHost.jsx';
 import {createKnockoutPairs,generateGroupFixtures} from '../src/lib/tournivalEngine.js';
 import {buildKnockoutState} from '../src/lib/tournivalKnockoutDraft.js';
@@ -53,10 +55,18 @@ const hostCall=(body)=>{
  }
  return {error:'Forbidden'};
 };
+const rehearsalPlayer=(body)=>{
+ if(body.action!=='rehearsal_preview'||body.view!=='player')throw Error('Unexpected rehearsal player request');
+ const next=window.__yellowPrize||{},stage=next.stage||'results';
+ const sport={...hostState,spotPrize:next.draw,
+  matches:[{id:'Q1',round:1,status:'completed',court:1,teamA:['p0','p1'],teamB:['p2','p3'],result:{scoreA:11,scoreB:6,winner:'A'}}]};
+ (window.__yellowPolls??=[]).push(Date.now());
+ return {preview:{event,stage,displayNames:names,player:{id:body.playerId,name:names[body.playerId]},...rehearsalPlayerSport(sport,stage,body.playerId)}};
+};
 const responses={
  tournivalHostAccess:hostCall,
  legacyTournamentManager:body=>body.action==='rehearsal_preview'&&body.view==='host'
-  ?{preview:{tournament:event,state:hostState,playerMap:names}}:{error:'Unexpected rehearsal operation'},
+  ?{preview:{tournament:event,state:hostState,playerMap:names}}:body.view==='player'?rehearsalPlayer(body):{error:'Unexpected rehearsal operation'},
  tournivalRegistration:body=>body.action==='get'?{success:true,event}:{
  success:true,event,personalPath:'/tournival/player/trp_demo',
  registration:{id:'registration-demo',status:'pending_payment',paymentStatus:'pending',
@@ -73,13 +83,14 @@ base44.functions.invoke=async(name,body)=>{
  return {data:responses[name](body)};
 };
 const kind=new URLSearchParams(location.search).get('kind')||'register';
-const initial=kind==='rehearsal-host'?'/tournival/rehearsal/test/host':kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
+const initial=kind==='rehearsal-player'?'/tournival/rehearsal/test/player/p0':kind==='rehearsal-host'?'/tournival/rehearsal/test/host':kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
 createRoot(document.getElementById('root')).render(<AppearanceProvider><MemoryRouter initialEntries={[initial]}>
  <Routes>
   <Route path="/tournival/register/:token" element={<PublicTournivalRegistration/>}/>
   <Route path="/tournival/player/:token" element={<PublicTournivalPlayer/>}/>
   <Route path="/tournival/live/:id" element={<PublicTournivalHall/>}/>
   <Route path="/tournival/host/:token" element={<PublicTournivalHost/>}/>
+  <Route path="/tournival/rehearsal/:id/:view/:playerId" element={<TournivalRehearsalPreview/>}/>
   <Route path="/tournival/rehearsal/test/host" element={<PublicTournivalHost rehearsalId="test"/>}/>
  </Routes>
  </MemoryRouter></AppearanceProvider>);
