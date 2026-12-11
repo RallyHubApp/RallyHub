@@ -1,5 +1,4 @@
-import {safeUpdateHtml} from './tournivalHtml.ts';
-import {renderUpdateBody} from './tournivalRichText.ts';
+import {composeTournivalUpdate} from './tournivalUpdateCompose.ts';
 import {renderBasicBrandedEmail} from './clareBrandedRenderer.ts';
 import {normaliseRallyHubPlatformHtml} from '../../shared/rallyHubPlatformEmail.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
@@ -82,16 +81,21 @@ Deno.serve(async(req)=>{
     const eventId=clean(body.eventId,120),db=base44.asServiceRole.entities;
     const [event]=await db.Tournament.filter({id:eventId,tenant_id:tenantId,host_club_id:clubId},'-created_date',1);
     if(!event||String(event.format).toLowerCase()!=='tournival')return Response.json({error:'Event unavailable'},{status:404});
-    const rows=(action==='rehearsal_tournival_update_preview'?[]:await db.TournivalRegistration.filter({tenant_id:tenantId,tournament_id:eventId},'-created_date',500)).filter((r:any)=>!r.rehearsal&&(r.registration_status==='waitlisted'||(r.registration_status==='confirmed'&&['paid','not_required'].includes(r.payment_status))));
+    const isPreview=action==='tournival_update_preview'||action==='rehearsal_tournival_update_preview';
+    const rows=(isPreview?[]:await db.TournivalRegistration.filter({tenant_id:tenantId,tournament_id:eventId},'-created_date',500)).filter((r:any)=>!r.rehearsal&&(r.registration_status==='waitlisted'||(r.registration_status==='confirmed'&&['paid','not_required'].includes(r.payment_status))));
     if(action==='tournival_update_roster')return Response.json({success:true,players:rows.map((r:any)=>({id:r.id,name:r.full_name,email:r.email,mobile:r.mobile,status:r.registration_status}))});
     const channel=body.channel==='whatsapp'?'whatsapp':'email',subject=clean(body.subject,200),text=clean(body.message,4000);
     if(action==='tournival_update_queue'&&(!subject||!text))return Response.json({error:'Subject and message required'},{status:400});
     const [brand]=await db.CommunicationBrandKit.filter({id:'6ac5241a1b355131c5c8752c',tenant_id:tenantId,status:'active'},'-created_date',1);
     const [club]=await db.Club.filter({id:clubId,tenant_id:tenantId},'-created_date',1);
     if(!brand||!club)return Response.json({error:'Approved Clare brand unavailable'},{status:409});
-    const esc=(v:string)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-    const html=renderBasicBrandedEmail(channel==='email'&&typeof body.html==='string'?safeUpdateHtml(body.html):renderUpdateBody(null,text),brand,club,club.name,clean(body.heading,200)||'Player update',event.name);
-    if(action==='tournival_update_preview'||action==='rehearsal_tournival_update_preview')return Response.json({success:true,html,text,subject,simulated:action==='rehearsal_tournival_update_preview',colours:{primary_colour:brand.colours?.primary,secondary_colour:brand.colours?.secondary}});
+    const rehearsal=action==='rehearsal_tournival_update_preview';
+    let preview;
+    try{preview=composeTournivalUpdate({body,event,brand,club,rehearsal})}
+    catch(e:any){return Response.json({error:e.message||'Message could not be rendered'},{status:400});}
+    if(isPreview)return Response.json({success:true,...preview,simulated:rehearsal,
+      playerLinkStaged:!['fixtures','live','results'].includes(event.tournival_player_stage),
+      colours:{primary_colour:brand.colours?.primary,secondary_colour:brand.colours?.secondary}});
     // A centrally approved template is mandatory; do not silently substitute another purpose.
     const [template]=await db.CommunicationTemplate.filter({tenant_id:tenantId,purpose:'tournival_player_update',status:'approved',brand_kit_id:brand.id},'-created_date',1);
     if(!template)return Response.json({error:'Approve the Tournival player update template in the Communications Centre first'},{status:409});
@@ -102,7 +106,8 @@ Deno.serve(async(req)=>{
     for(const r of selected){
       if(!(channel==='email'?r.email:r.mobile))continue;
       const sourceRecordId='update:'+r.id+':'+body.operationId;
-      results.push(await queueTournivalCommunication(base44,{tenantId,clubId,eventId,purpose:'tournival_player_update',recipient:{id:sourceRecordId,name:r.full_name,email:r.email,mobile:r.mobile,personId:r.person_id},channel,fields:{SUBJECT:subject,MESSAGE:text},rendered:{templateId:template.id,brandKitId:brand.id,subject,text,html},sourceRecordId,operationId:body.operationId,deliveryVersion:1}));
+      const delivery=composeTournivalUpdate({body,event,brand,club,recipient:r});
+      results.push(await queueTournivalCommunication(base44,{tenantId,clubId,eventId,purpose:'tournival_player_update',recipient:{id:sourceRecordId,name:r.full_name,email:r.email,mobile:r.mobile,personId:r.person_id},channel,fields:{SUBJECT:delivery.subject,MESSAGE:delivery.text},rendered:{templateId:template.id,brandKitId:brand.id,subject:delivery.subject,text:delivery.text,html:delivery.html},sourceRecordId,operationId:body.operationId,deliveryVersion:1}));
     }
     return Response.json({success:true,results});
   }
