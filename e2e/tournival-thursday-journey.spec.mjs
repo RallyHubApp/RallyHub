@@ -77,4 +77,14 @@ test('Ennistymon three courts: fourth quarter-final waits without changing the b
  }
  await expect(page.getByTestId('stage-evidence')).toHaveText('results');
  await expect(page.getByTestId('tournival-podium')).toBeVisible();
+ await page.getByRole('button',{name:'Displays & Reports',exact:true}).click();
+ await page.getByRole('button',{name:'Match History',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Match history',exact:true})).toBeVisible();
+ await expect(page.getByText('24 confirmed match results',{exact:true})).toBeVisible();
+ await page.emulateMedia({colorScheme:'dark'});
+ await page.evaluate(()=>document.documentElement.classList.add('dark'));
+ const win=page.getByText('WINNERS',{exact:true}).first();
+ await expect(win).toBeVisible();
+ await expect(win.locator('..')).toHaveCSS('color','rgb(236, 253, 245)');
+
 });

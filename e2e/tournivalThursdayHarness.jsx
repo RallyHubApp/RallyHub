@@ -21,7 +21,7 @@ if(earlyPrize){
  const matches=state.matches.map((m,i)=>({...m,status:'completed',court:null,completedCourt:i%initialCourts+1,finishedAt:1700000000000+i*60000,result:i%3===0?{scoreA:6+i%4,scoreB:11,winner:'B'}:{scoreA:11,scoreB:5+i%6,winner:'A'}}));
  const results={};
  for(const m of matches)(results[m.round]??={})[m.order+1]=m.result;
- state={...state,matches,results,currentRound:5,status:'Group Complete',actualStartedAt:'2026-12-10T19:00:00Z'};
+ state={...state,matches,results,currentRound:rounds.length+1,status:'Group Complete',actualStartedAt:'2026-12-10T19:00:00Z'};
 }else if(prizesOnly||resultsMail){
  const pair=(a,b,seed)=>({seed,player1:{id:roster[a],name:players[a].full_name},player2:{id:roster[b],name:players[b].full_name}});
  const completed=(id,stage,court,pair1,pair2)=>({id,label:id,stage,court,pair1,pair2,actualMatchStartedAt:1,finishedAt:2,result:{scoreA:11,scoreB:7,winner:'A'}});
