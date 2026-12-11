@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {proposeFourQuarterFinals,quarterFinalSlots,quarterFinalTapSwap,toggleQuarterFinalPair,moveQuarterFinalCourt} from '../src/lib/tournivalKnockoutCourtEditor.js';
+import {proposeFourQuarterFinals,proposeSeedOnlyQuarterFinals,quarterFinalSlots,quarterFinalTapSwap,toggleQuarterFinalPair,moveQuarterFinalCourt} from '../src/lib/tournivalKnockoutCourtEditor.js';
 import {buildKnockoutState,knockoutDraftErrors,safeKnockoutFallback} from '../src/lib/tournivalKnockoutDraft.js';
 import {knockoutOperation} from '../base44/functions/legacyTournamentManager/knockoutOperation.ts';
 const f=n=>{const seeds=Array.from({length:n},(_,i)=>'seed-'+i),players=seeds.slice(0,16).map((id,i)=>({id,name:'Synthetic Player '+i}));return {seeds,players,draft:proposeFourQuarterFinals(players,seeds)}};
@@ -52,5 +52,21 @@ test('lock the exact court order, advance those winners and losers, and reject b
  const gold=state.knockoutState.bracket.find(m=>m.stage==='Final'),bronze=state.knockoutState.bracket.find(m=>m.stage==='3rd');
  assert.deepEqual([gold.pair1.seed,gold.pair2.seed],[sf[0].pair1.seed,sf[1].pair1.seed]);
  assert.deepEqual([bronze.pair1.seed,bronze.pair2.seed],[sf[0].pair2.seed,sf[1].pair2.seed]);
+});
+
+
+// A synthetic seed-only fixture intentionally reverses the results order.
+test('seed-only rehearsal fixes the same teams and court draw when standings are shuffled',()=>{
+ const {seeds,players}=f(20);
+ const a=proposeSeedOnlyQuarterFinals(players,seeds);
+ const changed=players.slice().reverse().map((p,i)=>({...p,points:100-i,wins:i}));
+ const b=proposeSeedOnlyQuarterFinals(changed,seeds);
+ assert.deepEqual(a.pairs.map(ids),b.pairs.map(ids));
+ assert.deepEqual(a.placement,b.placement);
+ assert.equal(quarterFinalSlots(a).length,16);
+ assert.equal(a.placement[0].includes(1),true);
+ assert.equal(a.placement[3].includes(2),true);
+ assert.deepEqual(knockoutDraftErrors(a.pairs,players,seeds),[]);
+ assert.notDeepEqual(a.pairs.map(ids),proposeSeedOnlyQuarterFinals(players.slice(0,15).concat({id:seeds[19],name:'New qualifier'}),seeds).pairs.map(ids));
 });
 

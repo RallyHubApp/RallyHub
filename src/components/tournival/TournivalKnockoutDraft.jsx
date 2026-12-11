@@ -3,11 +3,12 @@ import {ArrowLeft,Undo2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import KotcCourtLayoutEditor from '@/components/sporting/KotcCourtLayoutEditor';
 import {knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
-import {moveQuarterFinalCourt,proposeFourQuarterFinals,quarterFinalSlots,quarterFinalTapSwap,toggleQuarterFinalPair} from '@/lib/tournivalKnockoutCourtEditor';
+import {moveQuarterFinalCourt,proposeFourQuarterFinals,proposeSeedOnlyQuarterFinals,quarterFinalSlots,quarterFinalTapSwap,toggleQuarterFinalPair} from '@/lib/tournivalKnockoutCourtEditor';
 
 export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,onDraftChange}){
  const qualifiers=review.ranked.slice(0,16);
- const [local,setLocal]=React.useState(()=>{const original=proposeFourQuarterFinals(qualifiers,seeds);return {original,current:original,history:[]};});
+ const seedOnly=review.proposalMode==='original-seeds-only';
+ const [local,setLocal]=React.useState(()=>{const original=(seedOnly?proposeSeedOnlyQuarterFinals:proposeFourQuarterFinals)(qualifiers,seeds);return {original,current:original,history:[]};});
  const [selected,setSelected]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
  const draft=review.editorDraft||local,current=draft.current;
  const ordered=quarterFinalSlots(current),slots=Object.fromEntries(ordered.map(slot=>[slot.id,slot.participant_id]));
@@ -35,7 +36,7 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
  return <section className="glass rounded-xl p-3 sm:p-4 space-y-3" aria-label="Knockout draw preview">
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Preview and lock quarter-finals</h3>
    <Button variant="outline" type="button" disabled={busy} onClick={onCancel}><ArrowLeft className="w-4 h-4 mr-2"/>Back to standings without saving</Button></div>
-  <p className="text-sm">The 16 qualifiers stay fixed. This is the proposed draw from original seeds and qualification standings. It doesn’t change any player links until you lock it.</p>
+  <p className="text-sm">The 16 qualifiers stay fixed. {seedOnly?'This rehearsal proposes the four courts using original seeds and combined pair seed totals only.':'This is the proposed draw from original seeds and qualification standings.'} It doesn’t change any player links until you lock it.</p>
   <KotcCourtLayoutEditor session={{}} editorId="quarter-finals" ordered={ordered} draft={slots} selected={selected}
     bench={[]} names={labels} courts={[1,2,3,4]} moveWholeCourt={(a,b)=>update(moveQuarterFinalCourt(current,a,b))}
     clickCourt={clickCourt} lockFor={ids=>current.locks.includes(findPair(ids)?.seed)}

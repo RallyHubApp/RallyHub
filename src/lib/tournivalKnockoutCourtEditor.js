@@ -46,3 +46,31 @@ export function toggleQuarterFinalPair(draft,seed){
  if(!draft.pairs.some(p=>p.seed===seed))return draft;
  return {...draft,locks:draft.locks.includes(seed)?draft.locks.filter(n=>n!==seed):[...draft.locks,seed]};
 }
+
+// Private rehearsal proposal: standings determine eligibility, and nothing
+// in the incoming standings order can decide a partnership or its opponent.
+export function proposeSeedOnlyQuarterFinals(qualifiers,seeds){
+ const byId=new Map(qualifiers.map(p=>[p.id,p]));
+ const number=new Map(seeds.map((id,i)=>[id,i+1]));
+ if(qualifiers.length!==16||byId.size!==16||number.size!==seeds.length||qualifiers.some(p=>!number.has(p.id)))throw Error('16 eligible players with original seeds are required.');
+ const ranked=seeds.filter(id=>byId.has(id));
+ const total=p=>number.get(p.player1.id)+number.get(p.player2.id);
+ const pairs=Array.from({length:8},(_,i)=>({player1:byId.get(ranked[i]),player2:byId.get(ranked[15-i])}))
+  .sort((a,b)=>total(a)-total(b)||number.get(a.player1.id)-number.get(b.player1.id))
+  .map((p,i)=>({...p,seed:i+1}));
+ const errors=knockoutDraftErrors(pairs,qualifiers,seeds);
+ if(errors.length)throw Error(errors.join(' '));
+ // There are only 105 ways to match 8 pairs. Pick the smallest worst
+ // opposing seed-total gap, then smallest sum of gaps. Keep 1 and 2 opposite.
+ const matchings=left=>left.length===0?[[]]:left.slice(1).flatMap((opponent,i)=>
+  matchings(left.filter((_,k)=>k!==0&&k!==i+1)).map(rest=>[[left[0],opponent],...rest]));
+ const cost=matches=>{
+  const gaps=matches.map(([a,b])=>Math.abs(total(a)-total(b)));
+  return Math.max(...gaps)*10000+gaps.reduce((sum,gap)=>sum+gap,0);
+ };
+ const matches=matchings(pairs).filter(m=>!m.some(row=>row[0].seed===1&&row[1].seed===2))
+  .sort((a,b)=>cost(a)-cost(b))[0];
+ const one=matches.find(row=>row.some(p=>p.seed===1)),two=matches.find(row=>row.some(p=>p.seed===2));
+ return {pairs,placement:[one,...matches.filter(row=>row!==one&&row!==two),two].map(row=>row.map(p=>p.seed)),locks:[]};
+}
+
