@@ -73,4 +73,3 @@ export function proposeSeedOnlyQuarterFinals(qualifiers,seeds){
  const one=matches.find(row=>row.some(p=>p.seed===1)),two=matches.find(row=>row.some(p=>p.seed===2));
  return {pairs,placement:[one,...matches.filter(row=>row!==one&&row!==two),two].map(row=>row.map(p=>p.seed)),locks:[]};
 }
-

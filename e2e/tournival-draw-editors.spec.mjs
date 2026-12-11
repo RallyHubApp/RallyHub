@@ -49,3 +49,12 @@ for(const width of [390,1280])test('draw editors, confirmation and retry at '+wi
  expect(await snapshot(2)).toEqual(moved);
  await confirm.click();await expect(page.getByText('Locked knockout pairs: 8')).toBeVisible();
 });
+
+test('private seed-only rehearsal opens directly on the same four draft courts',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalDrawHarness.html?seed-only=1');
+ const k=page.getByRole('region',{name:'Knockout draw preview'});
+ await expect(k).toContainText('original seeds and combined pair seed totals only');
+ await expect(k.getByTestId('tournival-court-layout-quarter-finals')).toBeVisible();
+ for(const n of [1,2,3,4])await expect(k.getByTestId('tournival-whole-court-'+n).locator('button[data-testid^="tournival-slot-"]')).toHaveCount(4);
+});
