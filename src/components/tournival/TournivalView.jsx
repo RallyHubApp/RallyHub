@@ -37,6 +37,7 @@ import TournivalFixtures, { FairnessAlert } from './TournivalFixtures';
 import TournivalScoring from './TournivalScoring';
 import TournivalLeaderboard from './TournivalLeaderboard';
 import TournivalKnockout from './TournivalKnockout';
+import TournivalMatchHistory from './TournivalMatchHistory';
 import TournivalRehearsal from './TournivalRehearsal';
 import TournivalPrintPack from './TournivalPrintPack';
 import TournivalHall from './TournivalHall';
@@ -65,6 +66,7 @@ const TABS = [
   { id: 'announcements', label: 'Announcements', icon: Zap },
   { id: 'timing', label: 'Schedule', icon: Zap },
   { id: 'statistics', label: 'Statistics', icon: BarChart2 },
+  { id: 'match-history', label: 'Match History', icon: ClipboardList },
 ];
 
 // ── Player Entry Panel ────────────────────────────────────────────────────────
@@ -765,7 +767,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const toolGroups=[
     {key:'people',label:'People & Access',when:isAdmin,content:<>{auxiliaryTabs(['registrations'])}<Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>{!rehearsal&&<Button size="sm" variant="outline" onClick={()=>navigate('players')}>Players ({players.length})</Button>}</>},
     {key:'comms',label:'Communications',when:isAdmin,content:auxiliaryTabs(['communications','announcements'])},
-    {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},
+    {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics','match-history'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},
     {key:'setup',label:'Event Setup',when:true,content:auxiliaryTabs(['setup','timing'])},
     {key:'testing',label:'Testing & Admin',when:isAdmin,content:<>{auxiliaryTabs(['rehearsal','dupr'])}{!rehearsal&&<Button size="sm" variant="outline" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}</>},
     {key:'fairness',label:'Fairness Check',when:hasFixtures,content:hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>},
@@ -924,6 +926,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           matchFormat={state.matchFormat}
         />
       )}
+
+      {activeTab==='match-history'&&state&&<TournivalMatchHistory state={state} event={tournament} playerMap={playerMap}/>}
 
       {activeTab === 'standings' && state && (
         <>

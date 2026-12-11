@@ -5,6 +5,7 @@ import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScore
 import ParticipantContacts from '@/components/tournival/ParticipantContacts';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import TournivalKnockout from '@/components/tournival/TournivalKnockout';
+import TournivalMatchHistory from '@/components/tournival/TournivalMatchHistory';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useLocation,useParams} from 'react-router-dom';
@@ -140,6 +141,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  };
  if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={returnFromReferee} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side:kind==='confirm'?undefined:side,servingSideAtHorn:kind==='confirm'?side:undefined,matchFormat,matchRevision})}/>;
  const views=[
+  ['match-history','Match History'],
   ['scores','Courts & Scores'],...(hasKnockout?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
  ];
@@ -163,6 +165,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
     {!prizePresentation&&tab==='scores'&&<TournivalLiveScoring compact={!!state.actualStartedAt} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={!previewOnly&&!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {!prizePresentation&&tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} recoveryState={state} isAdmin={!previewOnly&&!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
 
+    {tab==='match-history'&&<TournivalMatchHistory state={state} event={event} playerMap={playerMap}/>}
     {tab==='timing'&&<TournivalTimingMonitor tournament={event} rehearsal={!!rehearsalId} state={state} onSaveState={saveState} isAdmin={!previewOnly&&!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='announcements'&&<TournivalAnnouncements state={state} playerMap={playerMap} tournament={event} onSaveState={saveState} isAdmin={!previewOnly&&!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {tab==='hall'&&<TournivalHall state={state} tournament={event} playerMap={playerMap}/>}

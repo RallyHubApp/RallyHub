@@ -49,7 +49,7 @@ test('Ennistymon three courts: fourth quarter-final waits without changing the b
  await page.setViewportSize({width:390,height:900});
  await page.route(/https?:\/\/(?!127\.0\.0\.1:5185)/,route=>route.abort());
  page.on('dialog',dialog=>dialog.accept());
- await page.goto('/e2e/tournivalThursdayHarness.html?courts=3&prizes=early');
+ await page.goto('/e2e/tournivalThursdayHarness.html?courts=3&players=16&prizes=early');
  const nav=page.getByLabel('Match day controls');
  await nav.getByRole('button',{name:'Standings',exact:true}).click();
  await page.getByRole('button',{name:'Preview knockout draw',exact:true}).click();
