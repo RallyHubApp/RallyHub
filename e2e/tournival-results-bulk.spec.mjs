@@ -16,6 +16,7 @@ for(const width of [390,1280])test('final results are saved and partial email st
  await expect(summary).not.toContainText('delivered');
  await summary.getByRole('button',{name:'Communications Centre',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Tournival player communications'})).toBeVisible();
+ await page.getByText('Communication history and delivery controls',{exact:true}).click();
  await expect(page.getByText('Synthetic Centre warning')).toBeVisible();
 });
 
