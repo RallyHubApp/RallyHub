@@ -81,5 +81,6 @@ export function roundRobinStandings(state){
  // Win count preserves the legacy table. Equal records remain tied until a
  // competition-level tiebreak rule is agreed, not silently decided by a name.
  const sorted=[...rows.values()].sort((a,b)=>b.wins-a.wins||shortText(a.name).localeCompare(shortText(b.name),'en-IE'));
- return sorted.map((r,i)=>({...r,rank:i&&r.wins===sorted[i-1].wins?sorted[i].rank=sorted[i-1].rank:(sorted[i].rank=i+1)}));
+ let rank=0;
+ return sorted.map((r,i)=>{if(!i||r.wins!==sorted[i-1].wins)rank=i+1;return {...r,rank};});
 }
