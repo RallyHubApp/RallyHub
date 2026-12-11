@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',testMatch:'round-robin-dupr.spec.mjs',timeout:60000,workers:1,reporter:'line',outputDir:'/tmp/round-robin-dupr-results',use:{baseURL:'http://127.0.0.1:5187',headless:true,serviceWorkers:'block'},webServer:{command:'npx vite --config vite.tournival.config.mjs --port 5187',url:'http://127.0.0.1:5187/e2e/roundRobinDuprHarness.html',reuseExistingServer:false,timeout:60000}});

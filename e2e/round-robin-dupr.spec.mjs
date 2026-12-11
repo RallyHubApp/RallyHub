@@ -1,0 +1,43 @@
+import {test,expect} from '@playwright/test';
+test('uses actual KOTC setup, roster, Spond dialog and scoring for Round Robin with a DUPR review',async({page})=>{
+ const prefix='http://127.0.0.1:5187';
+ const beyond=[];
+ await page.route(/https?:\/\//,r=>{if(new URL(r.request().url()).origin===prefix)return r.continue();beyond.push(new URL(r.request().url()).origin);return r.abort();});
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/e2e/roundRobinDuprHarness.html?small=1');
+ await expect(page.getByRole('heading',{name:'Round Robin private rehearsal'})).toBeVisible();
+ await expect(page.getByRole('checkbox',{name:'Review DUPR reporting for this event'})).not.toBeChecked();
+ await page.getByRole('button',{name:'Import from Spond'}).click();
+ const dialog=page.getByRole('dialog');
+ await dialog.getByText('Practice Club',{exact:true}).click();
+ await dialog.getByText('Synthetic Round Robin Spond session',{exact:true}).click();
+ await expect(dialog.getByText(/Waiting list/i).first()).toBeVisible();
+ await dialog.getByRole('button',{name:'IMPORT 8 PLAYERS',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Roster · 8 players'})).toBeVisible();
+ await page.getByRole('button',{name:'Add Guest'}).click();await expect(page.getByRole('heading',{name:'Add One-off Guest'})).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(page.getByText('Review locked pairs',{exact:true})).toBeVisible();
+ await page.getByRole('checkbox',{name:'Review DUPR reporting for this event'}).check();
+ await page.getByRole('button',{name:'Create Round Robin draw'}).click();
+ await expect(page.getByText('0 of 6 matches complete · 6 waiting',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Call match to Court 2',exact:true}).click();
+ await page.getByRole('button',{name:'Call match to Court 3',exact:true}).click();
+ await expect(page.getByText('No free court. The next match stays in the queue.')).toBeVisible();
+ const score=async(c,rank)=>{
+  await page.getByRole('button',{name:'Start match on Court '+c,exact:true}).click();
+  const box=page.getByTestId('kotc-score-card-'+rank);
+  await box.locator('input').nth(0).fill('11');
+  await box.locator('input').nth(1).fill('6');
+  await box.getByTestId('kotc-complete-'+rank).click();
+  await expect(page.getByText('Court '+c+' available',{exact:true})).toBeVisible();
+ };
+ await score(2,1);await score(3,2);
+ for(let i=0;i<4;i++){await page.getByRole('button',{name:'Call match to Court 2',exact:true}).click();await score(2,1);}
+ await expect(page.getByText('6 of 6 matches complete · 0 waiting',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Finalise competition'}).click();
+ await page.getByRole('button',{name:'Preview eligible matches'}).click();
+ await expect(page.getByText('3 eligible · 3 skipped',{exact:true})).toBeVisible();
+ await expect(page.getByText('No results sent to DUPR.',{exact:true})).toBeVisible();
+ await expect(page.getByText(/verified DUPR link missing/)).toHaveCount(3);
+ expect(beyond).toEqual([]);
+});
