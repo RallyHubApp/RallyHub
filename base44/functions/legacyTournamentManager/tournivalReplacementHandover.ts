@@ -63,7 +63,9 @@ export async function completeReplacementHandover(base44:any,{tournament,actor,o
   let row=existing.find((r:any)=>r.registration_operation_id===marker&&r.registration_status==='confirmed'&&!r.rehearsal);
   if(existing.some((r:any)=>r!==row&&r.registration_status!=='withdrawn'))
    throw Error('The incoming player already has a registration. Review it before retrying access.');
-  if(!prior&&!beforeDraw&&!sportSaved)throw Error('Outgoing registration unavailable.');
+  if(!row&&prior?.registration_status!=='confirmed'&&
+   rows.filter((r:any)=>['confirmed','pending_payment'].includes(r.registration_status)).length>=Number(fresh.max_players||32))
+   throw Error('There is no confirmed registration place to transfer.');
   if(prior?.registration_status==='withdrawn'&&!row&&!sportSaved)
    throw Error('Another host already withdrew this player.');
   if(beforeDraw&&!sportSaved){
@@ -87,6 +89,12 @@ export async function completeReplacementHandover(base44:any,{tournament,actor,o
    beforeDrawSaved=true;
    sportSaved=true;
   }
+  if(beforeDraw&&sportSaved&&!beforeDrawSaved&&!current?.rounds?.length&&projection.includes(outgoing)&&!projection.includes(incoming)){
+   const repaired=await e.Tournament.updateMany({...eventScope,tournival_registration_lock:lockId,player_ids:projection},
+    {$set:{player_ids:projection.map((id:string)=>id===outgoing?incoming:id),tournival_state:JSON.stringify(current)}});
+   if(repaired.updated!==1)throw Error('Roster changed. Refresh and retry player access.');
+   beforeDrawSaved=true;
+  }
   if(!sportSaved)throw Error('Permanent roster change was not confirmed.');
   if(!row){
    const contact=replacementContact(people[0],player,prior);
@@ -107,7 +115,7 @@ export async function completeReplacementHandover(base44:any,{tournament,actor,o
   if(prior?.id)await e.TournivalAccessToken.updateMany({...scope,registration_id:prior.id,token_type:'player',revoked_at:null},
    {$set:{revoked_at:new Date().toISOString()}});
   const links=await e.TournivalAccessToken.filter({...scope,registration_id:row.id,player_id:incoming,token_type:'player'},'-created_at',20);
-  if(links.some((l:any)=>!l.revoked_at&&(!l.expires_at||Date.parse(l.expires_at)>Date.now()))return {success:true,registrationId:row.id,accessStatus:'already_linked'};
+  if(links.some((l:any)=>!l.revoked_at&&(!l.expires_at||Date.parse(l.expires_at)>Date.now())))return {success:true,registrationId:row.id,accessStatus:'already_linked'};
   const token='trp_'+tokenHex(crypto.getRandomValues(new Uint8Array(24)));
   const hash=tokenHex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))));
   await e.TournivalAccessToken.create({...scope,token_hash:hash,token_type:'player',player_id:incoming,registration_id:row.id,created_at:new Date().toISOString(),created_by_user_id:actor.id});
