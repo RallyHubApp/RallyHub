@@ -49,11 +49,12 @@ test('real Membership Console approves once and retains correct state on 429',as
  console.log('APPROVAL_SUCCESS_MOCK_HTTP',JSON.stringify(count(requests.slice(marker))));
  marker=requests.length;failRead=true;
  await page.getByRole('button',{name:'Refresh',exact:true}).click();
- await expect(page.getByText('Membership applications could not be loaded.',{exact:false})).toBeVisible();
+ await expect(page.getByRole('alert').filter({hasText:'Base44 is busy.'})).toBeVisible();
  await expect(page.getByText('Approved — awaiting membership completion',{exact:true})).toBeVisible();
  await expect(approve).toHaveCount(0);
- await expect.poll(()=>requests.slice(marker).length).toBe(4);
- expect(count(requests.slice(marker))).toEqual({'membershipApplication/admin_list':1,'membershipRecord/admin_dashboard_counts':1,'membershipRecord/admin_list':1,'membershipRecord/admin_meta':1});
+ await expect.poll(()=>requests.slice(marker).length).toBe(1);
+ expect(count(requests.slice(marker))).toEqual({'membershipApplication/admin_list':1});
+ await expect(page.getByRole('button',{name:'Retry applications'})).toBeDisabled();
  console.log('REFRESH_429_MOCK_HTTP',JSON.stringify(count(requests.slice(marker))));
  marker=requests.length;
  await page.getByRole('button',{name:'Show waiting-list summary'}).press('Enter');
@@ -65,4 +66,51 @@ test('real Membership Console approves once and retains correct state on 429',as
  await expect.poll(()=>requests.slice(marker).length).toBe(3);
  expect(count(requests.slice(marker))).toEqual({'ClubCampaignAudience/filter':1,'membershipApplication/admin_venue_hosts_get':1,'waitingList/admin_count':1});
  console.log('ON_DEMAND_MOCK_HTTP',JSON.stringify(count(requests.slice(marker))));
+});
+
+test('Applications link bypasses member panels and recovers after Retry-After on mobile',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const records=[];let reads=0;
+ await page.route('**/*',async route=>{
+  const u=new URL(route.request().url());if(u.hostname!=='127.0.0.1')return route.abort();
+  if(!u.pathname.startsWith(prefix))return u.pathname.startsWith('/api/')?route.abort():route.continue();
+  const key=u.pathname.slice(prefix.length);records.push(key);
+  if(key==='membershipApplication/admin_list'){
+   reads++;
+   if(reads===1)return route.fulfill({status:429,headers:{'Retry-After':'2'},json:{error:'Base44 is limiting membership reads.',retryAfterSeconds:2}});
+   return route.fulfill({json:{success:true,applications:[],pendingApprovals:[applicant],counts:{awaitingApproval:1}}});
+  }
+  return route.fulfill({json:{success:true}});
+ });
+ await page.goto('/e2e/membership-rate-harness.html?app_id=test&access_token=fixture#membership-applications');
+ await expect(page.getByRole('alert').filter({hasText:'Base44 is busy.'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Retry applications'})).toBeDisabled();
+ await expect(page.getByRole('button',{name:'Refresh',exact:true})).toBeDisabled();
+ await expect(page.getByText('No membership applications have been submitted through RallyHub yet.')).toHaveCount(0);
+ expect(reads).toBe(1);
+ await expect(page.getByRole('button',{name:'Approve & create private link'})).toBeVisible({timeout:5000});
+ expect(reads).toBe(2);
+ expect(records.filter(x=>x.startsWith('membershipRecord/'))).toEqual([]);
+ await page.getByRole('button',{name:'Open member records'}).click();
+ await expect.poll(()=>records.filter(x=>x.startsWith('membershipRecord/')).length).toBe(3);
+ expect(reads).toBe(2);
+});
+
+test('Persistent throttle stops after one recovery attempt, including the legacy 500 envelope',async({page})=>{
+ let reads=0;
+ await page.route('**/*',async route=>{
+  const u=new URL(route.request().url());if(u.hostname!=='127.0.0.1')return route.abort();
+  if(!u.pathname.startsWith(prefix))return u.pathname.startsWith('/api/')?route.abort():route.continue();
+  if(u.pathname===prefix+'membershipApplication/admin_list'){
+    reads++;
+    return route.fulfill({status:500,json:{error:'Rate limit exceeded: entity_list. Retry after 1s.'}});
+  }
+  return route.fulfill({json:{success:true}});
+ });
+ await page.goto('/e2e/membership-rate-harness.html?app_id=test&access_token=fixture#membership-applications');
+ await expect.poll(()=>reads).toBe(2);
+ await expect(page.getByRole('button',{name:'Retry applications'})).toBeEnabled({timeout:4000});
+ await page.waitForTimeout(300);
+ expect(reads).toBe(2);
+ await expect(page.getByText('No membership applications have been submitted through RallyHub yet.')).toHaveCount(0);
 });

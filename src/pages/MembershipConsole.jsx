@@ -1,6 +1,5 @@
 import { invokeReadWithDeadline, shouldRetryRead, readRetryDelay, READ_STALE_MS, READ_GC_MS } from '@/lib/ccc/readResilience';
-import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { useContext } from 'react';
+import React, { useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { UNSAFE_LocationContext } from 'react-router-dom';
 import { membershipRateLimitSeconds } from '../../base44/functions/membershipApplication/applicationReads.mjs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -206,7 +205,7 @@ export default function MembershipConsole() {
   };
 
   const {
-    data: loadedApplications, isLoading: applicationsLoading, isFetching: applicationsFetching,
+    data: loadedApplications, isFetching: applicationsFetching,
     isError: applicationsError, error: applicationError, errorUpdatedAt, refetch: loadApplications
   } = useQuery({
     queryKey: ['membership-applications', user?.active_tenant_id, user?.active_club_id],
@@ -216,6 +215,7 @@ export default function MembershipConsole() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retryOnMount: false,
+    refetchOnMount: query => membershipRateLimitSeconds(query.state.error, query.state.errorUpdatedAt) === null,
     queryFn: async () => {
       const response = await membershipRead('membershipApplication', { action: 'admin_list' });
       if (response.data?.error) throw Object.assign(new Error(response.data.error), { data: response.data });
@@ -229,13 +229,17 @@ export default function MembershipConsole() {
   const applicationPaused = retryAt > Date.now();
   const refetchApplications = () => applicationPaused ? Promise.resolve(null) : loadApplications({ cancelRefetch: false });
   const loadMemberPanels = canManage && !applicationsOnly &&
-    (!!loadedApplications || applicationsError) && !applicationPaused;
+    (!!loadedApplications || applicationsError) && !retryAt && !applicationData.paymentLinksDeferred;
   useEffect(() => { autoApplicationRetry.current = false; }, [user?.active_tenant_id, user?.active_club_id]);
   useEffect(() => {
     if (!retryAt || !canManage) return;
-    const tick = () => setRemainingRetrySeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
-    tick();
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+      setRemainingRetrySeconds(remaining);
+      if (!remaining) clearInterval(interval);
+    };
     const interval = setInterval(tick, 500);
+    tick();
     const timer = setTimeout(() => {
       tick();
       if (autoApplicationRetry.current) return;
@@ -1252,7 +1256,7 @@ export default function MembershipConsole() {
           <Button variant="outline" size="sm" disabled={applicationPaused || applicationsFetching} onClick={async () => {
             autoApplicationRetry.current = false;
             const result = await refetchApplications();
-            if (applicationsOnly || !result?.isSuccess) return;
+            if (applicationsOnly || !result?.isSuccess || result.data?.paymentLinksDeferred) return;
             void Promise.all([refetchList({cancelRefetch:false}), refetchDashboard({cancelRefetch:false}), retryMeta({cancelRefetch:false})]);
           }}>
             <RefreshCw className="w-3.5 h-3.5 mr-1.5" />Refresh
@@ -1352,7 +1356,7 @@ export default function MembershipConsole() {
                   </div>
                 </div>)}
               </div>}
-              {!loadedApplications && applicationsError ? null : applicationsLoading ? <p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading applications…</p> :
+              {!loadedApplications && applicationsError ? null : !loadedApplications ? <p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading applications…</p> :
                 !(applicationData.applications || []).length ? <p className="py-6 text-center text-sm text-muted-foreground">{(applicationData.pendingApprovals || []).length ? 'No approved applications have reached payment yet.' : 'No membership applications have been submitted through RallyHub yet.'}</p> :
                 <div className="space-y-2">
                   {(applicationData.applications || []).map(application => {
@@ -1391,8 +1395,8 @@ export default function MembershipConsole() {
             </div>
           </section>
       )}
-      {applicationsOnly ? null : metaLoading || !loadMemberPanels && !loadedApplications ? (
-        <div className="glass rounded-xl p-8 text-center text-sm text-muted-foreground">Loading membership console…</div>
+      {applicationsOnly ? null : metaLoading || !loadMemberPanels && !meta.club ? (
+        <div className="glass rounded-xl p-8 text-center text-sm text-muted-foreground">{applicationData.paymentLinksDeferred || retryAt ? 'Member records will load after the applications refresh succeeds.' : 'Loading membership console…'}</div>
       ) : (
         <>
           {listLoading && <p role="status" className="text-xs text-muted-foreground">Member records are loading; membership approvals remain available.</p>}
