@@ -198,7 +198,7 @@ test('old, unscoped, rehearsal or forged finalisation cannot send and missing br
   const forged={status:'In Progress',revision:19,resultsNoticeTrigger:{at:new Date().toISOString(),revision:19}};
   initialiseTournivalResultsTrigger({},forged,new Date().toISOString());
   assert.equal(hasFreshTournivalResultsTrigger({...forged,status:'Completed'},19,Date.now()),false);
-  assert.deepEqual(x.sends,[]);assert.deepEqual(x.writes,[]);
+  assert.deepEqual(x.sends,[]);assert.deepEqual(x.writes,[{name:'CommunicationEvent',kind:'create'}]);
  });
 });
 
@@ -233,5 +233,19 @@ test('unexpected duplicate identity is safely queued rather than bypassing conse
   const s=await run(x);
   assert.equal(s.body.counts.queued,1);assert.equal(s.body.counts.accepted,3);
   assert.ok(!x.sends.some(m=>m.to===email(0)));
+ });
+});
+test('slow bulk work hands unclaimed recipients back with clear durable counts',async()=>{
+ let virtual=Date.now();
+ const x=fixture(8,(db,h)=>{h.provider=()=>{virtual+=21001;return new Response('{"ok":true}',{status:200});};});
+ await x.run(async()=>{
+  const s=await runTournivalResultsNotice(x.base,t,19,{...options,clock:()=>virtual});
+  assert.equal(s.body.counts.accepted,2);
+  assert.equal(s.body.counts.notQueued,6);
+  assert.equal(x.sends.length,2);
+  assert.equal(x.db.CommunicationDeliveryAttempt.length,2);
+  const audit=x.db.CommunicationEvent.find(e=>e.event_type==='tournival_queue_blocked');
+  assert.equal(audit.metadata.counts.notQueued,6);
+  assert.equal(audit.metadata.eventId,eventId);
  });
 });

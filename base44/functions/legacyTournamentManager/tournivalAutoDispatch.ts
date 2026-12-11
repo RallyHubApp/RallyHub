@@ -109,7 +109,7 @@ export async function dispatchNewTournivalNotice(base44:any,details:any,queued:a
  try {
   const email={to:recipient.email,subject:message.subject,textBody:message.plain_text_body,htmlBody:message.html_body};
   const sent=prepared
-   ?await sendWithResolvedEmailTransport(base44,transport,email,{requireGatewayAck:true})
+   ?await sendWithResolvedEmailTransport(base44,transport,email,{requireGatewayAck:true,timeoutMs:8000})
    :await sendWithConfiguredEmailTransport(base44,{scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose},email);
   providerAccepted=true;
   await ledger.update(attempt.id,{status:'sent',provider:sent.provider,

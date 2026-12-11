@@ -6,7 +6,7 @@ import {resolveEmailTransport} from './emailRouter.ts';
 import {decodeSportState} from './sportStorage.ts';
 
 const purpose='tournival_results';
-const maxAutoRecipients=32, chunkSize=4, maxRoster=500, freshnessMs=30*60*1000;
+const maxAutoRecipients=32, chunkSize=4, maxRoster=500, freshnessMs=30*60*1000, workBudgetMs=42000;
 const canonicalEmail=(value:any)=>String(value??'').trim().toLowerCase();
 const hasValidEmail=(email:string)=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const countTypes=['accepted','alreadyAccepted','queued','review','missingEmail','ineligible','suppressed','failed','notQueued'] as const;
@@ -74,6 +74,7 @@ export async function runTournivalResultsNotice(base44:any,tournament:any,reques
  const state=await decodeSportState(sessions[0].state_json);
  if(!hasFreshTournivalResultsTrigger(state,requestedRevision,clock()))
   return fail(409,'Results email automation is only available after a fresh official finalisation. Review past attempts in Communications Centre.');
+ const deadline=clock()+workBudgetMs;
  const counts=Object.fromEntries(countTypes.map(k=>[k,0])) as Record<CountKey,number>;
  const scope={tenant_id:tenantId,club_id:clubId,tournament_id:eventId,registration_status:'confirmed'};
  const sameScope=(r:any)=>r?.tournament_id===eventId&&r.tenant_id===tenantId&&r.club_id===clubId&&r.registration_status==='confirmed';
@@ -142,6 +143,7 @@ export async function runTournivalResultsNotice(base44:any,tournament:any,reques
     }catch{transport=null;/* Stay safely queued. */}
    }
    for(const c of group){
+    if(clock()>=deadline){counts.notQueued++;continue;}
     const same=checked.filter(r=>r.id===c.r.id),reg=same[0];
     if(same.length!==1||reg.rehearsal||reasonForTournivalDelivery(purpose,reg,null,checked.some(r=>!!r.checked_in_at))){counts.ineligible++;continue;}
     const email=canonicalEmail(reg.email);
@@ -175,6 +177,17 @@ export async function runTournivalResultsNotice(base44:any,tournament:any,reques
    }
   }
  }
- return {status:200,body:{success:true,partial:counts.review+counts.queued+counts.failed+counts.notQueued>0,counts,quotaStopped}};
+ const partial=counts.review+counts.queued+counts.failed+counts.notQueued>0;
+ if(partial||counts.missingEmail){
+  // Keep the unresolved result in the current Centre warnings panel even if
+  // the organiser dismisses the toast. No addresses, names or private links.
+  try{
+   await entities.CommunicationEvent.create({tenant_id:tenantId,event_type:'tournival_queue_blocked',
+    occurred_at:new Date().toISOString(),metadata:{source_module:'Tournival',eventId,purpose,resultsRevision:requestedRevision,
+     error:'Results email: '+counts.queued+' queued, '+counts.review+' need review, '+counts.notQueued+' not queued, '+counts.failed+' rejected, '+counts.missingEmail+' without an address',counts}
+   });
+  }catch{/* No retry of an uncertain audit write. */}
+ }
+ return {status:200,body:{success:true,partial,counts,quotaStopped}};
  }catch(e){if(e instanceof TournivalResultsReadError)return fail(e.rateLimited?429:503,e.message);throw e;}
 }
