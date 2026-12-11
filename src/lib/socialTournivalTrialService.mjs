@@ -1,0 +1,132 @@
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+
+export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
+const EVENT=/^[a-f0-9]{32}$/;
+const USER=/^[a-zA-Z0-9_-]{1,80}$/;
+const SECRET=/^[a-f0-9]{48}$/;
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DAY=86400000;
+const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave'];
+const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const result=(status,body)=>({status,body});
+const missing=()=>result(404,{error:'This Social Tournival is not available to your account.'});
+const conflict=()=>result(409,{error:'The event changed. Reload and try again.'});
+const active=(row,now)=>row?.trial_kind===SOCIAL_TRIAL_KIND&&row.revoked===false&&Number.isSafeInteger(row.expiration_ms)&&row.expiration_ms>now;
+const owner=(row,user)=>user.role==='admin'&&row?.owner_user_id===user.id;
+const canHost=(row,user,now)=>owner(row,user)||(row?.host_user_id===user.id&&Number.isSafeInteger(row.host_expiration_ms)&&row.host_expiration_ms>now);
+const eventTitle=(x)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=90?x.trim():'Christmas Social Tournival';
+const bytes=(n)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
+export const hashSocialPlayer=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
+const parse=row=>row.state_json?JSON.parse(row.state_json):null;
+const snapshot=(row,user,state=parse(row))=>({
+ event:row.event_slug,title:row.title,revision:row.revision,
+ mode:row.rehearsal?'rehearsal':'single_event',manager:owner(row,user),
+ hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,state,
+});
+export function socialPlayerProjection(state,title){
+ const empty={title,currentIndex:null,players:[],waves:[],standings:[],medals:[]};
+ if(!state)return empty;
+ const aliases=new Map(state.ids.map((id,i)=>[id,'p'+(i+1)]));
+ return {
+  title:state.settings.name,currentIndex:state.current?state.index:null,
+  players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
+  waves:state.waves.map(({title:waveTitle,courts})=>({title:waveTitle,courts:courts.map(m=>({
+   id:m.id,court:m.court,stage:m.stage,
+   players:[...m.teamA,...m.teamB].map(id=>aliases.get(id)),
+   teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id])),
+   ...(m.result?{result:{scoreA:m.result.scoreA,scoreB:m.result.scoreB,winner:m.result.winner,
+    method:m.result.method}}:{})
+  }))})),
+  standings:socialTable(state).map(x=>({id:aliases.get(x.id),name:x.name,wins:x.wins,played:x.played})),
+  medals:state.done?socialPodium(state):[],
+ };
+}
+const makeRow=({user,title,stamp,rehearsal,host=''})=>({
+ trial_kind:SOCIAL_TRIAL_KIND,event_slug:bytes(16),title,owner_user_id:user.id,
+ host_user_id:host,rehearsal,revoked:false,expiration_ms:stamp+30*DAY,
+ host_expiration_ms:host?stamp+7*DAY:0,revision:0,state_json:'',
+ player_hash:'',player_expiration_ms:0
+});
+function sanitizeSetup(input,title){
+ if(!object(input))throw Error('Provide event setup.');
+ const form={...DEFAULT_SOCIAL,name:title,names:''};
+ for(const k of props)if(Object.hasOwn(input,k)){
+  if(typeof input[k]!=='string'&&typeof input[k]!=='number')throw Error('Check the setup values.');
+  form[k]=input[k];
+ }
+ if(typeof form.name!=='string'||form.name.length>90||typeof form.names!=='string'||form.names.length>800)throw Error('Check the event title and guest names.');
+ return form;
+}
+function waveScores(state,raw){
+ if(!object(raw))throw Error('Enter scores for the current wave.');
+ const courts=state.waves[state.index]?.courts||[];
+ if(Object.keys(raw).length!==courts.length||!courts.every(m=>Object.hasOwn(raw,m.id)&&object(raw[m.id])))throw Error('Enter scores for every court in the wave.');
+ return Object.fromEntries(courts.map(m=>{
+  const {a,b,serving}=raw[m.id];
+  if(!['string','number'].includes(typeof a)||!['string','number'].includes(typeof b)||!(serving===undefined||serving===''||serving==='A'||serving==='B'))throw Error('Check the score values.');
+  return [m.id,{a,b,serving}];
+ }));
+}
+
+// All trial access is from the verified account or a read-only player proof.
+// It does not consult club memberships, create Club/Player records or use payments/comms.
+export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,clock=Date.now}){
+ return async function handle({body,user}){
+  if(!object(body)||typeof body.action!=='string')return result(400,{error:'Invalid Social Tournival action.'});
+  const action=body.action,stamp=clock();
+  if(action==='player_public'){
+   if(!SECRET.test(typeof body.token==='string'?body.token:''))return missing();
+   const hash=await hashSocialPlayer(body.token),row=await findPlayerEvent(hash);
+   if(!active(row,stamp)||row.rehearsal!==false||row.player_hash!==hash||row.player_expiration_ms<=stamp)return missing();
+   return result(200,{board:socialPlayerProjection(parse(row),row.title)});
+  }
+  if(!user?.id||!USER.test(user.id))return result(401,{error:'Sign in to RallyHub.'});
+  if(action==='create_rehearsal'){
+   if(user.role!=='admin')return missing();
+   const row=await insert(makeRow({user,title:eventTitle(body.title),stamp,rehearsal:true}));
+   return result(201,snapshot(row,user));
+  }
+  if(!EVENT.test(typeof body.event==='string'?body.event:''))return missing();
+  const row=await findEvent(body.event);
+  if(!active(row,stamp)||row.event_slug!==body.event||!canHost(row,user,stamp))return missing();
+  const state=parse(row);
+  if(action==='load')return result(200,snapshot(row,user,state));
+  if(action==='player_preview')return result(200,{board:socialPlayerProjection(state,row.title)});
+  if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
+  if(action==='create_guest_event'){
+   if(!owner(row,user)||row.rehearsal!==true||!state?.done)return result(409,{error:'Finish and review your private rehearsal first.'});
+   const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
+   if(email.length>254||!EMAIL.test(email))return result(422,{error:'Enter the guest’s existing RallyHub sign-in email.'});
+   const account=await findOneAccount(email);
+   if(!account?.id||account.id===user.id||account.role==='admin')return result(422,{error:'Use the guest’s own existing, non-admin RallyHub account.'});
+   const guest=await insert(makeRow({user,title:row.title.replace(/\s*—\s*private rehearsal$/i,''),stamp,rehearsal:false,host:account.id}));
+   return result(201,snapshot(guest,user));
+  }
+  let patch,next=state,token;
+  try{
+   if(action==='setup'){
+    if(state)return conflict();
+    next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
+   }else if(action==='start'){
+    if(!state)return conflict();
+    next=startSocialWave(state,body.minutes,stamp);
+   }else if(action==='finish'){
+    if(!state)return conflict();
+    next=finishSocialWave(state,waveScores(state,body.scores));
+   }else if(action==='issue_player'){
+    if(!state||row.rehearsal)return result(409,{error:'Use Player preview in your private rehearsal.'});
+    token=bytes(24);
+    patch={player_hash:await hashSocialPlayer(token),player_expiration_ms:Math.min(row.expiration_ms,stamp+DAY)};
+   }else if(action==='revoke_host'){
+    if(!owner(row,user)||row.rehearsal)return missing();
+    patch={host_user_id:'',host_expiration_ms:0,player_hash:'',player_expiration_ms:0};
+   }else if(action==='reset_rehearsal'){
+    if(!owner(row,user)||row.rehearsal!==true||body.confirmed!==true)return missing();
+    next=null;
+   }else return result(400,{error:'Unknown Social Tournival action.'});
+  }catch(e){return result(422,{error:String(e?.message||'Check the event input.').slice(0,200)});}
+  patch={...patch,...(patch?{}:{state_json:next?JSON.stringify(next):''}),revision:row.revision+1};
+  if(!await saveIfCurrent(row,patch,stamp))return conflict();
+  return result(200,{...snapshot({...row,...patch},user,next),...(token?{playerToken:token}:{})});
+ };
+}
