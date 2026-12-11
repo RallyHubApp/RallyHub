@@ -19,4 +19,3 @@ for(const width of [390,1280])test('final results are saved and partial email st
  await page.getByText('Communication history and delivery controls',{exact:true}).click();
  await expect(page.getByText('Synthetic Centre warning')).toBeVisible();
 });
-
