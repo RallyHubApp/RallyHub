@@ -236,7 +236,7 @@ test('unexpected duplicate identity is safely queued rather than bypassing conse
  });
 });
 test('slow bulk work hands unclaimed recipients back with clear durable counts',async()=>{
- let virtual=Date.now();
+ let virtual=Date.now()+5;
  const x=fixture(8,(db,h)=>{h.provider=()=>{virtual+=21001;return new Response('{"ok":true}',{status:200});};});
  await x.run(async()=>{
   const s=await runTournivalResultsNotice(x.base,t,19,{...options,clock:()=>virtual});
