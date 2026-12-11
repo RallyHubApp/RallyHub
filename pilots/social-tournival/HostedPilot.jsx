@@ -76,7 +76,7 @@ export function SocialPilotHost({base44,event,onSignIn}){
  const state=snapshot?.state;
  const preview=useMemo(()=>{try{return makeSocialSetup(form,'local-preview');}catch{return null;}},[form]);
  const read=async()=>{
-  setError('');setStatus(0);
+  setError('');setStatus(0);setInputs({});
   try{
    const row=await invoke(base44,{action:'load',event});
    setSnapshot(row);

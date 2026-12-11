@@ -32,6 +32,7 @@ function fixture(){
  }));
  return {rows,counts,handle,post,advance:ms=>{time+=ms;}};
 }
+export {fixture,EVENT,OTHER};
 test('entity rejects generic access from ordinary and anonymous app users',async()=>{
  const schema=JSON.parse(await readFile(new URL('./SocialPilotEvent.jsonc',import.meta.url),'utf8'));
  for(const action of ['read','create','update','delete'])assert.deepEqual(schema.rls[action],{user_condition:{role:'admin'}});
