@@ -10,7 +10,7 @@ import {assessTournivalConsent} from './tournivalConsent.ts';
  * queued -> sending claim prevents duplicate provider calls on concurrent
  * webhook replay. An unknown provider outcome stays sending for reconciliation.
  */
-type ResultsPreparation={event:any;registration:any;hasCheckIns:boolean;checkedAt:number;transport:any;read:<T>(fn:()=>Promise<T>)=>Promise<T>};
+type ResultsPreparation={event:any;registration:any;hasCheckIns:boolean;checkedAt:number;transport:any;personId?:string|null;read:<T>(fn:()=>Promise<T>)=>Promise<T>};
 export async function dispatchNewTournivalNotice(base44:any,details:any,queued:any,prepared?:ResultsPreparation){
  if(!queued?.queued||!queued.attemptId)return {sent:false,skipped:true};
  const {tenantId,clubId}=details;
@@ -70,10 +70,11 @@ export async function dispatchNewTournivalNotice(base44:any,details:any,queued:a
  }catch{return {sent:false,skipped:true,reason:'Tenant sender unavailable'};}
  if(transport?.status!=='configured'||transport.provider==='base44_core')
   return {sent:false,skipped:true,reason:'Branded HTML sender unavailable'};
- const people:any=await read(()=>base44.asServiceRole.entities.Person.filter({
+ if(prepared?.personId===null)return {sent:false,skipped:true,reason:'Ambiguous recipient identity; check consent in Centre'};
+ const people:any=prepared?.personId!==undefined?[]:await read(()=>base44.asServiceRole.entities.Person.filter({
   tenant_id:tenantId,primary_email:recipient.email
  },'-updated_date',2));
- const personId=recipient.person_id||people?.[0]?.id||'';
+ const personId=recipient.person_id||prepared?.personId||people?.[0]?.id||'';
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(recipient.email.trim().toLowerCase()));
  const endpointHash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
  const [suppressions,preferences]=await Promise.all([

@@ -124,9 +124,22 @@ export async function runTournivalResultsNotice(base44:any,tournament:any,reques
    // One fresh event roster and sender snapshot per short batch, instead of
    // reading whole registration/sender lists for every single recipient.
    let checked:any[]=[],transport:any=null,checkedAt=clock();
+   const identities=new Map<string,string|null>();
    try{checked=await loadRoster();}catch{counts.notQueued+=group.length;continue;}
    if(!quotaStopped){
-    try{transport=await read(()=>resolveEmailTransport(base44,{scopeType:'tenant',...preparation()}));}catch{/* Stay safely queued. */}
+    try{
+     transport=await read(()=>resolveEmailTransport(base44,{scopeType:'tenant',...preparation()}));
+     if(transport?.status==='configured'&&transport.provider!=='base44_core'){
+      const emails=[...new Set(group.map(c=>c.email))];
+      const people:any=await read(()=>entities.Person.filter({tenant_id:tenantId,primary_email:{$in:emails}},'-updated_date',40));
+      if(!Array.isArray(people)||people.length>=40||people.some(p=>p.tenant_id!==tenantId||!emails.includes(p.primary_email))){
+       transport=null;
+      }else for(const address of emails){
+       const rows=people.filter(p=>p.primary_email===address);
+       identities.set(address,rows.length>1?null:rows[0]?.id||'');
+      }
+     }
+    }catch{transport=null;/* Stay safely queued. */}
    }
    for(const c of group){
     const same=checked.filter(r=>r.id===c.r.id),reg=same[0];
@@ -149,7 +162,7 @@ export async function runTournivalResultsNotice(base44:any,tournament:any,reques
     if(quotaStopped||!transport){counts.queued++;continue;}
     try{
      const dispatched:any=await dispatchNewTournivalNotice(base44,details,queued,{
-      event:tournament,registration:reg,hasCheckIns:checked.some(r=>!!r.checked_in_at),checkedAt,transport,read
+      event:tournament,registration:reg,hasCheckIns:checked.some(r=>!!r.checked_in_at),checkedAt,transport,personId:identities.get(email),read
      });
      if(dispatched.quotaRejected)quotaStopped=true;
      if(dispatched.sent)counts.accepted++;

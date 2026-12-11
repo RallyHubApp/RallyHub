@@ -101,7 +101,8 @@ for(const n of [20,32])test('results for '+n+' guests are scoped, branded and in
   assert.equal(hits('TournivalRegistration'),Math.ceil(n/4)+1);
   assert.equal(hits('CommunicationDeliveryAttempt'),1);
   assert.equal(hits('EmailTransportConfig'),Math.ceil(n/4));
-  assert.ok(x.reads.length<=120,'list filter calls='+x.reads.length);
+  assert.equal(hits('Person'),Math.ceil(n/4));
+  assert.ok(x.reads.length<=100,'list filter calls='+x.reads.length);
   console.log('mock list reads for '+n+': '+x.reads.length);
   x.reads.length=0; const retry=await run(x);
   assert.equal(retry.body.counts.alreadyAccepted,n);
@@ -140,7 +141,7 @@ test('partial prior ledger, missing address, payment/check-in and consent remain
 test('short read retry is bounded and remaining attempts before provider stay safely queued',async()=>{
  let bounced=0;
  const x=fixture(8,(db,h)=>{h.read=(name,q)=>{
-  if(name==='Person'&&q.primary_email===email(1)){
+  if(name==='CommunicationPreference'&&q.person_id==='person1'){
    bounced++;throw Object.assign(Error('Rate limit; Retry after 1s'),{status:429});
   }
  };});
@@ -214,3 +215,23 @@ test('single registration still uses the Centre, approved brand and email consen
  });
 });
 
+
+test('simultaneous finalisation retries send each recipient at most once',async()=>{
+ const x=fixture(20);await x.run(async()=>{
+  const results=await Promise.all([run(x),run(x)]);
+  assert.ok(results.every(s=>s.status===200));
+  assert.equal(results.reduce((n,r)=>n+r.body.counts.accepted,0),20);
+  assert.equal(x.sends.length,20);
+  assert.equal(new Set(x.sends.map(r=>r.to)).size,20);
+  assert.equal(x.db.CommunicationDeliveryAttempt.length,20);
+ });
+});
+
+test('unexpected duplicate identity is safely queued rather than bypassing consent',async()=>{
+ const x=fixture(4,(db)=>db.Person.push({id:'person-other',tenant_id:tenantId,primary_email:email(0)}));
+ await x.run(async()=>{
+  const s=await run(x);
+  assert.equal(s.body.counts.queued,1);assert.equal(s.body.counts.accepted,3);
+  assert.ok(!x.sends.some(m=>m.to===email(0)));
+ });
+});
