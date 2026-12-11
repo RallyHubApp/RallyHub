@@ -17,7 +17,7 @@ function App(){
  return <main className="p-4 space-y-4">
   <TournivalDrawEditor state={state} playerMap={playerMap} onSave={async()=>setSaved(n=>n+1)}/>
   <div data-testid="saved-qualification">{saved}</div>
-  {locked?<p role="status">Locked knockout pairs: {locked.length}</p>:<TournivalKnockoutDraft review={{ranked}} seeds={ids} rounds={rounds} results={results}
+  {locked?<p role="status">Locked knockout pairs: {locked.length}</p>:<TournivalKnockoutDraft review={{ranked,proposalMode:new URLSearchParams(location.search).has('seed-only')?'original-seeds-only':undefined}} seeds={ids} rounds={rounds} results={results}
     onCancel={()=>setLocked([])} onConfirm={async(pairs)=>{if(!failed.current){failed.current=true;throw Error('Temporary save failure');}setLocked(pairs);}}/>}
  </main>;
 }

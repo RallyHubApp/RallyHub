@@ -1,55 +1,58 @@
 import React from 'react';
+import {ArrowLeft,Undo2} from 'lucide-react';
 import {Button} from '@/components/ui/button';
-import {buildKnockoutState,knockoutDraftErrors,knockoutPresets,safeKnockoutFallback,suggestKnockout,swapKnockoutPlayers,validKnockoutWeights} from '@/lib/tournivalKnockoutDraft';
+import KotcCourtLayoutEditor from '@/components/sporting/KotcCourtLayoutEditor';
+import {knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
+import {moveQuarterFinalCourt,proposeFourQuarterFinals,proposeSeedOnlyQuarterFinals,quarterFinalSlots,quarterFinalTapSwap,toggleQuarterFinalPair} from '@/lib/tournivalKnockoutCourtEditor';
 
-export default function TournivalKnockoutDraft({review,seeds,rounds,results,onCancel,onConfirm}){
-  const [preset,setPreset]=React.useState('balanced');
-  const [custom,setCustom]=React.useState([50,35,15]);
-  const [pairs,setPairs]=React.useState(null);
-  const [original,setOriginal]=React.useState(null);
-  const [selected,setSelected]=React.useState(null);
-  const [history,setHistory]=React.useState([]);
-  const [busy,setBusy]=React.useState(false);
-  const [message,setMessage]=React.useState('');
-  const weights=preset==='custom'?custom:knockoutPresets[preset].weights;
-  const qualifiers=review.ranked.slice(0,16);
-  const errors=pairs?knockoutDraftErrors(pairs,qualifiers,seeds):[];
-  const usePairs=next=>{setPairs(next);setOriginal(next);setHistory([]);setSelected(null);};
-  const generate=kind=>{
-    setMessage('');
-    try{
-      if(kind==='fallback'){usePairs(safeKnockoutFallback(qualifiers,seeds));return;}
-      usePairs(suggestKnockout(qualifiers,seeds,rounds,results,weights));
-    }catch(e){setMessage(e.message||'Unable to create the suggested draw. Try the fallback.');}
-  };
-  const pick=item=>{
-    if(!selected||selected.pair===item.pair){setSelected(selected?.pair===item.pair&&selected.role===item.role?null:item);return;}
-    setHistory(h=>[...h,pairs]);setPairs(swapKnockoutPlayers(pairs,selected,item));setSelected(null);setMessage('');
-  };
-  const commit=async()=>{
-    if(!pairs||errors.length||busy)return;
-    setBusy(true);setMessage('');
-    try{await onConfirm(pairs);}catch(e){setMessage(e.message||'Could not save the draw. Your draft is still here.');}
-    finally{setBusy(false);}
-  };
-  return <section className="glass rounded-xl p-4 space-y-3" aria-label="Knockout draw preview">
-    <h3 className="font-bold">Preview and lock quarter-finals</h3>
-    <p className="text-sm">The top 16 are fixed. Choose how to pair them. A preview does not start matches or change player links.</p>
-    <label className="block text-sm">Knockout weighting<select className="block w-full min-h-11 rounded border bg-background" disabled={busy} value={preset} onChange={e=>{setPreset(e.target.value);setPairs(null);setSelected(null);setMessage('');}}>
-      {Object.entries(knockoutPresets).map(([k,p])=><option key={k} value={k}>{p.label} ({p.weights.join('/')})</option>)}<option value="custom">Custom weights</option>
-    </select></label>
-    {preset==='custom'&&<div className="grid gap-2 sm:grid-cols-3">{['Original seeding','Qualification performance','Difficulty-adjusted performance'].map((name,i)=><label className="text-sm" key={name}>{name} (%)<input className="block w-full min-h-11 rounded border bg-background px-2" type="number" min="0" max="100" step="1" value={custom[i]} disabled={busy} onChange={e=>{setCustom(old=>old.map((n,j)=>i===j?(e.target.value===''?'':Number(e.target.value)):n));setPairs(null);setSelected(null);}}/></label>)}</div>}
-    {!validKnockoutWeights(weights)&&<p role="status">Use whole percentages totalling 100.</p>}
-    <div className="flex flex-wrap gap-2"><Button disabled={busy||!validKnockoutWeights(weights)} onClick={()=>generate('suggest')}>Generate recommended preview</Button><Button disabled={busy} variant="outline" onClick={()=>generate('fallback')}>Use fallback draw</Button></div>
-    {pairs&&<>
-      <p className="text-sm">Tap two players in different pairs to swap them. The bracket stays fixed when you lock it.</p>
-      <div className="grid gap-3 sm:grid-cols-2">{buildKnockoutState(pairs).bracket.map((m,i)=><div key={m.id} className="rounded border p-3 space-y-2"><h4 className="font-semibold">Quarter-final {i+1}</h4>
-        {[m.pair1,m.pair2].map(p=><div key={p.seed} className="grid gap-1"><span className="text-xs">Pair {p.seed}</span>{['player1','player2'].map(role=><Button key={role} aria-label={'Pair '+p.seed+': '+p[role].name} aria-pressed={selected?.pair===p.seed-1&&selected?.role===role} variant={selected?.pair===p.seed-1&&selected?.role===role?'default':'outline'} disabled={busy} className="min-h-11 h-auto text-wrap justify-start" onClick={()=>pick({pair:p.seed-1,role})}>{p[role].name}</Button>)}</div>)}
-      </div>)}</div>
-      <p role="status" className={errors.length?'text-amber-700':'text-green-700'}>{errors.length?errors.join(' '):'Valid draw: all 16 qualifiers assigned once.'}</p>
-      <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy||!history.length} onClick={()=>{setPairs(history.at(-1));setHistory(h=>h.slice(0,-1));setSelected(null);}}>Undo swap</Button><Button variant="outline" disabled={busy} onClick={()=>{setHistory(h=>[...h,pairs]);setPairs(original);setSelected(null);}}>Restore preview</Button><Button disabled={busy||errors.length>0} onClick={commit}>{busy?'Saving…':'Confirm and lock knockout draw'}</Button></div>
-    </>}
-    {message&&<p role="alert">{message}</p>}
-    <Button variant="ghost" disabled={busy} onClick={onCancel}>Back to standings without saving</Button>
-  </section>;
+export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,onDraftChange}){
+ const qualifiers=review.ranked.slice(0,16);
+ const seedOnly=review.proposalMode==='original-seeds-only';
+ const [local,setLocal]=React.useState(()=>{const original=(seedOnly?proposeSeedOnlyQuarterFinals:proposeFourQuarterFinals)(qualifiers,seeds);return {original,current:original,history:[]};});
+ const [selected,setSelected]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
+ const draft=review.editorDraft||local,current=draft.current;
+ const ordered=quarterFinalSlots(current),slots=Object.fromEntries(ordered.map(slot=>[slot.id,slot.participant_id]));
+ const names=Object.fromEntries(qualifiers.map(p=>[p.id,p.name]));
+ const seedOf=id=>seeds.indexOf(id)+1;
+ const labels=Object.fromEntries(qualifiers.map(p=>[p.id,p.name+' · #'+seedOf(p.id)]));
+ const topTwoSameHalf=[current.placement.slice(0,2).flat(),current.placement.slice(2).flat()].some(half=>half.includes(1)&&half.includes(2));
+ const errors=knockoutDraftErrors(current.pairs,qualifiers,seeds);
+ const setDraft=next=>onDraftChange?onDraftChange(next):setLocal(next);
+ const update=next=>{setSelected(null);setError('');if(next!==current)setDraft({...draft,current:next,history:[...draft.history,current]});};
+ const clickCourt=id=>{
+  if(busy)return;
+  if(selected){update(quarterFinalTapSwap(current,selected.id,id));return;}
+  const slot=ordered.find(s=>s.id===id);
+  if(slot)setSelected({type:'court',id,ids:current.locks.includes(slot.seed)?ordered.filter(s=>s.seed===slot.seed).map(s=>s.id):undefined});
+ };
+ const pairKey=ids=>[...ids].map(String).sort().join('|');
+ const findPair=ids=>current.pairs.find(p=>pairKey([p.player1.id,p.player2.id])===pairKey(ids));
+ const submit=async()=>{
+  if(busy||errors.length)return;
+  setBusy(true);setError('');
+  try{await onConfirm(current.pairs,current.placement);}catch(e){setError(e.message||'Could not lock the draw. Your draft is still here.');}
+  finally{setBusy(false);}
+ };
+ return <section className="glass rounded-xl p-3 sm:p-4 space-y-3" aria-label="Knockout draw preview">
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Preview and lock quarter-finals</h3>
+   <Button variant="outline" type="button" disabled={busy} onClick={onCancel}><ArrowLeft className="w-4 h-4 mr-2"/>Back to standings without saving</Button></div>
+  <p className="text-sm">The 16 qualifiers stay fixed. {seedOnly?'This rehearsal proposes the four courts using original seeds and combined pair seed totals only.':'This is the proposed draw from original seeds and qualification standings.'} It doesn’t change any player links until you lock it.</p>
+  <KotcCourtLayoutEditor session={{}} editorId="quarter-finals" ordered={ordered} draft={slots} selected={selected}
+    bench={[]} names={labels} courts={[1,2,3,4]} moveWholeCourt={(a,b)=>update(moveQuarterFinalCourt(current,a,b))}
+    clickCourt={clickCourt} lockFor={ids=>current.locks.includes(findPair(ids)?.seed)}
+    pairKey={pairKey} pairBusyKey="" togglePair={ids=>update(toggleQuarterFinalPair(current,findPair(ids)?.seed))}
+    saving={busy} testPrefix="tournival" showCrown={false}
+    slotLabel={(slot,id)=>'Pair '+slot.seed+': '+names[id]+', seed '+seedOf(id)}
+    teamDetail={(court,side,ids)=>' · Pair '+current.placement[court-1][side==='A'?0:1]+' · Seed total '+ids.reduce((sum,id)=>sum+seedOf(id),0)}/>
+  <p className="text-sm">Tap either player in a locked pair, then another team, to swap those two whole pairs. The lock moves with its players.</p>
+  <div className="rounded-lg border p-2 text-sm" aria-label="Semi-final paths">
+    <p><b>Semi-final 1:</b> winners of Courts 1 and 2</p><p><b>Semi-final 2:</b> winners of Courts 3 and 4</p>
+    {topTwoSameHalf&&<p className="font-semibold text-amber-700 dark:text-amber-300">Pairs 1 and 2 are in the same half and could meet before the final.</p>}
+  </div>
+  <p role="status" className={errors.length?'text-amber-700':'text-green-700'}>{errors.length?errors.join(' '):'Valid draw: all 16 qualifiers assigned once.'}</p>
+  {error&&<p role="alert">{error}</p>}
+  <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy||!draft.history.length} onClick={()=>{setSelected(null);setError('');setDraft({...draft,current:draft.history.at(-1),history:draft.history.slice(0,-1)});}}><Undo2 className="w-4 h-4 mr-2"/>Undo last change</Button>
+   <Button variant="outline" disabled={busy||!draft.history.length} onClick={()=>update(draft.original)}>Restore proposed draw</Button>
+   <Button disabled={busy||errors.length>0} onClick={submit}>{busy?'Saving…':'Confirm and lock knockout draw'}</Button></div>
+ </section>;
 }

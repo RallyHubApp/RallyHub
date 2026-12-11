@@ -83,6 +83,7 @@ export default function TournivalSpotPrize({tournament,rehearsal,playerMap,onRet
  return <section ref={panel} tabIndex={-1} aria-labelledby="tournival-spot-prize-title" className="scroll-mt-20 rounded-xl border bg-card p-3 md:p-4 space-y-3">
   <header className="flex flex-wrap items-center justify-between gap-2">
    <div><h2 id="tournival-spot-prize-title" className="text-xl font-bold">Spot Prize Draw</h2><p className="text-xs text-muted-foreground">{tournament.name}{rehearsal?' · Yellow rehearsal only':''}</p></div>
+   {onReturn&&live&&<Button variant="ghost" disabled={busy} onClick={onReturn}>Back to Tournament (leave draw on screen)</Button>}
    {onReturn&&<Button variant="outline" disabled={!canReturn} onClick={returnToHost}>{live&&!pending?(medalsReady?'End Draw & Return':'Pause Draw & Return'):'Return to Match Control'}</Button>}
   </header>
   {error&&<p role="alert" className="rounded border border-destructive/50 p-2 text-sm">{error}</p>}
