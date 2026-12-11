@@ -49,8 +49,12 @@ try{
  await organiser.getByLabel('Event name').fill('Boxing Day Practice');
  await organiser.getByRole('button',{name:'Create draw'}).click();
  await organiser.getByRole('heading',{name:'Boxing Day Practice',exact:true}).waitFor();
- const link=await organiser.getByRole('link',{name:'Copy the read-only player link'}).getAttribute('href');
+ const link=await organiser.getByRole('link',{name:'Open read-only player view'}).getAttribute('href');
  assert.equal(link,'/play/'+invite.link);
+ await desk.grantPermissions(['clipboard-read','clipboard-write'],{origin:lab.origin});
+ await organiser.getByRole('button',{name:'Copy player link'}).click();
+ await organiser.getByText('Player link copied',{exact:true}).waitFor();
+ assert.equal(await organiser.evaluate(()=>navigator.clipboard.readText()),url(link));
  assert.equal((await player.goto(url(link))).status(),200);
  await player.getByRole('heading',{name:'Boxing Day Practice',exact:true}).waitFor();
  for(const page of [organiser,player]){
