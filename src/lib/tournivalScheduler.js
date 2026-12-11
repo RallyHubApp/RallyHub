@@ -1,3 +1,4 @@
+import {resolveTournivalResult} from '../../base44/functions/legacyTournamentManager/tournivalServingAtHorn.js';
 /**
  * Tournival V1 pure scheduling domain. No KOTC state, payment, network or
  * communication side effects. Server persistence must enforce compare-and-swap.
@@ -83,7 +84,7 @@ export function scheduleTournivalCourts(matches, {
 
 /** Immutable, version-guarded, idempotent score mutation (transaction boundary). */
 export function recordTournivalResult(matches, {
-  matchId, expectedRevision, idempotencyKey, scoreA, scoreB, matchFormat = 'first_11_by1',
+  matchId, expectedRevision, idempotencyKey, scoreA, scoreB, matchFormat = 'first_11_by1', servingSideAtHorn,
 }, validate) {
   if(!idempotencyKey)throw new Error('Idempotency key required');
   const target=matches.find(m=>m.id===matchId);
@@ -91,9 +92,10 @@ export function recordTournivalResult(matches, {
   if(target.operationKey===idempotencyKey) return {matches,duplicate:true,match:target};
   if(target.status!=='playing')throw new Error('Match not active');
   if(target.revision!==expectedRevision)throw new Error('Stale match revision');
-  const valid=validate(scoreA,scoreB,matchFormat);
+  const valid=validate(scoreA,scoreB,matchFormat,servingSideAtHorn);
   if(!valid.valid)throw new Error(valid.error);
-  const result={scoreA:Number(scoreA),scoreB:Number(scoreB),winner:Number(scoreA)>Number(scoreB)?'A':'B'};
+  const result=resolveTournivalResult(scoreA,scoreB,matchFormat,servingSideAtHorn);
+  if(!result)throw new Error('A tied result requires the serving team at the horn.');
   const changed={...target,status:'completed',completedCourt:target.court,court:null,finishedAt:Date.now(),scoreConfirmedAt:Date.now(),
     result,revision:target.revision+1,operationKey:idempotencyKey};
   return {matches:matches.map(m=>m.id===matchId?changed:m),duplicate:false,match:changed};

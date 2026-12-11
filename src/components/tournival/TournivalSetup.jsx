@@ -21,8 +21,8 @@ export function eventVenueMinutes(tournament, fallback=180) {
 }
 
 const MATCH_FORMATS = [
-  { value: 'timed_10', label: '10-min timed', icon: Timer, desc: 'Most points wins' },
-  { value: 'timed_15', label: '15-min timed', icon: Timer, desc: 'Most points wins' },
+  { value: 'timed_10', label: '10-min timed', icon: Timer, desc: 'Most points wins; if tied, the team serving at the horn wins.' },
+  { value: 'timed_15', label: '15-min timed', icon: Timer, desc: 'Most points wins; if tied, the team serving at the horn wins.' },
   { value: 'first_11_by1', label: 'First to 11', icon: Hash, desc: 'Win by 1' },
   { value: 'first_11_by2', label: 'First to 11', icon: Hash, desc: 'Win by 2' },
 ];

@@ -1,3 +1,4 @@
+import {hasTournivalTieDecision} from '../../base44/functions/legacyTournamentManager/tournivalServingAtHorn.js';
 /**
  * Reproducible projection of confirmed Tournival event results. Always recalculate
  * from match identities rather than incrementing aggregate counters on retries.
@@ -17,9 +18,10 @@ export function calculateTournivalStats({playerIds=[],matches=[],podium={},rehea
   const a=match.teamA||[],b=match.teamB||[];
   const scoreA=Number(match.result.scoreA),scoreB=Number(match.result.scoreB);
   if(a.length!==2||b.length!==2||new Set([...a,...b]).size!==4||
-     !Number.isInteger(scoreA)||!Number.isInteger(scoreB)||scoreA<0||scoreB<0||scoreA===scoreB)continue;
+     !Number.isInteger(scoreA)||!Number.isInteger(scoreB)||scoreA<0||scoreB<0||(scoreA===scoreB&&!hasTournivalTieDecision(match.result)))continue;
   for(const [members,other,forPoints,againstPoints,won] of [
-   [a,b,scoreA,scoreB,scoreA>scoreB],[b,a,scoreB,scoreA,scoreB>scoreA]
+   [a,b,scoreA,scoreB,scoreA===scoreB?match.result.winner==='A':scoreA>scoreB],
+   [b,a,scoreB,scoreA,scoreA===scoreB?match.result.winner==='B':scoreB>scoreA]
   ]){
    for(const pid of members){
     if(!records.has(pid))records.set(pid,{

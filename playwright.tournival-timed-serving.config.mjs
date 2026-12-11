@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',testMatch:/tournival-(timed-serving|referee-fast)\.spec\.mjs/,timeout:50000,workers:1,reporter:'line',outputDir:'/tmp/tournival-timed-browser-results',use:{baseURL:'http://127.0.0.1:5185',headless:true},webServer:{command:'npx vite --config vite.tournival.config.mjs',url:'http://127.0.0.1:5185/e2e/tournivalRefereeFastHarness.html',reuseExistingServer:false,timeout:60000}});

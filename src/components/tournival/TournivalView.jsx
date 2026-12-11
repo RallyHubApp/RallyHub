@@ -934,7 +934,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           onSaveResult={handleKnockoutResult}
           onStartMatch={handleKnockoutStart}
           refereeLink={m=>rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/host?referee='+encodeURIComponent(m.id):'/tournival/host/event_'+tournament.id+'?referee='+encodeURIComponent(m.id)}
-          matchFormat={state.matchFormat}
+          matchFormat={state.knockoutMatchFormat||state.matchFormat}
         />
       )}
     </div>

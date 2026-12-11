@@ -138,7 +138,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   }
   setRefereeId('');setTab('knockout');
  };
- if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={returnFromReferee} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side,matchFormat,matchRevision})}/>;
+ if(effectiveRefereeId&&refereeMatch)return <TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={returnFromReferee} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side:kind==='confirm'?undefined:side,servingSideAtHorn:kind==='confirm'?side:undefined,matchFormat,matchRevision})}/>;
  const views=[
   ['scores','Courts & Scores'],...(hasKnockout?[['knockout','Knockout']]:[]),['timing','Schedule'],['announcements','Announcements'],
   ['hall','Hall View'],['print','Print Pack']
