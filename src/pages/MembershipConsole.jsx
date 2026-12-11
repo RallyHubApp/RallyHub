@@ -1,5 +1,8 @@
 import { invokeReadWithDeadline, shouldRetryRead, readRetryDelay, READ_STALE_MS, READ_GC_MS } from '@/lib/ccc/readResilience';
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext } from 'react';
+import { UNSAFE_LocationContext } from 'react-router-dom';
+import { membershipRateLimitSeconds } from '../../base44/functions/membershipApplication/applicationReads.mjs';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
@@ -106,6 +109,14 @@ export default function MembershipConsole() {
   const queryClient = useQueryClient();
   const canManage = user?.role === 'admin' || user?.active_club_role === 'club_admin';
 
+  const routerLocation = useContext(UNSAFE_LocationContext)?.location;
+  const [focusedOverride, setFocusedOverride] = useState(null);
+  const focusKey = routerLocation?.key;
+  const applicationsOnly = focusedOverride?.key === focusKey && focusedOverride !== null ? focusedOverride.value
+    : (routerLocation?.hash ?? window.location.hash) === '#membership-applications';
+  const [remainingRetrySeconds, setRemainingRetrySeconds] = useState(0);
+  const autoApplicationRetry = useRef(false);
+
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -194,6 +205,46 @@ export default function MembershipConsole() {
     finally{setVenueHostBusy('')}
   };
 
+  const {
+    data: loadedApplications, isLoading: applicationsLoading, isFetching: applicationsFetching,
+    isError: applicationsError, error: applicationError, errorUpdatedAt, refetch: loadApplications
+  } = useQuery({
+    queryKey: ['membership-applications', user?.active_tenant_id, user?.active_club_id],
+    retry: false,
+    staleTime: READ_STALE_MS,
+    gcTime: READ_GC_MS,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retryOnMount: false,
+    queryFn: async () => {
+      const response = await membershipRead('membershipApplication', { action: 'admin_list' });
+      if (response.data?.error) throw Object.assign(new Error(response.data.error), { data: response.data });
+      return response.data || { applications: [], counts: {} };
+    },
+    enabled: canManage
+  });
+  const applicationData = loadedApplications ?? { applications: [], counts: {} };
+  const retrySeconds = applicationsError ? membershipRateLimitSeconds(applicationError, errorUpdatedAt) : null;
+  const retryAt = retrySeconds === null ? 0 : errorUpdatedAt + retrySeconds * 1000;
+  const applicationPaused = retryAt > Date.now();
+  const refetchApplications = () => applicationPaused ? Promise.resolve(null) : loadApplications({ cancelRefetch: false });
+  const loadMemberPanels = canManage && !applicationsOnly &&
+    (!!loadedApplications || applicationsError) && !applicationPaused;
+  useEffect(() => { autoApplicationRetry.current = false; }, [user?.active_tenant_id, user?.active_club_id]);
+  useEffect(() => {
+    if (!retryAt || !canManage) return;
+    const tick = () => setRemainingRetrySeconds(Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)));
+    tick();
+    const interval = setInterval(tick, 500);
+    const timer = setTimeout(() => {
+      tick();
+      if (autoApplicationRetry.current) return;
+      autoApplicationRetry.current = true;
+      void loadApplications({ cancelRefetch: false });
+    }, Math.max(0, retryAt - Date.now()) + 100);
+    return () => { clearInterval(interval); clearTimeout(timer); };
+  }, [retryAt, canManage, loadApplications]);
+
   const { data: meta = {}, isLoading: metaLoading, isError: metaError, refetch: retryMeta } = useQuery({
     queryKey: ['membership-console-meta', user?.active_tenant_id, user?.active_club_id],
     retry: shouldRetryRead,
@@ -206,7 +257,7 @@ export default function MembershipConsole() {
       if (response.data?.error) throw new Error(response.data.error);
       return response.data || {};
     },
-    enabled: canManage
+    enabled: loadMemberPanels
   });
 
   const { data: membershipSourceData = {}, refetch: refetchMembershipSource } = useQuery({
@@ -245,7 +296,7 @@ export default function MembershipConsole() {
       if (response.data?.error) throw new Error(response.data.error);
       return response.data || { rows: [], counts: {} };
     },
-    enabled: canManage
+    enabled: loadMemberPanels
   });
 
   const { data: dashboardData = { counts: {} }, refetch: refetchDashboard } = useQuery({
@@ -255,24 +306,10 @@ export default function MembershipConsole() {
       if (response.data?.error) throw new Error(response.data.error);
       return response.data || { counts: {} };
     },
-    enabled: canManage,
+    enabled: loadMemberPanels,
     staleTime: READ_STALE_MS,
+    retry: false,
     refetchOnWindowFocus: false
-  });
-
-  const { data: applicationData = { applications: [], counts: {} }, isLoading: applicationsLoading, isError: applicationsError, refetch: refetchApplications } = useQuery({
-    queryKey: ['membership-applications', user?.active_tenant_id, user?.active_club_id],
-    retry: shouldRetryRead,
-    retryDelay: readRetryDelay,
-    staleTime: READ_STALE_MS,
-    gcTime: READ_GC_MS,
-    refetchOnWindowFocus: false,
-    queryFn: async () => {
-      const response = await membershipRead('membershipApplication', { action: 'admin_list' });
-      if (response.data?.error) throw new Error(response.data.error);
-      return response.data || { applications: [], counts: {} };
-    },
-    enabled: canManage
   });
 
   const { data: waitingListData, isFetching: waitingSummaryFetching, isError: waitingSummaryError, refetch: retryWaitingSummary } = useQuery({
@@ -1210,17 +1247,151 @@ export default function MembershipConsole() {
           <Button variant="outline" size="sm" onClick={() => setMembershipSourceOpen(true)}><Download className="w-3.5 h-3.5 mr-1.5" />Spond Import</Button>
           <a href="/app/communications?scope=tenant&source=membership&template=membership_invitation&returnTo=%2Fapp%2Fmembership&label=Membership"><Button variant="outline" size="sm"><Megaphone className="w-3.5 h-3.5 mr-1.5" />Open in Communications</Button></a>
           <Button variant="outline" size="sm" onClick={openBroadcast}><Megaphone className="w-3.5 h-3.5 mr-1.5" />Legacy broadcast</Button>
-          <Button size="sm" onClick={() => setAddMemberOpen(true)}><Plus className="w-3.5 h-3.5 mr-1.5" />Add member</Button>
-          <Button variant="outline" size="sm" onClick={() => { refetchList(); refetchDashboard(); refetchApplications(); queryClient.invalidateQueries({ queryKey: ['membership-console-meta'] }); }}>
+          {canManage && <Button variant="outline" size="sm" onClick={() => setFocusedOverride({key:focusKey,value:!applicationsOnly})}>{applicationsOnly ? 'Open member records' : 'Applications only'}</Button>}
+          {!applicationsOnly && <Button size="sm" onClick={() => setAddMemberOpen(true)}><Plus className="w-3.5 h-3.5 mr-1.5" />Add member</Button>}
+          <Button variant="outline" size="sm" disabled={applicationPaused || applicationsFetching} onClick={async () => {
+            autoApplicationRetry.current = false;
+            const result = await refetchApplications();
+            if (applicationsOnly || !result?.isSuccess) return;
+            void Promise.all([refetchList({cancelRefetch:false}), refetchDashboard({cancelRefetch:false}), retryMeta({cancelRefetch:false})]);
+          }}>
             <RefreshCw className="w-3.5 h-3.5 mr-1.5" />Refresh
           </Button>
         </div>
       </PageHeader>
 
-      {metaError && <div role="alert" className="rounded-xl border border-red-500/40 p-4 text-sm"><strong>Membership settings are unavailable.</strong> Retry to restore the full console. <Button size="sm" variant="outline" className="ml-2" onClick={() => retryMeta()}>Retry settings</Button></div>}
-      {listError && <div role="alert" className="rounded-xl border border-amber-500/40 p-4 text-sm">Member records could not be loaded. <Button size="sm" variant="outline" className="ml-2" onClick={() => refetchList()}>Retry records</Button></div>}
-      {applicationsError && <div role="alert" className="rounded-xl border border-amber-500/40 p-4 text-sm">Membership applications could not be loaded. <Button size="sm" variant="outline" className="ml-2" onClick={() => refetchApplications()}>Retry applications</Button></div>}
-      {metaLoading ? (
+      {!applicationsOnly && metaError && <div role="alert" className="rounded-xl border border-red-500/40 p-4 text-sm"><strong>Membership settings are unavailable.</strong> Retry to restore the full console. <Button size="sm" variant="outline" className="ml-2" onClick={() => retryMeta()}>Retry settings</Button></div>}
+      {!applicationsOnly && listError && <div role="alert" className="rounded-xl border border-amber-500/40 p-4 text-sm">Member records could not be loaded. <Button size="sm" variant="outline" className="ml-2" onClick={() => refetchList()}>Retry records</Button></div>}
+      {canManage && (
+          <section id="membership-applications" className="glass rounded-xl overflow-hidden scroll-mt-24">
+            <div className="px-4 py-4 border-b flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div>
+                <p className="font-semibold">Membership applications</p>
+                <p className="text-xs text-muted-foreground">Public new-member requests wait for club approval before payment. Private admin invitations can be locked to the intended email or mobile/WhatsApp number and are pre-authorised to continue.</p>
+              </div>
+              {applicationData.publicUrl ? <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={async () => {
+                  try { await navigator.clipboard.writeText(applicationData.publicUrl); toast.success('Public approval-required membership link copied'); }
+                  catch { window.prompt('Copy public membership form link', applicationData.publicUrl); }
+                }}><ClipboardCopy className="w-3.5 h-3.5 mr-1.5" />Copy public form</Button>
+                <a href={applicationData.publicUrl} target="_blank" rel="noreferrer"><Button size="sm"><ExternalLink className="w-3.5 h-3.5 mr-1.5" />Open form</Button></a>
+              </div> : null}
+            </div>
+
+            <div className="p-4">
+              {applicationsError && <div role="alert" className="mb-4 rounded-xl border border-amber-500/40 p-3 text-sm">
+                {retrySeconds !== null
+                  ? applicationPaused ? <>Base44 is busy. Please wait {remainingRetrySeconds || retrySeconds}s before refreshing applications.</>
+                    : <>Base44 limited this request. You can retry now.</>
+                  : <>Membership applications could not be loaded.</>}
+                {loadedApplications && <> Showing the last loaded applications.</>}
+                <Button size="sm" variant="outline" className="ml-2" disabled={applicationPaused || applicationsFetching}
+                  onClick={() => { autoApplicationRetry.current = false; void refetchApplications(); }}>Retry applications</Button>
+              </div>}
+              {applicationData.paymentLinksDeferred && <p role="status" className="mb-4 text-sm text-muted-foreground">Applications are available. Some payment links could not load; refresh to try those again.</p>}
+              {canManage&&applicationData.config?.club?.name?.trim().toLowerCase()==='clare pickleball'&&<div className="mb-5 rounded-xl border border-border p-4 space-y-3">
+                <h3 className="font-bold">New member — venue host notifications</h3>
+                <p className="text-xs text-muted-foreground">Set the email addresses for the venue hosts. Two different hosts are required for Ennistymon (7 p.m. and 8 p.m.). Notifications go only after activation; unconfigured venues are flagged instead of sending to an assumed address.</p>
+                {!venueHostsOpen ? <Button size="sm" variant="outline" className="mt-2" onClick={()=>setVenueHostsOpen(true)}>Show venue-host settings</Button> : <>
+                  {venueHostsFetching && <p role="status">Loading venue-host settings…</p>}
+                  {venueHostsError && <p role="alert">Venue-host settings unavailable. <Button size="sm" variant="outline" disabled={venueHostsFetching} onClick={()=>retryVenueHosts()}>Retry venue-host settings</Button></p>}
+                  {venueHostsReady && <div className="grid gap-3 sm:grid-cols-2">{['ennistymon','shannon','corofin','clarecastle'].map(venue=>{
+                  const saved=(venueHostConfig.venues||[]).find(row=>row.venue_key===venue);
+                  return <div key={venue} className="space-y-2"><Label>{label(venue)} host email{venue==='ennistymon'?'s (both sessions)':''}</Label><Input aria-label={label(venue)+' host emails'} placeholder={venue==='ennistymon'?'host7@example.ie, host8@example.ie':'host@example.ie'} value={venueHostDrafts[venue]??(saved?.host_emails||[]).join(', ')} onChange={e=>setVenueHostDrafts(x=>({...x,[venue]:e.target.value}))}/><Button size="sm" variant="outline" disabled={!!venueHostBusy||venueHostsFetching} onClick={()=>saveVenueHosts(venue)}>Save {label(venue)} hosts</Button></div>
+                })}</div>}
+                </>}
+              </div>}
+              {loadedApplications && <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 mb-4">
+                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Applications</p><p className="mt-1 text-xl font-black">{applicationData.counts?.total || 0}</p></div>
+                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Awaiting approval</p><p className="mt-1 text-xl font-black text-blue-600">{applicationData.counts?.awaitingApproval || 0}</p></div>
+                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Awaiting payment</p><p className="mt-1 text-xl font-black text-amber-600">{applicationData.counts?.awaitingPayment || 0}</p></div>
+                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Paid</p><p className="mt-1 text-xl font-black text-green-600">{applicationData.counts?.paid || 0}</p></div>
+                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">New</p><p className="mt-1 text-xl font-black">{applicationData.counts?.newMembers || 0}</p></div>
+                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Renewals</p><p className="mt-1 text-xl font-black">{applicationData.counts?.renewals || 0}</p></div>
+              </div>
+
+              <Dialog open={!!editApplicant} onOpenChange={open=>{if(!open&&!applicationBusyId)setEditApplicant(null)}}>
+                <DialogContent className="sm:max-w-lg">
+                  <DialogHeader><DialogTitle>Edit applicant — {editApplicant?.fullName||''}</DialogTitle><DialogDescription>Correct applicant details. Changing contact details revokes the previous invitation; send a fresh link after saving.</DialogDescription></DialogHeader>
+                  <div className="grid gap-3">{[['fullName','Full name'],['email','Email address'],['mobile','Mobile number']].map(([key,title])=><label key={key} className="space-y-1"><span className="text-sm font-medium">{title}</span><Input type={key==='email'?'email':'text'} value={editApplicantForm[key]||''} onChange={e=>setEditApplicantForm(previous=>({...previous,[key]:e.target.value}))}/></label>)}</div>
+                  <DialogFooter><Button variant="outline" disabled={!!applicationBusyId} onClick={()=>setEditApplicant(null)}>Cancel</Button><Button disabled={!!applicationBusyId} onClick={saveApplicantEditor}>Save changes</Button></DialogFooter>
+                </DialogContent>
+              </Dialog>
+              </>}
+              {(applicationData.pendingApprovals || []).length > 0 ? <div className="mb-5 space-y-2">
+                <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold">Awaiting club approval</p><p className="text-xs text-muted-foreground">No payment has been taken. Approving creates a private link bound to that applicant’s email and mobile number where available.</p></div><Badge variant="outline">{applicationData.pendingApprovals.length}</Badge></div>
+                {(applicationData.pendingApprovals || []).map(request => {
+                  const approvalBusy = applicationBusyId === `approval-${request.id}` || applicationBusyId === `reject-${request.id}`;
+                  return <div key={request.id} className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 sm:p-4">
+                    <div className="flex flex-col xl:flex-row xl:items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{request.fullName}</p><Badge variant="outline">Awaiting approval</Badge></div>
+                        <p className="mt-1 text-xs text-muted-foreground break-words">{request.email}{request.mobile ? ` · ${request.mobile}` : ''}{request.primaryVenue ? ` · Joining: ${request.primaryVenue}` : ''}</p>
+                        <p className="mt-1 text-[11px] text-muted-foreground">Submitted {request.submittedAt ? new Date(request.submittedAt).toLocaleString('en-IE') : 'recently'} · No payment taken</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2 xl:justify-end">
+                        <Button size="sm" onClick={() => approveMembershipRequest(request)} disabled={approvalBusy}><CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />Approve & create private link</Button>
+                        <Button size="sm" variant="outline" onClick={()=>openApplicantEditor(request)} disabled={approvalBusy}>Edit details</Button><Button size="sm" variant="destructive" onClick={() => deleteDuplicateRequest(request)} disabled={!!applicationBusyId}>Delete duplicate</Button><Button size="sm" variant="outline" onClick={() => rejectMembershipRequest(request)} disabled={approvalBusy}><X className="w-3.5 h-3.5 mr-1.5" />Decline</Button>
+                      </div>
+                    </div>
+                  </div>;
+                })}
+              </div> : null}
+
+              {(applicationData.approvedInvitations||[]).length>0&&<div className="mb-5 space-y-2">
+                <div className="flex items-center justify-between"><p className="text-sm font-bold">Approved — awaiting membership completion</p><Badge variant="outline">{applicationData.approvedInvitations.length}</Badge></div>
+                {(applicationData.approvedInvitations||[]).map(request=><div key={request.id} className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 sm:p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><strong>{request.fullName}</strong><Badge variant="outline">Approved · membership not completed</Badge></div>
+                  <p className="mt-1 text-xs text-muted-foreground">{request.email}{request.mobile?' · '+request.mobile:''}{request.primaryVenue?' · Joining: '+request.primaryVenue:''}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Approved {request.approvedAt?new Date(request.approvedAt).toLocaleString('en-IE'):'—'} · Membership application not completed; payment not recorded</p>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    <Button size="sm" variant="outline" disabled={!!applicationBusyId} onClick={()=>openApplicantEditor(request)}>Edit details</Button><Button size="sm" variant="destructive" disabled={!!applicationBusyId} onClick={()=>deleteDuplicateRequest(request)}>Delete duplicate</Button><Button size="sm" variant="outline" disabled={!!applicationBusyId} onClick={()=>resendApprovedInvite(request)}>Resend private link</Button><Button size="sm" variant="outline" disabled={!!applicationBusyId} onClick={()=>prepareApprovedFollowUp(request)}>
+                      <MessageCircle className="w-3.5 h-3.5 mr-1.5"/> {applicationBusyId==='followup-'+request.id?'Preparing…':'Create payment link / WhatsApp'}
+                    </Button>
+                  </div>
+                </div>)}
+              </div>}
+              {!loadedApplications && applicationsError ? null : applicationsLoading ? <p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading applications…</p> :
+                !(applicationData.applications || []).length ? <p className="py-6 text-center text-sm text-muted-foreground">{(applicationData.pendingApprovals || []).length ? 'No approved applications have reached payment yet.' : 'No membership applications have been submitted through RallyHub yet.'}</p> :
+                <div className="space-y-2">
+                  {(applicationData.applications || []).map(application => {
+                    const status = String(application.paymentStatus || '').toLowerCase();
+                    const waiting = ['pending','not_started','failed','unpaid','awaiting_payment','payment_pending'].includes(status);
+                    const paid = status === 'paid';
+                    const noResponse = application.followUpStatus === 'no_response';
+                    const paymentFailed = status === 'failed';
+                    const busy = applicationBusyId === application.id;
+                    return <div key={application.id} className="rounded-xl border bg-background/35 p-3 sm:p-4">
+                      <div className="flex flex-col xl:flex-row xl:items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold">{application.fullName}</p>
+                            <Badge variant="outline">{application.applicationType === 'renewal' ? 'Renewal' : 'New member'}</Badge>
+                            <Badge variant={paid ? 'default' : 'outline'}>{paymentFailed ? 'Payment failed — action needed' : status === 'not_required' ? 'No payment required' : label(application.paymentStatus)}</Badge>
+                            {application.followUpStatus && application.followUpStatus !== 'none' ? <Badge variant="outline">{label(application.followUpStatus)}</Badge> : null}
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground break-words">{application.email} · {application.mobile || 'No mobile'} · {application.primaryVenue ? `Joining: ${application.primaryVenue} · ` : ''}Ref {application.confirmationCode}{application.primaryVenue&&application.paymentStatus==='paid'?` · Host notification: ${application.hostNotificationStatus||'not_started'}`:''}</p>
+                          <p className="mt-1 text-[11px] text-muted-foreground">{application.submittedAt ? new Date(application.submittedAt).toLocaleString() : ''}{application.reminderCount ? ` · ${application.reminderCount} reminder${application.reminderCount === 1 ? '' : 's'} sent` : ''}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 xl:justify-end">
+                          {waiting && application.paymentUrl ? <Button size="sm" variant="outline" onClick={() => copyApplicationPaymentLink(application)} disabled={busy}><ClipboardCopy className="w-3.5 h-3.5 mr-1.5" />Payment link</Button> : null}
+                          {waiting ? <Button size="sm" variant="outline" onClick={() => previewApplicationReminder(application)} disabled={busy}><FileText className="w-3.5 h-3.5 mr-1.5" />Preview</Button> : null}
+                          {waiting && !noResponse ? <Button size="sm" variant="outline" onClick={() => runApplicationAction(application,'admin_send_reminder','email')} disabled={busy}><Mail className="w-3.5 h-3.5 mr-1.5" />Send email</Button> : null}
+                          {waiting && !noResponse ? <Button size="sm" variant="outline" onClick={() => previewApplicationReminder(application,'whatsapp')} disabled={busy}><MessageCircle className="w-3.5 h-3.5 mr-1.5" />WhatsApp</Button> : null}
+                          {waiting ? <Button size="sm" variant="outline" onClick={() => runApplicationAction(application,'admin_verify_payment')} disabled={busy}><RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${busy ? 'animate-spin' : ''}`} />Verify</Button> : null}
+                          {paid&&application.applicationType==='new'&&application.primaryVenue&&application.hostNotificationStatus!=='sent'?<Button size="sm" variant="outline" disabled={busy} onClick={async()=>{try{const r=await base44.functions.invoke('membershipApplication',{action:'admin_retry_host_notification',applicationId:application.id});if(r.data?.error)throw new Error(r.data.error);toast.info('Host notification: '+(r.data?.status||'unknown'));queryClient.invalidateQueries({queryKey:['membership-applications']});}catch(e){toast.error(e?.response?.data?.error||e.message)}}}>Retry host notice</Button>:null}
+                          {paid ? <Button size="sm" variant="outline" onClick={() => runApplicationAction(application,'admin_resend_confirmation')} disabled={busy}><Mail className="w-3.5 h-3.5 mr-1.5" />Resend confirmation</Button> : null}
+                          {waiting && application.followUpStatus !== 'no_response' ? <Button size="sm" variant="ghost" onClick={() => runApplicationAction(application,'admin_mark_no_response')} disabled={busy}>No response</Button> : null}
+                        </div>
+                      </div>
+                    </div>;
+                  })}
+                </div>}
+            </div>
+          </section>
+      )}
+      {applicationsOnly ? null : metaLoading || !loadMemberPanels && !loadedApplications ? (
         <div className="glass rounded-xl p-8 text-center text-sm text-muted-foreground">Loading membership console…</div>
       ) : (
         <>
@@ -1269,121 +1440,7 @@ export default function MembershipConsole() {
             </div>
           </section>
 
-          <section id="membership-applications" className="glass rounded-xl overflow-hidden scroll-mt-24">
-            <div className="px-4 py-4 border-b flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div>
-                <p className="font-semibold">Membership applications</p>
-                <p className="text-xs text-muted-foreground">Public new-member requests wait for club approval before payment. Private admin invitations can be locked to the intended email or mobile/WhatsApp number and are pre-authorised to continue.</p>
-              </div>
-              {applicationData.publicUrl ? <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={async () => {
-                  try { await navigator.clipboard.writeText(applicationData.publicUrl); toast.success('Public approval-required membership link copied'); }
-                  catch { window.prompt('Copy public membership form link', applicationData.publicUrl); }
-                }}><ClipboardCopy className="w-3.5 h-3.5 mr-1.5" />Copy public form</Button>
-                <a href={applicationData.publicUrl} target="_blank" rel="noreferrer"><Button size="sm"><ExternalLink className="w-3.5 h-3.5 mr-1.5" />Open form</Button></a>
-              </div> : null}
-            </div>
 
-            <div className="p-4">
-              {canManage&&applicationData.config?.club?.name?.trim().toLowerCase()==='clare pickleball'&&<div className="mb-5 rounded-xl border border-border p-4 space-y-3">
-                <h3 className="font-bold">New member — venue host notifications</h3>
-                <p className="text-xs text-muted-foreground">Set the email addresses for the venue hosts. Two different hosts are required for Ennistymon (7 p.m. and 8 p.m.). Notifications go only after activation; unconfigured venues are flagged instead of sending to an assumed address.</p>
-                {!venueHostsOpen ? <Button size="sm" variant="outline" className="mt-2" onClick={()=>setVenueHostsOpen(true)}>Show venue-host settings</Button> : <>
-                  {venueHostsFetching && <p role="status">Loading venue-host settings…</p>}
-                  {venueHostsError && <p role="alert">Venue-host settings unavailable. <Button size="sm" variant="outline" disabled={venueHostsFetching} onClick={()=>retryVenueHosts()}>Retry venue-host settings</Button></p>}
-                  {venueHostsReady && <div className="grid gap-3 sm:grid-cols-2">{['ennistymon','shannon','corofin','clarecastle'].map(venue=>{
-                  const saved=(venueHostConfig.venues||[]).find(row=>row.venue_key===venue);
-                  return <div key={venue} className="space-y-2"><Label>{label(venue)} host email{venue==='ennistymon'?'s (both sessions)':''}</Label><Input aria-label={label(venue)+' host emails'} placeholder={venue==='ennistymon'?'host7@example.ie, host8@example.ie':'host@example.ie'} value={venueHostDrafts[venue]??(saved?.host_emails||[]).join(', ')} onChange={e=>setVenueHostDrafts(x=>({...x,[venue]:e.target.value}))}/><Button size="sm" variant="outline" disabled={!!venueHostBusy||venueHostsFetching} onClick={()=>saveVenueHosts(venue)}>Save {label(venue)} hosts</Button></div>
-                })}</div>}
-                </>}
-              </div>}
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 mb-4">
-                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Applications</p><p className="mt-1 text-xl font-black">{applicationData.counts?.total || 0}</p></div>
-                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Awaiting approval</p><p className="mt-1 text-xl font-black text-blue-600">{applicationData.counts?.awaitingApproval || 0}</p></div>
-                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Awaiting payment</p><p className="mt-1 text-xl font-black text-amber-600">{applicationData.counts?.awaitingPayment || 0}</p></div>
-                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Paid</p><p className="mt-1 text-xl font-black text-green-600">{applicationData.counts?.paid || 0}</p></div>
-                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">New</p><p className="mt-1 text-xl font-black">{applicationData.counts?.newMembers || 0}</p></div>
-                <div className="rounded-lg border bg-background/40 p-3"><p className="text-[10px] uppercase text-muted-foreground">Renewals</p><p className="mt-1 text-xl font-black">{applicationData.counts?.renewals || 0}</p></div>
-              </div>
-
-              <Dialog open={!!editApplicant} onOpenChange={open=>{if(!open&&!applicationBusyId)setEditApplicant(null)}}>
-                <DialogContent className="sm:max-w-lg">
-                  <DialogHeader><DialogTitle>Edit applicant — {editApplicant?.fullName||''}</DialogTitle><DialogDescription>Correct applicant details. Changing contact details revokes the previous invitation; send a fresh link after saving.</DialogDescription></DialogHeader>
-                  <div className="grid gap-3">{[['fullName','Full name'],['email','Email address'],['mobile','Mobile number']].map(([key,title])=><label key={key} className="space-y-1"><span className="text-sm font-medium">{title}</span><Input type={key==='email'?'email':'text'} value={editApplicantForm[key]||''} onChange={e=>setEditApplicantForm(previous=>({...previous,[key]:e.target.value}))}/></label>)}</div>
-                  <DialogFooter><Button variant="outline" disabled={!!applicationBusyId} onClick={()=>setEditApplicant(null)}>Cancel</Button><Button disabled={!!applicationBusyId} onClick={saveApplicantEditor}>Save changes</Button></DialogFooter>
-                </DialogContent>
-              </Dialog>
-              {(applicationData.pendingApprovals || []).length > 0 ? <div className="mb-5 space-y-2">
-                <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-bold">Awaiting club approval</p><p className="text-xs text-muted-foreground">No payment has been taken. Approving creates a private link bound to that applicant’s email and mobile number where available.</p></div><Badge variant="outline">{applicationData.pendingApprovals.length}</Badge></div>
-                {(applicationData.pendingApprovals || []).map(request => {
-                  const approvalBusy = applicationBusyId === `approval-${request.id}` || applicationBusyId === `reject-${request.id}`;
-                  return <div key={request.id} className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 sm:p-4">
-                    <div className="flex flex-col xl:flex-row xl:items-center gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{request.fullName}</p><Badge variant="outline">Awaiting approval</Badge></div>
-                        <p className="mt-1 text-xs text-muted-foreground break-words">{request.email}{request.mobile ? ` · ${request.mobile}` : ''}{request.primaryVenue ? ` · Joining: ${request.primaryVenue}` : ''}</p>
-                        <p className="mt-1 text-[11px] text-muted-foreground">Submitted {request.submittedAt ? new Date(request.submittedAt).toLocaleString('en-IE') : 'recently'} · No payment taken</p>
-                      </div>
-                      <div className="flex flex-wrap gap-2 xl:justify-end">
-                        <Button size="sm" onClick={() => approveMembershipRequest(request)} disabled={approvalBusy}><CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />Approve & create private link</Button>
-                        <Button size="sm" variant="outline" onClick={()=>openApplicantEditor(request)} disabled={approvalBusy}>Edit details</Button><Button size="sm" variant="destructive" onClick={() => deleteDuplicateRequest(request)} disabled={!!applicationBusyId}>Delete duplicate</Button><Button size="sm" variant="outline" onClick={() => rejectMembershipRequest(request)} disabled={approvalBusy}><X className="w-3.5 h-3.5 mr-1.5" />Decline</Button>
-                      </div>
-                    </div>
-                  </div>;
-                })}
-              </div> : null}
-
-              {(applicationData.approvedInvitations||[]).length>0&&<div className="mb-5 space-y-2">
-                <div className="flex items-center justify-between"><p className="text-sm font-bold">Approved — awaiting membership completion</p><Badge variant="outline">{applicationData.approvedInvitations.length}</Badge></div>
-                {(applicationData.approvedInvitations||[]).map(request=><div key={request.id} className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 sm:p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><strong>{request.fullName}</strong><Badge variant="outline">Approved · membership not completed</Badge></div>
-                  <p className="mt-1 text-xs text-muted-foreground">{request.email}{request.mobile?' · '+request.mobile:''}{request.primaryVenue?' · Joining: '+request.primaryVenue:''}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Approved {request.approvedAt?new Date(request.approvedAt).toLocaleString('en-IE'):'—'} · Membership application not completed; payment not recorded</p>
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    <Button size="sm" variant="outline" disabled={!!applicationBusyId} onClick={()=>openApplicantEditor(request)}>Edit details</Button><Button size="sm" variant="destructive" disabled={!!applicationBusyId} onClick={()=>deleteDuplicateRequest(request)}>Delete duplicate</Button><Button size="sm" variant="outline" disabled={!!applicationBusyId} onClick={()=>resendApprovedInvite(request)}>Resend private link</Button><Button size="sm" variant="outline" disabled={!!applicationBusyId} onClick={()=>prepareApprovedFollowUp(request)}>
-                      <MessageCircle className="w-3.5 h-3.5 mr-1.5"/> {applicationBusyId==='followup-'+request.id?'Preparing…':'Create payment link / WhatsApp'}
-                    </Button>
-                  </div>
-                </div>)}
-              </div>}
-              {applicationsLoading ? <p className="py-6 text-center text-sm text-muted-foreground">Loading applications…</p> :
-                !(applicationData.applications || []).length ? <p className="py-6 text-center text-sm text-muted-foreground">{(applicationData.pendingApprovals || []).length ? 'No approved applications have reached payment yet.' : 'No membership applications have been submitted through RallyHub yet.'}</p> :
-                <div className="space-y-2">
-                  {(applicationData.applications || []).map(application => {
-                    const status = String(application.paymentStatus || '').toLowerCase();
-                    const waiting = ['pending','not_started','failed','unpaid','awaiting_payment','payment_pending'].includes(status);
-                    const paid = status === 'paid';
-                    const noResponse = application.followUpStatus === 'no_response';
-                    const paymentFailed = status === 'failed';
-                    const busy = applicationBusyId === application.id;
-                    return <div key={application.id} className="rounded-xl border bg-background/35 p-3 sm:p-4">
-                      <div className="flex flex-col xl:flex-row xl:items-center gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-semibold">{application.fullName}</p>
-                            <Badge variant="outline">{application.applicationType === 'renewal' ? 'Renewal' : 'New member'}</Badge>
-                            <Badge variant={paid ? 'default' : 'outline'}>{paymentFailed ? 'Payment failed — action needed' : status === 'not_required' ? 'No payment required' : label(application.paymentStatus)}</Badge>
-                            {application.followUpStatus && application.followUpStatus !== 'none' ? <Badge variant="outline">{label(application.followUpStatus)}</Badge> : null}
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground break-words">{application.email} · {application.mobile || 'No mobile'} · {application.primaryVenue ? `Joining: ${application.primaryVenue} · ` : ''}Ref {application.confirmationCode}{application.primaryVenue&&application.paymentStatus==='paid'?` · Host notification: ${application.hostNotificationStatus||'not_started'}`:''}</p>
-                          <p className="mt-1 text-[11px] text-muted-foreground">{application.submittedAt ? new Date(application.submittedAt).toLocaleString() : ''}{application.reminderCount ? ` · ${application.reminderCount} reminder${application.reminderCount === 1 ? '' : 's'} sent` : ''}</p>
-                        </div>
-                        <div className="flex flex-wrap gap-2 xl:justify-end">
-                          {waiting && application.paymentUrl ? <Button size="sm" variant="outline" onClick={() => copyApplicationPaymentLink(application)} disabled={busy}><ClipboardCopy className="w-3.5 h-3.5 mr-1.5" />Payment link</Button> : null}
-                          {waiting ? <Button size="sm" variant="outline" onClick={() => previewApplicationReminder(application)} disabled={busy}><FileText className="w-3.5 h-3.5 mr-1.5" />Preview</Button> : null}
-                          {waiting && !noResponse ? <Button size="sm" variant="outline" onClick={() => runApplicationAction(application,'admin_send_reminder','email')} disabled={busy}><Mail className="w-3.5 h-3.5 mr-1.5" />Send email</Button> : null}
-                          {waiting && !noResponse ? <Button size="sm" variant="outline" onClick={() => previewApplicationReminder(application,'whatsapp')} disabled={busy}><MessageCircle className="w-3.5 h-3.5 mr-1.5" />WhatsApp</Button> : null}
-                          {waiting ? <Button size="sm" variant="outline" onClick={() => runApplicationAction(application,'admin_verify_payment')} disabled={busy}><RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${busy ? 'animate-spin' : ''}`} />Verify</Button> : null}
-                          {paid&&application.applicationType==='new'&&application.primaryVenue&&application.hostNotificationStatus!=='sent'?<Button size="sm" variant="outline" disabled={busy} onClick={async()=>{try{const r=await base44.functions.invoke('membershipApplication',{action:'admin_retry_host_notification',applicationId:application.id});if(r.data?.error)throw new Error(r.data.error);toast.info('Host notification: '+(r.data?.status||'unknown'));queryClient.invalidateQueries({queryKey:['membership-applications']});}catch(e){toast.error(e?.response?.data?.error||e.message)}}}>Retry host notice</Button>:null}
-                          {paid ? <Button size="sm" variant="outline" onClick={() => runApplicationAction(application,'admin_resend_confirmation')} disabled={busy}><Mail className="w-3.5 h-3.5 mr-1.5" />Resend confirmation</Button> : null}
-                          {waiting && application.followUpStatus !== 'no_response' ? <Button size="sm" variant="ghost" onClick={() => runApplicationAction(application,'admin_mark_no_response')} disabled={busy}>No response</Button> : null}
-                        </div>
-                      </div>
-                    </div>;
-                  })}
-                </div>}
-            </div>
-          </section>
 
           <section className="glass rounded-xl p-4 sm:p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">

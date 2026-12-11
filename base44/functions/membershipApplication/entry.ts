@@ -1,3 +1,4 @@
+import { membershipReadRateLimitResponse, readApplicationCheckoutLinks } from './applicationReads.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 import { renderBasicBrandedEmail } from './communicationsBasicRenderer.ts';
 async function clubRestrictionCheck(base44:any,tenantId:any,clubId:any,identity:any){const rows=await base44.asServiceRole.entities.ClubAccessRestriction.filter({tenant_id:String(tenantId),club_id:String(clubId),status:'active'},'-created_date',200);const email=String(identity.email||'').trim().toLowerCase(),phone=String(identity.mobile||'').replace(/\D/g,''),name=String(identity.fullName||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();let review=false;for(const r of rows||[]){const re=String(r.email_key||'').toLowerCase(),rp=String(r.mobile_key||'').replace(/\D/g,''),rn=String(r.full_name||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();if((email&&re===email)||(phone.length>=9&&rp.length>=9&&phone.slice(-9)===rp.slice(-9)))return 'deny';if(name&&rn===name)review=true;}return review?'review':'clear';}
@@ -573,18 +574,25 @@ async function sendMembershipInviteEmail(base44:any,config:any,club:any,recipien
 }
 
 Deno.serve(async(req)=>{
+  let action='';
   try{
     const base44=createClientFromRequest(req);
     const body=await req.json().catch(()=>({}));
-    const action=clean(body.action||'public_get',60);
+    action=clean(body.action||'public_get',60);
 
     if(action.startsWith('admin_')){
       let ctx;
-      try{ctx=await requireClubManager(base44)}catch(e:any){return Response.json({error:e?.message||'Unauthorized'},{status:String(e?.message||'').includes('Unauthorized')?401:403})}
+      try{ctx=await requireClubManager(base44)}catch(e:any){
+        if(['admin_list','admin_count'].includes(action)){
+          const limited=membershipReadRateLimitResponse(e);
+          if(limited)return limited;
+        }
+        return Response.json({error:e?.message||'Unauthorized'},{status:String(e?.message||'').includes('Unauthorized')?401:403});
+      }
       const {user,tenantId,clubId}=ctx;
       const config=await configForClub(base44,tenantId,clubId);
       if(!config)return Response.json({error:'Membership applications are not configured for this club.'},{status:404});
-      const club=await clubBrand(base44,clubId,tenantId);
+      const club=action==='admin_count'?null:await clubBrand(base44,clubId,tenantId);
 
       if(action==='admin_communications_preview_invitation'){
         const fee=money(config.membership_fee,config.currency||'EUR');
@@ -639,29 +647,18 @@ Deno.serve(async(req)=>{
         const apps=await base44.asServiceRole.entities.MembershipApplication.filter({tenant_id:tenantId,club_id:clubId},'-submitted_at',300);
         const liveApps=(apps||[]).filter((app:any)=>app.status!=='withdrawn'&&!String(app.source_system||'').includes('membership_qa'));
         const rows:any[]=[];
-        // Limit concurrent payment lookups instead of serially awaiting every application.
-        const paymentUrls=new Map<string,string>();
-        const paidLookupApps=liveApps.filter((app:any)=>app.payment_record_id);
-        // A single scoped read covers normal club volumes; a full page may be
-        // truncated, so resolve unmatched references individually in that case.
-        if(paidLookupApps.length){
-          const paymentPage=await base44.asServiceRole.entities.PaymentRecord.filter({tenant_id:tenantId,club_id:clubId},'-created_date',500);
-          const paymentsById=new Map((paymentPage||[]).map((p:any)=>[String(p.id),p]));
-          const missing:any[]=[];
-          for(const app of paidLookupApps){
-            const p:any=paymentsById.get(String(app.payment_record_id));
-            if(p)paymentUrls.set(app.id,p.provider_checkout_url||'');
-            else if((paymentPage||[]).length===500)missing.push(app);
-          }
-          for(let offset=0;offset<missing.length;offset+=12){
-            await Promise.all(missing.slice(offset,offset+12).map(async(app:any)=>{
-              const p=await first(base44,'PaymentRecord',{id:app.payment_record_id,tenant_id:tenantId,club_id:clubId});
-              paymentUrls.set(app.id,p?.provider_checkout_url||'');
-            }));
-          }
+        const scope={tenant_id:tenantId,club_id:clubId};
+        const accessRequests=await base44.asServiceRole.entities.ClubAccessRequest.filter({...scope,request_type:'membership_application'},'-submitted_at',200);
+        let paymentUrls=new Map<string,string>(),paymentLinksDeferred=false;
+        try{
+          paymentUrls=await readApplicationCheckoutLinks(base44.asServiceRole.entities.PaymentRecord,scope,liveApps);
+        }catch(error:any){
+          if(!membershipReadRateLimitResponse(error))throw error;
+          paymentLinksDeferred=true;
+          console.warn('membershipApplication admin_list: checkout links deferred after entity rate limit');
         }
         for(const app of liveApps){
-          const paymentUrl=paymentUrls.get(app.id)||'';
+          const paymentUrl=paymentUrls.get(app.payment_record_id)||'';
           rows.push({
             id:app.id,applicationType:app.application_type,status:app.status,paymentStatus:app.payment_status,
             fullName:app.full_name,email:app.email,mobile:app.mobile,primaryVenue:app.primary_venue||'',seasonLabel:app.membership_season,
@@ -671,7 +668,6 @@ Deno.serve(async(req)=>{
             paymentUrl,clubMembershipId:app.club_membership_id||'',personId:app.person_id||'',hostNotificationStatus:app.host_notification_status||'not_started',hostNotifiedEmails:app.host_notified_emails||[]
           });
         }
-        const accessRequests=await base44.asServiceRole.entities.ClubAccessRequest.filter({tenant_id:tenantId,club_id:clubId,request_type:'membership_application'},'-submitted_at',200);
         const pendingApprovals=(accessRequests||[]).filter((r:any)=>r.status==='pending_approval').map((r:any)=>({id:r.id,fullName:r.full_name,email:r.email,mobile:r.mobile||'',dateOfBirth:r.date_of_birth||'',submittedAt:r.submitted_at||r.created_date,notes:r.notes||'',primaryVenue:(()=>{try{return JSON.parse(r.payload_json||'{}').primaryVenue||''}catch{return ''}})()}));
         const applicationEmails=new Set(rows.map((a:any)=>emailKey(a.email)).filter(Boolean));
         const approvedInvitations=(accessRequests||[]).filter((r:any)=>r.status==='approved'&&!applicationEmails.has(emailKey(r.email))).map((r:any)=>({
@@ -686,7 +682,7 @@ Deno.serve(async(req)=>{
           newMembers:rows.filter(x=>x.applicationType==='new').length,
           renewals:rows.filter(x=>x.applicationType==='renewal').length
         };
-        return Response.json({success:true,config:safeConfig(config,club,{}),publicUrl:`https://rallyhub.ie/membership/${encodeURIComponent(config.public_slug)}`,counts,pendingApprovals,approvedInvitations,applications:rows});
+        return Response.json({success:true,config:safeConfig(config,club,{}),publicUrl:`https://rallyhub.ie/membership/${encodeURIComponent(config.public_slug)}`,counts,pendingApprovals,approvedInvitations,applications:rows,paymentLinksDeferred});
       }
 
       if(action==='admin_create_invite'){
@@ -1188,6 +1184,10 @@ Deno.serve(async(req)=>{
     return Response.json({success:true,application:safeApplication(app,pay.paymentUrl)});
   }catch(error:any){
     console.error('membershipApplication error',error);
+    if(['admin_list','admin_count'].includes(action)){
+      const limited=membershipReadRateLimitResponse(error);
+      if(limited)return limited;
+    }
     return Response.json({error:error?.message||'Membership application failed.'},{status:500});
   }
 });
