@@ -36,7 +36,7 @@ const PARTNERSHIP_TYPES = [
 
 const initialForm = {
   name: '', format: '', partnership_type: 'Singles', start_date: '', end_date: '',
-  location: '', max_players: '', description: '', prize_info: '',
+  location: '', event_start_time: '', event_end_time: '', max_players: '', description: '', prize_info: '',
   skill_range_min: '', skill_range_max: '', counts_toward_leaderboard: false, counts_toward_performance_analytics: true,
 };
 
@@ -84,6 +84,9 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
     e.preventDefault();
     if (!form.name.trim()) return toast.error('Competition name is required');
     if (!form.format) return toast.error('Choose a competition format');
+    if (form.format==='Tournival' && (form.event_start_time || form.event_end_time) &&
+        (!form.event_start_time || !form.event_end_time || form.event_start_time>=form.event_end_time))
+      return toast.error('Enter both times, with the finish after the start.');
     setSaving(true);
     try {
       const currentUser = await base44.auth.me().catch(() => null);
@@ -102,8 +105,10 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
           ? { kotc_num_courts: 4 }
           : {};
 
+      const {event_start_time,event_end_time,...basicForm}=form;
       const created = await base44.entities.Tournament.create({
-        ...form,
+        ...basicForm,
+        ...(form.format==='Tournival'&&event_start_time?{event_start_time,event_end_time}:{}),
         ...defaults,
         name: form.name.trim(),
         location: typedLocation,
@@ -231,6 +236,12 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
                   <datalist id="rallyhub-venue-options">{venues.map(v => <option key={v.id} value={v.name}>{v.address || ''}</option>)}</datalist>
                 </div>
               </div>
+
+              {form.format==='Tournival'&&<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="text-sm font-medium">Start time <Input className="mt-1" type="time" value={form.event_start_time} onChange={e=>update('event_start_time',e.target.value)}/></label>
+                <label className="text-sm font-medium">End time <Input className="mt-1" type="time" value={form.event_end_time} onChange={e=>update('event_end_time',e.target.value)}/></label>
+                <p className="text-xs text-muted-foreground sm:col-span-2">Both are optional. These are scheduled times, not a command to start play.</p>
+              </div>}
 
               {usesGenericPartnership && (
                 <div>
