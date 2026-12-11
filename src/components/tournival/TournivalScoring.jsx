@@ -5,26 +5,25 @@ import { Badge } from '@/components/ui/badge';
 import { Trophy, ChevronRight, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
-import { validateTournivalScore } from '@/lib/tournivalEngine';
+import { buildTournivalResult,validateTournivalScore } from '@/lib/tournivalEngine';
+import {needsTournivalTieDecision,TournivalTieAtHorn,TournivalTieDecision} from './TournivalTieAtHorn';
 
 function ScoreEntry({ court, playerMap, result, onSave, matchFormat, disabled }) {
   const [scoreA, setScoreA] = useState(result?.scoreA ?? '');
   const [scoreB, setScoreB] = useState(result?.scoreB ?? '');
   const [editing, setEditing] = useState(!result);
+  const [serving,setServing]=useState(result?.servingSideAtHorn);
 
   const teamANames = court.teamA.map(id => playerMap[id] || id).join(' & ');
   const teamBNames = court.teamB.map(id => playerMap[id] || id).join(' & ');
 
-  const validation = scoreA === '' || scoreB === '' ? { valid: false, error: '' } : validateTournivalScore(scoreA, scoreB, matchFormat);
+  const validation = scoreA === '' || scoreB === '' ? { valid: false, error: '' } : validateTournivalScore(scoreA, scoreB, matchFormat, serving);
   const canSave = validation.valid;
 
   const handleSave = () => {
-    const check = validateTournivalScore(scoreA, scoreB, matchFormat);
-    if (!check.valid) return;
-    const sA = Number(scoreA);
-    const sB = Number(scoreB);
-    const winner = sA > sB ? 'A' : 'B';
-    onSave(court.courtNumber, { winner, scoreA: sA, scoreB: sB });
+    const saved=buildTournivalResult(scoreA,scoreB,matchFormat,serving);
+    if(!saved)return;
+    onSave(court.courtNumber,saved);
     setEditing(false);
   };
 
@@ -69,7 +68,7 @@ function ScoreEntry({ court, playerMap, result, onSave, matchFormat, disabled })
             <Input
               type="number" min={0} max={99}
               value={scoreA}
-              onChange={e => setScoreA(e.target.value)}
+              onChange={e => {setScoreA(e.target.value);setServing(undefined)}}
               placeholder="A"
               className="h-8 text-sm text-center bg-secondary border-border"
             />
@@ -77,11 +76,12 @@ function ScoreEntry({ court, playerMap, result, onSave, matchFormat, disabled })
             <Input
               type="number" min={0} max={99}
               value={scoreB}
-              onChange={e => setScoreB(e.target.value)}
+              onChange={e => {setScoreB(e.target.value);setServing(undefined)}}
               placeholder="B"
               className="h-8 text-sm text-center bg-secondary border-border"
             />
           </div>
+          {needsTournivalTieDecision(matchFormat,scoreA,scoreB)&&<TournivalTieAtHorn selected={serving} onSelect={setServing} names={{A:teamANames,B:teamBNames}}/>}
           {scoreA !== '' && scoreB !== '' && !validation.valid && (
             <p className="text-[10px] text-destructive">{validation.error}</p>
           )}
@@ -91,6 +91,7 @@ function ScoreEntry({ court, playerMap, result, onSave, matchFormat, disabled })
         </div>
       )}
 
+      {result&&!editing&&<TournivalTieDecision result={result}/>}
       {result && !editing && (
         <div className="flex items-center justify-center gap-3 pt-1">
           <span className={cn('text-lg font-bold', result.winner === 'A' ? 'text-primary' : 'text-muted-foreground')}>{result.scoreA}</span>

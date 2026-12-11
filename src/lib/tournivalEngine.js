@@ -1,3 +1,5 @@
+import {isServingSide,isTournivalTimedMode,resolveTournivalResult} from '../../base44/functions/legacyTournamentManager/tournivalServingAtHorn.js';
+export {hasTournivalTieDecision,isTournivalTimedMode} from '../../base44/functions/legacyTournamentManager/tournivalServingAtHorn.js';
 import {optimiseQualification} from './tournivalOptimiser.js';
 import {validatedDraws} from './tournivalValidatedDraws.js';
 /**
@@ -165,11 +167,15 @@ export function checkFairness(rounds) {
 }
 
 // ── Score validation ──────────────────────────────────────────────────────────
-export function validateTournivalScore(scoreA, scoreB, matchFormat = 'first_11_by1') {
+export function validateTournivalScore(scoreA, scoreB, matchFormat = 'first_11_by1', servingSideAtHorn) {
   if (scoreA === '' || scoreB === '' || scoreA === null || scoreB === null || scoreA === undefined || scoreB === undefined) return { valid: false, error: 'Both scores are required.' };
   const a = Number(scoreA), b = Number(scoreB);
   if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) return { valid: false, error: 'Scores must be non-negative whole numbers.' };
-  if (a === b) return { valid: false, error: 'Scores cannot be equal — there must be a winner.' };
+  if (a === b) {
+    if (!isTournivalTimedMode(matchFormat)) return { valid: false, error: 'Scores cannot be equal — there must be a winner.' };
+    return isServingSide(servingSideAtHorn) ? {valid:true}
+      : {valid:false,error:'Choose which team was serving at the horn.'};
+  }
   const winner = Math.max(a, b), loser = Math.min(a, b);
   if (String(matchFormat).startsWith('timed_')) return { valid: true };
   if (matchFormat === 'first_11_by1') {
@@ -182,6 +188,12 @@ export function validateTournivalScore(scoreA, scoreB, matchFormat = 'first_11_b
     return { valid: true };
   }
   return { valid: false, error: 'Unknown Tournival match format.' };
+}
+
+// Preserve the established score shape unless a timed tie-break is needed.
+export function buildTournivalResult(a,b,format,servingSideAtHorn){
+ return validateTournivalScore(a,b,format,servingSideAtHorn).valid
+  ? resolveTournivalResult(a,b,format,servingSideAtHorn):null;
 }
 
 // ── Leaderboard ────────────────────────────────────────────────────────────────

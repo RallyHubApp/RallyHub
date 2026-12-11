@@ -127,7 +127,7 @@ Deno.serve(async(req)=>{
     action:'tournival_delegated_host_update',entity_type:'TournivalSession',entity_id:session.id,
     scope_type:'tournament',scope_id:tournament.id,user_id:'delegated-host:'+link.id,
     reason:clean(body.correctionReason,500)||'delegated_host_operation',
-    after_state:JSON.stringify({revision:next.revision,operationId,hostLinkId:link.id,hostName:link.host_name||null,knockoutAction:action==='knockout'?{kind:body.kind,matchId:body.matchId,court:body.court,scoreA:body.scoreA,scoreB:body.scoreB}:null,changedMatches:(next.matches||[]).filter((m:any)=>JSON.stringify(m)!==JSON.stringify(previous.get(m.id))).map((m:any)=>({id:m.id,court:m.court,status:m.status,result:m.result}))})
+    after_state:JSON.stringify({revision:next.revision,operationId,hostLinkId:link.id,hostName:link.host_name||null,knockoutAction:action==='knockout'?{kind:body.kind,matchId:body.matchId,court:body.court,scoreA:body.scoreA,scoreB:body.scoreB,servingSideAtHorn:body.servingSideAtHorn}:null,changedMatches:(next.matches||[]).filter((m:any)=>JSON.stringify(m)!==JSON.stringify(previous.get(m.id))).map((m:any)=>({id:m.id,court:m.court,status:m.status,result:m.result}))})
    });
   }catch(e){console.warn('Tournival host audit deferred',(e as any)?.message||e);}
   return Response.json({success:true,revision:next.revision,...(action==='knockout'?{state:next}:{})});

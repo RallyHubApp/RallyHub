@@ -1,3 +1,4 @@
+import {hasTournivalTieDecision,isTournivalTimedMode,TIMED_SERVING_TIEBREAK} from './tournivalServingAtHorn.js';
 /**
  * Validates inbound Tournival host state before persistence. Independent of KOTC.
  * This guards sporting invariants and corrections but is NOT an atomic DB lock.
@@ -38,7 +39,9 @@ export function validateTournivalStateTransition(current:any,next:any,{
  function validScore(result:any,matchFormat:string) {
   if(!result)return false;
   const a=Number(result.scoreA),b=Number(result.scoreB);
-  if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a===b)return false;
+  if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0)return false;
+  if(a===b)return isTournivalTimedMode(matchFormat)&&hasTournivalTieDecision(result);
+  if(result.servingSideAtHorn!==undefined||result.method===TIMED_SERVING_TIEBREAK)return false;
   if(result.winner!==(a>b?'A':'B'))return false;
   if(matchFormat.startsWith('timed_'))return true;
   const winner=Math.max(a,b),loser=Math.min(a,b);
@@ -98,6 +101,14 @@ export function validateTournivalStateTransition(current:any,next:any,{
    }
    if(match.status==='completed'&&!validScore(match.result,format))
     return fail('Invalid completed match result.');
+   if(match.status==='completed'){
+    const projected=nextResults?.[match.round]?.[Number(match.order)+1];
+    if(hasTournivalTieDecision(match.result)||hasTournivalTieDecision(projected)){
+     if(!hasTournivalTieDecision(projected)||!hasTournivalTieDecision(match.result)||
+        projected.winner!==match.result.winner||projected.scoreA!==match.result.scoreA)
+      return fail('Serving tiebreak disagrees with the confirmed match projection.');
+    }
+   }
   }
   if(current?.matches?.length){
    if(current.matches.length!==next.matches.length)

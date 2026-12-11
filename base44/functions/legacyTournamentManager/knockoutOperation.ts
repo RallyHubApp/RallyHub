@@ -1,3 +1,4 @@
+import {isServingSide,isTournivalTimedMode,resolveTournivalResult} from './tournivalServingAtHorn.js';
 export function knockoutOperation(state:any,body:any,actor:string){
  const k=state.knockoutState;if(!k||state.status==='Completed')throw Error('No active knockout');
  const bracket=structuredClone(k.bracket),m=bracket.find((x:any)=>x.id===body.matchId);
@@ -9,8 +10,9 @@ export function knockoutOperation(state:any,body:any,actor:string){
  const court=Number(body.court);if(!Number.isInteger(court)||court<1||court>state.numCourts||m.actualMatchStartedAt||bracket.some((x:any)=>x.id!==m.id&&!x.result&&x.court===court&&x.actualMatchStartedAt))throw Error('Court unavailable');
  m.court=court;m.actualMatchStartedAt=now;
  }else if(['claim','release','point','minus','undo','confirm'].includes(body.kind)){
- if(body.kind==='claim'&&body.matchFormat){if(!/^first_(11|15|21)_by[12]$/.test(body.matchFormat))throw Error('Invalid match format');if(m.refereeScore?.history?.length||m.refereeScore?.actor){if(body.matchFormat!==format)throw Error('Match format locked');}else{format=body.matchFormat;m.matchFormat=format;}}
- if(!/^first_(11|15|21)_by[12]$/.test(format))throw Error('Referee mode requires a points-based medal match');
+ if(body.kind==='claim'&&body.matchFormat){if(isTournivalTimedMode(format)?body.matchFormat!==format:!/^first_(11|15|21)_by[12]$/.test(body.matchFormat))throw Error('Invalid match format');if(m.refereeScore?.history?.length||m.refereeScore?.actor){if(body.matchFormat!==format)throw Error('Match format locked');}else{format=body.matchFormat;m.matchFormat=format;}}
+ const timed=isTournivalTimedMode(format);
+ if(!timed&&!/^first_(11|15|21)_by[12]$/.test(format))throw Error('Invalid referee match format');
  if(!['Final','3rd'].includes(m.stage)||!m.actualMatchStartedAt)throw Error('Start medal match first');
  const r=m.refereeScore||{scoreA:0,scoreB:0,revision:0,history:[]};
  if(Number(body.matchRevision)!==r.revision)throw Error('Referee score changed; refresh');
@@ -22,15 +24,24 @@ export function knockoutOperation(state:any,body:any,actor:string){
  if(body.kind==='point'){if(!['A','B'].includes(body.side))throw Error('Invalid side');if(winning(r.scoreA,r.scoreB))throw Error('Winning score reached; confirm or undo');r.history.push(body.side);r['score'+body.side]++;}
  if(body.kind==='minus'){const side=body.side;if(!['A','B'].includes(side)||r['score'+side]<=0)throw Error('No point to subtract');const i=r.history.lastIndexOf(side);if(i<0)throw Error('Point history unavailable');r.history.splice(i,1);r['score'+side]--;}
  if(body.kind==='undo'){const side=r.history.pop();if(!side)throw Error('No point to undo');r['score'+side]--;}
- if(body.kind==='confirm'){if(!winning(r.scoreA,r.scoreB))throw Error('Winning score not reached');r.submittedAt=now;m.result={scoreA:r.scoreA,scoreB:r.scoreB,winner:r.scoreA>r.scoreB?'A':'B'};m.finishedAt=now;}
+ if(body.kind==='confirm'){
+   if(!timed&&!winning(r.scoreA,r.scoreB))throw Error('Winning score not reached');
+   if(timed&&r.scoreA===r.scoreB&&!isServingSide(body.servingSideAtHorn))throw Error('Choose which team was serving at the horn.');
+   const result=resolveTournivalResult(r.scoreA,r.scoreB,format,body.servingSideAtHorn);
+   if(!result)throw Error('Invalid score for match format');
+   r.submittedAt=now;m.result=result;m.finishedAt=now;
+ }
  }
  r.revision++;m.refereeScore=r;
  }else if(body.kind==='result'){
  if(m.refereeScore?.actor||m.refereeScore?.history?.length)throw Error('Confirm referee score or undo points before manual entry');
 
  if(!m.actualMatchStartedAt)throw Error('Start match first');
- const a=Number(body.scoreA),b=Number(body.scoreB);if(body.scoreA==null||body.scoreB==null||body.scoreA===''||body.scoreB===''||!Number.isInteger(a)||!Number.isInteger(b)||Math.min(a,b)<0||a===b||(!format.startsWith('timed_')&&!winning(a,b)))throw Error('Invalid score for match format');
- m.result={scoreA:a,scoreB:b,winner:a>b?'A':'B'};m.finishedAt=now;
+ const a=Number(body.scoreA),b=Number(body.scoreB);if(body.scoreA==null||body.scoreB==null||body.scoreA===''||body.scoreB===''||!Number.isInteger(a)||!Number.isInteger(b)||Math.min(a,b)<0||(!format.startsWith('timed_')&&!winning(a,b)))throw Error('Invalid score for match format');
+ if(isTournivalTimedMode(format)&&a===b&&!isServingSide(body.servingSideAtHorn))throw Error('Choose which team was serving at the horn.');
+ const result=resolveTournivalResult(a,b,format,body.servingSideAtHorn);
+ if(!result)throw Error('Invalid score for match format');
+ m.result=result;m.finishedAt=now;
  }else throw Error('Unknown knockout operation');
  let stage=k.currentStage;
  const current=bracket.filter((x:any)=>x.stage===stage);
