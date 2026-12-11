@@ -1,24 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+
 const source=readFileSync(new URL('../../base44/functions/membershipApplication/entry.ts',import.meta.url),'utf8');
-test('membership application list fetches club-scoped payment records in one page',()=>{
- const start=source.indexOf("if(action==='admin_list')");
- const end=source.indexOf("if(action==='admin_create_invite')",start);
- const code=source.slice(start,end);
- assert.match(code,/PaymentRecord\.filter\(\{tenant_id:tenantId,club_id:clubId\},'-created_date',500\)/);
- assert.match(code,/paymentsById\.get\(String\(app\.payment_record_id\)\)/);
+const readBranch=source.slice(source.indexOf("if(action==='admin_list'){"),source.indexOf("if(action==='admin_create_invite'){"));
+test('approval queue is scoped and read before optional checkout links',()=>{
+ const approvals=readBranch.indexOf('entities.ClubAccessRequest.filter({...scope,');
+ const checkout=readBranch.indexOf('await readApplicationCheckoutLinks(');
+ assert.ok(approvals>=0&&checkout>approvals);
+ assert.match(readBranch,/const scope=\{tenant_id:tenantId,club_id:clubId\}/);
+ assert.doesNotMatch(readBranch,/PaymentRecord\.filter|first\([^)]*'PaymentRecord'/);
 });
-test('membership payment lookup handles missing references only when page is full',()=>{
- const start=source.indexOf("if(action==='admin_list')");
- const end=source.indexOf("if(action==='admin_create_invite')",start);
- const code=source.slice(start,end);
- assert.match(code,/else if\(\(paymentPage\|\|\[\]\)\.length===500\)missing\.push\(app\)/);
- assert.match(code,/for\(let offset=0;offset<missing\.length;offset\+=12\)/);
- assert.match(code,/id:app\.payment_record_id,tenant_id:tenantId,club_id:clubId/);
+test('checkout throttling leaves the application and approval lists available',()=>{
+ assert.match(readBranch,/catch\(error:any\)\{\s+if\(!membershipReadRateLimitResponse\(error\)\)throw error;\s+paymentLinksDeferred=true;/);
+ assert.match(readBranch,/counts,pendingApprovals,approvedInvitations,applications:rows,paymentLinksDeferred/);
 });
-test('membership list does not request payment page when no linked records exist',()=>{
- const start=source.indexOf("if(action==='admin_list')");
- const end=source.indexOf("if(action==='admin_create_invite')",start);
- assert.match(source.slice(start,end),/if\(paidLookupApps\.length\)\{/);
+test('application count does not load the email brand kit and mutation responses retain their existing contract',()=>{
+ assert.match(source,/const club=action==='admin_count'\?null:await clubBrand/);
+ assert.match(source,/if\(\['admin_list','admin_count'\]\.includes\(action\)\)\{\s+const limited=membershipReadRateLimitResponse\(error\)/);
 });
