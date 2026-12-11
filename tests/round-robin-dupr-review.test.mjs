@@ -124,3 +124,17 @@ test('booking allowance uses the existing KOTC round estimate and never changes 
  assert.equal(estimateRoundRobinBooking({waves:5}).overrun,8);
  assert.equal(estimateRoundRobinBooking({booking:180,waves:7,minutesPerWave:16}).spare,36);
 });
+
+test('one court and four players form one rated doubles match; venue controls are not format defaults',()=>{
+ const solo={...event,partner_pairs:pairs.slice(0,2)};
+ let st=initial({tournament:solo,courtCount:1,firstCourt:7,duprEnabled:true});
+ assert.equal(st.matches.length,1);assert.deepEqual(st.courts,[7]);
+ const m=st.matches[0];
+ st=command(st,{kind:'allocate',matchId:m.id,court:7});
+ st=command(st,{kind:'start',matchId:m.id});
+ st=command(st,{kind:'score',matchId:m.id,a:11,b:6});
+ st=command(st,{kind:'finalise'});
+ const review=reviewRoundRobinStoredResults(st,ctx);
+ assert.equal(review.candidates.length,1);assert.equal(review.candidates[0].format,'DOUBLES');assert.equal(review.providerCalled,false);
+ for(const count of [2,3,4,6])assert.equal(initial({courtCount:count}).courts.length,count);
+});

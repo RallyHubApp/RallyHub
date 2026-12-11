@@ -9,9 +9,10 @@ test('uses actual KOTC setup, roster, Spond dialog and scoring for Round Robin w
  await expect(page.getByRole('checkbox',{name:'Review DUPR reporting for this event'})).not.toBeChecked();
  await page.getByRole('button',{name:'Import from Spond'}).click();
  const dialog=page.getByRole('dialog');
+ await expect(dialog.getByText('Practice Club',{exact:true})).toBeVisible({timeout:8000});
  await dialog.getByText('Practice Club',{exact:true}).click();
  await dialog.getByText('Synthetic Round Robin Spond session',{exact:true}).click();
- await expect(dialog.getByText(/Waiting list/i).first()).toBeVisible();
+ await expect(dialog.getByText(/waiting.list/i).first()).toBeVisible();
  await dialog.getByRole('button',{name:'IMPORT 8 PLAYERS',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Roster · 8 players'})).toBeVisible();
  await page.getByRole('button',{name:'Add Guest'}).click();await expect(page.getByRole('heading',{name:'Add One-off Guest'})).toBeVisible();
@@ -40,4 +41,30 @@ test('uses actual KOTC setup, roster, Spond dialog and scoring for Round Robin w
  await expect(page.getByText('No results sent to DUPR.',{exact:true})).toBeVisible();
  await expect(page.getByText(/verified DUPR link missing/)).toHaveCount(3);
  expect(beyond).toEqual([]);
+});
+
+test('supports rotating partners, flexible slot length and top-of-queue when courts are full',async({page})=>{
+ const prefix='http://127.0.0.1:5187';
+ await page.route(/https?:\/\//,r=>new URL(r.request().url()).origin===prefix?r.continue():r.abort());
+ await page.setViewportSize({width:1280,height:900});
+ await page.goto('/e2e/roundRobinDuprHarness.html');
+ await page.getByRole('button',{name:'Import from Spond'}).click();
+ const d=page.getByRole('dialog');
+ await d.getByText('Practice Club',{exact:true}).click({timeout:8000});
+ await d.getByText('Synthetic Round Robin Spond session',{exact:true}).click();
+ await d.getByRole('button',{name:'IMPORT 16 PLAYERS',exact:true}).click();
+ await page.getByLabel('Entry type').selectOption({label:'Rotating Partners'});
+ const venueCourts=page.getByTestId('kotc-setup-session-settings').locator('input[type="number"]').first();
+ await venueCourts.fill('4');
+ await page.getByLabel('Games per player').fill('4');
+ await expect(page.getByText('82 min estimated including setup · 8 min spare. Estimate only.',{exact:true})).toBeVisible();
+ await page.getByLabel('Hall / session duration').fill('180');
+ await page.getByLabel('Games per player').fill('7');
+ await expect(page.getByText('130 min estimated including setup · 50 min spare. Estimate only.',{exact:true})).toBeVisible();
+ await venueCourts.fill('3');
+ await page.getByRole('button',{name:'Create Round Robin draw'}).click();
+ await expect(page.getByText('0 of 28 matches complete · 28 waiting',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Call match to Court 5',exact:true})).toHaveCount(0);
+ for(const c of [2,3,4])await page.getByRole('button',{name:'Call match to Court '+c,exact:true}).click();
+ await expect(page.getByText('No free court. The next match stays in the queue.')).toBeVisible();
 });
