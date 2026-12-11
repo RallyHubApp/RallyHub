@@ -35,7 +35,7 @@ function Setup({form,change,preview,begin}){
     <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option>
     <option value="8">Quarter-finals, semi-finals, gold and bronze</option>
    </select></label>
-   <label>Scoring<select value={form.format} onChange={e=>change('format',e.target.value)}>
+   <label>Scoring<select aria-label="Scoring" value={form.format} onChange={e=>change('format',e.target.value)}>
     {Object.entries(FORMATS).map(([v,label])=><option key={v} value={v}>{label}</option>)}
    </select></label>
    {form.format==='timed'&&numeric('Minutes per timed wave','minutes',2,60,form,change)}

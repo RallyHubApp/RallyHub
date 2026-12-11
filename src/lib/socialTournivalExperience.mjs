@@ -8,7 +8,7 @@ export const DEMO_NAMES=['Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie
 export const DEFAULT_SOCIAL={name:'Family Tournival',names:DEMO_NAMES.join('\n'),courts:2,games:4,knockoutPairs:4,
  format:'timed',minutes:10,start:'14:00',end:'16:00',prep:10,changeover:2,pointWave:15,medalWave:22};
 const integer=(v,min,max)=>Number.isInteger(Number(v))&&String(v).trim()!==''&&Number(v)>=min&&Number(v)<=max;
-const clockIn=value=>/^\d\d:\d\d$/.test(value||'')?Number(value.slice(0,2))*60+Number(value.slice(3)):null;
+const clockIn=value=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value||'')?Number(value.slice(0,2))*60+Number(value.slice(3)):null;
 export function clockOut(minutes){
  const rounded=Math.round(minutes),day=Math.floor(rounded/1440),m=((rounded%1440)+1440)%1440;
  return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')+(day>0?' (+1 day)':'');
@@ -21,7 +21,7 @@ export function makeSocialSetup(form,eventId='practice-event'){
   throw Error('Choose a court and game count that gives everyone the same number of doubles matches.');
  const pairs=Number(form.knockoutPairs);
  if(![2,4,8].includes(pairs)||pairs*2>names.length)throw Error('Not enough guests for that knockout format.');
- if(!(form.format in FORMATS)||!integer(form.minutes,2,60))throw Error('Choose a scoring format and valid wave duration.');
+ if(!Object.hasOwn(FORMATS,form.format)||!integer(form.minutes,2,60))throw Error('Choose a scoring format and valid wave duration.');
  if(!integer(form.prep,0,45)||!integer(form.changeover,0,15)||!integer(form.pointWave,2,60)||!integer(form.medalWave,2,60))
   throw Error('Check the time calculator values.');
  if(!form.start||clockIn(form.start)==null||(form.end&&clockIn(form.end)==null))throw Error('Enter a start time and an optional finish time.');
