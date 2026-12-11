@@ -7,7 +7,7 @@ import {RALLYHUB_BRAND as brand} from '../../src/lib/rallyhubBrand.js';
 const token=()=>randomBytes(24).toString('base64url');
 const digest=text=>createHash('sha256').update(text||'').digest('hex');
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const logo=readFileSync(new URL('../..'+brand.primary,import.meta.url));
+const logo=readFileSync(new URL('../../public'+brand.primary,import.meta.url));
 const json=(res,status,value)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer'});res.end(JSON.stringify(value));};
 const html=(res,status,title,body)=>{res.writeHead(status,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer','x-frame-options':'DENY'});res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${e(title)}</title><style>:root{color:${brand.navy};font:16px system-ui;background:#f4f7f9}body{max-width:825px;margin:0 auto;padding:20px}header{margin-bottom:20px}img{width:min(230px,75vw);height:auto}section{background:white;border:1px solid #dfe6eb;border-radius:12px;padding:14px;margin:10px 0}label{display:block;margin:8px 0}input,textarea,select{box-sizing:border-box;max-width:100%;margin-left:5px;padding:6px;border:1px solid #bcc8d0;border-radius:5px}textarea{display:block;width:100%;margin:0}button{background:${brand.green};color:white;padding:10px 15px;border:0;border-radius:8px;font:inherit;cursor:pointer}a{color:${brand.green}}li{margin:8px 0}small{display:block;color:#304669}article{padding:9px 0;border-top:1px solid #e6ecf0}</style><header><img src="/brand-mark" alt="RallyHub"><small>Social Tournival · Private rehearsal</small></header><main><h1>${e(title)}</h1>${body}</main></html>`);};
 async function input(req){let s='';for await(const chunk of req){s+=chunk;if(s.length>15000)throw Error('Request too large');}const c=String(req.headers['content-type']||'');if(c.includes('application/json'))return JSON.parse(s||'{}');return Object.fromEntries(new URLSearchParams(s));}
@@ -24,16 +24,16 @@ function hostBody(event,path){
  if(!s)return `<form method="post" action="${e(path)}/setup">${rev}<section><h2>Set up your event</h2><label>Event name <input name="name" value="Family Tournival" required></label><label>Guest names<textarea name="names" rows="10" required>${e(DEFAULT_SOCIAL.names)}</textarea></label><label>Courts <input name="courts" type="number" min="2" max="4" value="2"></label><label>Games per player <input name="games" type="number" min="2" max="6" value="4"></label><label>Knockout <select name="knockoutPairs"><option value="4">Semi-finals and medals</option><option value="2">Straight final</option><option value="8">Quarter-finals and medals</option></select></label><label>Scoring <select name="format"><option value="timed">Timed</option><option value="first_11_by1">First to 11, win by one</option><option value="first_11_by2">First to 11, win by two</option></select></label><label>Start <input name="start" type="time" value="14:00"></label><label>Optional finish <input name="end" type="time" value="16:00"></label><button>Create draw</button></section></form>`;
  const wave=s.waves[s.index];
  const controls=s.done?'':s.current?`<form method="post" action="${e(path)}/finish">${rev}<section><h2>Record wave scores</h2>${wave.courts.map((m,i)=>`<article><h3>Court ${m.court}</h3><label>Team A score <input name="a${i}" type="number" min="0" max="99" required></label><label>Team B score <input name="b${i}" type="number" min="0" max="99" required></label><label>Serving at the whistle (ties only) <select name="s${i}"><option value="">Choose if tied</option><option value="A">Team A</option><option value="B">Team B</option></select></label></article>`).join('')}<button>Save wave scores</button></section></form>`:`<form method="post" action="${e(path)}/start">${rev}<section><label>Next wave minutes <input name="minutes" type="number" min="2" max="60" value="${s.settings.minutes}"></label><button>Start this wave</button></section></form>`;
- return `<p><a href="/play/${e(event.playerLink)}">Copy the read-only player link</a></p>`+controls+publicBody(visible(s.state||s));
+ return `<p><a href="/play/${e(event.playerLink)}">Copy the read-only player link</a></p>`+controls+publicBody(visible(s));
 }
 export async function makeSocialLinkLab({storePath,now=Date.now}){
  const events=new Map(),sessionByHash=new Map();
  function save(){const temp=storePath+'.tmp';writeFileSync(temp,JSON.stringify([...events]),{mode:0o600});renameSync(temp,storePath);}
  try{for(const [id,event] of JSON.parse(readFileSync(storePath,'utf8')))events.set(id,event);}catch(err){if(err.code!=='ENOENT')throw err;}
  function account(id){const session=token();sessionByHash.set(digest(session),String(id));return session;}
- function fixture(accountId,{ttl=60000,playerTtl=3600000}={}){
+ function fixture(accountId,{ttl=60000,hostTtl=7200000,playerTtl=3600000}={}){
   const id='ev-'+token(), invite=token(), link=token();
-  events.set(id,{id,accountId,inviteHash:digest(invite),inviteExpiry:now()+ttl,playerLink:link,playerHash:digest(link),playerExpiry:now()+playerTtl,revoked:false,claimed:false,revision:0,state:null});
+  events.set(id,{id,accountId,inviteHash:digest(invite),inviteExpiry:now()+ttl,hostExpiry:now()+hostTtl,playerLink:link,playerHash:digest(link),playerExpiry:now()+playerTtl,revoked:false,claimed:false,revision:0,state:null});
   save();return {id,invite,link};
  }
  let origin;
@@ -70,7 +70,7 @@ export async function makeSocialLinkLab({storePath,now=Date.now}){
    if(m){
     if(!principal)return problem(401,'Sign in to the account that was invited.');
     const ev=events.get(m[1]);
-    if(!ev||ev.accountId!==principal||!ev.claimed||ev.revoked)return problem(404,'This organiser view is unavailable.');
+    if(!ev||ev.accountId!==principal||!ev.claimed||ev.revoked||ev.hostExpiry<=now())return problem(404,'This organiser view is unavailable.');
     const host='/host/'+ev.id;
     if(method==='GET'&&!m[2])return html(res,200,ev.state?.settings.name||'Social Tournival',hostBody(ev,host));
     if(method!=='POST'||!m[2])return json(res,405,{error:'Method not allowed'});
