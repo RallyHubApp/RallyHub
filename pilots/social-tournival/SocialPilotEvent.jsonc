@@ -1,0 +1,22 @@
+{
+  "name": "SocialPilotEvent",
+  "type": "object",
+  "properties": {
+    "event_slug": {"type":"string"},
+    "title": {"type":"string"},
+    "host_user_id": {"type":"string"},
+    "host_expires_ms": {"type":"integer"},
+    "player_hash": {"type":"string"},
+    "player_expires_ms": {"type":"integer"},
+    "revoked": {"type":"boolean", "default":false},
+    "revision": {"type":"integer", "default":0},
+    "state_json": {"type":"string", "default":""}
+  },
+  "required": ["event_slug","title","host_user_id","host_expires_ms","revoked","revision"],
+  "rls": {
+    "read": {"user_condition":{"role":"admin"}},
+    "create": {"user_condition":{"role":"admin"}},
+    "update": {"user_condition":{"role":"admin"}},
+    "delete": {"user_condition":{"role":"admin"}}
+  }
+}
