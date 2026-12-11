@@ -102,3 +102,25 @@ test('shared review rejects invalid formats, dates and duplicate source identifi
  assert.equal(prepareStoredCompetitionDuprReview({source:'Unknown',event,rows}).gate,'unsupported_format');
  assert.equal(prepareStoredCompetitionDuprReview({source:'KOTC',event:{...event,date:'2026-02-31'},rows}).gate,'event_metadata_or_scoring_type_missing');
 });
+
+test('existing Tournival generator gives unique partners in pods of 4 and 8',async()=>{
+ const {createRotatingRoundRobinCompetition}=await import('../src/lib/roundRobinCompetition.js');
+ for(const [size,n,count] of [[4,3,12],[8,5,20],[8,7,28],[16,5,20]]){
+  const st=createRotatingRoundRobinCompetition({tournament:{...event,partnership_type:'Rotating Partners'},players,courtCount:4,groupSize:size,games:n,duprEnabled:true});
+  assert.equal(st.matches.length,count);
+  for(const id of ids){
+   const partners=st.matches.flatMap(m=>[m.team1_player_ids,m.team2_player_ids]).filter(side=>side.includes(id));
+   assert.equal(partners.length,n);assert.equal(new Set(partners.map(p=>p.find(x=>x!==id))).size,n);
+  }
+  const done=finishLoop(st);
+  assert.equal(roundRobinStandings(done).every(row=>row.played===n),true);
+  const report=reviewRoundRobinStoredResults(done,ctx);
+  assert.equal(report.candidates.length,count);assert.equal(report.providerCalled,false);
+ }
+});
+test('booking allowance uses the existing KOTC round estimate and never changes play',async()=>{
+ const {estimateRoundRobinBooking}=await import('../src/lib/roundRobinCompetition.js');
+ assert.deepEqual(estimateRoundRobinBooking({waves:4}),{availableMinutes:70,estimatedWaves:4,waves:4,total:82,spare:8,overrun:0});
+ assert.equal(estimateRoundRobinBooking({waves:5}).overrun,8);
+ assert.equal(estimateRoundRobinBooking({booking:180,waves:7,minutesPerWave:16}).spare,36);
+});

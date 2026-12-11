@@ -1,5 +1,6 @@
 import {buildEntries,generateRoundRobin} from './drawEngine.js';
-import {buildTournivalResult,validateTournivalScore} from './tournivalEngine.js';
+import {buildTournivalResult,validateTournivalScore,generateQualificationFixtures} from './tournivalEngine.js';
+import {estimateAvailableRounds} from './kotcV2Phases.js';
 
 export const ROUND_ROBIN_SCORING=['first_11_by1','first_11_by2','timed_10','timed_15'];
 const keys=ids=>JSON.stringify([...ids].sort());
@@ -27,6 +28,37 @@ export function createRoundRobinCompetition({tournament,players,courtCount,first
  const matches=generateRoundRobin(tournament.id,entries).map(m=>({...m,id:'rr-'+m.match_number,court:null,revision:0}));
  return {id:tournament.id,format:'Round Robin',entries,matchFormat,sandbox:sandbox===true,duprEnabled:duprEnabled===true,
   courts:Array.from({length:limit},(_,i)=>start+i),matches,revision:0,status:'Ready'};
+}
+// Rotating partners is an individual competition. Use the existing Tournival draw generator.
+export function createRotatingRoundRobinCompetition({tournament,players,courtCount,firstCourt=1,matchFormat='first_11_by1',duprEnabled=false,sandbox=false,groupSize=8,games=3}){
+ if(tournament?.partnership_type!=='Rotating Partners')throw Error('Select rotating partners.');
+ const size=Number(groupSize),n=Number(games),ids=tournament.player_ids||[];
+ if(![4,8,16].includes(size)||!Number.isInteger(n)||n<2||n>(size===16?5:size-1)||![4,8,16].includes(ids.length)||ids.length%size)
+  throw Error('Use full groups of four or eight, or up to five rounds across 16.');
+ const base=createRoundRobinCompetition({tournament:{...tournament,partnership_type:'Singles'},players,courtCount,firstCourt,matchFormat,duprEnabled,sandbox});
+ const groups=[],names=new Map(players.map(p=>[p.id,p.full_name]));
+ for(let i=0;i<ids.length;i+=size){
+  const group=ids.slice(i,i+size),draw=generateQualificationFixtures(group,size/4,n);
+  const partnerSets=new Map(group.map(id=>[id,new Set()]));
+  const matches=draw.flatMap(w=>w.courts.map(m=>{
+   for(const [a,b] of [m.teamA,m.teamB]){partnerSets.get(a)?.add(b);partnerSets.get(b)?.add(a);}
+   return {id:'rr-g'+(groups.length+1)+'-r'+w.roundNumber+'-c'+m.courtNumber,tournament_id:tournament.id,round:w.roundNumber,group:groups.length+1,
+    team1_player_ids:m.teamA,team2_player_ids:m.teamB,team1_names:m.teamA.map(id=>names.get(id)).join(' / '),team2_names:m.teamB.map(id=>names.get(id)).join(' / '),
+    status:'Scheduled',scores:[],court:null,revision:0,section:'Rotating Round Robin'};
+  }));
+  if([...partnerSets.values()].some(p=>p.size!==n))throw Error('Could not guarantee different partners each round.');
+  groups.push(matches);
+ }
+ const flat=groups.flat().sort((a,b)=>a.round-b.round||a.group-b.group);
+ return {...base,mode:'rotating',groupSize:size,games:n,matches:flat.map((m,i)=>({...m,match_number:i+1}))};
+}
+export function estimateRoundRobinBooking({booking=90,setupTakedown=15,warmUp=5,changeover=2,minutesPerWave=14,waves}){
+ const [bookingM,setup,warm,change,play,n]=[booking,setupTakedown,warmUp,changeover,minutesPerWave,waves].map(Number);
+ if(![bookingM,setup,warm,change,play,n].every(Number.isFinite)||bookingM<=0||Math.min(setup,warm,change)<0||play<=0||!Number.isInteger(n)||n<1)return null;
+ const availableMinutes=Math.max(0,bookingM-setup-warm);
+ const {estimatedRounds}=estimateAvailableRounds({plannedDurationMinutes:availableMinutes+change,playMinutes:play,changeoverMinutes:change});
+ const total=Math.ceil(setup+warm+play*n+change*(n-1)),spare=bookingM-total;
+ return {availableMinutes,estimatedWaves:estimatedRounds,waves:n,total,spare,overrun:Math.max(0,-spare)};
 }
 export function roundRobinCourtState(state){
  const active=state.matches.filter(m=>m.status==='Assigned'||m.status==='In Progress');
@@ -73,10 +105,12 @@ export function applyRoundRobinCommand(state,command,clock=()=>new Date().toISOS
 export function roundRobinStandings(state){
  const rows=new Map(state.entries.map(p=>[keys([p.player1_id,p.player2_id].filter(Boolean)),{id:p.id,name:p.name,played:0,wins:0,losses:0,pointsFor:0,pointsAgainst:0}]));
  for(const m of state.matches.filter(m=>m.status==='Completed'&&m.scores.length)){
-  const a=rows.get(keys(m.team1_player_ids)),b=rows.get(keys(m.team2_player_ids)),s=m.scores[0];
-  if(!a||!b)continue;
-  a.played++;b.played++;a.pointsFor+=s.team1;a.pointsAgainst+=s.team2;b.pointsFor+=s.team2;b.pointsAgainst+=s.team1;
-  if(m.winner_team==='team1'){a.wins++;b.losses++;}else if(m.winner_team==='team2'){b.wins++;a.losses++;}
+  const s=m.scores[0], side=ids=>state.mode==='rotating'?ids.map(id=>rows.get(keys([id]))):[rows.get(keys(ids))];
+  const a=side(m.team1_player_ids),b=side(m.team2_player_ids);
+  if([...a,...b].some(r=>!r))continue;
+  for(const [group,scored,conceded,winner] of [[a,s.team1,s.team2,'team1'],[b,s.team2,s.team1,'team2']]){
+   for(const r of group){r.played++;r.pointsFor+=scored;r.pointsAgainst+=conceded;if(m.winner_team===winner)r.wins++;else r.losses++;}
+  }
  }
  // Win count preserves the legacy table. Equal records remain tied until a
  // competition-level tiebreak rule is agreed, not silently decided by a name.
