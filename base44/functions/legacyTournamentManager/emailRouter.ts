@@ -46,8 +46,16 @@ export function gatewaySafeMessage(message:{subject:string;textBody:string;htmlB
  const html=String(message.htmlBody||'').replace(/[\u{10000}-\u{10FFFF}]/gu,c=>'&#'+c.codePointAt(0)+';');
  return {subject:plain(message.subject),textBody:plain(message.textBody),htmlBody:html};
 }
-export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailScope,message:{to:string;subject:string;textBody:string;htmlBody?:string|null;senderName?:string|null}){
- const c=await requireConfiguredEmailTransport(base44,scope); const senderName=String(message.senderName||c.sender_name||'RallyHub').trim();
+type EmailMessage={to:string;subject:string;textBody:string;htmlBody?:string|null;senderName?:string|null};
+export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailScope,message:EmailMessage){
+ return sendWithResolvedEmailTransport(base44,await requireConfiguredEmailTransport(base44,scope),message);
+}
+
+// The caller must pass a config resolved within this authorised tenant/club.
+// Keeping transport delivery in one place preserves rate/quota handling.
+export async function sendWithResolvedEmailTransport(base44:any,c:any,message:EmailMessage,{requireGatewayAck=false,timeoutMs=0}={}){
+ if(c?.status!=='configured')throw Error('Email transport is not active.');
+ const senderName=String(message.senderName||c.sender_name||'RallyHub').trim();
  if(c.provider==='gmail_connector'){
   const {accessToken}=await base44.asServiceRole.connectors.getConnection('gmail'); if(!accessToken)throw new Error('The Gmail connector is not authorised.');
   const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({raw:gmailRawEmail({to:message.to,senderEmail:c.sender_email,senderName,replyTo:c.reply_to,subject:message.subject,textBody:message.textBody,htmlBody:message.htmlBody})})});
@@ -56,8 +64,8 @@ export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailSco
  if(c.provider==='google_apps_script'){
   const url=String(c.gateway_url||'').trim(), env=String(c.secret_env_var||'').trim(), secret=env?Deno.env.get(env):'';
   if(!url||!/^https:\/\//i.test(url))throw new Error('The tenant mail gateway URL is not configured.'); if(!secret)throw new Error('The tenant mail gateway secret is not configured.');
-  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret,to:message.to,...gatewaySafeMessage(message),senderName,replyTo:c.reply_to||c.sender_email})});
-  const payload=await response.json().catch(()=>({})); if(!response.ok||payload?.ok===false)throw new Error(payload?.error||`Tenant mail gateway failed (${response.status})`); return {provider:c.provider,senderEmail:c.sender_email,payload};
+  const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret,to:message.to,...gatewaySafeMessage(message),senderName,replyTo:c.reply_to||c.sender_email}),...(timeoutMs?{signal:AbortSignal.timeout(timeoutMs)}:{})});
+  const payload=await response.json().catch(()=>({})); if(!response.ok||payload?.ok===false)throw new Error(payload?.error||`Tenant mail gateway failed (${response.status})`); if(requireGatewayAck&&payload?.ok!==true)throw Error('Mail gateway did not acknowledge delivery'); return {provider:c.provider,senderEmail:c.sender_email,payload};
  }
  if(c.provider==='base44_core'){await base44.asServiceRole.integrations.Core.SendEmail({to:message.to,from_name:senderName,subject:message.subject,body:message.textBody});return {provider:c.provider,senderEmail:c.sender_email};}
  throw new Error(`Email provider ${c.provider} is configured but its secure transport endpoint is not connected yet.`);

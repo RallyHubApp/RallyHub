@@ -15,6 +15,7 @@ import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} fr
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
 import { safelyQueueTournivalNotice } from './tournivalNoticeBridge.ts';
+import {hasFreshTournivalResultsTrigger,initialiseTournivalResultsTrigger,runTournivalResultsNotice} from './tournivalResultsBulk.ts';
 import {refundPayment,retrievePayment,createCheckout,providerConfigured} from './payments.ts';
 
 function activeNow(access:any) {
@@ -1177,28 +1178,8 @@ Deno.serve(async (req) => {
     // Independent Tournival transport; never writes the KOTC sporting state.
     // The existing manager's authenticated access checks apply above.
     if(action==='tournival_results_notice'){
-      if(String(tournament.format).toLowerCase()!=='tournival')return Response.json({error:'Not Tournival'},{status:400});
-      const rows=await base44.asServiceRole.entities.TournivalSession.filter({tournament_id:tournament.id,tenant_id:tournament.tenant_id},'-created_at',2);
-      if(rows.length!==1||rows[0].rehearsal)return Response.json({error:'Official session required'},{status:409});
-      const state=await decodeSportState(rows[0].state_json);
-      if(state.status!=='Completed')return Response.json({error:'Finalise competition first'},{status:409});
-      const operationId='results:'+tournament.id;
-        const confirmed=await base44.asServiceRole.entities.TournivalRegistration.filter({
-          tournament_id:tournament.id,tenant_id:tournament.tenant_id,
-          registration_status:'confirmed'
-        },'-registered_at',500);
-        for(const r of confirmed||[]){
-          await safelyQueueTournivalNotice(base44,{
-            tenantId:tournament.tenant_id,clubId:tournament.host_club_id||tournament.tenant_id,
-            eventId:tournament.id,sourceRecordId:'results:'+r.id,
-            operationId:operationId,purpose:'tournival_results',
-            recipient:{id:r.id,name:r.full_name,email:r.email,mobile:r.mobile},
-            fields:{FIRST_NAME:String(r.full_name||'Player').split(' ')[0],
-              EVENT_NAME:String(tournament.name||''),
-              RESULTS_LINK:'https://rallyhub.ie/tournival/hall/'+tournament.id}
-          });
-        }
-      return Response.json({success:true});
+      const notice=await runTournivalResultsNotice(base44,tournament,body.resultsRevision);
+      return Response.json(notice.body,{status:notice.status});
     }
 
     if (action === 'update_tournival') {
@@ -1234,7 +1215,8 @@ Deno.serve(async (req) => {
             tournival_state:JSON.stringify(current)
           });
         }
-        return Response.json({ success: true, duplicate: true, revision: current.revision || 0 });
+        return Response.json({success:true,duplicate:true,revision:current.revision||0,
+          resultsNoticePending:hasFreshTournivalResultsTrigger(current,current.revision,Date.now())});
       }
       if (Number(current?.revision || 0) !== expectedRevision) {
         return Response.json({ error: 'Stale Tournival state. Refresh and reconcile before retrying.', currentRevision: current?.revision || 0 }, { status: 409 });
@@ -1278,6 +1260,7 @@ Deno.serve(async (req) => {
         return Response.json({ error: 'Invalid tournament status' }, { status: 400 });
       }
       const now=new Date().toISOString();
+      const resultsNoticePending=initialiseTournivalResultsTrigger(current,next,now);
       if(session){
         const saved=await base44.asServiceRole.entities.TournivalSession.updateMany({
           id:session.id,tenant_id:tournament.tenant_id,state_revision:expectedRevision
@@ -1315,7 +1298,7 @@ Deno.serve(async (req) => {
         rounds: next.numRounds, courts: next.numCourts, currentRound: next.currentRound,
         status: mappedStatus || tournament.status,
       });
-      return Response.json({success:true,revision:next.revision,resultsNoticePending:next.status==='Completed'&&current?.status!=='Completed'});
+      return Response.json({success:true,revision:next.revision,resultsNoticePending});
     }
 
     if (action === 'update_kotc' || action === 'start_kotc') {

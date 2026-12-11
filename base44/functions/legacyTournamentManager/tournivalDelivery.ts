@@ -22,7 +22,7 @@ export function makeTournivalDeliveryKey({tenantId,eventId,purpose,recipientId,c
 }
 export async function queueTournivalCommunication(base44:any,{
  tenantId,clubId,eventId,purpose,recipient,channel,fields,rendered,sourceRecordId,operationId,deliveryVersion,resendReason
-}:any){
+}:any,resultsOnly?:{checkedExisting:true;returnReceipt:true}){
  if(!tenantId||!clubId||!eventId||!sourceRecordId||!recipient?.id||
   !Object.values(TOURNIVAL_EVENTS).includes(purpose)||
   !['email','whatsapp'].includes(channel)||!rendered?.templateId||!rendered?.brandKitId)
@@ -32,7 +32,8 @@ export async function queueTournivalCommunication(base44:any,{
   throw Error('Recipient channel address unavailable');
  const ledger=base44.asServiceRole.entities.CommunicationDeliveryAttempt;
  const key=makeTournivalDeliveryKey({tenantId,eventId,purpose,recipientId:sourceRecordId,channel,version:String(deliveryVersion||1)});
- const existing=await ledger.filter({tenant_id:tenantId,idempotency_key:key},'-created_date',2);
+ if(resultsOnly&&purpose!==TOURNIVAL_EVENTS.results)throw Error('Bulk queue is for Tournival results only');
+ const existing=resultsOnly?[]:await ledger.filter({tenant_id:tenantId,idempotency_key:key},'-created_date',2);
  if(existing?.length)return {queued:false,duplicate:true,attemptId:existing[0].id,status:existing[0].status};
  // Base44 service role does not support upsert in every runtime. The event's
  // dedupe-key array is conditionally updated atomically instead.
@@ -81,7 +82,17 @@ export async function queueTournivalCommunication(base44:any,{
   delivery_attempt_id:attempt.id,tenant_id:tenantId,event_type:'queued',
   occurred_at:new Date().toISOString(),metadata:{purpose,sourceRecordId,operationId:operationId||'',resendReason:String(resendReason||'').slice(0,500)}
  });
- return {queued:true,duplicate:false,attemptId:attempt.id,campaignId:campaign.id,recipientId:audience.id};
+ const publicReceipt={queued:true,duplicate:false,attemptId:attempt.id,campaignId:campaign.id,recipientId:audience.id};
+ if(!resultsOnly)return publicReceipt;
+ // Only a fully assembled fresh attempt can be auto-dispatched. Build the
+ // internal receipt from writes acknowledged by the Centre, not a client request.
+ return {...publicReceipt,receipt:{
+  attempt:{id:attempt.id,tenant_id:tenantId,channel,status:'queued',campaign_id:campaign.id,message_id:message.id,recipient_id:audience.id},
+  message:{id:message.id,tenant_id:tenantId,campaign_id:campaign.id,subject:rendered.subject||'',plain_text_body:rendered.text||'',html_body:rendered.html||''},
+  recipient:{id:audience.id,tenant_id:tenantId,campaign_id:campaign.id,email:address,person_id:recipient.personId||'',source_record_id:sourceRecordId,eligibility_status:'eligible'},
+  campaign:{id:campaign.id,tenant_id:tenantId,club_id:clubId,source_module:'Tournival',source_record_id:eventId,purpose}
+ }};
+
  }catch(e:any){
   // The key and initial attempt deliberately remain reserved. Never
   // silently recreate the communication after a partial write or timeout.
