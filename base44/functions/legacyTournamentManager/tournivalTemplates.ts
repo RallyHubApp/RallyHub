@@ -53,10 +53,10 @@ export function renderApprovedTournivalTemplate({
   return {channel,purpose:template.purpose,subject,text:plain,html,templateId:template.id,brandKitId:brand.id};
 }
 
-export async function resolveApprovedTournivalTemplate(base44:any,{
-  tenantId,clubId,purpose,channel,fields
+export async function loadApprovedTournivalTemplate(base44:any,{
+  tenantId,clubId,purpose
 }:{
-  tenantId:string;clubId:string;purpose:string;channel:'email'|'whatsapp';fields:Record<string,string>
+  tenantId:string;clubId:string;purpose:string
 }){
   if(!tenantId||!clubId||!TOURNIVAL_PURPOSES.has(purpose))
     throw Error('Tournival requires explicit tenant, club and approved purpose');
@@ -77,5 +77,14 @@ export async function resolveApprovedTournivalTemplate(base44:any,{
   },'-updated_date',1);
   const club=clubs?.[0];
   if(!club)throw Error('Matching tenant club missing');
-  return renderApprovedTournivalTemplate({template,brand,club,channel,fields});
+  return {template,brand,club};
+}
+
+export async function resolveApprovedTournivalTemplate(base44:any,{
+  tenantId,clubId,purpose,channel,fields
+}:{
+  tenantId:string;clubId:string;purpose:string;channel:'email'|'whatsapp';fields:Record<string,string>
+}){
+  const approved=await loadApprovedTournivalTemplate(base44,{tenantId,clubId,purpose});
+  return renderApprovedTournivalTemplate({...approved,channel,fields});
 }
