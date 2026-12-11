@@ -79,6 +79,7 @@ for(const format of ['timed_10','timed_15'])test(format+' qualification persists
  const review=reviewQualification(state);assert.deepEqual(review.errors,[]);assert.equal(review.completed,12);
  const replayData={...rehearsalPlayer(state,'live',match.teamB[0]),player:{id:match.teamB[0]}};
  const replay=replayFrames(replayData);
+ assert.equal(replay.at(-1).stage,'results');
  assert.deepEqual(replay.at(-1).allMatches.find(m=>m.id===match.id).result,result('B'));
 });
 for(const [name,op] of [['authorised rehearsal',rehearsalKnockout],['delegated live host',delegatedKnockout]])test(name+' honours A and B through QF/SF and manual/referee medals',()=>{
