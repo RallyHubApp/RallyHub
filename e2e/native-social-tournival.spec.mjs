@@ -1,0 +1,74 @@
+import {test,expect} from '@playwright/test';
+import {makeSocialTrialFixture,owner,allowed,stranger} from '../tests/fixtures/nativeSocialTrials.mjs';
+const origin='http://127.0.0.1:5189';
+const prepare=async (context,role,fixture,net)=>{
+ await context.addInitScript(role=>window.localStorage.setItem('test-trial-account',role),role);
+ await context.route(/^https?:\/\//,async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==origin){
+   if(url.host==='fonts.googleapis.com')return route.fulfill({contentType:'text/css',body:''});
+   net.push(url.origin);return route.abort();
+  }
+  if(url.pathname==='/__social_native_fixture'){
+   const account=route.request().headers()['x-local-fixture-user'];
+   const user=({owner,allowed,stranger,none:null})[account];
+   const r=await fixture.handle({user,body:route.request().postDataJSON()});
+   return route.fulfill({status:r.status,json:r.body});
+  }
+  if(url.pathname.startsWith('/social-tournival')){
+   const response=await route.fetch({url:origin+'/e2e/socialTournivalNativeHarness.html'});
+   return route.fulfill({response});
+  }
+  return route.continue();
+ });
+};
+
+test('RallyHub Social Tournival admin and player views share all five waves, medals, and a clean scoped handoff',async ({page,context,browser})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await expect(page.getByAltText('RallyHub logo',{exact:true})).toBeVisible();
+ await expect(page.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'5 qualifying waves on 2 courts'})).toBeVisible();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await expect(page.getByText('Qualification 1',{exact:true})).toBeVisible();
+ const privateHost=page.url();
+ const preview=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Open player preview',exact:true}).click()]).then(a=>a[0]);
+ await expect(preview.getByAltText('RallyHub logo',{exact:true})).toBeVisible();
+ await expect(preview.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
+ await expect(preview.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
+ for(let i=0;i<7;i++){
+  if(i===5)await expect(page.getByRole('heading',{name:'Semi-finals',exact:true})).toBeVisible();
+  if(i===6)await expect(page.getByRole('heading',{name:'Gold final and bronze playoff',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+  for(const c of [1,2]){
+   await page.getByRole('spinbutton',{name:'Court '+c+' Team A score',exact:true}).fill('11');
+   await page.getByRole('spinbutton',{name:'Court '+c+' Team B score',exact:true}).fill(i===0?'11':'7');
+   if(i===0)await page.getByTestId('trial-court-'+c).getByLabel('Serving at the whistle').selectOption('B');
+  }
+  await page.getByRole('button',{name:'Save wave scores',exact:true}).click();
+  if(i<6)await expect(page.getByRole('button',{name:'Start this wave',exact:true})).toBeVisible();
+ }
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
+ await expect(preview.getByTestId('tournival-podium')).toBeVisible({timeout:18000});
+ page.on('dialog',dialog=>dialog.accept());
+ await page.getByRole('textbox',{name:'Guest’s RallyHub email',exact:true}).fill('host@example.invalid');
+ await page.getByRole('button',{name:'Create event-only host link',exact:true}).click();
+ const guestHref=await page.getByRole('link',{name:'Open guest event as Super Admin',exact:true}).getAttribute('href');
+ await expect(page.getByRole('button',{name:'Copy host link',exact:true})).toBeVisible();
+ const guestContext=await browser.newContext();
+ await prepare(guestContext,'allowed',f,net);
+ const guest=await guestContext.newPage();
+ await guest.goto(guestHref);
+ await expect(guest.getByRole('textbox',{name:'Player names, one per line'})).toHaveValue('');
+ await expect(guest.getByText('Host access is limited to this event.',{exact:true})).toBeVisible();
+ await expect(guest.getByRole('button',{name:'Create event-only host link'})).toHaveCount(0);
+ await guest.goto(privateHost);
+ await expect(guest.getByRole('alert')).toContainText('not available');
+ const outsider=await browser.newContext();await prepare(outsider,'stranger',f,net);
+ const wrong=await outsider.newPage();await wrong.goto(guestHref);await expect(wrong.getByRole('alert')).toContainText('not available');
+ expect(net).toEqual([]);
+ await outsider.close();await guestContext.close();
+});
