@@ -69,3 +69,33 @@ test('supports rotating partners, flexible slot length and top-of-queue when cou
  for(const c of [2,3,4])await page.getByRole('button',{name:'Call match to Court '+c,exact:true}).click();
  await expect(page.getByText('No free court. The next match stays in the queue.')).toBeVisible();
 });
+
+test('reuses the KOTC round editor to move an unstarted match and swap singles before scores',async({page})=>{
+ const prefix='http://127.0.0.1:5187';
+ await page.route(/https?:\/\//,r=>new URL(r.request().url()).origin===prefix?r.continue():r.abort());
+ await page.setViewportSize({width:1280,height:900});
+ await page.goto('/e2e/roundRobinDuprHarness.html?small=1');
+ await page.getByRole('button',{name:'Import from Spond'}).click();
+ const d=page.getByRole('dialog');
+ await d.getByText('Practice Club',{exact:true}).click();
+ await d.getByText('Synthetic Round Robin Spond session',{exact:true}).click();
+ await d.getByRole('button',{name:'IMPORT 8 PLAYERS',exact:true}).click();
+ await page.getByLabel('Entry type').selectOption({label:'Singles'});
+ await page.getByRole('button',{name:'Create Round Robin draw'}).click();
+ await page.getByRole('button',{name:'Call match to Court 2',exact:true}).click();
+ const editor=page.getByTestId('kotc-court-layout-round-robin');
+ const first=editor.getByTestId('kotc-whole-court-1'),second=editor.getByTestId('kotc-whole-court-2');
+ const name=await first.getByTestId(/kotc-slot-/).first().innerText();
+ const handle=editor.getByTestId('kotc-whole-court-drag-1');
+ await handle.focus();await page.keyboard.press('Space');await page.keyboard.press('ArrowDown');await page.waitForTimeout(300);await page.keyboard.press('Space');
+ await expect(second.getByTestId(/kotc-slot-/).first()).toHaveText(name);
+ await page.getByRole('button',{name:'Call match to Court 2',exact:true}).click();
+ const other=await first.getByTestId(/kotc-slot-/).first().innerText();
+ await second.getByTestId(/kotc-slot-/).first().click();
+ await first.getByTestId(/kotc-slot-/).first().click();
+ await expect(first.getByTestId(/kotc-slot-/).first()).toHaveText(name);
+ await expect(second.getByTestId(/kotc-slot-/).first()).toHaveText(other);
+ await page.getByRole('button',{name:'Start match on Court 2',exact:true}).click();
+ await expect(first).toHaveCount(0);
+ await expect(page.getByTestId('kotc-score-card-1')).toBeVisible();
+});

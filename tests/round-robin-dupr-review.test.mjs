@@ -138,3 +138,32 @@ test('one court and four players form one rated doubles match; venue controls ar
  assert.equal(review.candidates.length,1);assert.equal(review.candidates[0].format,'DOUBLES');assert.equal(review.providerCalled,false);
  for(const count of [2,3,4,6])assert.equal(initial({courtCount:count}).courts.length,count);
 });
+
+test('unstarted court moves and rotating/singles position swaps keep the draw whole and protect results',()=>{
+ const players=Array.from({length:8},(_,i)=>({id:'s'+i,full_name:'Synthetic '+i}));
+ const create=type=>createRoundRobinCompetition({tournament:{id:'isolated',format:'Round Robin',partnership_type:type,player_ids:players.map(p=>p.id),partner_pairs:[0,2,4,6].map(i=>({player1_id:'s'+i,player2_id:'s'+(i+1)}))},players,courtCount:3,firstCourt:2});
+ let state=create('Singles');
+ const apply=(kind,matchId,details={})=>applyRoundRobinCommand(state,{kind,matchId,expectedRevision:state.revision,...details});
+ const [one,two,three]=state.matches;
+ state=apply('allocate',one.id,{court:2});state=apply('allocate',two.id,{court:3});state=apply('allocate',three.id,{court:4});
+ state=apply('moveCourt',one.id,{court:3});
+ assert.equal(state.matches.find(x=>x.id===one.id).court,3);
+ assert.equal(state.matches.find(x=>x.id===two.id).court,2);
+ const a=one.team1_player_ids[0],b=two.team1_player_ids[0];
+ state=apply('swapPlayers',null,{playerIds:[a,b]});
+ assert.deepEqual(state.matches[0].team1_player_ids,[b]);
+ assert.equal(state.matches[0].team1_names,players.find(p=>p.id===b).full_name);
+ assert.equal(new Set(state.matches.map(x=>[...x.team1_player_ids,...x.team2_player_ids].sort().join(','))).size,28);
+ state=apply('start',one.id);
+ assert.throws(()=>apply('moveCourt',two.id,{court:3}),/progress/);
+ assert.throws(()=>apply('swapPlayers',null,{playerIds:[a,b]}),/assigned|started/);
+ state=apply('score',one.id,{a:11,b:6});
+ const complete=state.matches[0];
+ state=apply('moveCourt',two.id,{court:3});
+ assert.deepEqual(state.matches[0],complete);
+ assert.throws(()=>apply('moveCourt',one.id,{court:4}),/unstarted/);
+ assert.throws(()=>applyRoundRobinCommand(state,{kind:'moveCourt',matchId:two.id,expectedRevision:state.revision-1,court:2}),/Refresh/);
+ state=create('Fixed Partners');
+ state=apply('allocate',state.matches[0].id,{court:2});state=apply('allocate',state.matches[1].id,{court:3});
+ assert.throws(()=>apply('swapPlayers',null,{playerIds:['s0','s2']}),/partners stay together/);
+});
