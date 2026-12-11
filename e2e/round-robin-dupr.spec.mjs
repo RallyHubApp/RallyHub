@@ -16,7 +16,8 @@ test('uses actual KOTC setup, roster, Spond dialog and scoring for Round Robin w
  await dialog.getByRole('button',{name:'IMPORT 8 PLAYERS',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Roster · 8 players'})).toBeVisible();
  await page.getByRole('button',{name:'Add Guest'}).click();await expect(page.getByRole('heading',{name:'Add One-off Guest'})).toBeVisible();
- await page.keyboard.press('Escape');
+ await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
  await expect(page.getByText('Review locked pairs',{exact:true})).toBeVisible();
  await page.getByRole('checkbox',{name:'Review DUPR reporting for this event'}).check();
  await page.getByRole('button',{name:'Create Round Robin draw'}).click();
