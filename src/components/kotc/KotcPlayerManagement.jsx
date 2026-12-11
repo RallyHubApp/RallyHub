@@ -7,7 +7,7 @@ import { base44 } from '@/api/base44Client';
 import { toast } from 'sonner';
 import { RefreshCw, UserMinus, UserRoundPlus } from 'lucide-react';
 
-export default function KotcPlayerManagement({ tournament, players, allPlayers, queryClient, isTrialHost = false, delegatedHost=false }) {
+export default function KotcPlayerManagement({ tournament, players, allPlayers, queryClient, isTrialHost = false, delegatedHost=false, rosterWriter=null }) {
   const [mode, setMode] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [replaceFrom, setReplaceFrom] = useState('');
@@ -30,6 +30,7 @@ export default function KotcPlayerManagement({ tournament, players, allPlayers, 
 
   const close = () => { setMode(null); setSelectedIds([]); setReplaceFrom(''); setReplaceTo(''); setReplaceSearch(''); setNewName(''); };
   const updateTournament = async (patch) => {
+    if (rosterWriter) return rosterWriter(patch);
     if (delegatedHost) {
       const res=await base44.functions.invoke('manageKotcEventHost',{action:'roster',tournamentId:tournament.id,player_ids:patch.player_ids??tournament.player_ids??[],kotc_guest_roster:patch.kotc_guest_roster});
       if(res.data?.error)throw Error(res.data.error);return res.data;
@@ -102,7 +103,7 @@ export default function KotcPlayerManagement({ tournament, players, allPlayers, 
         <DialogContent className="sm:max-w-md bg-card border-border">
           <DialogHeader>
             <DialogTitle className="text-foreground">{mode === 'remove' ? 'Remove Player' : mode === 'guest' ? 'Add One-off Guest' : 'Replace Player'}</DialogTitle>
-            <DialogDescription className="text-muted-foreground">Guests exist only in this KOTC event and never become club members or permanent Player records.</DialogDescription>
+            <DialogDescription className="text-muted-foreground">Guests exist only in this {rosterWriter?'competition':'KOTC event'} and never become club members or permanent Player records.</DialogDescription>
           </DialogHeader>
 
           {mode === 'remove' && <Picker players={players} selectedIds={selectedIds} setSelectedIds={setSelectedIds} />}

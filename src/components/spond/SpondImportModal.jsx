@@ -19,7 +19,7 @@ function recommendCourts(playerCount) {
   return Math.floor(playerCount / 4);
 }
 
-export default function SpondImportModal({ open, onOpenChange, tournament, onImported }) {
+export default function SpondImportModal({ open, onOpenChange, tournament, onImported, providerInvoke=null }) {
   const [step, setStep] = useState('login');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -44,8 +44,8 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
   const [matchChoices, setMatchChoices] = useState({});
   const [guestChoices, setGuestChoices] = useState({});
 
-  const invoke = (action, extra = {}) =>
-    base44.functions.invoke('spondIntegrationWorking', { action, spondToken: token, ...extra });
+  const providerRequest = input => providerInvoke ? providerInvoke(input) : base44.functions.invoke('spondIntegrationWorking', input);
+  const invoke = (action, extra = {}) => providerRequest({ action, spondToken: token, ...extra });
 
   useEffect(() => {
     if (!open || !token || step !== 'login') return;
@@ -53,7 +53,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
     (async () => {
       try {
         setLoading(true);
-        const gr = await base44.functions.invoke('spondIntegrationWorking', { action: 'get_groups', spondToken: token });
+        const gr = await providerRequest({ action: 'get_groups', spondToken: token });
         if (!cancelled && gr.data?.groups) {
           const last = localStorage.getItem('rallyhub_spond_group_id') || tournament?.kotc_spond_group_id || '';
           setGroups([...gr.data.groups].sort((a,b)=>Number(b.id===last)-Number(a.id===last)));
@@ -79,11 +79,11 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
     setError('');
     setLoading(true);
     try {
-      const res = await base44.functions.invoke('spondIntegrationWorking', { action: 'login', spondEmail: loginEmail, spondPassword: loginPassword });
+      const res = await providerRequest({ action: 'login', spondEmail: loginEmail, spondPassword: loginPassword });
       if (res.data?.token) {
         setToken(res.data.token);
         sessionStorage.setItem('rallyhub_spond_token', res.data.token);
-        const gr = await base44.functions.invoke('spondIntegrationWorking', { action: 'get_groups', spondToken: res.data.token });
+        const gr = await providerRequest({ action: 'get_groups', spondToken: res.data.token });
         const last = localStorage.getItem('rallyhub_spond_group_id') || tournament?.kotc_spond_group_id || '';
         setGroups([...(gr.data?.groups || [])].sort((a,b)=>Number(b.id===last)-Number(a.id===last)));
         setStep('select_group');
@@ -153,7 +153,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
     setError('');
     try {
       const targetDate = String(tournament?.start_date || '').match(/\d{4}-\d{2}-\d{2}/)?.[0] || undefined;
-      const res = await base44.functions.invoke('spondIntegrationWorking', {
+      const res = await providerRequest({
         action: 'import_attendees',
         spondToken: token,
         tournamentId: tournament.id,
