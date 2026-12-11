@@ -110,7 +110,7 @@ function HostBoard({state,next,setNext,inputs,enter,start,save,simulate,now}){
       <option value="">Choose team</option><option value="A">Team A</option><option value="B">Team B</option></select></label>}</>}
     </article>})}</div>
    {state.current&&<div className="actions"><button type="button" className="primary" onClick={save}>Save wave scores</button>
-    <button type="button" onClick={simulate}>Simulate this wave</button></div>}
+    {simulate&&<button type="button" onClick={simulate}>Simulate this wave</button>}</div>}
   </section>}
   <Estimate state={state} remaining={Number(next)||state.settings.minutes} open={false}/>
  </>;
@@ -160,4 +160,6 @@ function App(){
   <footer>Practice only. Reload to reset the demo.</footer>
  </div>;
 }
-createRoot(document.getElementById('pilot')).render(<App/>);
+export {Estimate,Setup,HostBoard};
+const offlineRoot=document.getElementById('pilot');
+if(offlineRoot)createRoot(offlineRoot).render(<App/>);
