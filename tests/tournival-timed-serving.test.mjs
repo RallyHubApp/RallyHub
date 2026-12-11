@@ -43,7 +43,7 @@ test('only the two timed modes accept tied scores with an explicit serving winne
 for(const format of ['timed_10','timed_15'])test(format+' qualification persists an exact tie, points stay unchanged, standings and projections agree',()=>{
  let state=running(format);const match=state.matches.find(m=>m.status==='playing');
  state=applyMatchCommand(state,{kind:'start',matchId:match.id,matchRevision:match.revision,operationId:'start'});
- const command={kind:'score',matchId:match.id,matchRevision:match.revision,operationId:'score',scoreA:7,scoreB:7};
+ const command={kind:'score',matchId:match.id,matchRevision:state.matches.find(m=>m.id===match.id).revision,operationId:'score',scoreA:7,scoreB:7};
  assert.throws(()=>applyMatchCommand(state,command),/serving at the horn/i);
  const scored=applyMatchCommand(state,{...command,servingSideAtHorn:'B'});
  assert.deepEqual(scored.matches.find(m=>m.id===match.id).result,result('B'));
@@ -73,7 +73,7 @@ for(const format of ['timed_10','timed_15'])test(format+' qualification persists
  while(state.matches.some(m=>m.status!=='completed')){
   const m=state.matches.find(x=>x.status==='playing');assert.ok(m);
   if(m.actualMatchStartedAt==null)state=applyMatchCommand(state,{kind:'start',matchId:m.id,matchRevision:m.revision,operationId:'start-'+m.id});
-  state=applyMatchCommand(state,{kind:'score',matchId:m.id,matchRevision:m.revision,operationId:'score-'+m.id,scoreA:8,scoreB:5});
+  state=applyMatchCommand(state,{kind:'score',matchId:m.id,matchRevision:state.matches.find(x=>x.id===m.id).revision,operationId:'score-'+m.id,scoreA:8,scoreB:5});
  }
  const review=reviewQualification(state);assert.deepEqual(review.errors,[]);assert.equal(review.completed,12);
 });
