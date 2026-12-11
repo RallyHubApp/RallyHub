@@ -589,6 +589,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const handleKnockoutStart = async (matchId,court) => {
+    const {bracket:current,currentStage}=state.knockoutState;
+    const match=current.find(m=>m.id===matchId);
+    if(!match||match.result||match.actualMatchStartedAt!=null||
+      !(match.stage===currentStage||(currentStage==='Final'&&match.stage==='3rd')))throw Error('Match not available');
+    if(!Number.isInteger(court)||court<1||court>state.numCourts||
+      current.some(m=>m.id!==matchId&&m.court===court&&m.actualMatchStartedAt!=null&&!m.result))throw Error('Court unavailable');
     const bracket=state.knockoutState.bracket.map(m=>m.id===matchId&&!m.result&&m.actualMatchStartedAt==null?{...m,court,actualMatchStartedAt:Date.now()}:m);
     await saveState({...state,knockoutState:{...state.knockoutState,bracket}});
   };

@@ -7,6 +7,7 @@ import {moveQuarterFinalCourt,proposeFourQuarterFinals,proposeSeedOnlyQuarterFin
 
 export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,onDraftChange}){
  const qualifiers=review.ranked.slice(0,16);
+ const limitedCourts=Number(review.numCourts||4)<4;
  const seedOnly=review.proposalMode==='original-seeds-only';
  const [local,setLocal]=React.useState(()=>{const original=(seedOnly?proposeSeedOnlyQuarterFinals:proposeFourQuarterFinals)(qualifiers,seeds);return {original,current:original,history:[]};});
  const [selected,setSelected]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
@@ -42,11 +43,12 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
     clickCourt={clickCourt} lockFor={ids=>current.locks.includes(findPair(ids)?.seed)}
     pairKey={pairKey} pairBusyKey="" togglePair={ids=>update(toggleQuarterFinalPair(current,findPair(ids)?.seed))}
     saving={busy} testPrefix="tournival" showCrown={false}
+    courtLabel={limitedCourts?n=>'Quarter-final '+n+(n>review.numCourts?' · queues for a court':''):undefined}
     slotLabel={(slot,id)=>'Pair '+slot.seed+': '+names[id]+', seed '+seedOf(id)}
     teamDetail={(court,side,ids)=>' · Pair '+current.placement[court-1][side==='A'?0:1]+' · Seed total '+ids.reduce((sum,id)=>sum+seedOf(id),0)}/>
   <p className="text-sm">Tap either player in a locked pair, then another team, to swap those two whole pairs. The lock moves with its players.</p>
   <div className="rounded-lg border p-2 text-sm" aria-label="Semi-final paths">
-    <p><b>Semi-final 1:</b> winners of Courts 1 and 2</p><p><b>Semi-final 2:</b> winners of Courts 3 and 4</p>
+    <p><b>Semi-final 1:</b> {limitedCourts?'winners of quarter-finals 1 and 2':'winners of Courts 1 and 2'}</p><p><b>Semi-final 2:</b> {limitedCourts?'winners of quarter-finals 3 and 4':'winners of Courts 3 and 4'}</p>
     {topTwoSameHalf&&<p className="font-semibold text-amber-700 dark:text-amber-300">Pairs 1 and 2 are in the same half and could meet before the final.</p>}
   </div>
   <p role="status" className={errors.length?'text-amber-700':'text-green-700'}>{errors.length?errors.join(' '):'Valid draw: all 16 qualifiers assigned once.'}</p>
