@@ -1766,6 +1766,7 @@ Brian`;
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-secondary/40 p-2" aria-label="Administration workspace switch">
         {canAccessDirectoryAdmin && <Button type="button" size="sm" variant={directoryContext?'default':'outline'} onClick={()=>setSearchParams({tab:'directory-command'})}>Directory Command Centre</Button>}
         <Button type="button" size="sm" variant={!directoryContext?'default':'outline'} onClick={()=>setSearchParams({tab:'linking'})}>RallyHub / Clare Pickleball Admin</Button>
+        {canAccessAdmin&&!directoryContext&&<Button asChild size="sm" variant="outline"><Link to="/social-tournival">RallyHub Social Tournival</Link></Button>}
         <span className="text-xs text-muted-foreground sm:ml-auto">{directoryContext?'Directory-only data and controls':'Platform and tenant operations'}</span>
       </div>
 
