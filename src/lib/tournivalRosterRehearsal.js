@@ -1,3 +1,10 @@
+// Transfer the confirmed seed at the same index, never sort or reseed.
+function permanentSeedTransfer(state,outgoing,incoming){
+ if(!state.seedOrder?.includes(outgoing))return {};
+ if(state.seedOrder.includes(incoming))throw Error('Replacement already has a seed');
+ return {seedOrder:state.seedOrder.map(id=>id===outgoing?incoming:id)};
+}
+
 export function replaceRehearsalPlayer(state, outgoing, incoming) {
  if(!state.rehearsal || state.knockoutState || !state.rounds?.length) throw Error('Replacement is available during rehearsal qualification only');
  if(!state.playerIds.includes(outgoing)||state.playerIds.includes(incoming)||!incoming||(state.withdrawnPlayerIds||[]).includes(outgoing)) throw Error('Invalid replacement');
@@ -10,7 +17,7 @@ export function replaceRehearsalPlayer(state, outgoing, incoming) {
  const m=matches.find(m=>m.round===r.roundNumber&&m.order===i);
  return m?{...c,teamA:m.teamA,teamB:m.teamB}:c;
  }),bench:(r.bench||[]).map(id=>id===outgoing&&matches.some(m=>m.round===r.roundNumber&&m.status==='waiting')?incoming:id)}));
- return {...state,matches,rounds,playerIds:[...state.playerIds,incoming],withdrawnPlayerIds:[...(state.withdrawnPlayerIds||[]),outgoing]};
+ return {...state,...permanentSeedTransfer(state,outgoing,incoming),matches,rounds,playerIds:[...state.playerIds,incoming],withdrawnPlayerIds:[...(state.withdrawnPlayerIds||[]),outgoing]};
 }
 
 // Live qualification substitutions use the same immutable fixture projection.
@@ -24,5 +31,5 @@ export function replaceQualificationPlayer(state,outgoing,incoming,{games=Infini
  const keys=new Set(targets.map(m=>m.id)),swap=ids=>ids.map(id=>id===outgoing?incoming:id);
  const matches=state.matches.map(m=>keys.has(m.id)?{...m,teamA:swap(m.teamA),teamB:swap(m.teamB),revision:m.revision+1}:m);
  const rounds=state.rounds.map(r=>({...r,courts:r.courts.map((c,i)=>{const m=matches.find(m=>m.round===r.roundNumber&&m.order===i);return m&&keys.has(m.id)?{...c,teamA:m.teamA,teamB:m.teamB}:c;})}));
- return {...state,matches,rounds,playerIds:[...new Set([...state.playerIds,incoming])],withdrawnPlayerIds:games===Infinity?[...new Set([...(state.withdrawnPlayerIds||[]),outgoing])]:state.withdrawnPlayerIds||[],rosterHistory:[...(state.rosterHistory||[]),{playerId:outgoing,incoming,action:reason,at:new Date().toISOString()}]};
+ return {...state,...(games===Infinity?permanentSeedTransfer(state,outgoing,incoming):{}),matches,rounds,playerIds:[...new Set([...state.playerIds,incoming])],withdrawnPlayerIds:games===Infinity?[...new Set([...(state.withdrawnPlayerIds||[]),outgoing])]:state.withdrawnPlayerIds||[],rosterHistory:[...(state.rosterHistory||[]),{playerId:outgoing,incoming,action:reason,at:new Date().toISOString()}]};
 }

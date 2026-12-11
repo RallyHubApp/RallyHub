@@ -46,20 +46,24 @@ for(const width of [390,1280])test('live host view prioritises courts and keeps 
 for(const width of [390,1280])test('isolated shared replacement '+width,async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.setViewportSize({width,height:850});
- await page.goto('/e2e/tournivalHostHarness.html?replacement=1&all-rounds=1');
- await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
- await openPeople(page);
+ await page.goto('/e2e/tournivalHostHarness.html?replacement=1&all-rounds=1&replacement-az=1');
+ await page.getByRole('button',{name:'Testing & Admin',exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ await page.getByRole('button',{name:'People & Access',exact:true}).click();
  await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
  await expect(panel.getByRole('option',{name:'Replace a player',exact:true})).toHaveCount(1);
  await expect(panel.getByText(/takes this player’s place in all their unplayed matches/)).toBeVisible();
- await panel.getByLabel('Player to replace').selectOption('p0');
+ const departing=panel.getByLabel('Player to replace');
+ await expect(departing.locator('option').nth(1)).toHaveText('Áine Example');
+ await expect(departing.locator('option').last()).toHaveText('Zoe Example');
+ await departing.selectOption('p0');
  const search=panel.getByRole('searchbox',{name:'Search eligible club members'});
  const confirm=panel.getByRole('button',{name:'Confirm replacement'});
  await expect(confirm).toBeDisabled();
  await search.fill('Not a player');
  await expect(panel.getByText('No eligible club members match that name.')).toBeVisible();
  await search.fill('Brian');
+ await expect(panel.getByRole('list',{name:'Matching club members'}).getByRole('button')).toHaveText(['Áine Brian','Brian Example','Brianna Sample']);
  await expect(panel.getByRole('button',{name:'Brian Example',exact:true})).toBeVisible();
  await expect(panel.getByRole('button',{name:'Brianna Sample',exact:true})).toBeVisible();
  await expect(panel.getByRole('button',{name:'Brian Already Playing',exact:true})).toHaveCount(0);
@@ -85,9 +89,10 @@ for(const width of [390,1280])test('isolated shared replacement '+width,async({p
    const swap=ids=>ids.map(id=>id==='p0'?'new':id);
    expect(next).toEqual({...old,teamA:swap(old.teamA),teamB:swap(old.teamB),revision:old.revision+1});
  }
- expect(saved.state.seedOrder).toEqual(original.seedOrder);
+ expect(saved.state.seedOrder).toEqual(original.seedOrder.map(id=>id==='p0'?'new':id));
+ expect(saved.state.seedOrder).toHaveLength(20);
  expect(await page.evaluate(()=>window.syntheticCalls.filter(a=>a&&!['tournival_registrations','rehearsal_load','rehearsal_roster_candidates','rehearsal_roster_replace'].includes(a)))).toEqual([]);
- await page.reload();await page.getByText('Testing & Administration',{exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
+ await page.reload();await page.getByRole('button',{name:'Testing & Admin',exact:true}).click();await page.getByRole('button',{name:'Rehearse This Tournament'}).click();
  await expect(page.getByLabel('Open rehearsal player preview').locator('option[value=new]')).toHaveText('Brian Example');
  await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  await expect(page.locator('article').filter({hasText:'Brian Example'}).first()).toBeVisible();
@@ -236,4 +241,38 @@ test('failed attendance lookup requires an explicit override and is recorded',as
  expect(dialogText).toContain('Attendance could not be checked');
  const saved=await page.evaluate(()=>JSON.parse(JSON.parse(sessionStorage.getItem('synthetic-roster-record')).payload_json));
  expect(saved.state.attendanceAtCommencement).toEqual({verification:'unavailable',override:true});
+});
+
+test('live host immediately shows the replacement name in every wave with a stale roster',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalHostHarness.html?live-name-refresh=1');
+ await page.getByRole('button',{name:'People & Access',exact:true}).click();
+ await page.getByTestId('secondary-host-tools').getByRole('button',{name:'Roster Management',exact:true}).click();
+ const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Player Changes & Reserves'})});
+ await panel.getByLabel('Player to replace').selectOption('p0');
+ await panel.getByRole('searchbox',{name:'Search eligible club members'}).fill('Brian');
+ await panel.getByRole('button',{name:'Brian Example',exact:true}).click();
+ await panel.getByRole('button',{name:'Confirm replacement',exact:true}).click();
+ await expect(panel.getByRole('status')).toHaveText('Roster change saved.');
+ const incoming='abcdef0123456789abcdef01';
+ const {before,writes}=await page.evaluate(()=>({before:window.syntheticLiveNameBefore,writes:window.syntheticLiveNameWrites}));
+ expect(writes).toHaveLength(1);
+ const [after]=writes;
+ const swap=ids=>ids.map(id=>id==='p0'?incoming:id);
+ expect(after.seedOrder).toEqual(swap(before.seedOrder));
+ expect(after.rounds).toEqual(before.rounds.map(r=>({...r,courts:r.courts.map(m=>({...m,teamA:swap(m.teamA),teamB:swap(m.teamB)}))})));
+ expect(after.matches.filter(m=>[...m.teamA,...m.teamB].includes(incoming)).map(m=>m.round)).toEqual([1,2,3,4]);
+ await page.getByRole('button',{name:'Draw & Courts',exact:true}).click();
+ await expect(page.getByText('Brian Example',{exact:true})).toHaveCount(4);
+ await expect(page.getByText(incoming,{exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
+ await expect(page.getByTestId('court-1')).toContainText('Brian Example');
+ await expect(page.getByText(incoming,{exact:true})).toHaveCount(0);
+ // Standings excludes the withdrawn player rather than showing a 21st row.
+ await page.getByRole('button',{name:'Standings',exact:true}).click();
+ await expect(page.getByText('Live Standings',{exact:true})).toBeVisible();
+ await expect(page.getByText('Brian Example',{exact:true})).toHaveCount(1);
+ await expect(page.getByText('Synthetic Player 0',{exact:true})).toHaveCount(0);
+ await expect(page.getByText(incoming,{exact:true})).toHaveCount(0);
+ expect(await page.evaluate(()=>window.syntheticLiveNameWrites.length)).toBe(1);
 });

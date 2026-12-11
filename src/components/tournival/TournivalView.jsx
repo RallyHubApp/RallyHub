@@ -3,6 +3,7 @@ import {operationalRequest} from '@/lib/tournivalOperationalAdapter.mjs';
 import {nextPlayerStage} from '@/lib/tournivalPlayerProgress';
 import TournivalKnockoutDraft from './TournivalKnockoutDraft';
 import {buildKnockoutState,knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
+import {tournivalHostNames} from '@/lib/tournivalHostNames.mjs';
 import TournivalDrawEditor from './TournivalDrawEditor';
 import {validateDraw} from '@/lib/tournivalDrawEditor';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
@@ -14,7 +15,7 @@ import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
-import {reviewQualification,effectiveSeedOrder,resolveQualificationTies} from '@/lib/tournivalQualificationReview';
+import {activeQualificationLeaderboard,reviewQualification,effectiveSeedOrder,resolveQualificationTies,usesTwentyPlayerKnockoutPreview} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo, useRef } from 'react';
@@ -26,7 +27,7 @@ import { Zap, Users, UserPlus, X, List, BarChart2, Trophy, ClipboardList, Link2,
 import { cn } from '@/lib/utils';
 import {
   generateGroupFixtures, generateQualificationFixtures,
-  computeLeaderboard, checkFairness,
+  checkFairness,
   createKnockoutPairs,
   createKnockoutBracket,
 } from '@/lib/tournivalEngine';
@@ -344,6 +345,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   </div>;
 }
 function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress,onRehearsalReplace }) {
+  const [savedReplacementNames,setSavedReplacementNames]=useState({});
   const [localState,setLocalState]=useState(()=>rehearsal?resumeState||null:null);
   React.useEffect(()=>{if(rehearsal&&resumeState)setLocalState(old=>(resumeState.revision||0)>(old?.revision||0)?resumeState:old)},[rehearsal,resumeState]);
   const [outgoing,setOutgoing]=useState('');
@@ -395,10 +397,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     setActiveTab(current=>current==='spotprize'?current:defaultSportTab);
   }, [defaultSportTab]);
 
-  const playerMap = Object.fromEntries([...players.map(p => [p.id, personDisplayName(p.full_name) || p.id]),...rehearsalRoster.filter(r=>r.playerId).map(r=>[r.playerId,personDisplayName(r.name)])]);
+  const playerMap = tournivalHostNames({state,players,directory:allPlayers||[],
+    official:rehearsal?[]:(tournament.tournivalDisplayPlayers||[]),
+    recent:Object.values(savedReplacementNames[tournament.id]||{}),rehearsalRoster});
 
   const savingRef=useRef(false);
-  const saveState = async (newState, {correctionReason=''} = {}) => {
+  const saveState = async (newState, {correctionReason='',replacementPlayer} = {}) => {
     const currentPlayerStage=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
     const nextStage=nextPlayerStage(currentPlayerStage,state,newState);
     if(duprDisabled)newState={...newState,duprEnabled:false};
@@ -424,6 +428,10 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       correctionReason, tournival_state: JSON.stringify(newState), status: tournamentStatus,
     });
     if (response?.data?.error) throw new Error(response.data.error);
+    if(replacementPlayer?.id&&replacementPlayer?.full_name&&newState.playerIds?.includes(replacementPlayer.id)){
+      const {id,full_name}=replacementPlayer;
+      setSavedReplacementNames(previous=>({...previous,[tournament.id]:{...previous[tournament.id],[id]:{id,full_name}}}));
+    }
     if(nextStage){
       void base44.functions.invoke('legacyTournamentManager',{action:'set_tournival_player_publishing',tournamentId:tournament.id,stage:nextStage,stageOnly:true,confirmPublication:true}).then(async publication=>{
         if(!publication?.data?.success)throw Error('Player link update failed');
@@ -533,7 +541,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [knockoutDraft,setKnockoutDraft]=useState(null);
   const qualificationStamp=()=>JSON.stringify([state.playerIds,state.seedOrder,state.rounds,state.results,
     state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
-  const canPreviewKnockout=state?.playerIds?.length===20&&Number(state.knockoutPairs||8)===8;
+  const canPreviewKnockout=usesTwentyPlayerKnockoutPreview(state);
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);
@@ -652,7 +660,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const leaderboard = state
-    ? computeLeaderboard(state.playerIds || players.map(p => p.id), state.rounds || [], state.results || {}, playerMap,state.seedOrder||state.playerIds)
+    ? activeQualificationLeaderboard(state,playerMap,players.map(p=>p.id))
     : [];
 
   const [journeyBusy,setJourneyBusy]=useState(false);

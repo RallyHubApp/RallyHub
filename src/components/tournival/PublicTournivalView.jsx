@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Trophy, Zap, Wifi, BarChart2, ChevronRight, Check, Swords } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
-import { computeLeaderboard } from '@/lib/tournivalEngine';
+import { activeQualificationLeaderboard } from '@/lib/tournivalQualificationReview';
 import TournivalHall from './TournivalHall';
 
 const STAGE_ORDER = ['QF', 'SF', 'Final', '3rd'];
@@ -197,12 +197,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
   const isLastGroupRound = currentRound >= totalRounds;
 
   const leaderboard = state
-    ? computeLeaderboard(
-        state.playerIds || players.map(p => p.id),
-        state.rounds || [],
-        state.results || {},
-        playerMap, state.seedOrder || state.playerIds
-      )
+    ? activeQualificationLeaderboard(state,playerMap,players.map(p=>p.id))
     : [];
 
   // Save result for a group-stage court
