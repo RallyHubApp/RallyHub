@@ -8,34 +8,36 @@ import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { computeLeaderboard } from '@/lib/tournivalEngine';
 import TournivalHall from './TournivalHall';
+import {buildTournivalResult} from '@/lib/tournivalEngine';
+import {needsTournivalTieDecision,TournivalTieAtHorn,TournivalTieDecision} from './TournivalTieAtHorn';
 
 const STAGE_ORDER = ['QF', 'SF', 'Final', '3rd'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 const medals = ['🥇', '🥈', '🥉'];
 
 // ── Score entry for a single court ────────────────────────────────────────────
-function ScoreEntry({ court, playerMap, result, onSave, disabled }) {
+function ScoreEntry({ court, playerMap, result, onSave, disabled, matchFormat }) {
   const [scoreA, setScoreA] = useState(result?.scoreA ?? '');
   const [scoreB, setScoreB] = useState(result?.scoreB ?? '');
   const [editing, setEditing] = useState(!result);
+  const [serving,setServing]=useState(result?.servingSideAtHorn);
 
   // Reset if result prop changes (e.g. from remote poll)
   useEffect(() => {
     if (result && !editing) {
       setScoreA(result.scoreA ?? '');
       setScoreB(result.scoreB ?? '');
+      setServing(result.servingSideAtHorn);
     }
   }, [result]);
 
   const teamANames = court.teamA.map(id => playerMap[id] || id).join(' & ');
   const teamBNames = court.teamB.map(id => playerMap[id] || id).join(' & ');
-  const canSave = scoreA !== '' && scoreB !== '' && Number(scoreA) !== Number(scoreB);
-
+  const saved=buildTournivalResult(scoreA,scoreB,matchFormat,serving);
+  const canSave=Boolean(saved);
   const handleSave = () => {
-    const sA = Number(scoreA);
-    const sB = Number(scoreB);
-    if (sA === sB) return;
-    onSave(court.courtNumber, { winner: sA > sB ? 'A' : 'B', scoreA: sA, scoreB: sB });
+    if(!saved)return;
+    onSave(court.courtNumber,saved);
     setEditing(false);
   };
 
@@ -67,13 +69,14 @@ function ScoreEntry({ court, playerMap, result, onSave, disabled }) {
         <div className="space-y-2 pt-1">
           <p className="text-[10px] text-muted-foreground font-medium">Enter scores:</p>
           <div className="flex items-center gap-2">
-            <Input type="number" min={0} max={99} value={scoreA} onChange={e => setScoreA(e.target.value)}
+            <Input type="number" min={0} max={99} value={scoreA} onChange={e => {setScoreA(e.target.value);setServing(undefined)}}
               placeholder="A" className="h-8 text-sm text-center bg-secondary border-border" />
             <span className="text-xs text-muted-foreground font-bold shrink-0">—</span>
-            <Input type="number" min={0} max={99} value={scoreB} onChange={e => setScoreB(e.target.value)}
+            <Input type="number" min={0} max={99} value={scoreB} onChange={e => {setScoreB(e.target.value);setServing(undefined)}}
               placeholder="B" className="h-8 text-sm text-center bg-secondary border-border" />
           </div>
-          {scoreA !== '' && scoreB !== '' && Number(scoreA) === Number(scoreB) && (
+          {needsTournivalTieDecision(matchFormat,scoreA,scoreB)&&<TournivalTieAtHorn selected={serving} onSelect={setServing} names={{A:teamANames,B:teamBNames}}/>}
+          {scoreA !== '' && scoreB !== '' && Number(scoreA) === Number(scoreB) && !needsTournivalTieDecision(matchFormat,scoreA,scoreB) && (
             <p className="text-[10px] text-destructive">Scores cannot be equal — there must be a winner.</p>
           )}
           <Button size="sm" className="w-full h-8 text-xs bg-primary text-primary-foreground" onClick={handleSave} disabled={!canSave}>
@@ -82,6 +85,7 @@ function ScoreEntry({ court, playerMap, result, onSave, disabled }) {
         </div>
       )}
 
+      {result&&!editing&&<TournivalTieDecision result={result}/>}
       {result && !editing && (
         <div className="flex items-center justify-center gap-3 pt-1">
           <span className={cn('text-lg font-bold', result.winner === 'A' ? 'text-primary' : 'text-muted-foreground')}>{result.scoreA}</span>
@@ -94,19 +98,20 @@ function ScoreEntry({ court, playerMap, result, onSave, disabled }) {
 }
 
 // ── Knockout match card ────────────────────────────────────────────────────────
-function KnockoutMatchCard({ match, onSave, disabled }) {
+function KnockoutMatchCard({ match, onSave, disabled, matchFormat }) {
   const [scoreA, setScoreA] = useState(match.result?.scoreA ?? '');
   const [scoreB, setScoreB] = useState(match.result?.scoreB ?? '');
   const [editing, setEditing] = useState(!match.result);
+  const [serving,setServing]=useState(match.result?.servingSideAtHorn);
+  const effectiveFormat=match.matchFormat||matchFormat;
 
   const pair1Name = match.pair1 ? `${personDisplayName(match.pair1.player1.name)} & ${personDisplayName(match.pair1.player2.name)}` : 'TBD';
   const pair2Name = match.pair2 ? `${personDisplayName(match.pair2.player1.name)} & ${personDisplayName(match.pair2.player2.name)}` : 'TBD';
-  const canSave = scoreA !== '' && scoreB !== '' && Number(scoreA) !== Number(scoreB);
-
+  const saved=buildTournivalResult(scoreA,scoreB,effectiveFormat,serving);
+  const canSave=Boolean(saved);
   const handleSave = () => {
-    const sA = Number(scoreA), sB = Number(scoreB);
-    if (sA === sB) return;
-    onSave(match.id, { winner: sA > sB ? 'A' : 'B', scoreA: sA, scoreB: sB });
+    if(!saved)return;
+    onSave(match.id,saved);
     setEditing(false);
   };
 
@@ -138,18 +143,20 @@ function KnockoutMatchCard({ match, onSave, disabled }) {
       {editing && !disabled && match.pair1 && match.pair2 && (
         <div className="space-y-2 pt-1">
           <div className="flex items-center gap-2">
-            <Input type="number" min={0} max={99} value={scoreA} onChange={e => setScoreA(e.target.value)}
+            <Input type="number" min={0} max={99} value={scoreA} onChange={e => {setScoreA(e.target.value);setServing(undefined)}}
               placeholder="P1" className="h-8 text-sm text-center bg-secondary border-border" />
             <span className="text-xs text-muted-foreground font-bold shrink-0">—</span>
-            <Input type="number" min={0} max={99} value={scoreB} onChange={e => setScoreB(e.target.value)}
+            <Input type="number" min={0} max={99} value={scoreB} onChange={e => {setScoreB(e.target.value);setServing(undefined)}}
               placeholder="P2" className="h-8 text-sm text-center bg-secondary border-border" />
           </div>
+          {needsTournivalTieDecision(effectiveFormat,scoreA,scoreB)&&<TournivalTieAtHorn selected={serving} onSelect={setServing} names={{A:pair1Name,B:pair2Name}}/>}
           <Button size="sm" className="w-full h-8 text-xs bg-primary text-primary-foreground" onClick={handleSave} disabled={!canSave}>
             <Check className="w-3 h-3 mr-1" /> Save Result
           </Button>
         </div>
       )}
 
+      {result&&!editing&&<TournivalTieDecision result={result}/>}
       {result && !editing && (
         <div className="flex items-center justify-between pt-1">
           <div className="flex items-center justify-center gap-3 flex-1">
@@ -381,6 +388,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
                     playerMap={playerMap}
                     result={roundResults[court.courtNumber]}
                     onSave={handleSaveResult}
+                    matchFormat={state.matchFormat}
                     disabled={false}
                   />
                 ))}
@@ -495,6 +503,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
                         key={match.id}
                         match={match}
                         onSave={handleKnockoutResult}
+                        matchFormat={state.knockoutMatchFormat||state.matchFormat}
                         disabled={false}
                       />
                     ))}

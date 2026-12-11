@@ -13,5 +13,5 @@ export function playerSport(state:any,stage:string,pid:string){
  const own=(m:any)=>[...(m.teamA||[]),...(m.teamB||[])].includes(pid);
  const ownK=(m:any)=>[m.pair1?.player1.id,m.pair1?.player2.id,m.pair2?.player1.id,m.pair2?.player2.id].includes(pid);
  const prize=publicPrizePresentation(level>=2?state?.spotPrize:null);
- return {spotPrizeLive:prize.live,spotPrizeWinners:prize.winners,spotPrizeNumber:prize.prizeNumber,spotPrizeCandidateIds:prize.candidateIds,matches:all.filter(own),knockout:bracket.filter(ownK),allMatches:level>=2?all:[],bracket,courts:state?.numCourts||4,finalised:level===4&&!!bracket.find((m:any)=>m.stage==='Final'&&m.result)&&!!bracket.find((m:any)=>m.stage==='3rd'&&m.result)};
+ return {spotPrizeLive:prize.live,spotPrizeWinners:prize.winners,spotPrizeNumber:prize.prizeNumber,spotPrizeCandidateIds:prize.candidateIds,matches:all.filter(own),knockout:bracket.filter(ownK),allMatches:level>=2?all:[],bracket,courts:state?.numCourts||4,matchFormat:state?.matchFormat||'first_11_by1',finalised:level===4&&!!bracket.find((m:any)=>m.stage==='Final'&&m.result)&&!!bracket.find((m:any)=>m.stage==='3rd'&&m.result)};
 }

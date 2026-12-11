@@ -3,9 +3,9 @@ import {knockoutOperation} from '../base44/functions/tournivalHostAccess/knockou
 import {validateTournivalStateTransition} from '../base44/functions/tournivalHostAccess/tournivalStateValidation.ts';
 import {playerSport} from '../base44/functions/tournivalPlayerPortal/playerSport.ts';
 
-test('phone qualification: equal score stays blocked until choosing the serving team',async({page})=>{
+for(const width of [390,1280])test('qualification '+width+'px: equal score stays blocked until choosing the serving team',async({page})=>{
  await page.route(/^https?:\/\//,r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
- await page.setViewportSize({width:390,height:844});
+ await page.setViewportSize({width,height:844});
  await page.goto('/e2e/tournivalLiveHarness.html');
  await page.getByRole('button',{name:'Retry automatic allocation'}).click();
  const court=page.getByTestId('court-1');
@@ -25,6 +25,21 @@ test('phone qualification: equal score stays blocked until choosing the serving 
  const saved=page.locator('article').filter({hasText:'Result saved — Court 1'});
  await expect(saved.getByText('Team B won by serving at the horn.')).toBeVisible();
  await expect(saved.getByText('7',{exact:true})).toHaveCount(2);
+});
+
+test('points qualification does not offer a serving-side selector or save a tie',async({page})=>{
+ await page.route(/^https?:\/\//,r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalLiveHarness.html?format=first_11_by1');
+ await page.getByRole('button',{name:'Retry automatic allocation'}).click();
+ const court=page.getByTestId('court-1');
+ await court.getByRole('button',{name:'Start Match',exact:true}).click();
+ await court.getByRole('textbox',{name:/A score/}).fill('10');
+ await court.getByRole('textbox',{name:/B score/}).fill('10');
+ await expect(court.getByRole('button',{name:'Team B serving at horn'})).toHaveCount(0);
+ const submit=court.getByRole('button',{name:'Save Score & End Match'});
+ await expect(submit).toBeDisabled();
+ await court.getByRole('textbox',{name:/B score/}).fill('11');
+ await expect(submit).toBeEnabled();
 });
 
 for (const mode of ['manual','referee'])test('timed medal '+mode+' records the genuine score and advances the serving team on the player link',async({context})=>{
