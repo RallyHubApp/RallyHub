@@ -1,4 +1,5 @@
 import {attendanceReadiness} from '@/lib/tournivalAttendance.mjs';
+import {eventDetailsPath,tournivalSetupEntry} from '@/lib/tournivalSetupHandoff.mjs';
 import {operationalRequest} from '@/lib/tournivalOperationalAdapter.mjs';
 import {nextPlayerStage} from '@/lib/tournivalPlayerProgress';
 import TournivalKnockoutDraft from './TournivalKnockoutDraft';
@@ -393,9 +394,17 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   // A new score or prize revision is not a change of match-day phase.
   const defaultSportTab=!hasFixtures?'setup':hasKnockout?'knockout':groupStageComplete?'standings':
     state?.drawPreparedAt&&!state?.actualStartedAt?'fixtures':'scores';
+  const setupEntry=(!rehearsal&&isAdmin)?tournivalSetupEntry(window.location.search,{
+    ...(state||{}),status:state?.status||tournament.status}):{step:null,backToEvents:false};
+  const resumedSetupStep=useRef(false);
   React.useEffect(() => {
+    if(setupEntry.step&&!resumedSetupStep.current){
+      resumedSetupStep.current=true;
+      setActiveTab(setupEntry.step);
+      return;
+    }
     setActiveTab(current=>current==='spotprize'?current:defaultSportTab);
-  }, [defaultSportTab]);
+  }, [defaultSportTab,setupEntry.step]);
 
   const playerMap = tournivalHostNames({state,players,directory:allPlayers||[],
     official:rehearsal?[]:(tournament.tournivalDisplayPlayers||[]),
@@ -814,11 +823,26 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}
       {activeTab === 'announcements' && state && isAdmin && <TournivalAnnouncements tournament={tournament} state={state} isAdmin={isAdmin} onSaveState={saveState} playerMap={playerMap} />}
       {activeTab === 'dupr' && isAdmin && <TournivalDuprReview tournament={tournament} state={state} isAdmin={isAdmin} />}
-      {activeTab === 'communications' && isAdmin && <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament} />}
+      {activeTab === 'communications' && isAdmin && <>
+        {!rehearsal&&<div className="flex flex-wrap items-center gap-2">
+          {setupEntry.backToEvents&&eventDetailsPath(tournament.id)?
+            <Button asChild variant="outline" size="sm"><a href={eventDetailsPath(tournament.id)}>Back to event details</a></Button>:
+            <Button type="button" variant="outline" size="sm" onClick={()=>navigate('setup')}>Back to Tournival setup</Button>}
+        </div>}
+        <TournivalAudiencePanel key={tournament.id} lockedEvent={tournament}/>
+      </>}
+      {activeTab==='registrations'&&isAdmin&&setupEntry.backToEvents&&eventDetailsPath(tournament.id)&&
+        <Button asChild variant="outline" size="sm"><a href={eventDetailsPath(tournament.id)}>Back to event details</a></Button>}
       {['registrations','player-preview'].includes(activeTab) && isAdmin && <TournivalRegistrations key={activeTab} tournament={tournament} isAdmin={isAdmin} previewOnly={activeTab==='player-preview'} />}
       {activeTab === 'print' && state && <TournivalPrintPack allowPrivate={isAdmin} tournament={tournament} state={state} playerMap={playerMap} currentRevision={state.revision} />}
       {activeTab === 'hall' && <div className="flex flex-wrap gap-3"><a className="border rounded p-3 font-bold" target="_blank" rel="noreferrer" href={rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/hall':'/tournival/live/'+tournament.id}>Open Hall Display</a><Button onClick={()=>navigator.clipboard.writeText(window.location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/hall':'/tournival/live/'+tournament.id)).then(()=>toast.success('Hall link copied'))}>Copy Hall Display Link</Button>{rehearsal&&<a className="border rounded p-3" target="_blank" rel="noreferrer" href={'/tournival/rehearsal/'+tournament.rehearsalEventId+'/hall?controller=1'}>Select rehearsal scenario</a>}</div>}
 
+      {activeTab==='setup'&&isAdmin&&!rehearsal&&!state?.actualStartedAt&&!hasFixtures&&eventDetailsPath(tournament.id)&&
+        <section className="flex flex-wrap items-center gap-2 rounded-lg border p-3" aria-label="Event setup handoff">
+          <p className="mr-auto text-sm">Dates, venue and optional artwork belong to this same event.</p>
+          <Button asChild variant="outline" size="sm"><a href={eventDetailsPath(tournament.id)}>Edit event details &amp; artwork</a></Button>
+          <Button type="button" variant="outline" size="sm" onClick={()=>navigate('communications')}>Messages for this event</Button>
+        </section>}
       {activeTab === 'setup' && (
         <TournivalSetup
           players={players}

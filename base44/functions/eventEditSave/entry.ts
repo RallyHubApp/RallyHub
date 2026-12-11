@@ -1,4 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.51';
+import {tournivalDetailsPatch,tournivalTimesValid} from './tournivalDetails.ts';
 
 const fields='name start_date end_date location description event_category event_start_time event_end_time event_image_url event_image_position_x event_image_position_y event_image_zoom event_card_image_url event_card_position_x event_card_position_y event_card_zoom event_image_original_url event_image_source_type event_public_summary event_internal_info event_contact event_contact_phone event_contact_phone_hidden_until event_contact_phone_keep_private event_status_override event_registration_url event_registration_mode event_registration_open_at event_registration_close_at event_fee_text event_fee_amount event_currency event_booking_enabled event_private_invitation_token event_capacity event_waitlist_enabled event_booking_policy event_county event_country event_indoor_outdoor event_levels event_age_groups event_disciplines event_collaborators event_schedule event_eligibility event_player_info event_fees_cancellation event_source_url event_map_url event_latitude event_longitude event_member_visible event_public_visible event_featured_member event_featured_public event_publish_status event_published_at'.split(' ');
 const clean=(value:any,max=1000)=>String(value??'').trim().slice(0,max);
@@ -36,6 +37,32 @@ Deno.serve(async req=>{try{
     const permitted=u.role==='admin'||(u.active_club_role==='club_admin'&&u.active_club_id===hostClubId&&u.active_tenant_id===tenantId);
     if(!permitted)return Response.json({error:'Not authorised to create an event for this organisation'},{status:403});
   }
+
+  if(body.mode==='tournival_details'){
+    if(existing?.format!=='Tournival'||!['Draft','Registration Open'].includes(existing.status))
+      return Response.json({error:'Common event details can be edited here before the tournament is underway.'},{status:409});
+    const details=tournivalDetailsPatch(source);
+    if(!clean(details.name??existing.name)||!clean(details.start_date??existing.start_date))
+      return Response.json({error:'Name and start date required'},{status:400});
+    if(!tournivalTimesValid(details.event_start_time??existing.event_start_time,details.event_end_time??existing.event_end_time))
+      return Response.json({error:'Enter both event times with the finish after the start.'},{status:400});
+    if(details.venue_id){
+      const allowed=await b.asServiceRole.entities.Venue.filter({
+        id:details.venue_id,tenant_id:existing.tenant_id,club_id:existing.host_club_id
+      },'-created_date',1);
+      if(!allowed?.length)return Response.json({error:'Select a venue for this club.'},{status:400});
+    }
+    const duplicate=await duplicateEvent(b,{...existing,...details},id);
+    if(duplicate)return Response.json({error:'An event with these details already exists. Open that event rather than creating a second listing.'},{status:409});
+    const updated=await b.asServiceRole.entities.Tournament.updateMany({id,tenant_id:existing.tenant_id,host_club_id:existing.host_club_id,status:existing.status},{$set:details});
+    if(updated.updated!==1)return Response.json({error:'The event changed. Refresh before editing its details.'},{status:409});
+    const saved=await b.asServiceRole.entities.Tournament.filter({id,tenant_id:existing.tenant_id,host_club_id:existing.host_club_id},'-created_date',1);
+    return Response.json({success:true,event:saved[0]});
+  }
+  const creatingTournival=!existing&&source.format==='Tournival';
+  if(creatingTournival&&body.mode!=='draft')return Response.json({error:'Save the Tournival as a private draft first.'},{status:409});
+  if(creatingTournival&&!tournivalTimesValid(source.event_start_time,source.event_end_time))
+    return Response.json({error:'Enter both event times with the finish after the start.'},{status:400});
 
   const updates:any={};
   for(const key of fields)if(Object.prototype.hasOwnProperty.call(source,key))updates[key]=source[key];
@@ -100,6 +127,21 @@ Deno.serve(async req=>{try{
   updates.event_verified_organiser=u.role==='admin'&&source.event_verified_organiser===true;
   updates.format=clean(source.format,100)||'Event';
   updates.status=clean(source.status,80)||'Draft';
+  if(creatingTournival){
+    const places=source.event_capacity??32;
+    if(!Number.isInteger(places)||places<4||places>200)return Response.json({error:'Enter a whole Tournival capacity from 4 to 200.'},{status:400});
+    if(source.venue_id){
+      const allowed=await b.asServiceRole.entities.Venue.filter({
+        id:source.venue_id,tenant_id:updates.tenant_id,club_id:updates.host_club_id
+      },'-created_date',1);
+      if(!allowed?.length)return Response.json({error:'Select a venue for this club.'},{status:400});
+      updates.venue_id=source.venue_id;
+    }
+    Object.assign(updates,{status:'Draft',event_category:'tournament',max_players:places,
+      kotc_num_courts:4,player_ids:[],partner_pairs:[],event_fee_amount:null,event_fee_text:'',
+      event_registration_mode:'none',event_registration_url:'',event_registration_open_at:null,event_registration_close_at:null,
+      event_private_invitation_token:null,event_booking_enabled:false,tournival_player_stage:'registration'});
+  }
   const saved=await b.asServiceRole.entities.Tournament.create(updates);
   return Response.json({success:true,event:saved});
 }catch(e){console.error('eventEditSave',e);return Response.json({error:'Could not save event'},{status:500})}});
