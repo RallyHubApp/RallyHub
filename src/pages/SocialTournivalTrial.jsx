@@ -1,0 +1,252 @@
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
+import {base44} from '@/api/base44Client';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {Textarea} from '@/components/ui/textarea';
+import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
+import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
+import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
+import MedalPodium from '@/components/tournival/MedalPodium';
+import PlayerSport from '@/components/tournival/PlayerSport';
+import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
+import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
+
+const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
+const base='/social-tournival';
+const hostHref=id=>base+'/host/'+id;
+const playerHref=id=>base+'/player/'+id;
+const windows=new Intl.Collator('en-IE',{sensitivity:'base'});
+const defaults={...DEFAULT_SOCIAL,name:'Christmas Social Tournival'};
+const hostTabs=[{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
+const box='rounded-2xl border bg-card p-4 space-y-3';
+const errText=e=>e?.response?.data?.error||e?.message||'Cannot open the rehearsal.';
+const isConflict=e=>e?.status===409||e?.response?.status===409;
+const getURL=path=>new URL(path,location.origin).href;
+async function request(body){
+ const r=await base44.functions.invoke('socialTournivalTrial',body);
+ if(!r.data||r.data.error)throw Object.assign(Error(r.data?.error||'Social Tournival is unavailable.'),{status:r.status||500});
+ return r.data;
+}
+function ErrorLine({value}){return value?<p role="alert" className="rounded-lg border border-destructive/40 bg-card p-3">{value}</p>:null;}
+const labelFor=(state,ids)=>ids.map(id=>state.guests[id]).join(' & ');
+const modeLabel=(minute,now)=>{const s=Math.max(0,Math.ceil((minute-now)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+
+function Setup({form,set,busy,preview,onSubmit,onError}){
+ const num=(title,key,min,max)=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]} onChange={e=>set(key,e.target.value)}/></label>;
+ const info=preview&&forecastSocial(preview);
+ const spreadsheet=async file=>{
+  if(!file)return;
+  try{
+   if(file.size>500000||!/\.xlsx$/i.test(file.name))throw Error('Use an .xlsx file under 500 KB with names in the first column.');
+   const {Workbook,default:excel}=await import('exceljs');
+   const workbook=new (Workbook||excel.Workbook)();await workbook.xlsx.load(await file.arrayBuffer());
+   const sheet=workbook.worksheets[0];if(!sheet)throw Error('No worksheet found.');
+   const names=[];
+   for(let i=1;i<=Math.min(sheet.rowCount,50);i++){
+    const name=sheet.getRow(i).getCell(1).text.trim();
+    if(!name||(!names.length&&/^(?:name|player|full name|player name)$/i.test(name)))continue;
+    names.push(name);
+   }
+   if(names.length<8||names.length>16)throw Error('Put 8 to 16 different player names in the first column.');
+   set('names',names.join('\n'));onError('');
+  }catch(e){onError(errText(e));}
+ };
+ return <section className={box}>
+   <h2 className="text-xl font-black">Set up your event</h2>
+   <div className="grid gap-3 sm:grid-cols-2">
+    <label className="grid gap-1">Event name<Input value={form.name} maxLength={90} onChange={e=>set('name',e.target.value)}/></label>
+    {num('Booked courts','courts',2,4)}
+    {num('Qualifying games per player','games',2,6)}
+    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={form.knockoutPairs} onChange={e=>set('knockoutPairs',e.target.value)}>
+     <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8">Quarter-finals, semi-finals, gold and bronze</option>
+    </select></label>
+    <label className="grid gap-1">Scoring<select className="h-10 rounded border bg-background px-2" value={form.format} onChange={e=>set('format',e.target.value)}>{Object.entries(FORMATS).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+    {form.format==='timed'&&num('Minutes per timed wave','minutes',2,60)}
+    <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
+    <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
+   </div>
+   <label className="grid gap-1">Player names, one per line<Textarea rows={6} value={form.names} maxLength={800} onChange={e=>set('names',e.target.value)}/></label>
+   <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
+   <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
+   <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
+    {num('Prep minutes','prep',0,45)}{num('Changeover minutes','changeover',0,15)}
+    {form.format!=='timed'&&<>{num('Typical wave, minutes','pointWave',2,60)}{num('Medal wave, minutes','medalWave',2,60)}</>}
+   </div></details>
+   {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.qualificationWaves} qualifying waves on {preview.effectiveCourts} courts</strong><p>{info.total} minutes estimated · finish around {info.finish}. Estimate only.</p></div>}
+   <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
+ </section>;
+}
+function CurrentWave({state,now,next,setNext,inputs,enter,run}){
+ if(state.done)return <section className={box}><h2 className="font-bold">Event complete</h2><p>All scores are confirmed.</p></section>;
+ const wave=state.waves[state.index];
+ return <section className={box} aria-label="Live scoring">
+  <h2 className="text-xl font-black">{wave.title}</h2>
+  {state.settings.format==='timed'?<>
+   <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
+   {state.current&&<p role="timer" aria-label="Seconds remaining">{state.current.minutes} minutes on the courts · {modeLabel(state.current.endAt,now)} remaining</p>}
+   <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
+  </>:<p>{FORMATS[state.settings.format]}</p>}
+  {!state.current&&<Button onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
+  <TournivalCourtGrid numCourts={state.effectiveCourts}>{wave.courts.map(m=>{
+   const values=inputs[m.id]||{};
+   const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
+   return <article key={m.id} className="rounded-2xl border overflow-hidden" data-testid={'trial-court-'+m.court}>
+    <h3 className="bg-[#07184c] px-3 py-2 font-bold text-white">Court {m.court}{m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
+    <div className="space-y-2 p-3">
+    {['A','B'].map((side,i)=><label key={side} className="grid grid-cols-[minmax(0,1fr)_65px] items-center gap-2">
+      <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{state.current&&<Input aria-label={'Court '+m.court+' Team '+side+' score'} type="number" inputMode="numeric" min="0" max="99"
+       value={values[side.toLowerCase()]??''} onChange={e=>enter(m.id,side.toLowerCase(),e.target.value)}/>}</label>)}
+    {state.current&&tied&&<label className="grid gap-1">Serving at the whistle<select className="rounded border bg-background p-2" value={values.serving||''} onChange={e=>enter(m.id,'serving',e.target.value)}>
+     <option value="">Choose team</option><option value="A">Team A</option><option value="B">Team B</option></select></label>}
+    </div>
+   </article>;
+  })}</TournivalCourtGrid>
+  {state.current&&<Button onClick={()=>run('finish',{scores:inputs})}>Save wave scores</Button>}
+ </section>;
+}
+function HostTrial({event,navigate,invoke}){
+ const [snapshot,saveSnapshot]=useState(null),[form,setForm]=useState(defaults),[tab,select]=useState('run'),[error,setError]=useState(''),[notice,N]=useState('');
+ const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
+ const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
+ const lock=useRef(false),state=snapshot?.state;
+ useEffect(()=>{
+  let active=true;
+  saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
+  invoke({action:'load',event}).then(row=>{
+   if(!active)return;
+   saveSnapshot(row);
+   setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
+   M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
+  }).catch(e=>{if(active)setError(errText(e));});
+  return ()=>{active=false;};
+ },[event,invoke,reload]);
+ useEffect(()=>{if(!state?.current)return;const t=setInterval(()=>T(Date.now()),500);return()=>clearInterval(t);},[state?.current]);
+ const preview=useMemo(()=>{try{return makeSocialSetup(form,'local-preview');}catch{return null;}},[form]);
+ const call=async(action,extras={})=>{
+  if(lock.current||!snapshot||stale)return;
+  lock.current=true;S(true);setError('');N('');
+  try{
+   const row=await invoke({action,event,revision:snapshot.revision,...extras});
+   if(action==='create_guest_event'){G(getURL(hostHref(row.event)));return;}
+   saveSnapshot(row);
+   if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
+   if(['setup','reset_rehearsal','finish'].includes(action))I({});
+   if(action==='setup'){M(row.state.settings.minutes);select('run');}
+   if(action==='start')T(Date.now());
+   if(action==='revoke_host')P('');
+  }catch(e){setError(errText(e));if(isConflict(e))Z(true);}
+  finally{lock.current=false;S(false);}
+ };
+ const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
+ const name=state?.settings.name||snapshot?.title||'Social Tournival';
+ const editSetup=!state||(!state.current&&state.index===0);
+ return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={hostTabs} activeTab={tab} onTab={select}>
+  {snapshot?.mode==='rehearsal'&&<p className="mb-3 rounded-lg border p-3 text-sm">Private rehearsal · RallyHub only. Scores are not shared.</p>}
+  <ErrorLine value={error}/>
+  {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
+  {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
+  {snapshot&&<fieldset disabled={saving||stale} className="space-y-4">
+   <nav aria-label="Event links" className="flex flex-wrap gap-2">
+    {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
+    {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
+   </nav>
+   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}}/>}
+   {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
+    preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
+   {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
+   {state&&tab==='run'&&<CurrentWave state={state} now={now} next={next} setNext={M} inputs={inputs}
+    enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
+   {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won</li>)}</ol></section>}
+   {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
+     {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
+    </section>}
+   {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
+    <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
+    <label className="grid gap-1">Guest’s RallyHub email<Input type="email" autoComplete="off" value={email} onChange={e=>E(e.target.value)}/></label>
+    <Button disabled={!email.trim()||!!guestLink} onClick={()=>{if(window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>Create event-only host link</Button>
+    {guestLink&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>copy(guestLink)}>Copy host link</Button><Button asChild variant="outline"><a href={guestLink}>Open guest event as Super Admin</a></Button></div>}
+   </section>}
+   {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. Generating again replaces the previous link.</p>
+    <Button onClick={()=>call('issue_player')}>Generate player link</Button>
+    {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
+   </section>}
+   {snapshot.mode==='single_event'&&snapshot.manager&&snapshot.hasHost&&<Button variant="outline" onClick={()=>{if(window.confirm('End this guest’s host access and revoke their player link?'))void call('revoke_host');}}>Revoke guest access</Button>}
+   {snapshot.mode==='rehearsal'&&snapshot.manager&&state&&<Button variant="outline" onClick={()=>{if(window.confirm('Reset only this private rehearsal and remove its practice scores?'))void call('reset_rehearsal',{confirmed:true});}}>Reset private rehearsal</Button>}
+   {notice&&<p role="status">{notice}</p>}
+  </fieldset>}
+  {!event&&<Button variant="link" onClick={()=>navigate(base)}>Back to trial start</Button>}
+ </BrandedHostFrame>;
+}
+
+function dataForPlayer(board,pid,stage){
+ const pairs=(m,i)=>({seed:i+1,player1:{id:m.players[i*2],name:m.teams[i]?.[0]},player2:{id:m.players[i*2+1],name:m.teams[i]?.[1]}});
+ const all=board.waves.flatMap((w,i)=>w.courts.map(m=>{
+  const underway=i===board.currentIndex;
+  return {...m,round:i+1,teamA:m.players.slice(0,2),teamB:m.players.slice(2),court:underway?m.court:null,
+   completedCourt:m.result?m.court:null,actualMatchStartedAt:underway?1:undefined,status:m.result?'completed':underway?'playing':'pending'};
+ }));
+ const qualifiers=all.filter(m=>!m.stage),bracket=all.filter(m=>m.stage).map(m=>({...m,pair1:pairs(m,0),pair2:pairs(m,1)}));
+ const mine=m=>m.players.includes(pid);
+ return {event:{name:board.title},stage,finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
+  allMatches:qualifiers,matches:qualifiers.filter(mine),bracket,knockout:bracket.filter(mine)};
+}
+function PlayerTrial({event,token,invoke}){
+ const [board,B]=useState(null),[err,E]=useState(''),[chosen,C]=useState(''),[tab,T]=useState('live');
+ useEffect(()=>{
+  let keep=true,timer;
+  const poll=async()=>{
+   let delay=5000;
+   try{
+    const r=await invoke(event==='shared'?{action:'player_public',token}:{action:'player_preview',event});
+    if(!keep)return;B(r.board);E('');
+    delay=r.board.medals.length?15000:5000;
+   }catch(e){if(!keep)return;B(null);E(errText(e));delay=e?.response?.status===404?0:15000;}
+   if(keep&&delay)timer=setTimeout(poll,delay);
+  };
+  B(null);E('');C('');T('live');poll();
+  return()=>{keep=false;clearTimeout(timer);};
+ },[event,token,invoke]);
+ const hasResults=!!board?.waves.some(w=>w.courts.some(m=>m.result));
+ const stage=board?.medals.length?'results':board?.waves.some(w=>w.courts.some(m=>m.stage))?'knockout':'live';
+ useEffect(()=>{if(stage!=='live')T(stage);},[stage]);
+ return <BrandedPlayerFrame brand={brand} title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults}>
+  <ErrorLine value={err}/>
+  {!board&&!err&&<p role="status">Opening fixtures…</p>}
+  {board&&<>
+   <label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
+     {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:['fixtures','live','knockout','results'].includes(tab)?
+     <PlayerSport data={dataForPlayer(board,chosen||'spectator',stage)} tab={tab}/>:
+     <p>Social Tournival on RallyHub. Follow the published fixtures and scores.</p>}
+  </>}
+ </BrandedPlayerFrame>;
+}
+function StartTrial({navigate,invoke}){
+ const [err,E]=useState(''),[busy,B]=useState(false);
+ const start=async()=>{
+  B(true);E('');
+  try{const row=await invoke({action:'create_rehearsal',title:'Christmas Social Tournival — private rehearsal'});navigate(hostHref(row.event));}
+  catch(e){E(errText(e));}finally{B(false);}
+ };
+ return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
+  <section className={box}><h2 className="text-xl font-black">Create a private rehearsal</h2>
+   <p>Run a RallyHub-branded Social Tournival using sample names. Nothing is added to Clare Pickleball.</p>
+   <p>Default: 10 players, two courts, five timed qualifying waves, then semi-finals, gold and bronze.</p>
+   <ErrorLine value={err}/><Button disabled={busy} onClick={start}>{busy?'Preparing…':'Start private rehearsal'}</Button>
+   <Button asChild variant="link"><Link to="/app/admin">Back to Super Admin</Link></Button>
+  </section>
+ </BrandedHostFrame>;
+}
+
+export default function SocialTournivalTrial({view='start',invoke=request}){
+ const {event}=useParams(),navigate=useNavigate(),location=useLocation();
+ useEffect(()=>{
+  const meta=document.createElement('meta');meta.name='robots';meta.content='noindex, nofollow';document.head.appendChild(meta);
+  const ref=document.createElement('meta');ref.name='referrer';ref.content='no-referrer';document.head.appendChild(ref);
+  return()=>{meta.remove();ref.remove();};
+ },[]);
+ if(view==='player')return <PlayerTrial event={event} token={location.hash.slice(1)} invoke={invoke}/>;
+ if(view==='host')return <HostTrial event={event} navigate={navigate} invoke={invoke}/>;
+ return <StartTrial navigate={navigate} invoke={invoke}/>;
+}

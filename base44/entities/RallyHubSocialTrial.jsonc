@@ -1,0 +1,27 @@
+{
+  "name":"RallyHubSocialTrial",
+  "type":"object",
+  "properties":{
+    "trial_kind":{"type":"string","enum":["rallyhub_social_tournival"]},
+    "event_slug":{"type":"string"},
+    "title":{"type":"string"},
+    "owner_user_id":{"type":"string"},
+    "host_user_id":{"type":"string"},
+    "host_expiration_ms":{"type":"integer"},
+    "expiration_ms":{"type":"integer"},
+    "rehearsal":{"type":"boolean"},
+    "revoked":{"type":"boolean"},
+    "revision":{"type":"integer"},
+    "state_json":{"type":"string"},
+    "setup_json":{"type":"string"},
+    "player_hash":{"type":"string"},
+    "player_expiration_ms":{"type":"integer"}
+  },
+  "required":["trial_kind","event_slug","title","owner_user_id","expiration_ms","rehearsal","revoked","revision"],
+  "rls":{
+    "read":{"user_condition":{"role":"admin"}},
+    "create":{"user_condition":{"role":"admin"}},
+    "update":{"user_condition":{"role":"admin"}},
+    "delete":{"user_condition":{"role":"admin"}}
+  }
+}

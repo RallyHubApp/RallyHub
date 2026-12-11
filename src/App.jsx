@@ -58,6 +58,7 @@ const PublicTournivalRegistration = lazy(() => import('@/pages/PublicTournivalRe
 const PublicTournivalPlayer = lazy(() => import('@/pages/PublicTournivalPlayer'));
 const PublicTournivalHall = lazy(() => import('@/pages/PublicTournivalHall'));
 const PublicTournivalHost = lazy(() => import('@/pages/PublicTournivalHost'));
+const SocialTournivalTrial = lazy(() => import('@/pages/SocialTournivalTrial'));
 const PublicInterclubTeamManager = lazy(() => import('@/pages/PublicInterclubTeamManager'));
 const PublicInterclubCommittee = lazy(() => import('@/pages/PublicInterclubCommittee'));
 const PublicGuestSessionBooking = lazy(() => import('@/pages/PublicGuestSessionBooking'));
@@ -249,6 +250,11 @@ function RouteAwareAppearanceControl() {
   return isDedicatedHostRoute ? <HostAppearanceControl /> : null;
 }
 
+function RouteAwareSiteAnalytics() {
+  const { pathname } = useLocation();
+  return pathname.startsWith('/social-tournival') ? null : <SiteAnalytics />;
+}
+
 function RouteAwareCopyrightFooter() {
   const location = useLocation();
   const isAppRoute = location.pathname === '/app' || location.pathname.startsWith('/app/');
@@ -323,6 +329,7 @@ function App() {
             <Route path="/tournival/player/:token" element={<PublicTournivalPlayer />} />
             <Route path="/tournival/live/:id" element={<PublicTournivalHall />} />
             <Route path="/tournival/host/:token" element={<PublicTournivalHost />} />
+            <Route path="/social-tournival/player/:event" element={<SocialTournivalTrial view="player" />} />
             <Route path="/club-challenge/team-manager/:token" element={<PublicInterclubTeamManager />} />
             <Route path="/club-challenge/committee/:token" element={<PublicInterclubCommittee />} />
             <Route path="/guest-session/:token" element={<PublicGuestSessionBooking />} />
@@ -344,6 +351,8 @@ function App() {
 
             {/* Protected app routes */}
             <Route element={<ProtectedRoute fallback={<LoadingScreen />} />}>
+              <Route path="/social-tournival" element={<SocialTournivalTrial />} />
+              <Route path="/social-tournival/host/:event" element={<SocialTournivalTrial view="host" />} />
               <Route path="/trial/activate" element={<TrialActivate />} />
               <Route path="/kotc-host/:sessionId" element={<KotcHostSession />} />
               <Route path="/kotc-event-host/:tournamentId" element={<KotcEventHost />} />
@@ -363,7 +372,7 @@ function App() {
 
             <Route path="*" element={<PageNotFound />} />
           </Routes>
-          <SiteAnalytics />
+          <RouteAwareSiteAnalytics />
           <RouteAwareCopyrightFooter />
           </Suspense>
           <RouteAwareAppearanceControl />
