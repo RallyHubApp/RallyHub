@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 test('uses actual KOTC setup, roster, Spond dialog and scoring for Round Robin with a DUPR review',async({page})=>{
  const prefix='http://127.0.0.1:5187';
  const beyond=[];
- await page.route(/https?:\/\//,r=>{if(new URL(r.request().url()).origin===prefix)return r.continue();beyond.push(new URL(r.request().url()).origin);return r.abort();});
+ await page.route(/https?:\/\//,r=>{const origin=new URL(r.request().url()).origin;if(origin===prefix)return r.continue();if(origin==='https://fonts.googleapis.com')return r.fulfill({contentType:'text/css',body:''});beyond.push(origin);return r.abort();});
  await page.setViewportSize({width:390,height:900});
  await page.goto('/e2e/roundRobinDuprHarness.html?small=1');
  await expect(page.getByRole('heading',{name:'Round Robin private rehearsal'})).toBeVisible();
