@@ -59,7 +59,11 @@ export function composeTournivalUpdate({body,event,brand,club,recipient,rehearsa
  const heading=personalise(clean(body.heading,200)||'Player update',fields).slice(0,200);
  const text=personalise(clean(body.message),fields);
  const original=channel==='email'&&typeof body.html==='string'&&body.html
-  ?personalise(safeUpdateHtml(body.html),fields,true):renderUpdateBody(null,text);
+  ?safeUpdateHtml(body.html).split(/(<[^>]*>)/g).map((part,i)=>{
+    if(i%2===0)return personalise(part,fields,true);
+    if(part.includes('{{'))throw Error('Personalisation fields belong in message text, not a link or style.');
+    return part;
+   }).join(''):renderUpdateBody(null,text);
  const button=channel==='email'?eventMessageButton(body.actionButton,event.id,rehearsal):null;
  const html=renderBasicBrandedEmail(original+(button?renderBrandedActionButton(button,brand):''),brand,club,club.name,heading,event.name);
  return {subject,html,text:button?[text,button.label+': '+button.url].filter(Boolean).join('\n\n'):text,button};
