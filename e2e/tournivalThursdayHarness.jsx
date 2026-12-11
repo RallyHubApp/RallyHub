@@ -15,7 +15,7 @@ const initialCourts=scenario.get('courts')==='3'?3:4;
 const roster=window.__rallyhubThursdayFixture||Array.from({length:scenario.get('players')==='16'?16:20},(_,i)=>'seed-'+(i+1));
 const players=roster.map((id,i)=>({id,full_name:'Seed '+(i+1),status:'Active'}));
 const rounds=generateQualificationFixtures(roster,initialCourts,4);
-let state={playerIds:roster,seedOrder:roster,seedOrderConfirmed:true,seedOrderLocked:true,rounds,numRounds:4,qualificationGames:4,restMinutes:scenario.has('break-test')?2:0,numCourts:initialCourts,matchFormat:'first_11_by1',drawPreparedAt:'test',matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:initialCourts}).matches,results:{},currentRound:1,status:'In Progress',revision:0,knockoutPairs:8};
+let state={playerIds:roster,seedOrder:roster,seedOrderConfirmed:true,seedOrderLocked:true,rounds,numRounds:rounds.length,qualificationGames:4,restMinutes:scenario.has('break-test')?2:0,numCourts:initialCourts,matchFormat:'first_11_by1',drawPreparedAt:'test',matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:initialCourts}).matches,results:{},currentRound:1,status:'In Progress',revision:0,knockoutPairs:8};
 const prizesOnly=scenario.has('prizes'),earlyPrize=scenario.get('prizes')==='early',resultsMail=scenario.has('results-mail');
 if(earlyPrize){
  const matches=state.matches.map((m,i)=>({...m,status:'completed',court:null,completedCourt:i%initialCourts+1,finishedAt:1700000000000+i*60000,result:i%3===0?{scoreA:6+i%4,scoreB:11,winner:'B'}:{scoreA:11,scoreB:5+i%6,winner:'A'}}));
