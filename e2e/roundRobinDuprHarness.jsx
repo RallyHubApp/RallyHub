@@ -4,7 +4,7 @@ import {Toaster} from 'sonner';
 import {Button} from '../src/components/ui/button.jsx';
 import KotcSetupPanel from '../src/components/kotc/KotcSetupPanel.jsx';
 import KotcPlayerManagement from '../src/components/kotc/KotcPlayerManagement.jsx';
-import {ScoreCard} from '../src/components/kotc/KotcV2SessionView.jsx';
+import {KotcCourtLayoutEditor,ScoreCard} from '../src/components/kotc/KotcV2SessionView.jsx';
 import SpondImportModal from '../src/components/spond/SpondImportModal.jsx';
 import TournivalCourtGrid from '../src/components/tournival/TournivalCourtGrid.jsx';
 import {createRoundRobinCompetition,createRotatingRoundRobinCompetition,estimateRoundRobinBooking,applyRoundRobinCommand,roundRobinCourtState,roundRobinStandings} from '../src/lib/roundRobinCompetition.js';
@@ -24,7 +24,7 @@ function App(){
  const [ids,setIds]=useState([]),[guests,setGuests]=useState([]),[spondOpen,O]=useState(false),[courtCount,C]=useState(useShortFixture?2:3),[courtStart,B]=useState(2),
  [duration,D]=useState(90),[scoreMode,S]=useState('first_to'),[minutes,M]=useState(10),[byTwo,W]=useState(false),
  [entryType,E]=useState('Fixed Partners'),[group,G]=useState(8),[rotationGames,RG]=useState(3),[dupr,U]=useState(false),[method,Method]=useState('SIDEOUT'),[sport,Sport]=useState(null),
- [error,Err]=useState(''),[review,R]=useState(null),[selection,Select]=useState(''),[setupM,SetupM]=useState(15),[warmM,WarmM]=useState(5),[changeM,ChangeM]=useState(2),[waveM,WaveM]=useState(14);
+ [editorSelection,EditSelect]=useState(null),[error,Err]=useState(''),[review,R]=useState(null),[selection,Select]=useState(''),[setupM,SetupM]=useState(15),[warmM,WarmM]=useState(5),[changeM,ChangeM]=useState(2),[waveM,WaveM]=useState(14);
  const tournament={...fakeTournament,player_ids:ids,kotc_guest_roster:guests,partnership_type:entryType};
  const roster=[...ids.map(byId).filter(Boolean),...guests.map(g=>({id:g.guest_id,full_name:g.display_name}))];
  const partners=entryType==='Fixed Partners'?Array.from({length:Math.floor(roster.length/2)},(_,i)=>({player1_id:roster[i*2].id,player2_id:roster[i*2+1].id,pair_name:roster[i*2].full_name+' / '+roster[i*2+1].full_name,seed:i+1})):[];
@@ -51,6 +51,24 @@ function App(){
   team_a_participant_ids:m.team1_player_ids,team_b_participant_ids:m.team2_player_ids,team_a_score:m.scores[0]?.team1,team_b_score:m.scores[0]?.team2,winner_side:m.winner_team==='team1'?'A':m.winner_team==='team2'?'B':null});
  const syncImport=data=>{setIds(data.player_ids);O(false);};
  const queue=sport&&roundRobinCourtState(sport);
+ const assigned=(queue?.active||[]).filter(m=>m.status==='Assigned');
+ const editCourts=sport?.courts.filter(c=>!queue.active.some(m=>m.court===c&&m.status==='In Progress'))||[];
+ const editorSlots=assigned.flatMap(m=>['A','B'].flatMap((side,i)=>m['team'+(i+1)+'_player_ids'].map((id,j)=>({
+  id:m.id+'-'+side+j,participant_id:id,ladder_court_rank:m.court-Number(courtStart)+1,team_side:side,slot_number:j+1
+ }))));
+ const editorDraft=Object.fromEntries(editorSlots.map(x=>[x.id,x.participant_id]));
+ const clickEditor=id=>{
+  if(!editorSelection){EditSelect({type:'court',id});return;}
+  if(editorSelection.id!==id)run('swapPlayers',null,{playerIds:[editorDraft[editorSelection.id],editorDraft[id]]});
+  EditSelect(null);
+ };
+ const moveEditorCourt=(a,b)=>{
+  if(a===b)return;
+  const from=assigned.find(m=>m.court===editCourts[a]),to=assigned.find(m=>m.court===editCourts[b]);
+  if(from)run('moveCourt',from.id,{court:editCourts[b]});
+  else if(to)run('moveCourt',to.id,{court:editCourts[a]});
+  EditSelect(null);
+ };
  const entryCount=entryType==='Fixed Partners'?Math.floor(roster.length/2):roster.length;
  const roundCount=entryType==='Rotating Partners'?Number(rotationGames):entryCount-(entryCount%2===0?1:0);
  const perRound=entryType==='Rotating Partners'?Math.floor(roster.length/4):Math.floor(entryCount/2);
@@ -91,6 +109,11 @@ function App(){
     {queue.waiting.length>0&&queue.availableCourts.length>0&&<div className="flex flex-wrap gap-2"><label>Waiting match <select value={selection} onChange={e=>Select(e.target.value)}><option value="">Next eligible match</option>{queue.waiting.map(m=><option key={m.id} value={m.id}>{m.team1_names} vs {m.team2_names}</option>)}</select></label>
       {queue.availableCourts.map(c=><Button key={c} onClick={()=>{if(run('allocate',selection||queue.waiting[0].id,{court:c}))Select('');}}>Call match to Court {c}</Button>)}</div>}
    </section>
+   {assigned.length>0&&<KotcCourtLayoutEditor session={{court_start_number:Number(courtStart)}} editorId="round-robin"
+    ordered={editorSlots} draft={editorDraft} selected={editorSelection} bench={[]} names={names}
+    courts={editCourts.map(c=>c-Number(courtStart)+1)} moveWholeCourt={moveEditorCourt} clickCourt={clickEditor}
+    lockFor={()=>false} allowPairLocks={false} showTopCourtCrown={false}
+    courtEditorHint="Move unstarted matches by their court handles. In singles and rotating doubles, tap two eligible players to swap their unplayed draw positions. Fixed doubles partners stay together."/>}
    <TournivalCourtGrid numCourts={sport.courts.length}>{sport.courts.map(c=>{const m=queue.active.find(x=>x.court===c);
     return !m?<section key={c} className="rounded border p-3">Court {c} available</section>:m.status==='Assigned'?
      <section key={c} className="rounded border p-3 space-y-2"><p>Court {c}: {m.team1_names} vs {m.team2_names}</p><Button onClick={()=>run('start',m.id)}>Start match on Court {c}</Button> <Button variant="outline" onClick={()=>run('defer',m.id)}>Return match to queue</Button></section>:

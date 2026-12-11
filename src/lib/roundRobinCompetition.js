@@ -74,8 +74,40 @@ export function applyRoundRobinCommand(state,command,clock=()=>new Date().toISOS
   if(!matches.length||matches.some(m=>m.status!=='Completed'))throw Error('Confirm every match before finalising.');
   return {...state,status:'Completed',revision:state.revision+1};
  }
+ if(kind==='swapPlayers'){
+  const [a,b]=command.playerIds||[];
+  const byPlayer=new Map(state.entries.map(entry=>[entry.player1_id,entry]));
+  const onCourt=id=>matches.some(m=>m.status==='Assigned'&&[...m.team1_player_ids,...m.team2_player_ids].includes(id));
+  if(!a||!b||a===b)throw Error('Choose two different players.');
+  if(state.entries.some(entry=>entry.player2_id))throw Error('Fixed partners stay together. Move their whole court instead.');
+  if(!byPlayer.has(a)||!byPlayer.has(b)||!onCourt(a)||!onCourt(b))throw Error('Choose players on assigned courts.');
+  if(matches.some(m=>['In Progress','Completed'].includes(m.status)&&[...m.team1_player_ids,...m.team2_player_ids].some(id=>id===a||id===b)))
+   throw Error('A player who has already started a match cannot swap draw positions.');
+  if(state.mode==='rotating'){
+   const groupFor=id=>matches.find(m=>[...m.team1_player_ids,...m.team2_player_ids].includes(id))?.group;
+   if(groupFor(a)!==groupFor(b))throw Error('Players in different rotating groups cannot swap.');
+  }
+  const swap=id=>id===a?b:id===b?a:id;
+  for(const match of matches){
+   if(![...match.team1_player_ids,...match.team2_player_ids].some(id=>id===a||id===b))continue;
+   for(const side of ['team1','team2']){
+    match[side+'_player_ids']=match[side+'_player_ids'].map(swap);
+    match[side+'_names']=match[side+'_player_ids'].map(id=>byPlayer.get(id).name).join(' / ');
+   }
+   match.revision++;
+  }
+  return {...state,matches,status:'In Progress',revision:state.revision+1};
+ }
  if(!old)throw Error('Match does not exist in this event.');
- if(kind==='allocate'){
+ if(kind==='moveCourt'){
+  if(old.status!=='Assigned')throw Error('Only an unstarted match can move courts.');
+  const court=Number(command.court);
+  if(!state.courts.includes(court)||court===old.court)throw Error('Choose another physical court.');
+  const target=matches.find(m=>m.court===court&&['Assigned','In Progress'].includes(m.status));
+  if(target?.status==='In Progress')throw Error('That court has a match in progress.');
+  if(target){target.court=old.court;target.revision++;}
+  old.court=court;
+ }else if(kind==='allocate'){
   if(!['Scheduled','Assigned'].includes(old.status))throw Error('A started or completed match cannot be moved.');
   const court=Number(command.court);
   if(!state.courts.includes(court)||matches.some(m=>m.id!==old.id&&m.court===court&&['Assigned','In Progress'].includes(m.status)))
