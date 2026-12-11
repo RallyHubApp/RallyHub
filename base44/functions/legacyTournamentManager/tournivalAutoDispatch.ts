@@ -30,7 +30,7 @@ export async function dispatchNewTournivalNotice(base44:any,details:any,queued:a
      campaign.source_record_id!==details.eventId||!attempt.message_id||attempt.message_id!==message?.id||
      message.tenant_id!==tenantId||message.campaign_id!==campaign.id||!attempt.recipient_id||attempt.recipient_id!==recipient?.id||
      recipient.tenant_id!==tenantId||recipient.campaign_id!==campaign.id||recipient.source_record_id!==details.sourceRecordId)
-   return {sent:false,skipped:true,reason:'Incomplete fresh Centre receipt'};
+   return {sent:false,skipped:true,uncertain:true,reason:'Incomplete fresh Centre receipt'};
  }
  for(let retry=0;!prepared&&retry<6;retry++){
   const found=await ledger.filter({id:queued.attemptId,tenant_id:tenantId},'-created_date',1);
@@ -95,7 +95,7 @@ export async function dispatchNewTournivalNotice(base44:any,details:any,queued:a
    event_type:'suppressed',occurred_at:new Date().toISOString(),
    metadata:{reason:'centre_channel_suppression',automatic:true}
   });
-  return {sent:false,skipped:true,suppressed:suppressed.updated===1,reason:'Recipient suppressed'};
+  return {sent:false,skipped:true,suppressed:suppressed.updated===1,uncertain:suppressed.updated!==1,reason:'Recipient suppressed'};
  }
  // Do not bypass roster revalidation on a slow batch. No provider has
  // been called if this result has to be handed to the Centre.

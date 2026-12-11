@@ -448,7 +448,19 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       }).catch(()=>toast.info('Tournament saved. Use Next host action to update player links.'));
     }
     if(response?.data?.resultsNoticePending){
-      void base44.functions.invoke('legacyTournamentManager',{action:'tournival_results_notice',tournamentId:tournament.id}).then(r=>{if(!r?.data?.success)toast.info('Results saved; review results emails in Communications Centre');}).catch(()=>toast.info('Results saved; review results emails in Communications Centre'));
+      const centre={action:{label:'Communications Centre',onClick:()=>{setActiveTab('communications');setUtility('')}}};
+      const review=()=>toast.info('Results saved. Email status could not be verified.',centre);
+      void base44.functions.invoke('legacyTournamentManager',{action:'tournival_results_notice',tournamentId:tournament.id,resultsRevision:response.data.revision}).then(r=>{
+        const c=r?.data?.counts;
+        if(!r?.data?.success||!c){review();return;}
+        const details=[
+          [c.accepted,'accepted by sender'],[c.alreadyAccepted,'already accepted'],
+          [c.queued,'queued, not sent'],[c.review,'need review'],[c.notQueued,'not queued'],
+          [c.failed,'rejected by sender'],[c.missingEmail,'missing email'],
+          [c.ineligible,'not eligible'],[c.suppressed,'suppressed']
+        ].filter(([n])=>n>0).map(([n,label])=>n+' '+label).join(', ');
+        if(details)toast.info('Results saved. Email: '+details+'.',centre);
+      }).catch(review);
     }
     await queryClient.invalidateQueries({ queryKey: ['tournament', tournament.id] });
     // The sporting-state save has finished. DUPR UAT is optional, asynchronous and
