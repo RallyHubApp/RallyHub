@@ -5,7 +5,7 @@ import BrandedHostFrame from '../src/components/sporting/BrandedHostFrame';
 import BrandedPlayerFrame from '../src/components/sporting/BrandedPlayerFrame';
 import TournivalCourtGrid from '../src/components/tournival/TournivalCourtGrid';
 import PlayerSport from '../src/components/tournival/PlayerSport';
-import {buildTournivalResult} from '../src/lib/tournivalEngine';
+import {validateTournivalScore} from '../src/lib/tournivalEngine';
 import {RALLYHUB_BRAND} from '../src/lib/rallyhubBrand';
 import '../src/index.css';
 const brand={...RALLYHUB_BRAND,name:'RallyHub',logo:'__SOCIAL_PRIMARY_MARK__',footerLogo:'__SOCIAL_REVERSED_MARK__'};
@@ -26,7 +26,9 @@ function Preview(){
  const startTabs=[{key:'scores',label:'Courts & Scores'},{key:'knockout',label:'Knockout'},{key:'timing',label:'Schedule'},{key:'matches',label:'Match History'}];
  const edited=(id,side,val)=>setScore(old=>({...old,[id]:{...old[id],[side]:val}}));
  const save=m=>{
-  const result=buildTournivalResult(score[m.id]?.A,score[m.id]?.B,'first_11_by1');
+  const values=score[m.id];
+  const scoreA=Number(values?.A),scoreB=Number(values?.B);
+  const result=values?.A!==''&&values?.B!==''&&validateTournivalScore(scoreA,scoreB,'first_11_by1').valid?{scoreA,scoreB,winner:scoreA>scoreB?'A':'B'}:null;
   if(!result){setError('Enter both scores. This sample uses first to 11, win by one.');return;}
   setError('');
   setMatches(old=>old.map(x=>x.id===m.id?{...x,status:'completed',result,finishedAt:Date.now()}:x));
