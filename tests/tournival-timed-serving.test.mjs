@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {generateQualificationFixtures,buildTournivalResult,validateTournivalScore,createKnockoutPairs} from '../src/lib/tournivalEngine.js';
 import {indexTournivalMatches,scheduleTournivalCourts} from '../src/lib/tournivalScheduler.js';
 import {applyMatchCommand} from '../src/lib/tournivalMatchCommand.js';
+import {replayFrames} from '../src/lib/tournivalPlayerReplay.js';
 import {reviewQualification} from '../src/lib/tournivalQualificationReview.js';
 import {calculateTournivalStats} from '../src/lib/tournivalStatistics.js';
 import {buildKnockoutState} from '../src/lib/tournivalKnockoutDraft.js';
@@ -76,6 +77,9 @@ for(const format of ['timed_10','timed_15'])test(format+' qualification persists
   state=applyMatchCommand(state,{kind:'score',matchId:m.id,matchRevision:state.matches.find(x=>x.id===m.id).revision,operationId:'score-'+m.id,scoreA:8,scoreB:5});
  }
  const review=reviewQualification(state);assert.deepEqual(review.errors,[]);assert.equal(review.completed,12);
+ const replayData={...rehearsalPlayer(state,'live',match.teamB[0]),player:{id:match.teamB[0]}};
+ const replay=replayFrames(replayData);
+ assert.deepEqual(replay.at(-1).allMatches.find(m=>m.id===match.id).result,result('B'));
 });
 for(const [name,op] of [['authorised rehearsal',rehearsalKnockout],['delegated live host',delegatedKnockout]])test(name+' honours A and B through QF/SF and manual/referee medals',()=>{
  const qualification=running('timed_15');
