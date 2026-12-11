@@ -10,6 +10,7 @@ export const TOURNIVAL_EVENTS={
  waitlisted:'tournival_waitlist_added',
  promoted:'tournival_waitlist_promoted',
  host:'tournival_host_invite',
+ player_link:'tournival_player_link',
  results:'tournival_results',
  post_event_thanks:'tournival_post_event_thanks',
  refund_confirmed:'tournival_refund_confirmed'

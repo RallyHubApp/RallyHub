@@ -33,6 +33,10 @@ export function reasonForTournivalDelivery(purpose:string,reg:any,payment:any,ha
    if(reg.registration_status!=='confirmed'||reg.payment_status!=='paid')
     return 'Payment has not been verified as paid';
    break;
+  case 'tournival_player_link':
+   if(reg.rehearsal||reg.registration_status!=='confirmed'||!['paid','not_required'].includes(reg.payment_status))
+    return 'Replacement player is not confirmed';
+   break;
   case 'tournival_post_event_thanks':
   case 'tournival_results':
    if(reg.registration_status!=='confirmed'||!['paid','not_required','simulated'].includes(reg.payment_status))
@@ -69,6 +73,7 @@ export async function validateTournivalDeliveryEligibility(base44:any,{
  const source=String(recipient.source_record_id||'');
  const prefix=purpose==='tournival_post_event_thanks'?'thanks:':
   purpose==='tournival_results'?'results:':
+  purpose==='tournival_player_link'?'player-link:':
   purpose==='tournival_waitlist_promoted'?'promoted:':
   purpose==='tournival_refund_confirmed'?'refund:':
   purpose==='tournival_payment_confirmed'?'paid:':
@@ -97,6 +102,19 @@ export async function validateTournivalDeliveryEligibility(base44:any,{
   checkIns=(all||[]).some((x:any)=>!!x.checked_in_at);
  }
  const reason=reasonForTournivalDelivery(purpose,reg,payment,checkIns);
+ if(!reason&&purpose==='tournival_player_link'){
+  const sameEmail=(a:any,b:any)=>!!a&&String(a).trim().toLowerCase()===String(b||'').trim().toLowerCase();
+  const match=String(recipient.personalisation?.PLAYER_LINK||'').match(/^https:\/\/rallyhub\.ie\/tournival\/player\/(trp_[a-f0-9]{48})$/);
+  if(['Completed','Cancelled'].includes(t.status)||!sameEmail(reg.email,recipient.email)||!match)
+    return {eligible:false,reason:'Player link email is no longer valid for this replacement'};
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(match[1]))),b=>b.toString(16).padStart(2,'0')).join('');
+  const link=(await base44.asServiceRole.entities.TournivalAccessToken.filter({
+    token_hash:hash,token_type:'player',tenant_id:tenantId,club_id:clubId,tournament_id:t.id,registration_id:reg.id,player_id:reg.player_id
+  },'-created_at',1))?.[0];
+  if(!link||link.revoked_at||(link.expires_at&&Date.parse(link.expires_at)<=Date.now()))
+   return {eligible:false,reason:'The personal player link has expired or been revoked'};
+ }
+
  if(reason)return {eligible:false,reason};
  if(purpose==='tournival_payment_required'&&
     payment.provider_checkout_url!==recipient.personalisation?.PAYMENT_LINK)

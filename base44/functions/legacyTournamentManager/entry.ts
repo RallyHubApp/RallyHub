@@ -11,6 +11,7 @@ import {eventContacts} from './eventContacts.ts';
 import {nextPrize,prizePool} from './spotPrize.ts';
 import {saveTournivalSchedule} from './tournivalSchedule.ts';
 import {playerSport} from './playerSport.ts';
+import {completeReplacementHandover} from './tournivalReplacementHandover.ts';
 import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} from './rehearsalStorage.ts';
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
@@ -1199,6 +1200,19 @@ Deno.serve(async (req) => {
           });
         }
       return Response.json({success:true});
+    }
+
+    if(action==='tournival_replacement_access'){
+      try{
+        const result=await completeReplacementHandover(base44,{tournament,actor:user,
+          outgoing:clean(body.outgoing,120),incoming:clean(body.incoming,120),beforeDraw:body.beforeDraw===true,
+          deliver:(notice:any)=>safelyQueueTournivalNotice(base44,notice),
+          audit:(details:any)=>audit(base44,user,tournament,'tournival_replacement_player_access',details)
+        });
+        return Response.json(result);
+      }catch(error){
+        return Response.json({error:clean((error as Error)?.message,160)||'Player access needs review.'},{status:409});
+      }
     }
 
     if (action === 'update_tournival') {
