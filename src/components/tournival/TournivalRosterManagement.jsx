@@ -5,19 +5,37 @@ import {base44} from '@/api/base44Client';
 import React,{useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
 import TournivalReplacementPicker from './TournivalReplacementPicker';
-export default function TournivalRosterManagement({tournament,state,players,allPlayers,onSaveState,onAddPlayer,onRemovePlayer,onReplaceBeforeDraw,onRehearsalReplace}){
+export default function TournivalRosterManagement({tournament,state,players,allPlayers,onSaveState,onAddPlayer,onRemovePlayer,onAccessChanged,onRehearsalReplace}){
  const [id,setId]=useState(''),[search,setSearch]=useState(''),[incoming,setIncoming]=useState(''),[mode,setMode]=useState('replace'),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [access,setAccess]=useState(null),[retry,setRetry]=useState(null);
  const [directory,setDirectory]=useState([]),[directoryError,setDirectoryError]=useState('');
  useEffect(()=>{base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_roster_candidates'})).then(r=>{if(r.data?.error)throw Error(r.data.error);setDirectory((r.data?.people||[]).map(p=>({...p,id:p.player_id})));}).catch(e=>setDirectoryError(e.message));},[tournament.id,tournament.rehearsalEventId]);
  const roster=(state?.playerIds||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)), names=Object.fromEntries([...directory,...allPlayers,...players].map(p=>[p.id,p.full_name]));
  const drawn=!!state?.rounds?.length;
- const apply=async()=>{setBusy(true);setMessage('');try{
+
+ const handover=async changes=>{
+  setRetry(changes);
+  const r=await base44.functions.invoke('legacyTournamentManager',{
+    action:'tournival_replacement_access',tournamentId:tournament.id,...changes
+  });
+  if(!r.data?.success){if(changes.beforeDraw)setRetry(null);throw Error(r.data?.error||'Player access was not confirmed.');}
+  const {accessStatus,personalPath,needsRetry}=r.data;
+  setAccess({accessStatus,personalPath});
+  if(!needsRetry)setRetry(null);
+  await onAccessChanged?.();
+ };
+ const retryHandover=async()=>{setBusy(true);try{await handover(retry);setMessage('Roster change saved.');}
+  catch{setMessage('Player access still needs review. The draw has not been changed again.');}
+  finally{setBusy(false);}};
+ const apply=async()=>{setBusy(true);setMessage('');setAccess(null);setRetry(null);try{
  if(tournament.rehearsalEventId&&mode==='replace'){if(!drawn)throw Error('Generate fixtures before replacing a player in rehearsal.');await onRehearsalReplace(id,incoming);setMessage('Roster change saved.');return;}
- if(!drawn){if(mode==='replace'){await onReplaceBeforeDraw(id,incoming);}else if(mode==='add')await onAddPlayer(names[incoming]);else if(mode==='remove')await onRemovePlayer(id);else throw Error('Generate fixtures before applying availability controls.');}
+ if(!drawn){if(mode==='replace'){await handover({outgoing:id,incoming,beforeDraw:true});}else if(mode==='add')await onAddPlayer(names[incoming]);else if(mode==='remove')await onRemovePlayer(id);else throw Error('Generate fixtures before applying availability controls.');}
  else {if(state.knockoutState)throw Error('Qualification roster changes are closed after knockout begins.');
  if(!roster.includes(id))throw Error('Select a roster player.');
  if(mode==='reinstate'&&(state.withdrawnPlayerIds||[]).includes(id))throw Error('A permanently replaced player cannot be reinstated automatically.');
- if(['replace','reserve','temporary'].includes(mode)){await onSaveState(replaceQualificationPlayer(state,id,incoming,{games:mode==='temporary'?1:Infinity,reason:mode}),{correctionReason:'Roster substitution: '+mode});setMessage('Roster change saved.');return;}
+ if(['replace','reserve','temporary'].includes(mode)){await onSaveState(replaceQualificationPlayer(state,id,incoming,{games:mode==='temporary'?1:Infinity,reason:mode}),{correctionReason:'Roster substitution: '+mode});setMessage('Roster change saved.');
+ if(mode==='replace')try{await handover({outgoing:id,incoming,beforeDraw:false});}catch{setMessage('Draw saved. Player access needs review.');}
+ return;}
  await onSaveState(changeQualificationAvailability(state,id,mode),{correctionReason:'Roster: '+mode+' '+id});}
  setMessage('Roster change saved.');}catch(e){setMessage(e.message);}finally{setBusy(false);}};
  const actionOptions = tournament.rehearsalEventId
@@ -32,7 +50,7 @@ export default function TournivalRosterManagement({tournament,state,players,allP
    <section className="space-y-3 rounded-xl border p-4">
      <h3 className="font-bold">Player Changes &amp; Reserves</h3>
      {directoryError && <p role="alert">{directoryError}</p>}
-     <p>Operational roster only. Registration and payment are unchanged.</p>
+     <p>Permanent replacements update player access too. The outgoing player’s payment is unchanged.</p>
      <label className="block space-y-1">
        <span className="block text-sm font-medium">What do you need to do?</span>
        <select className="w-full rounded border p-2" value={mode} disabled={busy} onChange={e=>{setMode(e.target.value);setIncoming('');setSearch('');setMessage('');}}>
@@ -63,6 +81,19 @@ export default function TournivalRosterManagement({tournament,state,players,allP
      )}
      <Button type="button" disabled={busy||!ready} onClick={apply}>{busy?'Saving…':isReplacement?'Confirm replacement':'Apply roster change'}</Button>
      {message&&<p role="status">{message}</p>}
+     {access&&<div className="space-y-2 rounded-lg border p-3" aria-label="Replacement player access">
+       <p>{({
+         sent:'Personal player-link email sent.',
+         queued:'Personal player-link email queued. Check Communications Centre before retrying.',
+         missing_email:'No verified email on the incoming player’s profile. Copy the personal link to share it.',
+         already_linked:'The personal link already exists. Review Communications Centre before sending again.',
+         needs_review:'Automatic email not confirmed. Use the personal link if shown, or review Communications Centre.'
+       })[access.accessStatus]||'Player access needs review.'}</p>
+       {access.personalPath&&<Button variant="outline" type="button" onClick={()=>navigator.clipboard.writeText(new URL(access.personalPath,window.location.origin).href)
+         .then(()=>setMessage('Personal player link copied.')).catch(()=>setMessage('Could not copy the personal player link.'))}>Copy personal player link</Button>}
+     </div>}
+     {retry&&<Button variant="outline" type="button" disabled={busy} onClick={retryHandover}>Retry player access</Button>}
+
      <h4 className="font-semibold">Roster history</h4>
      {(state?.rosterHistory||[]).slice().reverse().map((h,i)=><p key={i}>{names[h.playerId]||h.playerId} — {h.action} — {new Date(h.at).toLocaleString()}</p>)}
    </section>
