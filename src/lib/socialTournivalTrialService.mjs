@@ -21,7 +21,7 @@ const parse=row=>row.state_json?JSON.parse(row.state_json):null;
 const snapshot=(row,user,state=parse(row))=>({
  event:row.event_slug,title:row.title,revision:row.revision,
  mode:row.rehearsal?'rehearsal':'single_event',manager:owner(row,user),
- hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,state,
+ hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,defaults:row.setup_json?JSON.parse(row.setup_json):null,state,
 });
 export function socialPlayerProjection(state,title){
  const empty={title,currentIndex:null,players:[],waves:[],standings:[],medals:[]};
@@ -44,7 +44,7 @@ export function socialPlayerProjection(state,title){
 const makeRow=({user,title,stamp,rehearsal,host=''})=>({
  trial_kind:SOCIAL_TRIAL_KIND,event_slug:bytes(16),title,owner_user_id:user.id,
  host_user_id:host,rehearsal,revoked:false,expiration_ms:stamp+30*DAY,
- host_expiration_ms:host?stamp+7*DAY:0,revision:0,state_json:'',
+ host_expiration_ms:host?stamp+7*DAY:0,revision:0,state_json:'',setup_json:'',
  player_hash:'',player_expiration_ms:0
 });
 function sanitizeSetup(input,title){
@@ -99,13 +99,15 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    if(email.length>254||!EMAIL.test(email))return result(422,{error:'Enter the guest’s existing RallyHub sign-in email.'});
    const account=await findOneAccount(email);
    if(!account?.id||account.id===user.id||account.role==='admin')return result(422,{error:'Use the guest’s own existing, non-admin RallyHub account.'});
-   const guest=await insert(makeRow({user,title:row.title.replace(/\s*—\s*private rehearsal$/i,''),stamp,rehearsal:false,host:account.id}));
+   const clean=makeRow({user,title:row.title.replace(/\s*—\s*private rehearsal$/i,''),stamp,rehearsal:false,host:account.id});
+   const defaults=Object.fromEntries(props.filter(k=>k!=='names'&&k!=='name').map(k=>[k,state.settings[k]]));
+   const guest=await insert({...clean,setup_json:JSON.stringify(defaults)});
    return result(201,snapshot(guest,user));
   }
   let patch,next=state,token;
   try{
    if(action==='setup'){
-    if(state)return conflict();
+    if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
    }else if(action==='start'){
     if(!state)return conflict();
