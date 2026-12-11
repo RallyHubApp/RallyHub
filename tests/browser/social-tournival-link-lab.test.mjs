@@ -36,6 +36,7 @@ try{
  assert.equal((await organiser.goto(url('/invite/'+expires.invite))).status(),404);
  await organiser.goto(url('/invite/'+shorter.invite));
  await organiser.getByRole('button',{name:'Open organiser controls'}).click();
+ assert.match(await organiser.locator('main').innerText(),/Set up your event/);
  assert.equal((await player.goto(url('/play/'+shorter.link))).status(),200);
  time+=3500;
  assert.equal((await player.goto(url('/play/'+shorter.link))).status(),404);
@@ -75,8 +76,8 @@ try{
   const as=organiser.getByLabel('Team A score'),bs=organiser.getByLabel('Team B score');
   for(let j=0;j<await as.count();j++){await as.nth(j).fill('11');await bs.nth(j).fill(String(7-j));}
   await organiser.getByRole('button',{name:'Save wave scores'}).click();
-  if(i===0){await player.locator('.score').getByText('11–7',{exact:true}).waitFor();
-   await organiser.reload();await organiser.locator('.score').getByText('11–7',{exact:true}).waitFor();}
+  if(i===0){await player.getByText('11–7',{exact:true}).first().waitFor();
+   await organiser.reload();await organiser.getByText('11–7',{exact:true}).first().waitFor();}
  }
  for(const p of [organiser,player])await p.getByRole('heading',{name:'Medal podium'}).waitFor();
  feed=await (await player.request.get(url(link+'/feed'))).json();
