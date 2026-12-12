@@ -462,7 +462,8 @@ test('Interclub print control prints all cut-out slips alone or with the score s
   expect(await doc.locator('[data-match-slip]').count()).toBe(17);
   expect(await doc.locator('.rhpp-slip-brand img').count()).toBe(17);
   await expect(doc.locator('[data-match-slip="Match 18"]')).toContainText('Showcase');
-  await expect(doc.locator('[data-match-slip="Match 18"]')).toContainText('Aoibhín N.');
+  await expect(doc.locator('[data-match-slip="Match 18"]')).toContainText('Aoibhín M.');
+  await expect(doc.locator('[data-match-slip="Match 18"]')).not.toContainText('Ní Mhaoileachlainn');
   expect(await doc.locator('[data-match-slip="Match 16"]').count()).toBe(0);
   await doc.pdf({path,format:'A4',preferCSSPageSize:true,printBackground:true});
   await doc.close();
