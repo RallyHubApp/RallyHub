@@ -1,6 +1,8 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 import { sendWithConfiguredEmailTransport } from './emailRouter.ts';
 import { renderBasicBrandedEmail } from './communicationsBasicRenderer.ts';
+import { scopedBookingRecord, bookingApprovalRateLimitResponse, bookingApprovalProjection } from './approvalRecovery.mjs';
+
 
 async function clubRestrictionCheck(base44:any,tenantId:any,clubId:any,identity:any){
  const rows=await base44.asServiceRole.entities.ClubAccessRestriction.filter({tenant_id:String(tenantId),club_id:String(clubId),status:'active'},'-created_date',200);
@@ -257,10 +259,12 @@ async function sessionFromDirectory(base44:any,club:any,sessionId:string){
 }
 
 Deno.serve(async(req)=>{
+  let action='';
+  let approvalPhase='authorisation';
   try{
     const base44=createClientFromRequest(req);
     const body=await req.json().catch(()=>({}));
-    const action=clean(body.action||'public_get',50);
+    action=clean(body.action||'public_get',50);
 
     if(action==='public_get'){
       const clubSlug=clean(body.clubSlug,120);
@@ -346,7 +350,11 @@ Deno.serve(async(req)=>{
       const now=Date.now();
       if(!(grants||[]).some((g:any)=>(!g.starts_at||Date.parse(g.starts_at)<=now)&&(!g.ends_at||Date.parse(g.ends_at)>=now)))return Response.json({error:'Club administrator access required.'},{status:403});
     }
-    const club=(await base44.asServiceRole.entities.Club.filter({id:clubId,tenant_id:tenantId},'-updated_date',5))?.[0];
+    const scope={tenant_id:tenantId,club_id:clubId};
+    const approvalAction=action==='admin_approve'||action==='admin_approval_status';
+    const club=approvalAction
+      ? await scopedBookingRecord(base44.asServiceRole.entities.Club,clubId,{tenant_id:tenantId})
+      : (await base44.asServiceRole.entities.Club.filter({id:clubId,tenant_id:tenantId},'-updated_date',5))?.[0];
     if(!club)return Response.json({error:'Active club not found.'},{status:404});
 
     if(action==='admin_spond_bindings'){
@@ -536,11 +544,25 @@ Deno.serve(async(req)=>{
       return Response.json({success:true});
     }
 
-    if(action==='admin_approve'){
+    if(action==='admin_approval_status'){
       const id=clean(body.requestId,100);
-      const row=(await base44.asServiceRole.entities.GuestBookingRequest.filter({id,tenant_id:tenantId,club_id:clubId},'-submitted_at',5))?.[0];
+      if(!id)return Response.json({error:'Guest request ID required.'},{status:400});
+      const row=await scopedBookingRecord(base44.asServiceRole.entities.GuestBookingRequest,id,scope);
       if(!row)return Response.json({error:'Guest request not found.'},{status:404});
-      if(row.status!=='pending_approval')return Response.json({error:'This guest request has already been decided.'},{status:409});
+      const link=row.approved_session_link_id
+        ? await scopedBookingRecord(base44.asServiceRole.entities.GuestSessionLink,row.approved_session_link_id,scope)
+        : null;
+      return Response.json({success:true,request:bookingApprovalProjection(row,link)},{headers:{'Cache-Control':'no-store'}});
+    }
+
+    if(action==='admin_approve'){
+      approvalPhase='request';
+      const id=clean(body.requestId,100);
+      if(!id)return Response.json({error:'Guest request ID required.'},{status:400});
+      const row=await scopedBookingRecord(base44.asServiceRole.entities.GuestBookingRequest,id,scope);
+      if(!row)return Response.json({error:'Guest request not found.'},{status:404});
+      if(row.status!=='pending_approval')return Response.json({error:'This guest request has already been decided.',code:'BOOKING_APPROVAL_DECIDED'},{status:409});
+      approvalPhase='eligibility';
       const restriction=await clubRestrictionCheck(base44,tenantId,clubId,{fullName:row.full_name,email:row.email,mobile:row.mobile});
       if(restriction!=='clear')return clubRestrictionResponse(restriction);
       const approvedSessionKey=clean(body.sessionId||row.preferred_session_key,160);
@@ -572,24 +594,40 @@ Deno.serve(async(req)=>{
       // Member-priority timing and the other approval safeguards above remain enforced.
       const payment=/cash/i.test(String(session.paymentMethod||''))?'cash':'sumup';
       const price=Number(session.price||0)||(payment==='cash'?5:5.5);
+      approvalPhase='session';
       let guestSession=(await base44.asServiceRole.entities.GuestSessionLink.filter({tenant_id:tenantId,club_id:clubId,session_date:date,start_time:String(session.start||''),venue_key:String(venue.id),active:true},'-created_at',10))?.[0];
       if(!guestSession){
         guestSession=await base44.asServiceRole.entities.GuestSessionLink.create({tenant_id:tenantId,club_id:clubId,token:sessionToken(),active:true,session_date:date,weekday:String(session.day||''),start_time:String(session.start||''),end_time:String(session.end||''),venue_key:String(venue.id),venue_name:String(venue.name||''),venue_address:String(venue.address||''),venue_eircode:String(venue.eircode||''),google_maps_url:String(venue.mapUrl||''),session_label:String(session.id),capacity:Number(session.capacity||0)||undefined,fee_amount:price,currency:'EUR',payment_method:payment,notification_email:emailKey(user.email||''),notification_name:clean(user.full_name||user.email||'',120),created_by_user_id:user.id,created_at:new Date().toISOString()});
       }
       const now=new Date();
       // Reuse a valid invite if an earlier attempt created it but failed before updating the request.
+      approvalPhase='invite';
       const priorInvites=await base44.asServiceRole.entities.AccessInviteToken.filter({tenant_id:tenantId,club_id:clubId,purpose:'guest_booking',access_request_id:row.id,session_link_id:guestSession.id,status:'active'},'-created_at',20);
       const priorInvite=(priorInvites||[]).find((i:any)=>Date.parse(i.expires_at)>now.getTime()&&emailKey(i.intended_email)===emailKey(row.email)&&mobileKey(i.intended_mobile)===mobileKey(row.mobile));
       const invite=priorInvite||await base44.asServiceRole.entities.AccessInviteToken.create({tenant_id:tenantId,club_id:clubId,purpose:'guest_booking',token:inviteToken(),status:'active',session_link_id:guestSession.id,access_request_id:row.id,intended_email:row.email,intended_mobile:row.mobile||'',intended_name:row.full_name,expires_at:new Date(now.getTime()+7*24*60*60*1000).toISOString(),created_by_user_id:user.id,created_at:now.toISOString(),notes:`Approved guest request ${row.id} · bound to email and mobile where available`});
-      await base44.asServiceRole.entities.GuestBookingRequest.update(row.id,{status:'approved',approved_at:now.toISOString(),approved_session_link_id:guestSession.id,preferred_session_key:String(session.id),preferred_venue_key:String(venue.id),admin_notes:`Approved for ${date} · ${session.day} ${session.start} · ${venue.name}`});
+      approvalPhase='save';
+      const patch={status:'approved',approved_at:now.toISOString(),approved_session_link_id:guestSession.id,preferred_session_key:String(session.id),preferred_venue_key:String(venue.id),admin_notes:`Approved for ${date} · ${session.day} ${session.start} · ${venue.name}`};
+      const saved=await base44.asServiceRole.entities.GuestBookingRequest.updateMany(
+        {...scope,id:row.id,status:'pending_approval',...(row.updated_date?{updated_date:row.updated_date}:{})},{$set:patch});
+      if(saved?.updated!==1){
+        // A concurrent decision may have won. Only revoke our newly created
+        // invite, never one reused from a previous attempt.
+        if(!priorInvite)await base44.asServiceRole.entities.AccessInviteToken.update(invite.id,{status:'revoked',revoked_at:new Date().toISOString()}).catch(()=>{});
+        return Response.json({error:'The guest request changed before approval was saved.',code:'BOOKING_APPROVAL_DECIDED'},{status:409});
+      }
       const magicInviteUrl=`https://rallyhub.ie/book/${encodeURIComponent(guestSession.token)}?invite=${encodeURIComponent(invite.token)}`;
       let emailSent=false;
       try{await sendApprovedGuestInvite(base44,club,row,session,venue,date,magicInviteUrl);emailSent=true}catch(e){console.error('approved guest invitation email failed',e?.message||e)}
-      return Response.json({success:true,magicInviteUrl,expiresAt:invite.expires_at,sessionDate:date,emailSent});
+      return Response.json({success:true,magicInviteUrl,expiresAt:invite.expires_at,sessionDate:date,emailSent,request:bookingApprovalProjection({...row,...patch},guestSession)});
     }
 
     return Response.json({error:'Invalid guest request action.'},{status:400});
   }catch(error){
+    const retry=bookingApprovalRateLimitResponse(error);
+    if(retry){
+      console.warn('guestAccessJourney rate limited',{action,stage:action==='admin_approve'?approvalPhase:'read',retryAfter:retry.headers.get('Retry-After')});
+      return retry;
+    }
     console.error('guestAccessJourney failed',error?.message||error);
     const status=Number(error?.status||500);
     return Response.json({error:status===500?'Unable to process the guest request right now.':error?.message||'Unable to process the guest request.'},{status});
