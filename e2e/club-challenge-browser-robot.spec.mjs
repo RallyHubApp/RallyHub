@@ -447,14 +447,13 @@ test('Interclub print control prints all cut-out slips alone or with the score s
 
  async function printSnapshot(path,wanted,counts){
   await page.getByRole('button',{name:'Print selected sheets'}).click();
-  const content=await expect.poll(async()=>page.evaluate(()=>{
-    const d=[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).find(d=>d?.querySelector('[data-match-slip]'));
+  await expect.poll(async()=>page.evaluate(()=>{
+    const d=[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).filter(d=>d?.querySelector('[data-match-slip]')).at(-1);
     return d?d.querySelectorAll('[data-match-slip]').length:0
   }),{timeout:8000}).toBe(17);
   const html=await page.evaluate(()=>{
-    const d=[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).find(d=>d?.querySelector('[data-match-slip]'));
+    const d=[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).filter(d=>d?.querySelector('[data-match-slip]')).at(-1);
     const snapshot='<!doctype html>'+d.documentElement.outerHTML;
-    d.defaultView.dispatchEvent(new Event('afterprint'));
     return snapshot;
   });
   const doc=await browser.newPage();

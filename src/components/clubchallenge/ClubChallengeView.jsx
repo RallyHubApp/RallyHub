@@ -812,7 +812,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
   const scheduleMaxRound = normalMatches.length ? Math.max(...normalMatches.map(m => Number(m.round_number || 0))) : 0;
   const plannedRounds = Number(event?.planned_rounds || 0) > 0 ? Number(event.planned_rounds) : scheduleMaxRound;
   const showcaseMatch = matches.find(m => m.is_showcase) || null;
-  const slipPageCount = matchSlipPages(interclubMatchSlips(matches,event?.planned_rounds)).length;
+  const slipPageCount = useMemo(() => matchSlipPages(interclubMatchSlips(matches,event?.planned_rounds)).length, [matches,event?.planned_rounds]);
   React.useEffect(() => {
     if (!showcaseMatch) return;
     setShowcaseFormat({
