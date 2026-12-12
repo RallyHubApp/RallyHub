@@ -82,5 +82,7 @@ test('member-priority override stays explicit',async({page})=>{
  page.once('dialog',dialog=>dialog.accept());
  await approve.click();
  await expect(page.getByText('Approved · booking not completed',{exact:true})).toBeVisible();
- expect(calls.filter(x=>x==='admin_approve')).toHaveLength(2);
+ // One preflight for the cancelled click, then preflight + approved override.
+ expect(calls.filter(x=>x==='admin_approve')).toHaveLength(3);
+ expect(calls.filter(x=>x==='admin_approval_status')).toHaveLength(0);
 });
