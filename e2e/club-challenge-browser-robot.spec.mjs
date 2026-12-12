@@ -419,3 +419,64 @@ test('Live recovery robot: stale timer is silent, break controls work, and host 
   await page.getByRole('button',{name:/End Break Early/}).first().click();await expect(page.getByText('Round 7/12',{exact:true})).toBeVisible({timeout:1600});await expect(page.getByText('Up next · Round 8')).toBeVisible();await expectNoHorizontalOverflow(page);
   const report={historic_refresh_silent:true,recovery_guide:true,break_minus:true,break_plus:true,end_break_to_next_round:true};console.log(`LIVE RECOVERY ROBOT REPORT\n${JSON.stringify(report,null,2)}`);await testInfo.attach('live-recovery-report.json',{body:JSON.stringify(report,null,2),contentType:'application/json'});
 });
+test('Interclub print control prints all cut-out slips alone or with the score sheet',async({page,browser},testInfo)=>{
+ const {execFileSync}=await import('node:child_process');
+ const model=createClubChallengeModel();
+ model.event={id:'cc-event-e2e',tournament_id:model.tournament.id,tenant_id:model.tournament.tenant_id,club_a_name:'Fixture Clare',club_b_name:'Fixture Galway',status:'draw_approved',planned_rounds:5,courts:4,event_pack_version:1,junior_display_mode:true};
+ model.matches=Array.from({length:18},(_,i)=>({
+  id:'fixture-'+i,tournament_id:model.tournament.id,challenge_event_id:model.event.id,
+  round_number:Math.floor(i/4)+1,court_number:i%4+1,match_number:i+1,status:i===15?'not_played':'scheduled',
+  club_a_names:['Aisling O’Shea','Colm Ryan'],club_b_names:['Finn Byrne','Aoibhín Ní Mhaoileachlainn'],
+  club_a_participant_ids:['left-1','left-2'],club_b_participant_ids:['right-1','right-2'],
+  ...(i===17?{is_showcase:true,round_number:6}:{}),
+ }));
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await installHallDeviceMocks(page);
+ await installClubChallengeBackend(page,model);
+ await page.goto('/e2e/clubChallengeHarness.html');
+ const open=page.getByRole('button',{name:/Print Sheets · Pack/});
+ await expect(open).toBeVisible({timeout:8000});
+ await open.click();
+ let checkbox=page.getByRole('checkbox',{name:/Cut-out Match Slips/});
+ await expect(checkbox).toBeEnabled();
+ await expect(checkbox).not.toBeChecked();
+ const score=page.getByRole('checkbox',{name:/Master Score Sheet/});
+ await score.uncheck();
+ await checkbox.check();
+ await expect(page.getByText('Selected print total').locator('..')).toContainText('2 pages');
+
+ async function printSnapshot(path,wanted,counts){
+  await page.getByRole('button',{name:'Print selected sheets'}).click();
+  await expect.poll(async()=>page.evaluate(()=>{
+    const d=[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).filter(d=>d?.querySelector('[data-match-slip]')).at(-1);
+    return d?d.querySelectorAll('[data-match-slip]').length:0
+  }),{timeout:8000}).toBe(17);
+  const html=await page.evaluate(()=>{
+    const d=[...document.querySelectorAll('iframe')].map(f=>f.contentDocument).filter(d=>d?.querySelector('[data-match-slip]')).at(-1);
+    const snapshot='<!doctype html>'+d.documentElement.outerHTML;
+    return snapshot;
+  });
+  const doc=await browser.newPage();
+  await doc.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+  await doc.setContent(html);
+  expect(await doc.locator('[data-match-slip]').count()).toBe(17);
+  expect(await doc.locator('.rhpp-slip-brand img').count()).toBe(17);
+  await expect(doc.locator('[data-match-slip="Match 18"]')).toContainText('Showcase');
+  await expect(doc.locator('[data-match-slip="Match 18"]')).toContainText('Aoibhín M.');
+  await expect(doc.locator('[data-match-slip="Match 18"]')).not.toContainText('Ní Mhaoileachlainn');
+  expect(await doc.locator('[data-match-slip="Match 16"]').count()).toBe(0);
+  await doc.pdf({path,format:'A4',preferCSSPageSize:true,printBackground:true});
+  await doc.close();
+  const meta=execFileSync('pdfinfo',['-f','1','-l',String(wanted.length),path],{encoding:'utf8'});
+  expect(Number(meta.match(/^Pages:\s+(\d+)$/m)?.[1])).toBe(wanted.length);
+  expect([...meta.matchAll(/^Page\s+\d+\s+size:\s+([\d.]+)\s+x\s+([\d.]+)/gm)].map(([,w,h])=>Number(w)>Number(h)?'L':'P')).toEqual(wanted);
+  const texts=execFileSync('pdftotext',['-layout',path,'-'],{encoding:'utf8'}).split('\f');
+  expect(texts.slice(0,wanted.length).map(p=>(p.match(/Opponent signature/g)||[]).length)).toEqual(counts);
+ }
+ await printSnapshot(testInfo.outputPath('interclub-slips.pdf'),['P','P'],[16,1]);
+ await open.click();
+ await score.check();
+ await expect(page.getByText('Selected print total').locator('..')).toContainText('3 pages');
+ await printSnapshot(testInfo.outputPath('interclub-mixed.pdf'),['L','P','P'],[0,16,1]);
+ expect(model.entityWrites.filter(x=>x.entity==='ClubChallengeMatch')).toHaveLength(0);
+});
