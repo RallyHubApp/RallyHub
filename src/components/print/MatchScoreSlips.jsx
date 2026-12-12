@@ -26,6 +26,7 @@ export default function MatchScoreSlips({fixtures,compactBrand,copyLabel=''}) {
 // Interclub copies the native pack stylesheet into the print iframe, so keep
 // these rules in PrintPackStyles for both the preview and the printed document.
 export const matchSlipStyles = `
+ .rhpp-slip-guide,.rhpp-slip-grid{font-family:Arial,Helvetica,sans-serif}
  .rhpp-slip-guide{font-size:7.8pt;line-height:1.2;margin:0 0 2mm;color:#294b6d}
  .rhpp-slip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;border-top:.25mm dashed #7894aa;border-left:.25mm dashed #7894aa}
  .rhpp-slip{min-width:0;height:27mm;box-sizing:border-box;padding:1.6mm 2.8mm 1.1mm;display:grid;grid-template-rows:4.2mm minmax(0,1fr) 4.7mm;gap:.45mm;border-right:.25mm dashed #7894aa;border-bottom:.25mm dashed #7894aa;break-inside:avoid}
