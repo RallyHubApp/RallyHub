@@ -1,7 +1,7 @@
 import { invokeReadWithDeadline, shouldRetryRead, readRetryDelay, READ_STALE_MS, READ_GC_MS } from '@/lib/ccc/readResilience';
 import EnnisDiamondSpondPilot from '@/components/spond/EnnisDiamondSpondPilot';
 import GuestAttendanceFollowup from '@/components/communications/GuestAttendanceFollowup';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,17 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/lib/AuthContext';
 import { toast } from 'sonner';
 import { Archive, CalendarCheck, CheckCircle2, Copy, ExternalLink, History, Mail, MapPin, MessageCircle, RefreshCw, RotateCcw, ShieldCheck, Trash2, UserCheck, XCircle } from 'lucide-react';
+
+function bookingRetryAfter(error){
+  const detail=error?.response?.data||error?.data||{};
+  const message=detail.error||error?.message||'';
+  if(Number(error?.response?.status||error?.status)!==429&&!/rate limit|too many requests/i.test(message))return null;
+  const headers=error?.response?.headers||error?.headers;
+  const raw=headers?.get?.('retry-after')??headers?.['retry-after']??headers?.['Retry-After'];
+  const header=!raw?0:Number.isFinite(Number(raw))?Number(raw):(Date.parse(raw)-Date.now())/1000;
+  return Math.min(86400,Math.max(1,Math.ceil(Math.max(header||0,Number(detail.retryAfterSeconds)||0,
+    Number(/retry after\s+(\d+)\s*s/i.exec(message)?.[1])||0)||60)));
+}
 
 function niceDate(value){
   if(!value)return '';
@@ -56,6 +67,12 @@ export default function GuestBookings(){
   const [approvalSelections,setApprovalSelections]=useState({});
   const [approvalDates,setApprovalDates]=useState({});
   const [approvalFeedback,setApprovalFeedback]=useState({});
+  const approvalInFlight=useRef(false);
+  const scopeKey=JSON.stringify([user?.id,user?.active_tenant_id,user?.active_club_id]);
+  const currentApprovalScope=useRef(scopeKey);
+  currentApprovalScope.current=scopeKey;
+  const [approvalClock,setApprovalClock]=useState(Date.now);
+
   const [editingGuest,setEditingGuest]=useState(null);
   const [guestDraft,setGuestDraft]=useState({});
   const [changeBooking,setChangeBooking]=useState(null);
@@ -280,11 +297,71 @@ export default function GuestBookings(){
     finally{setBusy('')}
   };
 
+  function applyApprovalResult(result){
+    const queryKey=['guest-access-requests',user?.active_tenant_id,user?.active_club_id];
+    const countKey=['guest-access-requests','pending-count',user?.active_tenant_id,user?.active_club_id];
+    const previous=qc.getQueryData(queryKey)?.requests?.find(row=>row.id===result.id);
+    qc.setQueryData(queryKey,old=>old?{...old,requests:(old.requests||[]).map(row=>row.id===result.id?{...row,...result}:row)}:old);
+    if(previous?.status==='pending_approval'&&result.status!=='pending_approval')
+      qc.setQueryData(countKey,count=>Number.isFinite(count)?Math.max(0,count-1):count);
+    qc.invalidateQueries({queryKey,exact:true,refetchType:'none'});
+    qc.invalidateQueries({queryKey:countKey,exact:true,refetchType:'none'});
+    qc.invalidateQueries({queryKey:['guest-session-admin-list'],refetchType:'none'});
+  }
+
+  function lockApproval(id,error,automatic){
+    const seconds=bookingRetryAfter(error);
+    const now=Date.now();
+    setApprovalClock(now);
+    setApprovalFeedback(previous=>({...previous,[id]:{type:'recovery',scope:scopeKey,automatic,
+      retryAt:now+(seconds??(automatic?2:0))*1000,
+      message:seconds?'Booking service rate limit reached.':'Could not confirm the approval.'}}));
+  }
+
+  async function checkApprovalStatus(id){
+    if(approvalInFlight.current||busy)return;
+    const recovery=approvalFeedback[id];
+    if(recovery?.type!=='recovery'||recovery.scope!==scopeKey||Date.now()<recovery.retryAt)return;
+    approvalInFlight.current=true;
+    setBusy('status-'+id);
+    try{
+      const result=(await invokeWithTimeout('guestAccessJourney',{action:'admin_approval_status',requestId:id})).data;
+      if(!result?.success||result.request?.id!==id||!result.request.status)throw Error('Approval status was not confirmed.');
+      if(currentApprovalScope.current!==scopeKey)return;
+      applyApprovalResult(result.request);
+      let message='This request is no longer awaiting approval.';
+      if(result.request.status==='pending_approval')
+        message='Not approved. You can try Approve again. Nothing was resent.';
+      if(['approved','converted'].includes(result.request.status)){
+        message='Approval is saved. No email was resent. Check Session attendees for the private link.';
+        toast.success(message);
+      }
+      setApprovalFeedback(previous=>({...previous,[id]:{type:'warning',message}}));
+    }catch(error){
+      if(currentApprovalScope.current===scopeKey)lockApproval(id,error,false);
+    }finally{
+      approvalInFlight.current=false;
+      setBusy('');
+    }
+  }
+
+  useEffect(()=>{
+    if(busy)return;
+    const entries=Object.entries(approvalFeedback).filter(([,v])=>v?.type==='recovery'&&v.scope===scopeKey);
+    if(!entries.length)return;
+    const tick=setInterval(()=>setApprovalClock(Date.now()),500);
+    const next=entries.filter(([,v])=>v.automatic).sort((a,b)=>a[1].retryAt-b[1].retryAt)[0];
+    const timer=next?setTimeout(()=>{void checkApprovalStatus(next[0]);},Math.max(0,next[1].retryAt-Date.now())+100):null;
+    return ()=>{clearInterval(tick);if(timer!==null)clearTimeout(timer);};
+  },[approvalFeedback,busy,scopeKey]);
+
   const approveRequest=async(request)=>{
+    if(approvalInFlight.current||busy||(approvalFeedback[request.id]?.scope===scopeKey&&approvalFeedback[request.id]?.type==='recovery'))return;
     const sessionId=approvalSelections[request.id]||request.sessionId||'';
     const sessionDate=approvalDates[request.id]||request.nextDate||'';
     if(sessionDate&&sessionDate<new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Dublin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())){toast.error('Choose today or a future session date.');return}
     if(!sessionId){toast.error('Choose the session you are offering');return}
+    approvalInFlight.current=true;
     setBusy(`approve-${request.id}`);
     setApprovalFeedback(previous=>({...previous,[request.id]:{type:'working',message:'Checking availability and submitting approval…'}}));
     try{
@@ -304,17 +381,28 @@ export default function GuestBookings(){
       if(res.data?.error)throw new Error(res.data.error);
       if(res.data?.success!==true)throw new Error('Approval was not confirmed by the server. Check the request before retrying.');
       const message=res.data.emailSent?'Approved — confirmation email sent.':'Approved, but confirmation email was not sent. Use the private link or resend the email.';
-      removePendingRequest(request.id);
+      if(currentApprovalScope.current!==scopeKey)return;
+      if(res.data.request?.id===request.id&&res.data.request.status==='approved'){
+        applyApprovalResult({...res.data.request,privateInviteUrl:res.data.magicInviteUrl||'',inviteExpiresAt:res.data.expiresAt||''});
+      }else{
+        // During rollout the previous backend may still handle a request.
+        removePendingRequest(request.id);
+        try{await refreshGuestRequests()}catch{toast.warning('Approved successfully; list refresh failed. Use Refresh requests.');}
+      }
       setApprovalFeedback(previous=>({...previous,[request.id]:{type:'success',message}}));
       if(res.data.magicInviteUrl)copy(res.data.magicInviteUrl,'Private guest booking link copied');
       toast.success(message);
-      try{await refreshGuestRequests()}catch(refreshError){toast.warning('Approved successfully; list refresh failed. Use Refresh to update.');}
     }catch(e){
-      const rawMessage=e?.response?.data?.error||e?.message||'Approval could not be confirmed. Check the request before retrying.';
-      const message=/rate limit|too many requests|429/i.test(rawMessage)?'Booking service rate limit reached. Do not press Approve again yet; check the request status before retrying.':rawMessage;
-      setApprovalFeedback(previous=>({...previous,[request.id]:{type:'error',message}}));
-      toast.error(message);
-    }finally{setBusy('')}
+      if(currentApprovalScope.current!==scopeKey)return;
+      const status=Number(e?.response?.status||e?.status||0);
+      if(bookingRetryAfter(e)!==null||status===0||status>=500||e?.response?.data?.code==='BOOKING_APPROVAL_DECIDED'){
+        lockApproval(request.id,e,true);
+      }else{
+        const message=e?.response?.data?.error||e?.message||'Approval was not accepted.';
+        setApprovalFeedback(previous=>({...previous,[request.id]:{type:'error',message}}));
+        toast.error(message);
+      }
+    }finally{approvalInFlight.current=false;setBusy('')}
   };
 
   const offerBookingChange=async()=>{
@@ -643,9 +731,9 @@ export default function GuestBookings(){
     </div>}
 
     <section className="glass rounded-2xl p-5 sm:p-6 space-y-4">
-      <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-black">Guest requests awaiting approval</h2><p className="mt-1 text-xs text-muted-foreground">These are Clare club guest-session requests, separate from the public Directory Player Network. They do not reach payment until you approve them.</p></div><Badge variant="outline">{pendingRequests.length} pending</Badge></div>
+      <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-black">Guest requests awaiting approval</h2><p className="mt-1 text-xs text-muted-foreground">These are Clare club guest-session requests, separate from the public Directory Player Network. They do not reach payment until you approve them.</p></div><div className="flex items-center gap-2"><Badge variant="outline">{pendingRequests.length} pending</Badge><Button size="sm" variant="outline" disabled={!!busy} onClick={()=>retryRequests()}>Refresh requests</Button></div></div>
       {pendingRequests.length===0?<p className="text-sm text-muted-foreground">No guest requests are waiting for approval.</p>:pendingRequests.map(r=><div key={r.id} className="rounded-xl border bg-secondary/20 p-4">
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-black">{r.fullName}</p><Badge variant="outline">{r.experienceLevel==='beginner'?'Beginner':'Experienced'}</Badge>{r.healthDeclarationApplies&&<Badge variant="outline" className="border-amber-500/40 text-amber-700">Health details supplied</Badge>}</div><p className="mt-1 text-sm text-muted-foreground">{r.email} · {r.mobile}</p><p className="mt-2 text-sm font-semibold">{r.venueName} · {r.day} {r.start}{r.end?`–${r.end}`:''}</p>{r.memberPrimaryVenue&&<p className="text-xs text-muted-foreground">Existing member primary venue: {r.memberPrimaryVenue}</p>}{r.experienceLevel==='experienced'&&<p className="mt-1 text-xs text-muted-foreground">Club: {r.homeClub||'—'} · DUPR: {r.duprId||'—'}</p>}<p className="mt-2 text-xs"><strong>Previous sports:</strong> {(r.previousSports||[]).join(', ')||'—'}</p>{r.sportingBackgroundNote&&<p className="mt-1 text-xs"><strong>Other sporting background:</strong> {r.sportingBackgroundNote}</p>}<p className="mt-1 text-xs"><strong>Health/medical:</strong> {r.healthDeclarationApplies?'Yes, details supplied':'No issues declared'}</p>{r.healthDeclarationApplies&&r.medicalNote&&<p className="mt-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs"><strong>Health details:</strong> {r.medicalNote}</p>}<p className="mt-1 text-xs text-muted-foreground">Next matching date: {r.nextDate||'RallyHub will use the next occurrence'}</p><div className="mt-4 rounded-xl border bg-background/70 p-3"><p className="text-xs font-black uppercase tracking-wide text-muted-foreground">Offer this session</p><div className="mt-2 grid gap-2 sm:grid-cols-2">{(templateData.templates||[]).map(s=>{const chosen=(approvalSelections[r.id]||r.sessionId)===s.key;return <label key={s.key} className={`flex cursor-pointer gap-2 rounded-lg border p-3 text-sm ${chosen?'border-primary bg-primary/10':''}`}><input type="radio" name={`approval-session-${r.id}`} className="mt-1" checked={chosen} onChange={()=>setApprovalSelections(prev=>({...prev,[r.id]:s.key}))}/><span><strong>{s.venueName}</strong><span className="block text-xs text-muted-foreground">{s.weekday} · {s.start}{s.end?`–${s.end}`:''} · €{Number(s.fee||0).toFixed(2)}{s.payment==='cash'?' cash to host':' online'}</span></span></label>})}</div><label className="mt-3 block text-sm font-semibold">Date to offer (choose a future date if this week is full)<Input aria-label={`Approval session date for ${r.fullName}`} className="mt-1 max-w-xs bg-background" type="date" value={approvalDates[r.id]||r.nextDate||''} onChange={e=>setApprovalDates(prev=>({...prev,[r.id]:e.target.value}))}/></label><p className="mt-1 text-xs text-muted-foreground">The private invitation and payment link will be for this date only. The date must match the selected session's weekday.</p></div></div><div className="flex flex-wrap gap-2"><Button size="sm" disabled={!!busy||approvalFeedback[r.id]?.type==='success'} onClick={()=>approveRequest(r)}>{busy===`approve-${r.id}`?<RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin"/>:<UserCheck className="mr-1.5 h-3.5 w-3.5"/>}Approve & send private link</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={()=>startGuestEdit(r)}>Edit details</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={()=>rejectRequest(r)}><XCircle className="mr-1.5 h-3.5 w-3.5"/>Decline</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={()=>withdrawRequest(r)}>Withdraw / archive</Button>{approvalFeedback[r.id]&&<p role="status" aria-live="polite" className={`w-full rounded-lg border p-2 text-sm ${approvalFeedback[r.id].type==='error'?'border-red-500/40 text-red-700':approvalFeedback[r.id].type==='success'?'border-green-500/40 text-green-700':'border-border text-muted-foreground'}`}>{approvalFeedback[r.id].message}</p>}</div></div>
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="font-black">{r.fullName}</p><Badge variant="outline">{r.experienceLevel==='beginner'?'Beginner':'Experienced'}</Badge>{r.healthDeclarationApplies&&<Badge variant="outline" className="border-amber-500/40 text-amber-700">Health details supplied</Badge>}</div><p className="mt-1 text-sm text-muted-foreground">{r.email} · {r.mobile}</p><p className="mt-2 text-sm font-semibold">{r.venueName} · {r.day} {r.start}{r.end?`–${r.end}`:''}</p>{r.memberPrimaryVenue&&<p className="text-xs text-muted-foreground">Existing member primary venue: {r.memberPrimaryVenue}</p>}{r.experienceLevel==='experienced'&&<p className="mt-1 text-xs text-muted-foreground">Club: {r.homeClub||'—'} · DUPR: {r.duprId||'—'}</p>}<p className="mt-2 text-xs"><strong>Previous sports:</strong> {(r.previousSports||[]).join(', ')||'—'}</p>{r.sportingBackgroundNote&&<p className="mt-1 text-xs"><strong>Other sporting background:</strong> {r.sportingBackgroundNote}</p>}<p className="mt-1 text-xs"><strong>Health/medical:</strong> {r.healthDeclarationApplies?'Yes, details supplied':'No issues declared'}</p>{r.healthDeclarationApplies&&r.medicalNote&&<p className="mt-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs"><strong>Health details:</strong> {r.medicalNote}</p>}<p className="mt-1 text-xs text-muted-foreground">Next matching date: {r.nextDate||'RallyHub will use the next occurrence'}</p><div className="mt-4 rounded-xl border bg-background/70 p-3"><p className="text-xs font-black uppercase tracking-wide text-muted-foreground">Offer this session</p><div className="mt-2 grid gap-2 sm:grid-cols-2">{(templateData.templates||[]).map(s=>{const chosen=(approvalSelections[r.id]||r.sessionId)===s.key;return <label key={s.key} className={`flex cursor-pointer gap-2 rounded-lg border p-3 text-sm ${chosen?'border-primary bg-primary/10':''}`}><input type="radio" name={`approval-session-${r.id}`} className="mt-1" checked={chosen} onChange={()=>setApprovalSelections(prev=>({...prev,[r.id]:s.key}))}/><span><strong>{s.venueName}</strong><span className="block text-xs text-muted-foreground">{s.weekday} · {s.start}{s.end?`–${s.end}`:''} · €{Number(s.fee||0).toFixed(2)}{s.payment==='cash'?' cash to host':' online'}</span></span></label>})}</div><label className="mt-3 block text-sm font-semibold">Date to offer (choose a future date if this week is full)<Input aria-label={`Approval session date for ${r.fullName}`} className="mt-1 max-w-xs bg-background" type="date" value={approvalDates[r.id]||r.nextDate||''} onChange={e=>setApprovalDates(prev=>({...prev,[r.id]:e.target.value}))}/></label><p className="mt-1 text-xs text-muted-foreground">The private invitation and payment link will be for this date only. The date must match the selected session's weekday.</p></div></div><div className="flex flex-wrap gap-2"><Button size="sm" disabled={!!busy||approvalFeedback[r.id]?.type==='success'||(approvalFeedback[r.id]?.type==='recovery'&&approvalFeedback[r.id]?.scope===scopeKey)} onClick={()=>approveRequest(r)}>{busy===`approve-${r.id}`?<RefreshCw className="mr-1.5 h-3.5 w-3.5 animate-spin"/>:<UserCheck className="mr-1.5 h-3.5 w-3.5"/>}Approve & send private link</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={()=>startGuestEdit(r)}>Edit details</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={()=>rejectRequest(r)}><XCircle className="mr-1.5 h-3.5 w-3.5"/>Decline</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={()=>withdrawRequest(r)}>Withdraw / archive</Button>{approvalFeedback[r.id]&&<div role="status" aria-live="polite" className={`w-full rounded-lg border p-2 text-sm ${approvalFeedback[r.id].type==='error'?'border-red-500/40 text-red-700':approvalFeedback[r.id].type==='success'?'border-green-500/40 text-green-700':'border-border text-muted-foreground'}`}>{approvalFeedback[r.id].message}{approvalFeedback[r.id].type==='recovery'&&approvalFeedback[r.id].scope===scopeKey&&<>{approvalFeedback[r.id].retryAt>approvalClock?' Checking is available in '+Math.ceil((approvalFeedback[r.id].retryAt-approvalClock)/1000)+'s.':approvalFeedback[r.id].automatic?' Checking whether the approval saved.':' Check the saved status before approving again.'}<span className="mt-2 block"><Button size="sm" variant="outline" disabled={!!busy||approvalFeedback[r.id].retryAt>approvalClock} onClick={()=>checkApprovalStatus(r.id)}>Check approval status</Button></span></>}</div>}</div></div>
       </div>)}
     </section>
 
