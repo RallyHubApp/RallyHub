@@ -17,6 +17,7 @@ import { INTERCLUB_EVENT_LABEL, INTERCLUB_INTERNAL_FORMAT, INTERCLUB_MODULE_NAME
 import { prepareEventLogoDraft, prepareEventLogoDraftFromUrl, renderPositionedEventLogo } from '@/lib/eventLogoEditor';
 import InterclubSpondImportModal from '@/components/clubchallenge/InterclubSpondImportModal';
 import InterclubPrintPack from '@/components/clubchallenge/InterclubPrintPack';
+import {interclubMatchSlips,matchSlipPages} from '@/lib/matchScoreSlips.mjs';
 import {
   analyseClubChallengeFairness,
   applyShowcasePoints,
@@ -615,7 +616,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
   const [spondImportSide, setSpondImportSide] = useState('');
   const [teamsDirty, setTeamsDirty] = useState(false);
   const [printPackOpen, setPrintPackOpen] = useState(false);
-  const [printSelection, setPrintSelection] = useState({ score:true, handoverScore:false, schedule:false, roster:false, briefing:false, final:false, includeVotingQr:false });
+  const [printSelection, setPrintSelection] = useState({ score:true, handoverScore:false, slips:false, schedule:false, roster:false, briefing:false, final:false, includeVotingQr:false });
   const [printOrientation, setPrintOrientation] = useState('recommended');
 
   const { data: currentUser } = useQuery({ queryKey: ['cc-current-user'], queryFn: () => base44.auth.me() });
@@ -811,6 +812,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
   const scheduleMaxRound = normalMatches.length ? Math.max(...normalMatches.map(m => Number(m.round_number || 0))) : 0;
   const plannedRounds = Number(event?.planned_rounds || 0) > 0 ? Number(event.planned_rounds) : scheduleMaxRound;
   const showcaseMatch = matches.find(m => m.is_showcase) || null;
+  const slipPageCount = matchSlipPages(interclubMatchSlips(matches,event?.planned_rounds)).length;
   React.useEffect(() => {
     if (!showcaseMatch) return;
     setShowcaseFormat({
@@ -2137,7 +2139,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
   };
   const confirmPrintEventPack = async () => {
     const completed = ['completed','archived'].includes(event?.status);
-    const selection = { ...printSelection, final: completed ? printSelection.final : false };
+    const selection = { ...printSelection, slips:slipPageCount>0&&printSelection.slips, final: completed ? printSelection.final : false };
     if (!Object.values(selection).some(Boolean)) { toast.error('Choose at least one sheet to print.'); return; }
 
     if (selection.briefing && (!publicLinks?.displayUrl || (selection.includeVotingQr && !publicLinks?.votingUrl))) {
@@ -2150,7 +2152,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
     await refetchEvent();
     setPrintPackOpen(false);
     const selectedScoreSheets = Number(!!selection.score) + Number(!!selection.handoverScore);
-    const scoreOnly = selectedScoreSheets === 1 && !selection.schedule && !selection.roster && !selection.briefing && !selection.final;
+    const scoreOnly = selectedScoreSheets === 1 && !selection.slips && !selection.schedule && !selection.roster && !selection.briefing && !selection.final;
     const portraitOnly = selectedScoreSheets === 0;
     // Print from an isolated document. Printing the live app DOM can create anonymous
     // first/last pages around named @page sections in Chromium. The iframe contains
@@ -2995,11 +2997,11 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
     <div data-testid="cc-root" className="space-y-4 print:space-y-0">
       {hostAction && <div className="print:hidden sticky top-2 z-40 rounded-xl border-2 border-primary/40 bg-background/95 p-3 shadow-lg"><p className="text-sm font-bold text-primary">{hostAction}</p><p className="text-xs text-muted-foreground mt-1">RallyHub has accepted your tap. Keep this screen open; the control stays locked until the action resolves.</p></div>}
       {typeof document !== 'undefined' && event && ['draw_approved','in_progress','paused','completed','archived'].includes(event.status) ? createPortal(
-        <div className="rhpp-print-host"><InterclubPrintPack event={event} tournament={tournament} matches={matches} participants={participants} score={score} overallScore={overallScore} showcaseMatch={showcaseMatch} sections={printSelection} displayUrl={publicLinks?.displayUrl || ''} votingUrl={printSelection.includeVotingQr ? (publicLinks?.votingUrl || '') : ''} wifiSsid={venueOptions.find(v => String(v.id) === String(tournament?.venue_id || ''))?.wifi_ssid || ''} wifiPassword={venueOptions.find(v => String(v.id) === String(tournament?.venue_id || ''))?.wifi_password || ''} /></div>,
+        <div className="rhpp-print-host"><InterclubPrintPack event={event} tournament={tournament} matches={matches} participants={participants} score={score} overallScore={overallScore} showcaseMatch={showcaseMatch} sections={printSelection} slipDisplayName={name=>privacyName(name,!!event.junior_display_mode)} displayUrl={publicLinks?.displayUrl || ''} votingUrl={printSelection.includeVotingQr ? (publicLinks?.votingUrl || '') : ''} wifiSsid={venueOptions.find(v => String(v.id) === String(tournament?.venue_id || ''))?.wifi_ssid || ''} wifiPassword={venueOptions.find(v => String(v.id) === String(tournament?.venue_id || ''))?.wifi_password || ''} /></div>,
         document.body
       ) : null}
       {printPackOpen && <div className="print:hidden fixed inset-0 z-[100] bg-black/55 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) setPrintPackOpen(false); }}>
-        <div className="w-full max-w-lg rounded-2xl border border-border bg-background shadow-2xl p-5 sm:p-6">
+        <div className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-border bg-background shadow-2xl p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3 mb-4">
             <div><h2 className="text-lg font-bold">Choose sheets to print</h2><p className="text-xs text-muted-foreground mt-1">Only the sheets you select will be sent to the printer.</p></div>
             <button type="button" className="text-muted-foreground hover:text-foreground text-xl leading-none px-2" onClick={() => setPrintPackOpen(false)} aria-label="Close">×</button>
@@ -3009,6 +3011,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
             {[
               { key:'score', label:'Master Score Sheet', pages:Math.max(1, Math.ceil(Math.max(1, plannedRounds) / 12)), orientation:'L', orientationLabel:'Landscape', note:'Blank score boxes for use during the event' },
               ...(hasPlannedHandoverCopy ? [{ key:'handoverScore', label:`Master Score Sheet · Handover from Round ${firstPlannedHandoverRound}`, pages:handoverScorePages, orientation:'L', orientationLabel:'Landscape', note:'Uses recorded replacements and the effective round automatically' }] : []),
+              { key:'slips', label:'Cut-out Match Slips', pages:slipPageCount, orientation:'P', orientationLabel:'Portrait', note:slipPageCount?'One signed score slip per match · 16 per A4 page':'Available once there are fixtures', disabled:!slipPageCount },
               { key:'schedule', label:'Master Schedule / Court Assignment', pages:Math.max(1, Math.ceil(Math.max(1, plannedRounds) / 2)), orientation:'P', orientationLabel:'Portrait', note:'Two rounds per A4 page' },
               { key:'roster', label:'Team Rosters / Check-In', pages:2, orientation:'P', orientationLabel:'Portrait', note:'Private ranked host copy + alphabetical player check-in copy' },
               { key:'briefing', label:'Event Briefing & Rules', pages:1, orientation:'P', orientationLabel:'Portrait', note:'Rules, Interclub etiquette, player link and venue Wi‑Fi on one A4 page' },
@@ -3030,6 +3033,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
             <strong>{(
               (printSelection.score ? Math.max(1, Math.ceil(Math.max(1, plannedRounds) / 12)) : 0) +
               (printSelection.handoverScore && hasPlannedHandoverCopy ? handoverScorePages : 0) +
+              (printSelection.slips ? slipPageCount : 0) +
               (printSelection.schedule ? Math.max(1, Math.ceil(Math.max(1, plannedRounds) / 2)) : 0) +
               (printSelection.roster ? 2 : 0) +
               (printSelection.briefing ? 1 : 0) +
@@ -3037,6 +3041,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
             )} page{(
               (printSelection.score ? Math.max(1, Math.ceil(Math.max(1, plannedRounds) / 12)) : 0) +
               (printSelection.handoverScore && hasPlannedHandoverCopy ? handoverScorePages : 0) +
+              (printSelection.slips ? slipPageCount : 0) +
               (printSelection.schedule ? Math.max(1, Math.ceil(Math.max(1, plannedRounds) / 2)) : 0) +
               (printSelection.roster ? 2 : 0) +
               (printSelection.briefing ? 1 : 0) +
