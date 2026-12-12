@@ -44,3 +44,26 @@ test('a single portrait check-in sheet is the only printed page',async({page},te
  await page.getByRole('checkbox',{name:/Player Check-In/}).check();
  await printPack(page,testInfo,['Player Check-In · Alphabetical'],['portrait']);
 });
+
+test('Tournival cut-out slips print all 20 matches on two portrait pages',async({page},testInfo)=>{
+ await enterPrintCentre(page);
+ await page.getByRole('checkbox',{name:/Master Qualification Score Sheet/}).uncheck();
+ await page.getByRole('checkbox',{name:/Blank Knockout Bracket/}).uncheck();
+ await page.getByRole('checkbox',{name:/Cut-out Match Slips/}).check();
+ await page.getByRole('button',{name:'Preview selected sheets'}).click();
+ const slips=page.locator('.rhpp-page:visible [data-match-slip]');
+ await expect(slips).toHaveCount(20);
+ await expect(page.locator('.rhpp-page:visible [data-match-slip="Q4.5"]')).toContainText('Opponent signature');
+ await expect(page.locator('.rhpp-page:visible [data-match-slip="Q4.5"]')).toContainText('Court ____');
+ expect(await page.locator('.rhpp-page:visible .rhpp-slip-brand img').count()).toBe(20);
+ await printPack(page,testInfo,['Cut-out Match Slips · 1/2','Cut-out Match Slips · 2/2'],['portrait','portrait']);
+ const texts=fileText('pdftotext',['-layout',testInfo.outputPath('pack.pdf'),'-']).split('\f');
+ expect(texts.slice(0,2).map(p=>p.match(/Opponent signature/g)?.length)).toEqual([16,4]);
+ expect(texts[0]).toMatch(/Q1\.1/);
+ expect(texts[1]).toMatch(/Q4\.5/);
+});
+test('Tournival slips can print with existing mixed-orientation sheets without blanks',async({page},testInfo)=>{
+ await enterPrintCentre(page);
+ await page.getByRole('checkbox',{name:/Cut-out Match Slips/}).check();
+ await printPack(page,testInfo,['Master Score Sheet · 1','Master Score Sheet · 2','Cut-out Match Slips · 1/2','Cut-out Match Slips · 2/2','Blank Knockout Bracket'],['landscape','landscape','portrait','portrait','landscape']);
+});

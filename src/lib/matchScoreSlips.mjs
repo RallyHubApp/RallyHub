@@ -48,6 +48,6 @@ export function interclubMatchSlips(matches=[],plannedRounds, displayName=n=>n) 
   return matches.filter(m=>!inactive.has(m.status)&&
     (m.is_showcase ? m.club_a_names?.length&&m.club_b_names?.length : positive(m.round_number)&&Number(m.round_number)<=limit))
     .sort((a,b)=>Number(!!a.is_showcase)-Number(!!b.is_showcase)||Number(a.round_number)-Number(b.round_number)||Number(a.court_number)-Number(b.court_number))
-    .map((m,i)=>({key:String(m.id||i),ref:'Match '+pad(i+1),stage:m.is_showcase?'Showcase':'Round '+m.round_number,
+    .map((m,i)=>({key:String(m.id||i),ref:'Match '+pad(positive(m.match_number)||i+1),stage:m.is_showcase?'Showcase':'Round '+m.round_number,
       assignedCourt:positive(m.court_number),a:sideNames(m.club_a_names?.map(displayName)),b:sideNames(m.club_b_names?.map(displayName))}));
 }

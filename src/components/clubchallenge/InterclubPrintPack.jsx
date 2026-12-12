@@ -462,7 +462,7 @@ export default function InterclubPrintPack({ event, tournament, matches=[], part
   const plannedHandoverPlayable = hasPlannedHandoverCopy ? applyPlannedPrintHandovers(playable, handovers) : playable;
 
   const handoverSlipSource = hasPlannedHandoverCopy ? applyPlannedPrintHandovers(matches, handovers).map((m,i)=>
-    ['completed','draw','forfeit','not_played'].includes(matches[i].status) ? matches[i] : m) : matches;
+    ['completed','draw','retired','forfeit','abandoned','not_played','playing','in_progress'].includes(matches[i].status) ? matches[i] : m) : matches;
   const slipPages = selected.slips ? matchSlipPages(interclubMatchSlips(handoverSlipSource,event.planned_rounds,slipDisplayName)) : [];
   return <div className="rhpp-root">
     <PrintPackStyles />
