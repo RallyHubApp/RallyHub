@@ -81,3 +81,21 @@ test('qualification uses KOTC locks, whole court moves and undo',async({page})=>
  await page.getByRole('button',{name:'Undo',exact:true}).click();
  expect(await slots(1).allTextContents()).toEqual(before1);
 });
+
+test('medal court board moves an intact match but leaves a started court fixed',async({page})=>{
+ await page.setViewportSize({width:390,height:900});
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalDrawHarness.html?knockout-controls=1');
+ await page.getByText('Arrange knockout courts',{exact:true}).click();
+ const board=page.getByTestId('tournival-court-layout-stage-Final');
+ await expect(board).toBeVisible();
+ for(const n of [1,2,3,4])await expect(board.getByTestId('tournival-whole-court-'+n)).toBeVisible();
+ await expect(board.getByRole('button',{name:'Lock pair',exact:true})).toHaveCount(0);
+ const before=await board.getByTestId('tournival-whole-court-2').locator('button[data-testid^="tournival-slot-"]').allTextContents();
+ const handle=board.getByRole('button',{name:'Move whole Court 2'});
+ await handle.focus();await handle.press('Space');await page.keyboard.press('ArrowUp');await page.keyboard.press('Space');
+ await expect.poll(()=>board.getByTestId('tournival-whole-court-1').locator('button[data-testid^="tournival-slot-"]').allTextContents()).toEqual(before);
+ await page.locator('article').filter({hasText:'Bronze'}).getByRole('button',{name:'Start Match',exact:true}).click();
+ await expect(board.getByRole('button',{name:'Move whole Court 1'})).toHaveAttribute('aria-disabled','true');
+ await expect(page.locator('article').filter({hasText:'Bronze'})).toContainText('IN PLAY');
+});
