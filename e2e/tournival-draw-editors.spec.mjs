@@ -58,7 +58,7 @@ test('private seed-only rehearsal opens directly on the same four draft courts',
  await expect(k.getByTestId('tournival-court-layout-quarter-finals')).toBeVisible();
  for(const n of [1,2,3,4])await expect(k.getByTestId('tournival-whole-court-'+n).locator('button[data-testid^="tournival-slot-"]')).toHaveCount(4);
 });
- 
+
 test('qualification uses KOTC locks, whole court moves and undo',async({page})=>{
  await page.setViewportSize({width:390,height:900});
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
