@@ -113,8 +113,8 @@ export function adaptiveTournivalForecast(state,wallNow,baseMinutes,baseChange,t
   let total=Math.max(...loads);
   const pairs=state.knockoutPairs||8;
   for(let n=pairs;n>=2;n/=2){
-   const stage=n===8?'QF':n===4?'SF':'Final', expected=n/2+(n===2&&pairs>=4?1:0);
-   const ms=bracket.filter(m=>m.stage===stage||(stage==='Final'&&m.stage==='3rd'));
+   const stage=n===8?'QF':n===4?'SF':'Final', compass=state.playoffFormat==='compass', expected=compass?4:n/2+(n===2&&pairs>=4?1:0);
+   const ms=bracket.filter(m=>m.stage===stage||(stage==='Final'&&['3rd','5th','7th'].includes(m.stage)));
    const ls=Array(courts).fill(0);
    const stageSamples=samples.filter(m=>m.stage===stage).map(m=>(finish(m)-start(m))/60000);
    const fmt=state.knockoutMatchFormat||state.matchFormat||'', fixed=/^timed_(10|15)$/.exec(fmt);

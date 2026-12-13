@@ -1,6 +1,7 @@
 import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {eventContacts} from './eventContacts.ts';
 import {knockoutOperation} from './knockoutOperation.ts';
+import {isOnlyUnstartedKnockoutCourtMove} from '../../shared/tournivalCourtMovePermission.js';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.29';
 import {validateTournivalStateTransition} from './tournivalStateValidation.ts';
 import {validateDelegatedTournivalHostEdit} from './permissions.ts';
@@ -76,7 +77,7 @@ Deno.serve(async(req)=>{
   if(!raw||raw.length>1_000_000)return Response.json({error:'Invalid host payload'},{status:400});
   try{next=JSON.parse(raw)}catch{return Response.json({error:'Invalid host JSON'},{status:400})}
   if(!next||typeof next!=='object')return Response.json({error:'Invalid host state'},{status:400});
-  for(const field of SPORT_FIELDS){
+  if(!isOnlyUnstartedKnockoutCourtMove(state,next))for(const field of [...SPORT_FIELDS,'playoffFormat']){
    if(JSON.stringify(state[field]??null)!==JSON.stringify(next[field]??null))
     return Response.json({error:'Host link cannot alter tournament configuration or bracket'},{status:403});
   }

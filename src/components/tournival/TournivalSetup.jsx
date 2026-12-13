@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Hash, Play, Zap, Timer, Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { estimateDuration, generateQualificationFixtures } from '@/lib/tournivalEngine';
+import {tournivalCompassSetupError} from '@/lib/tournivalCompass';
 import TournivalSeedOrder from './TournivalSeedOrder';
 import TournivalFixtures from './TournivalFixtures';
 import TournivalSchedule from './TournivalSchedule';
@@ -31,6 +32,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const courtMax = /doora[\s-]*barefield/i.test(tournament.location||'') ? 4 : 8;
   const [numCourts, setNumCourts] = useState(Math.min(courtMax,existingState?.numCourts || tournament.kotc_num_courts || 4));
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
+  const [playoffFormat,setPlayoffFormat]=useState(existingState?.playoffFormat==='compass'?'compass':'standard');
   const [knockoutPairs, setKnockoutPairs] = useState(existingState?.knockoutPairs || 8);
   const [venueMinutes, setVenueMinutes] = useState(eventVenueMinutes(tournament,existingState?.venueMinutes||180));
   const bookedWindow=tournament.event_start_time&&tournament.event_end_time?[tournament.event_start_time.slice(0,5),tournament.event_end_time.slice(0,5)]:null;
@@ -118,20 +120,23 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const seedLocked = locked;
 
   const maxKnockoutPairs=8; // Selection is a planning choice; validate actual roster before fixture generation.
-  const selectedKnockoutPairs=Math.min(knockoutPairs,maxKnockoutPairs);
+  const selectedKnockoutPairs=playoffFormat==='compass'?8:Math.min(knockoutPairs,maxKnockoutPairs);
+  const compassSetupError=tournivalCompassSetupError({playoffFormat,numCourts,knockoutPairs:selectedKnockoutPairs});
   const qualificationWaves = Math.ceil(numPlayers*numRounds/4/Math.max(1,Math.min(numCourts,Math.floor(numPlayers/4))));
   const duration = estimateDuration({ numPlayers, numCourts, numRounds: qualificationWaves, matchFormat,
-    knockoutPairs:selectedKnockoutPairs, matchMinutes: matchFormat.startsWith('timed_') ? undefined : matchMinutes, changeoverMinutes, venueMinutes });
+    knockoutPairs:selectedKnockoutPairs, playoffFormat, matchMinutes: matchFormat.startsWith('timed_') ? undefined : matchMinutes, changeoverMinutes, venueMinutes });
   const activePlayers = Math.min(numPlayers, numCourts * 4);
   const benchPlayers = Math.max(0, numPlayers - activePlayers);
 
   const handleStart = async () => {
+    const compassStartError=tournivalCompassSetupError({playoffFormat,numCourts,knockoutPairs:selectedKnockoutPairs,players:numPlayers});
+    if(compassStartError){toast.error(compassStartError);return;}
     if (!isValid) { toast.error('Add at least 4 players to start.'); return; }
     if (numPlayers < selectedKnockoutPairs * 2) { toast.error(`At least ${selectedKnockoutPairs*2} players are required for the selected knockout stage.`); return; }
     if (!seedConfirmed) { toast.error('Confirm seed order before generating fixtures.'); return; }
     if(previewError||!previewRounds.length){toast.error('Resolve the draw preview before starting.');return;}
     setSaving(true);
-    try { await onStart({ numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, seedOrder: currentSeedIds, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes });
+    try { await onStart({ numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, playoffFormat, seedOrder: currentSeedIds, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes });
     } catch(e){toast.error(e.message||"Unable to generate fixtures");} finally {setSaving(false);}
   };
 
@@ -159,15 +164,15 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     handleSeedReorder(players.map(p => p.id));
   };
 
-  const setupSignature=JSON.stringify([Number(numCourts),Number(numRounds),matchFormat,!duprDisabled&&duprEnabled,selectedKnockoutPairs,venueMinutes,duration.matchMinutes,changeoverMinutes]);
-  const [savedSetupSignature,setSavedSetupSignature]=useState(()=>existingState?.numCourts?JSON.stringify([Number(existingState.numCourts),Number(existingState.qualificationGames||existingState.numRounds||4),existingState.matchFormat,!duprDisabled&&existingState.duprEnabled===true,existingState.knockoutPairs,existingState.venueMinutes,existingState.matchMinutes,existingState.changeoverMinutes]):null);
+  const setupSignature=JSON.stringify([Number(numCourts),Number(numRounds),matchFormat,!duprDisabled&&duprEnabled,selectedKnockoutPairs,playoffFormat,venueMinutes,duration.matchMinutes,changeoverMinutes]);
+  const [savedSetupSignature,setSavedSetupSignature]=useState(()=>existingState?.numCourts?JSON.stringify([Number(existingState.numCourts),Number(existingState.qualificationGames||existingState.numRounds||4),existingState.matchFormat,!duprDisabled&&existingState.duprEnabled===true,existingState.knockoutPairs,existingState.playoffFormat||'standard',existingState.venueMinutes,existingState.matchMinutes,existingState.changeoverMinutes]):null);
   const setupSaved=savedSetupSignature===setupSignature;
   const [setupSaveError,setSetupSaveError]=useState('');
   const handleSaveSetup = async () => {
-    if(saving||locked||!isAdmin||!onSaveState)return;
+    if(saving||locked||!isAdmin||!onSaveState||compassSetupError)return;
     setSaving(true);setSetupSaveError('');
     try {
-      await onSaveState({...existingState,numCourts:Number(numCourts),numRounds:Number(numRounds),qualificationGames:Number(numRounds),matchFormat,duprEnabled:!duprDisabled&&duprEnabled,knockoutPairs:selectedKnockoutPairs,venueMinutes,matchMinutes:duration.matchMinutes,changeoverMinutes,playerIds:existingState?.playerIds||players.map(p=>p.id),rounds:existingState?.rounds||[],results:existingState?.results||{},currentRound:existingState?.currentRound||0});
+      await onSaveState({...existingState,numCourts:Number(numCourts),numRounds:Number(numRounds),qualificationGames:Number(numRounds),matchFormat,duprEnabled:!duprDisabled&&duprEnabled,knockoutPairs:selectedKnockoutPairs,playoffFormat,venueMinutes,matchMinutes:duration.matchMinutes,changeoverMinutes,playerIds:existingState?.playerIds||players.map(p=>p.id),rounds:existingState?.rounds||[],results:existingState?.results||{},currentRound:existingState?.currentRound||0});
       setSavedSetupSignature(setupSignature);
       toast.success('Tournament setup saved');
     }catch(e){setSetupSaveError(e.message||'Unable to save setup');toast.error(e.message||'Unable to save setup')}finally{setSaving(false)}
@@ -177,7 +182,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
     setConfirmingSeeds(true);setConfirmError('');
     try {
     if (onSaveState) {
-      await onSaveState({ ...(existingState || {}), seedOrder: currentSeedIds, seedOrderConfirmed: true, seedOrderLocked: false, playerIds: currentSeedIds, rounds: existingState?.rounds || [], numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes, results: existingState?.results || {}, currentRound: existingState?.currentRound || 0 });
+      await onSaveState({ ...(existingState || {}), seedOrder: currentSeedIds, seedOrderConfirmed: true, seedOrderLocked: false, playerIds: currentSeedIds, rounds: existingState?.rounds || [], numCourts: Number(numCourts), numRounds: Number(numRounds), qualificationGames: Number(numRounds), matchFormat, duprEnabled, knockoutPairs:selectedKnockoutPairs, playoffFormat, venueMinutes, matchMinutes: duration.matchMinutes, changeoverMinutes, results: existingState?.results || {}, currentRound: existingState?.currentRound || 0 });
     }
     if(!rehearsal){try{localStorage.removeItem(draftKey)}catch{}}else saveDraft(currentSeedIds);
     setSeedConfirmed(true);
@@ -310,13 +315,25 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label className="text-xs text-muted-foreground">Pairs qualifying for knockout stage</Label>
-            <Select value={String(selectedKnockoutPairs)} onValueChange={v=>setKnockoutPairs(Number(v))}>
+            <Select disabled={playoffFormat==='compass'} value={String(selectedKnockoutPairs)} onValueChange={v=>setKnockoutPairs(Number(v))}>
               <SelectTrigger className="mt-1 bg-secondary border-border"><SelectValue/></SelectTrigger>
               <SelectContent>{[2,4,8].map(n=>
                 <SelectItem key={n} value={String(n)}>{n===2?'2 pairs — Final only':n===4?'4 pairs — 2 semi-finals + final':'8 pairs — Quarter-finals, semi-finals + final'}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+          <div>
+            <Label htmlFor="tournival-playoff-format" className="text-xs text-muted-foreground">Playoff format</Label>
+            <Select value={playoffFormat} disabled={locked||!isAdmin} onValueChange={setPlayoffFormat}>
+              <SelectTrigger id="tournival-playoff-format" className="mt-1 bg-secondary border-border"><SelectValue/></SelectTrigger>
+              <SelectContent><SelectItem value="standard">Standard knockout</SelectItem><SelectItem value="compass">Compass · everyone keeps playing</SelectItem></SelectContent>
+            </Select>
+          </div>
         </div>
+        {playoffFormat==='compass'&&<div className="rounded-lg border p-3 text-xs space-y-1" aria-label="Compass format">
+          <p>Four courts, eight fixed pairs: quarter-final winners go to Cup semis and losers go to Plate semis. Everyone plays for a place.</p>
+          <p>For a 90-minute club booking, plan on 16 players and two qualifying rounds if you want ten-minute games and the full Compass.</p>
+          {compassSetupError&&<p role="alert" className="text-destructive">{compassSetupError}</p>}
+        </div>}
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label className="text-xs text-muted-foreground">Venue booked (minutes)</Label>
@@ -367,7 +384,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <span>DUPR reporting: {!duprDisabled&&duprEnabled ? "On" : "Off"}. {rehearsal ? "Disabled during rehearsal." : "Optional reporting review after the event; unrated or unlinked players can participate."}</span>
       </label>}
 
-      {isAdmin&&!locked&&<div className="space-y-1"><Button disabled={saving||!duration.valid||setupSaved} className={setupSaved?'bg-green-100 text-green-900 border border-green-300 disabled:opacity-100':''} onClick={handleSaveSetup}>{saving?'Saving…':setupSaved?'✓ Setup Saved':'Save Setup'}</Button><p role="status" className={setupSaved?'text-xs text-green-700':'text-xs text-muted-foreground'}>{setupSaved?(rehearsal?'Rehearsal settings saved on this device.':'All tournament settings saved.'):'Tournament settings have unsaved changes.'}</p>{setupSaveError&&<p role="alert" className="text-sm text-destructive">{setupSaveError}</p>}</div>}
+      {isAdmin&&!locked&&<div className="space-y-1"><Button disabled={saving||!duration.valid||setupSaved||!!compassSetupError} className={setupSaved?'bg-green-100 text-green-900 border border-green-300 disabled:opacity-100':''} onClick={handleSaveSetup}>{saving?'Saving…':setupSaved?'✓ Setup Saved':'Save Setup'}</Button><p role="status" className={setupSaved?'text-xs text-green-700':'text-xs text-muted-foreground'}>{setupSaved?(rehearsal?'Rehearsal settings saved on this device.':'All tournament settings saved.'):'Tournament settings have unsaved changes.'}</p>{setupSaveError&&<p role="alert" className="text-sm text-destructive">{setupSaveError}</p>}</div>}
       {/* Seed ordering */}
       {isAdmin&&draftStatus&&<p role="status" className="text-xs text-muted-foreground">{draftStatus}</p>}
       <TournivalSeedOrder
@@ -411,7 +428,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
             <span className="text-foreground font-medium">{duration.groupMinutes}min</span>
           </div>
           <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Knockout including final{selectedKnockoutPairs>=4 ? " and bronze playoff" : ""} ({duration.knockoutMatches || 0} matches)</span>
+            <span className="text-muted-foreground">{playoffFormat==='compass'?'Compass playoffs':selectedKnockoutPairs>=4?'Knockout including final and bronze playoff':'Knockout including final'} ({duration.knockoutMatches || 0} matches)</span>
             <span className="text-foreground font-medium">{duration.knockoutMinutes}min</span>
           </div>
           <div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Setup and changeover allowance</span><span>{(duration.setupMinutes || 0) + (duration.changeoverMinutes || 0)}min</span></div>
@@ -434,7 +451,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       <Button
         className="w-full bg-primary text-primary-foreground hover:bg-primary/90 gap-2 h-12"
         onClick={handleStart}
-        disabled={!isValid || saving || !seedConfirmed || !duration.valid || !!previewError || !previewRounds.length}
+        disabled={!isValid || saving || !seedConfirmed || !duration.valid || !!previewError || !!compassSetupError || !previewRounds.length}
       >
         {saving
           ? <><div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> Generating Fixtures…</>

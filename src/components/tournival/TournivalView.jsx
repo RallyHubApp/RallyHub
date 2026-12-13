@@ -16,7 +16,7 @@ import ParticipantContacts from './ParticipantContacts';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import TournivalSpotPrize from './TournivalSpotPrize';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
-import {activeQualificationLeaderboard,reviewQualification,effectiveSeedOrder,resolveQualificationTies,usesTwentyPlayerKnockoutPreview} from '@/lib/tournivalQualificationReview';
+import {activeQualificationLeaderboard,reviewQualification,effectiveSeedOrder,resolveQualificationTies} from '@/lib/tournivalQualificationReview';
 import { replaceRehearsalPlayer } from '@/lib/tournivalRosterRehearsal';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import React, { useState, useMemo, useRef } from 'react';
@@ -36,7 +36,10 @@ import TournivalSetup from './TournivalSetup';
 import TournivalFixtures, { FairnessAlert } from './TournivalFixtures';
 import TournivalScoring from './TournivalScoring';
 import TournivalLeaderboard from './TournivalLeaderboard';
+import {advanceTournivalCompass,compassKnockoutComplete,isTournivalKnockoutStageMatch,tournivalCompassSetupError} from '@/lib/tournivalCompass';
 import TournivalKnockout from './TournivalKnockout';
+import {rearrangeUnstartedKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
+import TournivalMatchHistory from './TournivalMatchHistory';
 import TournivalRehearsal from './TournivalRehearsal';
 import TournivalPrintPack from './TournivalPrintPack';
 import TournivalHall from './TournivalHall';
@@ -65,6 +68,7 @@ const TABS = [
   { id: 'announcements', label: 'Announcements', icon: Zap },
   { id: 'timing', label: 'Schedule', icon: Zap },
   { id: 'statistics', label: 'Statistics', icon: BarChart2 },
+  { id: 'match-history', label: 'Match History', icon: ClipboardList },
 ];
 
 // ── Player Entry Panel ────────────────────────────────────────────────────────
@@ -380,7 +384,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     const ids=players.map(p=>p.id), eligible=new Set(ids);
     const seedOrder=[...new Set((source.seedOrder||[]).filter(id=>eligible.has(id)))];
     const exact=seedOrder.length===ids.length;
-    return {seedOrder:[...seedOrder,...ids.filter(id=>!seedOrder.includes(id))],seedOrderConfirmed:exact&&source.seedOrderConfirmed===true,seedOrderLocked:false,playerIds:ids,numCourts:source.numCourts,numRounds:source.qualificationGames||source.numRounds,qualificationGames:source.qualificationGames||source.numRounds,matchFormat:source.matchFormat,knockoutPairs:source.knockoutPairs,venueMinutes:source.venueMinutes,matchMinutes:source.matchMinutes,changeoverMinutes:source.changeoverMinutes,duprEnabled:false,rounds:[],results:{},currentRound:0,rehearsal:true};
+    return {seedOrder:[...seedOrder,...ids.filter(id=>!seedOrder.includes(id))],seedOrderConfirmed:exact&&source.seedOrderConfirmed===true,seedOrderLocked:false,playerIds:ids,numCourts:source.numCourts,numRounds:source.qualificationGames||source.numRounds,qualificationGames:source.qualificationGames||source.numRounds,matchFormat:source.matchFormat,knockoutPairs:source.knockoutPairs,playoffFormat:source.playoffFormat,venueMinutes:source.venueMinutes,matchMinutes:source.matchMinutes,changeoverMinutes:source.changeoverMinutes,duprEnabled:false,rounds:[],results:{},currentRound:0,rehearsal:true};
   },[rehearsal,liveState,players,tournament.rehearsalEventId]);
   const state = rehearsal ? (localState??rehearsalInitial) : liveState;
   const duprDisabled = rehearsal;
@@ -418,8 +422,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(rehearsal&&nextStage)newState={...newState,playerPublicationStage:nextStage};
     if(rehearsal){
       if(!newState.rounds?.length){
-        const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
-        localStorage.setItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId,JSON.stringify({numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}));
+        const {numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,playoffFormat,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}=newState;
+        localStorage.setItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId,JSON.stringify({numCourts,numRounds,qualificationGames,matchFormat,knockoutPairs,playoffFormat,venueMinutes,matchMinutes,changeoverMinutes,seedOrder,seedOrderConfirmed}));
       }
       const next={...newState,...(correctionReason?{scoreCorrections:[...(state?.scoreCorrections||[]),{reason:correctionReason,at:new Date().toISOString()}]}:{}),rehearsal:true,duprEnabled:false,revision:(state?.revision||0)+1};await onRehearsalProgress?.(next,{correctionReason});setLocalState(next);return;}
     const hasGeneratedFixtures = !!newState.rounds?.length;
@@ -492,9 +496,11 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
-  const handleStart = async ({ numCourts, numRounds, matchFormat, duprEnabled, knockoutPairs, seedOrder, venueMinutes, matchMinutes, changeoverMinutes }) => {
+  const handleStart = async ({ numCourts, numRounds, matchFormat, duprEnabled, knockoutPairs, playoffFormat, seedOrder, venueMinutes, matchMinutes, changeoverMinutes }) => {
     if (/doora[\s-]*barefield/i.test(tournament.location||'') && numCourts>4) throw Error('St Joseph’s Doora-Barefield has four courts maximum');
     const playerIds = seedOrder?.length ? seedOrder : players.map(p => p.id);
+    const compassError=tournivalCompassSetupError({playoffFormat,numCourts,knockoutPairs,players:playerIds.length});
+    if(compassError)throw Error(compassError);
     const rounds = generateQualificationFixtures(playerIds, numCourts, numRounds);
     const newState = {
       playerIds,
@@ -507,6 +513,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       matchFormat,
       duprEnabled:duprEnabled===true,
       knockoutPairs,
+      ...(playoffFormat==='compass'?{playoffFormat}:{}),
       venueMinutes, matchMinutes, changeoverMinutes,
       rounds,
       drawPreparedAt:new Date().toISOString(),
@@ -561,8 +568,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const [knockoutDraft,setKnockoutDraft]=useState(null);
   const qualificationStamp=()=>JSON.stringify([state.playerIds,state.seedOrder,state.rounds,state.results,
-    state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
-  const canPreviewKnockout=usesTwentyPlayerKnockoutPreview(state);
+    state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.playoffFormat,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
+  const activeQualificationCount=(state?.playerIds||[]).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
+  const canPreviewKnockout=activeQualificationCount>=16&&Number(state?.knockoutPairs||8)===8;
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);
@@ -571,27 +579,43 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     const qualified=resolved.ranked.slice(0,review.limit);
     const seeds=effectiveSeedOrder(state);
     if(canPreviewKnockout&&qualified.length===16){
-      setKnockoutDraft({ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:qualificationStamp()});
+      const stamp=qualificationStamp();
+      setKnockoutDraft(previous=>previous?.qualificationStamp===stamp&&JSON.stringify(previous.overrides)===JSON.stringify(resolved.overrides)
+        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:'original-seeds-only',numCourts:state.numCourts});
       return;
     }
     await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
   };
 
-  const commitKnockout = async (pairs,overrides) => {
-    const knockoutState=buildKnockoutState(pairs,overrides);
+  const commitKnockout = async (pairs,overrides,placement) => {
+    const knockoutState=buildKnockoutState(pairs,overrides,placement,state.playoffFormat);
     await saveState({ ...state, knockoutState });
     setKnockoutDraft(null);
-    toast.success('Cup matches created!');
+    toast.success(state.playoffFormat==='compass'?'Compass quarter-finals ready!':'Cup matches created!');
     setActiveTab('knockout');
   };
 
+  const handleArrangeKnockoutCourts = async (from,to) => {
+    if(!isAdmin||state?.status==='Completed'||state?.status==='Cancelled')throw Error('Court changes are not available.');
+    const current=state.knockoutState;
+    const bracket=rearrangeUnstartedKnockoutCourts(current.bracket,current.currentStage,Number(state.numCourts),from,to);
+    if(bracket===current.bracket)throw Error('Only unstarted matches on free courts can be moved.');
+    await saveState({...state,knockoutState:{...current,bracket}});
+  };
   const handleKnockoutStart = async (matchId,court) => {
+    const {bracket:current,currentStage}=state.knockoutState;
+    const match=current.find(m=>m.id===matchId);
+    if(!match||match.result||match.actualMatchStartedAt!=null||
+      !isTournivalKnockoutStageMatch(match,currentStage))throw Error('Match not available');
+    if(!Number.isInteger(court)||court<1||court>state.numCourts||
+      current.some(m=>m.id!==matchId&&m.court===court&&m.actualMatchStartedAt!=null&&!m.result))throw Error('Court unavailable');
     const bracket=state.knockoutState.bracket.map(m=>m.id===matchId&&!m.result&&m.actualMatchStartedAt==null?{...m,court,actualMatchStartedAt:Date.now()}:m);
     await saveState({...state,knockoutState:{...state.knockoutState,bracket}});
   };
   const handleKnockoutResult = async (matchId, result) => {
     const prior=state.knockoutState.bracket.find(m=>m.id===matchId);
     if(!prior)throw Error('Match not found');
+    if(!prior.result&&state.knockoutState.playoffFormat==='compass'&&(!isTournivalKnockoutStageMatch(prior,state.knockoutState.currentStage)||prior.actualMatchStartedAt==null))throw Error('Start the match in the current wave first.');
     if(!prior.result&&prior.refereeScore&&!prior.refereeScore.submittedAt)throw Error('Referee scoring is active');
     if(prior.result&&prior.result.winner!==result.winner&&['QF','SF'].includes(prior.stage)&&state.knockoutState.bracket.some(m=>prior.stage==='QF'?m.stage!=='QF':['Final','3rd'].includes(m.stage)))throw Error('Winner change would affect an already generated later stage. Host review required.');
 
@@ -603,7 +627,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     const stageComplete = currentStageMatches.every(m => m.result);
     let newKnockoutState = { ...state.knockoutState, bracket };
 
-    if (stageComplete && !prior.result) {
+    if(newKnockoutState.playoffFormat==='compass'){
+      newKnockoutState=advanceTournivalCompass(newKnockoutState);
+    }else if (stageComplete && !prior.result) {
       const nextStage = { QF: 'SF', SF: 'Final' }[state.knockoutState.currentStage];
       if (nextStage) {
         // Generate next stage matches from winners
@@ -649,7 +675,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
     const finalResult = newKnockoutState.bracket.find(m => m.stage === 'Final')?.result;
     const thirdPlace = newKnockoutState.bracket.find(m => m.stage === '3rd');
-    const knockoutComplete = !!finalResult && (!thirdPlace || !!thirdPlace.result);
+    const knockoutComplete = newKnockoutState.playoffFormat==='compass' ? compassKnockoutComplete(newKnockoutState) : !!finalResult && (!thirdPlace || !!thirdPlace.result);
     const oldMatch=state.knockoutState.bracket.find(m=>m.id===matchId);
     const knockoutChanged=oldMatch?.result&&JSON.stringify(oldMatch.result)!==JSON.stringify(result);
     const correctionReason=knockoutChanged?window.prompt('Reason for correcting confirmed knockout score (required):'):'';
@@ -756,7 +782,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const toolGroups=[
     {key:'people',label:'People & Access',when:isAdmin,content:<>{auxiliaryTabs(['registrations'])}<Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>{!rehearsal&&<Button size="sm" variant="outline" onClick={()=>navigate('players')}>Players ({players.length})</Button>}</>},
     {key:'comms',label:'Communications',when:isAdmin,content:auxiliaryTabs(['communications','announcements'])},
-    {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},
+    {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics','match-history'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},
     {key:'setup',label:'Event Setup',when:true,content:auxiliaryTabs(['setup','timing'])},
     {key:'testing',label:'Testing & Admin',when:isAdmin,content:<>{auxiliaryTabs(['rehearsal','dupr'])}{!rehearsal&&<Button size="sm" variant="outline" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}</>},
     {key:'fairness',label:'Fairness Check',when:hasFixtures,content:hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>},
@@ -916,6 +942,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         />
       )}
 
+      {activeTab==='match-history'&&state&&<TournivalMatchHistory state={state} event={tournament} playerMap={playerMap}/>}
+
       {activeTab === 'standings' && state && (
         <>
         <TournivalLeaderboard
@@ -926,25 +954,28 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           groupStageComplete={groupStageComplete && !state.knockoutState}
           qualificationReview={groupStageComplete&&!state.knockoutState?reviewQualification(state,playerMap):null}
         />
-        {isAdmin&&knockoutDraft&&!state.knockoutState&&<TournivalKnockoutDraft review={knockoutDraft} seeds={knockoutDraft.seeds} rounds={state.rounds} results={state.results||{}}
-          onCancel={()=>setKnockoutDraft(null)} onConfirm={async pairs=>{
+        {isAdmin&&knockoutDraft&&!state.knockoutState&&<TournivalKnockoutDraft review={knockoutDraft} seeds={knockoutDraft.seeds}
+          onDraftChange={editorDraft=>setKnockoutDraft(previous=>previous?{...previous,editorDraft}:previous)}
+          onCancel={()=>setKnockoutDraft(null)} onConfirm={async (pairs,placement)=>{
             if(qualificationStamp()!==knockoutDraft.qualificationStamp||!groupStageComplete||state.knockoutState)throw Error('Standings changed. Return to standings and reopen the draw.');
             const errors=knockoutDraftErrors(pairs,knockoutDraft.ranked.slice(0,16),knockoutDraft.seeds);
             if(errors.length)throw Error(errors.join(' '));
-            await commitKnockout(pairs,knockoutDraft.overrides);
+            await commitKnockout(pairs,knockoutDraft.overrides,placement);
           }}/>}
         </>
       )}
 
-      {activeTab==='knockout'&&isAdmin&&state?.status!=='Completed'&&state?.knockoutState?.bracket.some(m=>m.stage==='Final'&&m.result)&&state.knockoutState.bracket.some(m=>m.stage==='3rd'&&m.result)&&<Button onClick={()=>saveState({...state,status:'Completed'}).catch(e=>toast.error(e.message))}>Finalise tournament</Button>}
+      {activeTab==='knockout'&&isAdmin&&state?.status!=='Completed'&&state?.knockoutState?.bracket.some(m=>m.stage==='Final'&&m.result)&&state.knockoutState.bracket.some(m=>m.stage==='3rd'&&m.result)&&(state.knockoutState.playoffFormat!=='compass'||compassKnockoutComplete(state.knockoutState))&&<Button onClick={()=>saveState({...state,status:'Completed'}).catch(e=>toast.error(e.message))}>Finalise tournament</Button>}
 
       {activeTab === 'knockout' && state?.knockoutState && (
         <TournivalKnockout
           tournament={tournament}
           knockoutState={state.knockoutState}
+          recoveryState={state}
           isAdmin={isAdmin}
           onSaveResult={handleKnockoutResult}
           onStartMatch={handleKnockoutStart}
+          onArrangeCourts={handleArrangeKnockoutCourts}
           refereeLink={m=>rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/host?referee='+encodeURIComponent(m.id):'/tournival/host/event_'+tournament.id+'?referee='+encodeURIComponent(m.id)}
           matchFormat={state.knockoutMatchFormat||state.matchFormat}
         />

@@ -42,7 +42,8 @@ test('only the two timed modes accept tied scores with an explicit serving winne
  assert.deepEqual(buildTournivalResult(11,13,'first_11_by2'),{scoreA:11,scoreB:13,winner:'B'});
 });
 for(const format of ['timed_10','timed_15'])test(format+' qualification persists an exact tie, points stay unchanged, standings and projections agree',()=>{
- let state=running(format);const match=state.matches.find(m=>m.status==='playing');
+ // This gate checks scoring without a turnover wait; recovery has its own focused gate.
+ let state={...running(format),restMinutes:0};const match=state.matches.find(m=>m.status==='playing');
  state=applyMatchCommand(state,{kind:'start',matchId:match.id,matchRevision:match.revision,operationId:'start'});
  const command={kind:'score',matchId:match.id,matchRevision:state.matches.find(m=>m.id===match.id).revision,operationId:'score',scoreA:7,scoreB:7};
  assert.throws(()=>applyMatchCommand(state,command),/serving at the horn/i);
