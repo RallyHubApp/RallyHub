@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 for(const width of [390,1280])test('draw editors, confirmation and retry at '+width,async({page})=>{
  await page.setViewportSize({width,height:900});
- await page.route(/https?:\/\/(?!127\.0\.0\.1:5185)/,route=>route.abort());
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.goto('/e2e/tournivalDrawHarness.html');
  await expect(page.getByText('Qualification draw editor',{exact:true})).toBeVisible();
  const qual=page.locator('section').filter({has:page.getByText('Qualification draw editor',{exact:true})});
@@ -69,7 +69,9 @@ test('qualification uses KOTC locks, whole court moves and undo',async({page})=>
  const slots=n=>card(n).locator('button[data-testid^="tournival-slot-"]');
  const before1=await slots(1).allTextContents(),before2=await slots(2).allTextContents();
  await card(1).getByRole('button',{name:'Lock pair',exact:true}).first().click();
- await slots(1).first().click();await slots(2).first().click();
+ await slots(1).first().click();
+ await expect(card(1).locator('button[aria-pressed="true"]')).toHaveCount(2);
+ await slots(2).first().click();
  expect(await slots(2).allTextContents()).toEqual([...before1.slice(0,2),...before2.slice(2)]);
  await expect(card(2).getByRole('button',{name:/Unlock/})).toBeVisible();
  const moved=await slots(2).allTextContents();
