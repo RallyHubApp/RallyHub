@@ -322,7 +322,7 @@ export function createKnockoutBracket(pairs, advancing = false) {
 export function estimateDuration({
   numPlayers, numCourts, numRounds, matchFormat,
   matchMinutes, changeoverMinutes = 3, venueMinutes = 120,
-  knockoutPairs, setupMinutes = 10, breakMinutes = 0,
+  knockoutPairs, playoffFormat, setupMinutes = 10, breakMinutes = 0,
 }) {
   const players = Number(numPlayers), courts = Number(numCourts), rounds = Number(numRounds);
   if (!Number.isInteger(players) || players < 4 || !Number.isInteger(courts) || courts < 1 ||
@@ -353,7 +353,7 @@ export function estimateDuration({
   const stages = [];
   while (remaining > 1) {
     const advancingPairs = remaining / 2;
-    const matches = advancingPairs + (remaining === 2 && pairs >= 4 ? 1 : 0);
+    const matches = playoffFormat==='compass'&&pairs===8?4:advancingPairs + (remaining === 2 && pairs >= 4 ? 1 : 0);
     const waves = Math.ceil(matches / courts);
     const minutes = waves * playMinutes + Math.max(0, waves - 1) * change;
     stages.push({ pairs: remaining, matches, waves, minutes, final: remaining === 2 });

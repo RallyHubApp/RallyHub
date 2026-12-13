@@ -11,7 +11,9 @@ import TournivalHall from './TournivalHall';
 import {buildTournivalResult} from '@/lib/tournivalEngine';
 import {needsTournivalTieDecision,TournivalTieAtHorn,TournivalTieDecision} from './TournivalTieAtHorn';
 
-const STAGE_ORDER = ['QF', 'SF', 'Final', '3rd'];
+import {advanceTournivalCompass,compassKnockoutComplete} from '@/lib/tournivalCompass';
+
+const STAGE_ORDER = ['QF', 'SF', 'Final', '3rd','5th','7th'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 const medals = ['🥇', '🥈', '🥉'];
 
@@ -253,7 +255,9 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
     const stageComplete = currentStageMatches.every(m => m.result);
     let newKnockoutState = { ...state.knockoutState, bracket };
 
-    if (stageComplete) {
+    if(newKnockoutState.playoffFormat==='compass'){
+      newKnockoutState=advanceTournivalCompass(newKnockoutState);
+    }else if (stageComplete) {
       const { createKnockoutBracket } = await import('@/lib/tournivalEngine');
       const nextStageMap = { QF: 'SF', SF: 'Final' };
       const nextStage = nextStageMap[state.knockoutState.currentStage];
@@ -308,7 +312,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
   });
 
   // Find champion and podium positions
-  const finalMatch = state.knockoutState?.bracket?.find(m => m.stage === 'Final' && m.result);
+  const finalMatch = state.knockoutState?.playoffFormat==='compass'&&!compassKnockoutComplete(state.knockoutState)?null:state.knockoutState?.bracket?.find(m => m.stage === 'Final' && m.result);
   const champion = finalMatch ? (finalMatch.result.winner === 'A' ? finalMatch.pair1 : finalMatch.pair2) : null;
   const runnerUp = finalMatch ? (finalMatch.result.winner === 'A' ? finalMatch.pair2 : finalMatch.pair1) : null;
   const thirdPlaceMatch = state.knockoutState?.bracket?.find(m => m.stage === '3rd' && m.result);
@@ -491,7 +495,7 @@ export default function PublicTournivalView({ tournament, players, liveIndicator
               if (!matches) return null;
               return (
                 <motion.div key={stage} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-                  <p className="text-sm font-bold text-foreground mb-3">{STAGE_LABELS[stage]}</p>
+                  <p className="text-sm font-bold text-foreground mb-3">{STAGE_LABELS[stage]||matches[0]?.label}</p>
                   <div className="grid sm:grid-cols-2 gap-3">
                     {matches.map(match => (
                       <KnockoutMatchCard

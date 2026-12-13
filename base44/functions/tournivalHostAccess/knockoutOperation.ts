@@ -1,8 +1,9 @@
 import {isServingSide,isTournivalTimedMode,resolveTournivalResult} from './tournivalServingAtHorn.js';
+import {advanceTournivalCompass,isTournivalKnockoutStageMatch} from '../../shared/tournivalCompass.js';
 export function knockoutOperation(state:any,body:any,actor:string){
  const k=state.knockoutState;if(!k||state.status==='Completed')throw Error('No active knockout');
  const bracket=structuredClone(k.bracket),m=bracket.find((x:any)=>x.id===body.matchId);
- if(!m||m.result||!(m.stage===k.currentStage||(k.currentStage==='Final'&&m.stage==='3rd')))throw Error('Match not available');
+ if(!m||m.result||!isTournivalKnockoutStageMatch(m,k.currentStage))throw Error('Match not available');
  const now=Date.now();
  let format=m.matchFormat||state.knockoutMatchFormat||state.matchFormat||'first_11_by1';
  const winning=(a:number,b:number)=>{const f=/^first_(11|15|21)_by([12])$/.exec(format);if(!f)return false;const hi=Math.max(a,b),lo=Math.min(a,b),target=Number(f[1]),margin=Number(f[2]);return margin===1?hi===target&&lo<target:hi>=target&&hi-lo>=2&&(hi===target||hi-lo===2);};
@@ -43,6 +44,7 @@ export function knockoutOperation(state:any,body:any,actor:string){
  if(!result)throw Error('Invalid score for match format');
  m.result=result;m.finishedAt=now;
  }else throw Error('Unknown knockout operation');
+ if(k.playoffFormat==='compass')return {...state,knockoutState:advanceTournivalCompass(k,bracket),lastKnockoutActor:actor};
  let stage=k.currentStage;
  const current=bracket.filter((x:any)=>x.stage===stage);
  if(current.length&&current.every((x:any)=>x.result)&&['QF','SF'].includes(stage)){

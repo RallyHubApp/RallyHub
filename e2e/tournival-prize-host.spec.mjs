@@ -66,12 +66,21 @@ test('start at 20 saved qualifiers, draw a prize, play the eight knockout matche
  await commands.getByRole('button',{name:'Draw Prize 1',exact:true}).click();
  await page.getByRole('button',{name:'Reveal winner now'}).click();
  const firstPrize=await page.getByText('Names out of the hat · Prize 1',{exact:true}).locator('..').innerText();
- await page.getByRole('button',{name:'Pause Draw & Return'}).click();
+ await page.getByRole('button',{name:'Back to Tournament (leave draw on screen)',exact:true}).click();
  await expect(page.getByTestId('qual-count')).toHaveText('20');
  await expect(page.getByTestId('stage-evidence')).toHaveText('live');
  await page.getByRole('button',{name:'Preview knockout draw',exact:true}).click();
- await page.getByRole('button',{name:'Generate recommended preview',exact:true}).click();
- await expect(page.getByRole('heading',{name:/Quarter-final [1-4]/})).toHaveCount(4);
+ await expect(page.getByTestId('tournival-whole-court-4')).toBeVisible();
+ const court1=page.getByTestId('tournival-whole-court-1');
+ const players=court1.locator('button[data-testid^="tournival-slot-"]');
+ await players.nth(0).click();await players.nth(2).click();
+ const updated=await players.allTextContents();
+ await nav.getByRole('button',{name:'Prize Draw',exact:true}).click();
+ await expect(commands.getByRole('button',{name:'Pause Prize Draw',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Pause Draw & Return'}).click();
+ await expect(court1).toBeVisible();
+ expect(await players.allTextContents()).toEqual(updated);
+ await page.getByRole('button',{name:'Undo last change'}).click();
  await page.getByRole('button',{name:'Confirm and lock knockout draw',exact:true}).click();
  await expect(page.getByTestId('stage-evidence')).toHaveText('knockout');
  for(let i=0;i<8;i++){
