@@ -14,7 +14,13 @@ export default function TournivalDrawEditor({state,playerMap,onSave}){
  const change=next=>{setSelected(null);setError('');if(next===draft)return;setHistory(h=>[...h,draft]);setDraft(next);};
  const edit=(round,next)=>{if(!busy&&next!==round)change(draft.map(r=>r===round?next:r));};
  const choose=(round,type,id,eligible)=>{if(busy)return;
-  if(selected?.round!==round.roundNumber||selected.type==='bench'&&type==='bench'){setSelected(selected?.round===round.roundNumber&&selected.id===id?null:{round:round.roundNumber,type,id});return;}
+  if(selected?.round!==round.roundNumber||selected.type==='bench'&&type==='bench'){
+   const slots=type==='court'?qualificationCourtSlots(round):[],slot=slots.find(s=>s.id===id);
+   const teammates=slot?slots.filter(s=>s.index===slot.index&&s.field===slot.field):[];
+   const pairLocked=(round.hostLockedPairs||[]).includes(courtPairKey(teammates.map(s=>s.participant_id)));
+   setSelected(selected?.round===round.roundNumber&&selected.id===id?null:{round:round.roundNumber,type,id,ids:pairLocked?teammates.map(s=>s.id):undefined});
+   return;
+  }
   if(selected.type===type){const next=swapQualificationSlots(round,selected.id,id);setSelected(null);edit(round,next);return;}
   const next=swapQualificationBench(round,type==='court'?id:selected.id,type==='bench'?id:selected.id,eligible);
   setSelected(null);if(next===round){setError('Unlock the pair before swapping a player with the bench.');return;}edit(round,next);
