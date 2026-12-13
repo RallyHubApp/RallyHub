@@ -98,7 +98,8 @@ export function suggestKnockout(qualifiers,seedOrder,rounds,results,weights){
   return best?best.map(({player1,player2},i)=>({player1,player2,seed:i+1})):safeKnockoutFallback(qualifiers,seedOrder);
 }
 
-export function buildKnockoutState(pairs,overrides=[],placement){
+export function buildKnockoutState(pairs,overrides=[],placement,playoffFormat='standard'){
+  if(playoffFormat==='compass'&&pairs.length!==8)throw Error('Compass requires eight playoff pairs.');
   const base=createKnockoutBracket(pairs);
   const bySeed=new Map(pairs.map(p=>[p.seed,p]));
   let ordered=base;
@@ -111,5 +112,5 @@ export function buildKnockoutState(pairs,overrides=[],placement){
   const bracket=ordered.map((m,i)=>({id:m.match+'_'+i,
     stage:m.match.startsWith('QF')?'QF':m.match.startsWith('SF')?'SF':m.match,
     label:'Match '+(i+1),pair1:m.pair1,pair2:m.pair2,result:null}));
-  return {pairs,bracket,...(overrides.length?{tieOverrides:overrides}:{}),currentStage:bracket[0]?.stage||'Final'};
+  return {pairs,bracket,...(playoffFormat==='compass'?{playoffFormat}:{}),...(overrides.length?{tieOverrides:overrides}:{}),currentStage:bracket[0]?.stage||'Final'};
 }
