@@ -1,9 +1,11 @@
+import {isTournivalKnockoutStageMatch} from './tournivalCompass.js';
+
 /** Allocate start buttons, not results. Bracket positions aren't physical courts. */
 export function planKnockoutCourts(bracket,stage,numberOfCourts){
   const count=Number(numberOfCourts);
   const valid=court=>Number.isInteger(court)&&court>0&&court<=count;
   const occupied=new Set(bracket.filter(m=>m.actualMatchStartedAt!=null&&!m.result).map(m=>Number(m.court)));
-  const current=bracket.filter(m=>m.stage===stage||(stage==='Final'&&m.stage==='3rd'));
+  const current=bracket.filter(m=>isTournivalKnockoutStageMatch(m,stage));
   const assignments=new Map();
   const waiting=[];
   for(const [index,match] of current.entries()){

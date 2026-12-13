@@ -1,4 +1,6 @@
 /** Delegated hosts may arrange physical courts, never alter sporting paths. */
+import {isTournivalKnockoutStageMatch} from './tournivalCompass.js';
+
 export function isOnlyUnstartedKnockoutCourtMove(before,after){
  const current=before.knockoutState,next=after.knockoutState;
  if(!current||!next||before.status==='Completed'||before.status==='Cancelled')return false;
@@ -10,7 +12,7 @@ export function isOnlyUnstartedKnockoutCourtMove(before,after){
  const occupied=new Set(current.bracket.filter(occupies).map(m=>m.court));
  const stage=current.currentStage;
  if(!['QF','SF','Final'].includes(stage))return false;
- const relevant=m=>m.stage===stage||(stage==='Final'&&m.stage==='3rd');
+ const relevant=m=>isTournivalKnockoutStageMatch(m,stage);
  let changed=false;
  for(let i=0;i<current.bracket.length;i++){
   const prior=current.bracket[i],updated=next.bracket[i];

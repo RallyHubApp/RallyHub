@@ -1,6 +1,7 @@
 import {LivePrizeScreen,PrizeNotice} from './PrizeDrum';
 import {publicPrizePresentation} from '@/lib/tournivalPrizeView';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
+import {compassKnockoutComplete,isTournivalKnockoutStageMatch} from '@/lib/tournivalCompass';
 import React,{useEffect,useState,useRef} from 'react';
 import {base44} from '@/api/base44Client';
 import {qualificationQueue} from '@/lib/tournivalScheduler';
@@ -22,14 +23,15 @@ export default function TournivalHall({tournament,state,playerMap={},standalone=
  const prize=publicPrizePresentation(state?.spotPrize);
  if(!state)return <p>Event has not started.</p>;
  const matches=state.matches||[],bracket=state.knockoutState?.bracket||[];
- const complete=!!bracket.find(m=>m.stage==='Final'&&m.result)&&!!bracket.find(m=>m.stage==='3rd'&&m.result);
- const stage=bracket.find(m=>!m.result)?.stage||(bracket.some(m=>m.stage==='Final')?'Final':undefined);
+ const compass=state.knockoutState?.playoffFormat==='compass';
+ const complete=(!compass||compassKnockoutComplete(state.knockoutState))&&!!bracket.find(m=>m.stage==='Final'&&m.result)&&!!bracket.find(m=>m.stage==='3rd'&&m.result);
+ const stage=compass?state.knockoutState.currentStage:bracket.find(m=>!m.result)?.stage||(bracket.some(m=>m.stage==='Final')?'Final':undefined);
  playerMap=displayNameMap(playerMap);
  const names=ids=>(ids||[]).map(id=>playerMap[id]||'Player');
  const pair=p=>[p?.player1?.name,p?.player2?.name].filter(Boolean).map(personDisplayName);
  const active=matches.filter(m=>m.status==='playing');
  const queue=qualificationQueue(matches,{unavailable:state.withdrawnPlayerIds||[],restUntil:state.restUntil||{}});
- const stageNames={QF:'Quarter-finals',SF:'Semi-finals',Final:'Final','3rd':'Bronze play-off'};
+ const stageNames={QF:'Quarter-finals',SF:'Semi-finals',Final:'Final','3rd':'Bronze play-off','5th':'5th/6th playoff','7th':'7th/8th playoff'};
  const stageColours={QF:'bg-blue-700',SF:'bg-violet-700',Final:'bg-yellow-700','3rd':'bg-amber-800'};
  const card=(title,a,b,m,colour,key=title)=> ['Final','3rd'].includes(m?.stage)?<article key={key} data-medal-match={m.stage} className="rounded-xl border bg-card overflow-hidden flex flex-col text-center"><header className={(m.stage==='Final'?'bg-yellow-700':'bg-amber-800')+' text-white p-3'}><h3 className="text-2xl font-black">{title}</h3><p>{m.result?'RESULT CONFIRMED':m.actualMatchStartedAt?'IN PLAY':'PROCEED TO COURT'}{hasTournivalTieDecision(m.result)?' · serving at horn':''}</p></header><div className="grid grid-cols-2 gap-3 flex-1 items-center p-3">{[a,b].map((ns,i)=><div key={i} className={"min-w-0 rounded-xl p-3 "+(m.result?.winner===(i?"B":"A")?"bg-green-100 text-green-900 border border-green-500":m.result?"bg-slate-100 text-slate-900":"")}>{m.result?.winner===(i?"B":"A")&&<p className="font-black text-xl">🏆 WINNERS</p>}{ns.map((n,j)=><p key={j} className="font-black break-words text-[clamp(16px,3vh,36px)]">{n}</p>)}<strong className="block font-black tabular-nums text-[clamp(48px,12vh,150px)] leading-none">{(m.result||m.liveScore||m.refereeScore)?.[i?'scoreB':'scoreA']??0}</strong></div>)}</div>{m.actualMatchStartedAt&&<div className="text-xl font-bold pb-3"><TournivalMatchClock startedAt={m.actualMatchStartedAt} finishedAt={m.finishedAt}/></div>}</article>:<article key={key} className="rounded-xl border bg-card overflow-hidden shadow-sm"><div className={colour+' text-white px-4 py-3 flex justify-between items-center gap-2'}><h3 className="text-2xl lg:text-3xl font-black">{title}</h3><span className="text-base lg:text-lg font-bold">{m?.result?'RESULT CONFIRMED':m?.actualMatchStartedAt?'IN PLAY':m?.court?'PROCEED TO COURT':m?'UP NEXT':'AVAILABLE'}{hasTournivalTieDecision(m?.result)?' · serving at horn':''}</span></div><div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 p-5 lg:py-7 text-center"><p className={"text-2xl lg:text-3xl font-black rounded-lg p-2 "+(m?.result?.winner==="A"?"bg-green-100 text-green-900 border border-green-500":m?.result?"bg-slate-100 text-slate-900":"")}>{m?.result?.winner==="A"&&<span className="block text-lg">🏆 WINNERS</span>}{(a||[]).map((n,i)=><React.Fragment key={i}>{i>0&&<br/>}{n}</React.Fragment>)}</p><span className="text-4xl font-black">{m?.result?m.result.scoreA+' – '+m.result.scoreB:(m?.liveScore||m?.refereeScore)?(m?.liveScore||m?.refereeScore).scoreA+' – '+(m?.liveScore||m?.refereeScore).scoreB:'vs'}</span><p className={"text-2xl lg:text-3xl font-black rounded-lg p-2 "+(m?.result?.winner==="B"?"bg-green-100 text-green-900 border border-green-500":m?.result?"bg-slate-100 text-slate-900":"")}>{m?.result?.winner==="B"&&<span className="block text-lg">🏆 WINNERS</span>}{(b||[]).map((n,i)=><React.Fragment key={i}>{i>0&&<br/>}{n}</React.Fragment>)}</p></div>{m?.actualMatchStartedAt&&!m?.result&&<div className="text-center text-2xl lg:text-3xl pb-3"><TournivalMatchClock startedAt={m.actualMatchStartedAt} finishedAt={m.finishedAt}/></div>}</article>;
  return <section className={standalone?"hall-screen h-[100dvh] flex flex-col gap-2 p-3 overflow-hidden":"space-y-5 p-3 sm:p-5"}><TournivalBrand tournament={tournament} title="Live hall display"/>{state.rehearsal&&<p className="text-center bg-amber-100 text-amber-950 font-bold p-2">REHEARSAL — NOT OFFICIAL RESULTS</p>}
@@ -43,12 +45,12 @@ export default function TournivalHall({tournament,state,playerMap={},standalone=
  const lower=showResults?recent.slice(page===1&&recent.length>2?2:0,page===1&&recent.length>2?4:2):ready.slice(0,2);
  const label=current.length&&current.every(m=>!m.actualMatchStartedAt)?'Proceed to court':'Live courts';
  const courtCount=state.numCourts||4;
- const stageMatches=bracket.filter(m=>stage==='Final'||stage==='3rd'?['Final','3rd'].includes(m.stage):m.stage===stage);
+ const stageMatches=bracket.filter(m=>isTournivalKnockoutStageMatch(m,stage==='3rd'?'Final':stage));
  const slots=bracket.length&&stageMatches.length<=2?[...new Set(stageMatches.map(m=>m.court).filter(Boolean))].sort((a,b)=>a-b):Array.from({length:courtCount},(_,i)=>i+1);
  const medals=stageMatches.some(m=>['Final','3rd'].includes(m.stage));
  const rows=medals?stageMatches.slice().sort((a,b)=>Number(b.stage==='Final')-Number(a.stage==='Final')):(slots.length?slots:Array.from({length:courtCount},(_,i)=>i+1)).map(court=>current.find(m=>m.court===court)||{empty:true,court});
- const renderMatch=m=>card((m.court||m.completedCourt?'Court '+(m.court||m.completedCourt)+' · ':'')+(stageNames[m.stage]||'Round '+m.round),m.pair1?pair(m.pair1):names(m.teamA),m.pair2?pair(m.pair2):names(m.teamB),m,m.result?'bg-slate-700':m.court?'bg-[#15803D]':'bg-[#B45309]',m.id);
- return <><div className="flex justify-between"><h2 className="text-2xl font-black">{stage?stageNames[stage]:bracket.length?'Knockout':'Qualification'} · {label}</h2><select aria-label="Screen rotation seconds" value={seconds} onChange={e=>setSeconds(Number(e.target.value))}>{[5,10,15,20].map(n=><option key={n} value={n}>{n}s</option>)}</select></div>
+ const renderMatch=m=>card((m.court||m.completedCourt?'Court '+(m.court||m.completedCourt)+' · ':'')+(m.compassPath?m.label:stageNames[m.stage]||'Round '+m.round),m.pair1?pair(m.pair1):names(m.teamA),m.pair2?pair(m.pair2):names(m.teamB),m,m.result?'bg-slate-700':m.court?'bg-[#15803D]':'bg-[#B45309]',m.id);
+ return <><div className="flex justify-between"><h2 className="text-2xl font-black">{compass&&stage==='Final'?'Placement matches':stage?stageNames[stage]:bracket.length?'Knockout':'Qualification'} · {label}</h2><select aria-label="Screen rotation seconds" value={seconds} onChange={e=>setSeconds(Number(e.target.value))}>{[5,10,15,20].map(n=><option key={n} value={n}>{n}s</option>)}</select></div>
  <div className={"grid gap-2 flex-1 min-h-0 hall-court-grid "+(medals&&rows.length===1?"grid-cols-1":"grid-cols-2")}>{rows.map(m=>m.empty?card('Court '+m.court,['Awaiting allocation'],[],null,'bg-slate-600','court-'+m.court):renderMatch(m))}</div>
  {!medals&&lower.length>0&&<div className="shrink-0 hall-lower"><h3 className="font-bold">{showResults?'Recent knockout results'.replace('knockout ',bracket.length?'knockout ':''):'Upcoming matches'}</h3><div className="grid grid-cols-2 gap-2 hall-upcoming">{lower.map(renderMatch)}</div></div>}</>
  })()}</>}

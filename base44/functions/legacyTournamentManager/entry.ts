@@ -271,7 +271,7 @@ Deno.serve(async (req) => {
         const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
         if(!state?.rehearsal)return Response.json({error:'Rehearsal state required'},{status:409});
         const m=state.knockoutState?.bracket.find((x:any)=>x.id===body.matchId);
-        if(!m||!['QF','SF','Final','3rd'].includes(m.stage)||!['start','result','claim','point','minus','undo','confirm','release'].includes(body.kind))return Response.json({error:'Knockout match operation required'},{status:400});
+        if(!m||!['QF','SF','Final','3rd','5th','7th'].includes(m.stage)||!['start','result','claim','point','minus','undo','confirm','release'].includes(body.kind))return Response.json({error:'Knockout match operation required'},{status:400});
 
         try{
           const operationId=clean(body.operationId,120);

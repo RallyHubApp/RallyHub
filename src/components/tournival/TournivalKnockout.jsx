@@ -2,6 +2,7 @@ import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
 import MedalPodium from './MedalPodium';
 import React, { useEffect, useState } from 'react';
 import {knockoutPlayerIds,knockoutRecoveryWindows} from '@/lib/tournivalRecovery';
+import {COMPASS_PLACEMENT_STAGES,compassKnockoutComplete} from '@/lib/tournivalCompass';
 import {planKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
 import TournivalKnockoutCourtBoard from './TournivalKnockoutCourtBoard';
 import TournivalRecoveryNotice from './TournivalRecoveryNotice';
@@ -75,7 +76,9 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
     stageMatches[match.stage].push(match);
   }
 
-  const medalsComplete=bracket.some(m=>m.stage==='Final'&&m.result)&&bracket.some(m=>m.stage==='3rd'&&m.result);
+  const compass=knockoutState.playoffFormat==='compass';
+  const placements=compass?COMPASS_PLACEMENT_STAGES:['Final','3rd'];
+  const medalsComplete=(!compass||compassKnockoutComplete(knockoutState))&&bracket.some(m=>m.stage==='Final'&&m.result)&&bracket.some(m=>m.stage==='3rd'&&m.result);
   return (
     <div className="space-y-6">
       {medalsComplete&&<MedalPodium bracket={bracket} tournament={tournament}/>}
@@ -85,15 +88,15 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
           <Trophy className="w-5 h-5 text-yellow-400" />
         </div>
         <div>
-          <p className="text-sm font-bold text-foreground">Cup Matches</p>
+          <p className="text-sm font-bold text-foreground">{compass?'Compass playoffs':'Cup Matches'}</p>
           <p className="text-xs text-muted-foreground">{pairs.length} pairs · {currentStage}</p>
         </div>
       </div>
 
       {isAdmin&&onArrangeCourts&&<TournivalKnockoutCourtBoard bracket={bracket} assignments={assignments} courtCount={courtCount} stage={currentStage} onMove={onArrangeCourts}/>}
-      {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
-          <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>
+      {placements.some(stage=>stageMatches[stage]?.length) && <div className={cn('grid grid-cols-1 md:grid-cols-2 gap-3',compass&&'xl:grid-cols-4')}>
+        {placements.map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
+          <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':stage==='3rd'?'Bronze medal playoff':match.label}</p>
           <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={assignments.get(match.id)??null} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee} recoveryWindows={recoveryWindows}/>
         </section>))}
       </div>}

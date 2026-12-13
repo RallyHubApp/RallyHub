@@ -2,7 +2,7 @@ import {isOnlyUnstartedKnockoutCourtMove} from '../../shared/tournivalCourtMoveP
 
 /** Non-privileged delegated host mutation boundary; cannot access finance/DUPR/configuration. */
 const CONFIG=['rounds','seedOrder','playerIds','numCourts','numRounds','matchFormat',
- 'knockoutPairs','knockoutState','duprEnabled','venueMinutes','matchMinutes','changeoverMinutes'];
+ 'knockoutPairs','playoffFormat','knockoutState','duprEnabled','venueMinutes','matchMinutes','changeoverMinutes'];
 export function validateDelegatedTournivalHostEdit(before:any,after:any){
  const invalid=(error:string)=>({valid:false,error});
  if(!before||!after)return invalid('Missing host state');

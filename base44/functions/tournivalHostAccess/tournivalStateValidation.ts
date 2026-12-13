@@ -1,4 +1,5 @@
 import {hasTournivalTieDecision,isTournivalTimedMode,TIMED_SERVING_TIEBREAK} from './tournivalServingAtHorn.js';
+import {compassKnockoutComplete,tournivalCompassSetupError} from '../../shared/tournivalCompass.js';
 /**
  * Validates inbound Tournival host state before persistence. Independent of KOTC.
  * This guards sporting invariants and corrections but is NOT an atomic DB lock.
@@ -15,6 +16,16 @@ export function validateTournivalStateTransition(current:any,next:any,{
   return fail('Invalid Tournival court count.');
  if(next.rounds.length!==0&&next.rounds.length!==next.numRounds)
   return fail('Draw must contain exactly the configured qualification rounds.');
+ const playoffMode=next.playoffFormat??'standard';
+ if(!['standard','compass'].includes(playoffMode))return fail('Invalid playoff format.');
+ if((current?.actualStartedAt||current?.knockoutState)&&(current?.playoffFormat??'standard')!==playoffMode)
+  return fail('Playoff format cannot be changed after play starts.');
+ const compassError=tournivalCompassSetupError({playoffFormat:playoffMode,numCourts:next.numCourts,knockoutPairs:next.knockoutPairs});
+ if(compassError)return fail(compassError);
+ if(next.knockoutState?.bracket?.length&&(next.knockoutState.playoffFormat??'standard')!==playoffMode)
+  return fail('Knockout bracket does not match the selected playoff format.');
+ if(playoffMode==='compass'&&next.status==='Completed'&&!compassKnockoutComplete(next.knockoutState))
+  return fail('Finish all four Compass placements before publishing results.');
  const eligible=new Set(playerIds);
  for(const round of next.rounds) {
   const assigned=new Set<string>();
