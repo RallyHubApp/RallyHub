@@ -27,3 +27,23 @@ export function planKnockoutCourts(bracket,stage,numberOfCourts){
   }
   return assignments;
 }
+
+// Order only the physical slots. Pair identities, results, start times and
+// bracket positions never move with the court number.
+export function rearrangeUnstartedKnockoutCourts(bracket,stage,count,from,to){
+ if(!Number.isInteger(count)||count<1||![from,to].every(n=>Number.isInteger(n)&&n>=1&&n<=count)||from===to)return bracket;
+ const assignments=planKnockoutCourts(bracket,stage,count);
+ const active=new Set(bracket.filter(m=>m.actualMatchStartedAt!=null&&!m.result).map(m=>Number(m.court)));
+ if(active.has(from)||active.has(to))return bracket;
+ const ready=bracket.filter(m=>assignments.get(m.id)!=null&&!m.result&&!m.refereeScore&&m.actualMatchStartedAt==null);
+ const blocked=new Set(bracket.filter(m=>m.refereeScore&&!m.result).map(m=>assignments.get(m.id)).filter(Boolean));
+ if(blocked.has(from)||blocked.has(to))return bracket;
+ const courts=Array.from({length:count},(_,i)=>i+1).filter(n=>!active.has(n)&&!blocked.has(n));
+ const byCourt=new Map(ready.map(m=>[assignments.get(m.id),m.id]));
+ if(!byCourt.has(from))return bracket;
+ const order=courts.map(n=>byCourt.get(n)||null);
+ const [moved]=order.splice(courts.indexOf(from),1);
+ order.splice(courts.indexOf(to),0,moved);
+ const selected=new Map(order.flatMap((id,i)=>id?[[id,courts[i]]]:[]));
+ return bracket.map(m=>selected.has(m.id)&&m.court!==selected.get(m.id)?{...m,court:selected.get(m.id)}:m);
+}

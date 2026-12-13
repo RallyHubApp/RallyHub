@@ -3,6 +3,7 @@ import MedalPodium from './MedalPodium';
 import React, { useEffect, useState } from 'react';
 import {knockoutPlayerIds,knockoutRecoveryWindows} from '@/lib/tournivalRecovery';
 import {planKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
+import TournivalKnockoutCourtBoard from './TournivalKnockoutCourtBoard';
 import TournivalRecoveryNotice from './TournivalRecoveryNotice';
 import TournivalMatchClock from './TournivalMatchClock';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,7 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
     </div></article>;
 }
 
-export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true, refereeLink, onReferee, recoveryState }) {
+export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true, refereeLink, onReferee, recoveryState, onArrangeCourts }) {
   if (!knockoutState) return null;
 
   const { pairs, bracket, currentStage } = knockoutState;
@@ -89,6 +90,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
         </div>
       </div>
 
+      {isAdmin&&onArrangeCourts&&<TournivalKnockoutCourtBoard bracket={bracket} assignments={assignments} courtCount={courtCount} stage={currentStage} onMove={onArrangeCourts}/>}
       {(stageMatches.Final || stageMatches['3rd']) && <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {['Final','3rd'].map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
           <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':'Bronze medal playoff'}</p>

@@ -5,6 +5,7 @@ import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScore
 import ParticipantContacts from '@/components/tournival/ParticipantContacts';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import TournivalKnockout from '@/components/tournival/TournivalKnockout';
+import {rearrangeUnstartedKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
 import TournivalMatchHistory from '@/components/tournival/TournivalMatchHistory';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -125,6 +126,14 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   }finally{busyRef.current=false;setBusy(false);}
  };
 
+ const arrangeCourts=async(from,to)=>{
+  const latest=snapshotRef.current?.state,current=latest?.knockoutState;
+  if(previewOnly||!current||latest.status==='Completed'||latest.status==='Cancelled')throw Error('Court changes are not available.');
+  if(Number(latest.revision||0)!==Number(state.revision||0))throw Error('Matches changed on another host device. Review before moving courts.');
+  const bracket=rearrangeUnstartedKnockoutCourts(current.bracket,current.currentStage,Number(latest.numCourts),from,to);
+  if(bracket===current.bracket)throw Error('Only unstarted matches on free courts can be moved.');
+  await saveState({...latest,knockoutState:{...current,bracket}});
+ };
  const [refereeId,setRefereeId]=useState(()=>new URLSearchParams(location.search).get('referee')||'');
  const effectiveRefereeId=previewOnly?'':refereeId||(rehearsalId&&view==='referee'?state?.knockoutState?.bracket.find(m=>m.stage==='Final')?.id:'');
  const refereeMatch=state?.knockoutState?.bracket.find(m=>m.id===effectiveRefereeId);
@@ -163,7 +172,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
     {prizePresentation&&<LivePrizeScreen {...prizes} names={playerMap}/>}
     {!prizePresentation&&tab==='scores'&&hasKnockout&&<div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><strong>Knockout matches are ready.</strong><Button size="sm" onClick={()=>setTab('knockout')}>Open knockout matches</Button></div>}
     {!prizePresentation&&tab==='scores'&&<TournivalLiveScoring compact={!!state.actualStartedAt} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={!previewOnly&&!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
-    {!prizePresentation&&tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} recoveryState={state} isAdmin={!previewOnly&&!busy&&state.status!=='Completed'} allowCorrections={false} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
+    {!prizePresentation&&tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} recoveryState={state} isAdmin={!previewOnly&&!busy&&state.status!=='Completed'} allowCorrections={false} onArrangeCourts={arrangeCourts} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
 
     {tab==='match-history'&&<TournivalMatchHistory state={state} event={event} playerMap={playerMap}/>}
     {tab==='timing'&&<TournivalTimingMonitor tournament={event} rehearsal={!!rehearsalId} state={state} onSaveState={saveState} isAdmin={!previewOnly&&!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}

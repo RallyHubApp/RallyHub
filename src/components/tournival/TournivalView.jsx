@@ -37,6 +37,7 @@ import TournivalFixtures, { FairnessAlert } from './TournivalFixtures';
 import TournivalScoring from './TournivalScoring';
 import TournivalLeaderboard from './TournivalLeaderboard';
 import TournivalKnockout from './TournivalKnockout';
+import {rearrangeUnstartedKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
 import TournivalMatchHistory from './TournivalMatchHistory';
 import TournivalRehearsal from './TournivalRehearsal';
 import TournivalPrintPack from './TournivalPrintPack';
@@ -590,6 +591,13 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     setActiveTab('knockout');
   };
 
+  const handleArrangeKnockoutCourts = async (from,to) => {
+    if(!isAdmin||state?.status==='Completed'||state?.status==='Cancelled')throw Error('Court changes are not available.');
+    const current=state.knockoutState;
+    const bracket=rearrangeUnstartedKnockoutCourts(current.bracket,current.currentStage,Number(state.numCourts),from,to);
+    if(bracket===current.bracket)throw Error('Only unstarted matches on free courts can be moved.');
+    await saveState({...state,knockoutState:{...current,bracket}});
+  };
   const handleKnockoutStart = async (matchId,court) => {
     const {bracket:current,currentStage}=state.knockoutState;
     const match=current.find(m=>m.id===matchId);
@@ -960,6 +968,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           isAdmin={isAdmin}
           onSaveResult={handleKnockoutResult}
           onStartMatch={handleKnockoutStart}
+          onArrangeCourts={handleArrangeKnockoutCourts}
           refereeLink={m=>rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/host?referee='+encodeURIComponent(m.id):'/tournival/host/event_'+tournament.id+'?referee='+encodeURIComponent(m.id)}
           matchFormat={state.knockoutMatchFormat||state.matchFormat}
         />
