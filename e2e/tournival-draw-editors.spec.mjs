@@ -58,3 +58,26 @@ test('private seed-only rehearsal opens directly on the same four draft courts',
  await expect(k.getByTestId('tournival-court-layout-quarter-finals')).toBeVisible();
  for(const n of [1,2,3,4])await expect(k.getByTestId('tournival-whole-court-'+n).locator('button[data-testid^="tournival-slot-"]')).toHaveCount(4);
 });
+ 
+test('qualification uses KOTC locks, whole court moves and undo',async({page})=>{
+ await page.setViewportSize({width:390,height:900});
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.goto('/e2e/tournivalDrawHarness.html');
+ const round=page.getByRole('region',{name:'Qualification round 1',exact:true});
+ await expect(round.getByTestId('tournival-court-layout-qualification-1')).toBeVisible();
+ const card=n=>round.getByTestId('tournival-whole-court-'+n);
+ const slots=n=>card(n).locator('button[data-testid^="tournival-slot-"]');
+ const before1=await slots(1).allTextContents(),before2=await slots(2).allTextContents();
+ await card(1).getByRole('button',{name:'Lock pair',exact:true}).first().click();
+ await slots(1).first().click();await slots(2).first().click();
+ expect(await slots(2).allTextContents()).toEqual([...before1.slice(0,2),...before2.slice(2)]);
+ await expect(card(2).getByRole('button',{name:/Unlock/})).toBeVisible();
+ const moved=await slots(2).allTextContents();
+ const handle=card(2).getByRole('button',{name:'Move whole Court 2'});
+ await handle.focus();await handle.press('Space');await page.keyboard.press('ArrowUp');await page.keyboard.press('Space');
+ await expect.poll(()=>slots(1).allTextContents()).toEqual(moved);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ await expect.poll(()=>slots(2).allTextContents()).toEqual(moved);
+ await page.getByRole('button',{name:'Undo',exact:true}).click();
+ expect(await slots(1).allTextContents()).toEqual(before1);
+});
