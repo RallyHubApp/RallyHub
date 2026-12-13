@@ -1,17 +1,20 @@
 import {Trophy as WinnersTrophy} from 'lucide-react';
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
+import {COMPASS_PLACEMENT_STAGES} from '@/lib/tournivalCompass';
 import React,{useState} from 'react';
 import MedalPodium from './MedalPodium';
 import {hasTournivalTieDecision} from '@/lib/tournivalEngine';
 import {qualificationQueue} from '@/lib/tournivalScheduler';
 const winnerSide=r=>r?.winner==='A'||r?.winner==='B'?r.winner:r&&Number.isFinite(Number(r.scoreA))&&Number.isFinite(Number(r.scoreB))&&Number(r.scoreA)!==Number(r.scoreB)?(Number(r.scoreA)>Number(r.scoreB)?'A':'B'):null;
-const labels={QF:'Quarter-final',SF:'Semi-final',Final:'Gold Final','3rd':'Bronze playoff (3rd/4th)'};
+const labels={QF:'Quarter-final',SF:'Semi-final',Final:'Gold Final','3rd':'Bronze playoff (3rd/4th)','5th':'5th/6th playoff','7th':'7th/8th playoff'};
 export default function PlayerSport({data,tab,error,hostHistory=false}){
  const [roundFilter,setRoundFilter]=useState('all'),[mineOnly,setMineOnly]=useState(false);
  const pid=data.player?.id, names=displayNameMap(data.displayNames), all=data.allMatches||[], bracket=data.bracket||[];
  const norm=m=>m.pair1&&m.pair2?{...m,teamA:[m.pair1.player1.id,m.pair1.player2.id],teamB:[m.pair2.player1.id,m.pair2.player2.id],status:m.result?'completed':m.actualMatchStartedAt?'playing':'called'}:m;
  const own=m=>[...(m.teamA||[]),...(m.teamB||[])].includes(pid);
- const title=m=>labels[m.stage]||'Round '+m.round;
+ const compass=data.playoffFormat==='compass';
+ const placementStages=compass?COMPASS_PLACEMENT_STAGES:['Final','3rd'];
+ const title=m=>m.label||labels[m.stage]||'Round '+m.round;
  const team=ids=>ids.map(id=>names[id]||'Participant').join(' & ');
  const card=raw=>{
  const m=norm(raw),mine=own(m),a=m.teamA.includes(pid),r=m.result,flip=mine&&!a;
@@ -22,12 +25,13 @@ export default function PlayerSport({data,tab,error,hostHistory=false}){
  return <article key={m.id} className="rounded-xl border border-slate-300 overflow-hidden bg-white text-slate-900 shadow-sm"><header className={'flex justify-between items-center gap-2 px-3 py-2 text-white '+tone}><span className="text-sm font-bold">{title(m)}{(m.completedCourt||m.court)?' · Court '+(m.completedCourt||m.court):''}</span><span className="text-xs font-semibold">{status}</span></header>{hasTournivalTieDecision(r)&&<p className="p-2 text-center text-xs font-semibold">{team(r.winner==='A'?m.teamA:m.teamB)} won by serving at the horn.</p>}<div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 p-2">{side(left,mine,mine?'Your team':'Team A', ['Final','3rd'].includes(m.stage)?(r||m.liveScore)?.[flip?'scoreB':'scoreA']:undefined,winnerSide(r)===(flip?'B':'A'))}<strong className={r||m.liveScore?'text-xl tabular-nums':'text-xs text-slate-500'}>{['Final','3rd'].includes(m.stage)&&(r||m.liveScore)?'–':r?(flip?r.scoreB+'–'+r.scoreA:r.scoreA+'–'+r.scoreB):m.liveScore?(flip?m.liveScore.scoreB+'–'+m.liveScore.scoreA:m.liveScore.scoreA+'–'+m.liveScore.scoreB):'VS'}</strong>{side(right,false,mine?'Opponents':'Team B',['Final','3rd'].includes(m.stage)?(r||m.liveScore)?.[flip?'scoreA':'scoreB']:undefined,winnerSide(r)===(flip?'A':'B'))}</div></article>;
  };
  const medalMatches=bracket.filter(m=>['Final','3rd'].includes(m.stage)&&m.pair1&&m.pair2);
- const current=medalMatches.some(m=>m.actualMatchStartedAt&&!m.result)?medalMatches.map(norm):bracket.length?bracket.filter(m=>!m.result&&m.court&&m.pair1&&m.pair2).map(norm):all.filter(m=>!m.result&&m.court&&['called','playing'].includes(m.status));
+ const allPlacementMatches=bracket.filter(m=>placementStages.includes(m.stage)&&m.pair1&&m.pair2);
+ const current=compass&&allPlacementMatches.length?allPlacementMatches.map(norm):medalMatches.some(m=>m.actualMatchStartedAt&&!m.result)?medalMatches.map(norm):bracket.length?bracket.filter(m=>!m.result&&m.court&&m.pair1&&m.pair2).map(norm):all.filter(m=>!m.result&&m.court&&['called','playing'].includes(m.status));
  const queue=bracket.length?[]:qualificationQueue(all).filter(m=>m.ready);
  const personal=current.find(own),next=queue.find(own);
  const completed=[...all,...bracket.filter(m=>m.pair1&&m.pair2).map(norm)].filter(m=>m.result);
  const history=[...(data.matches||[]),...(data.knockout||[]).map(norm)].filter(m=>m.result);
- const stages=['QF','SF','Final','3rd'];
+ const stages=['QF','SF',...placementStages];
  const qualificationDone=all.length>0&&all.every(m=>m.result);
  const knockoutMatches=bracket.filter(m=>m.pair1&&m.pair2).map(norm);
  const ownKnockout=knockoutMatches.filter(own);
@@ -38,9 +42,11 @@ export default function PlayerSport({data,tab,error,hostHistory=false}){
  const medalTone=medal==='Gold'?'bg-[#D4AF37] text-slate-950':medal==='Silver'?'bg-[#CBD5E1] text-slate-900':'bg-[#925B32] text-white';
  const medalNotice=achievement&&<section role="status" className={'rounded-xl p-4 '+medalTone}><h2 className="text-xl font-black">{achievement}</h2><p>{team((latestOwn.teamA.includes(pid)?latestOwn.teamA:latestOwn.teamB))}</p></section>;
  const nextStage=latestOwn?.stage==='QF'?'semi-final':latestOwn?.stage==='SF'?(won(latestOwn)?'final':'bronze playoff'):null;
- const message=data.finalised?'Tournament completed':bracket.length?(!ownKnockout.length?'Qualification complete — follow the knockout matches':latestOwn?(latestOwn.stage==='QF'&&!won(latestOwn)?'Your competitive journey is complete':nextStage?(won(latestOwn)?'Congratulations — you are through to the '+nextStage+'! Awaiting court allocation.':'Awaiting '+nextStage+' allocation'):'Your medal match is complete'):'Congratulations — you qualified for the quarter-finals'):qualificationDone?'Qualification complete — awaiting knockout draw':'Waiting for your next match';
+ const compassNext=latestOwn?.stage==='QF'?(won(latestOwn)?'Cup semi-final':'Plate semi-final'):
+  latestOwn?.stage==='SF'?(latestOwn.compassPath==='plate'?(won(latestOwn)?'5th/6th playoff':'7th/8th playoff'):(won(latestOwn)?'gold final':'bronze playoff')):null;
+ const message=data.finalised?'Tournament completed':bracket.length?(!ownKnockout.length?'Qualification complete — follow the knockout matches':latestOwn?(compass?(compassNext?'Your next match: '+compassNext+' · awaiting court allocation':'Your placement match is complete'):latestOwn.stage==='QF'&&!won(latestOwn)?'Your competitive journey is complete':nextStage?(won(latestOwn)?'Congratulations — you are through to the '+nextStage+'! Awaiting court allocation.':'Awaiting '+nextStage+' allocation'):'Your medal match is complete'):'Congratulations — you qualified for the quarter-finals'):qualificationDone?'Qualification complete — awaiting knockout draw':'Waiting for your next match';
  const recent=completed.slice().sort((a,b)=>(['Final','3rd','SF','QF'].indexOf(a.stage)<0?4:['Final','3rd','SF','QF'].indexOf(a.stage))-(['Final','3rd','SF','QF'].indexOf(b.stage)<0?4:['Final','3rd','SF','QF'].indexOf(b.stage))||(Number(new Date(b.finishedAt||0))-Number(new Date(a.finishedAt||0)))).slice(0,4);
- const groups=[...Array.from(new Set(all.map(m=>m.round))).sort((a,b)=>a-b).map(r=>({key:'r'+r,label:'Round '+r,matches:all.filter(m=>m.round===r)})),...['QF','SF','medals'].map(k=>({key:k,label:k==='QF'?'Quarter-finals':k==='SF'?'Semi-finals':'Medal matches',matches:knockoutMatches.filter(m=>k==='medals'?['Final','3rd'].includes(m.stage):m.stage===k)}))].filter(g=>g.matches.length);
+ const groups=[...Array.from(new Set(all.map(m=>m.round))).sort((a,b)=>a-b).map(r=>({key:'r'+r,label:'Round '+r,matches:all.filter(m=>m.round===r)})),...['QF','SF','medals'].map(k=>({key:k,label:k==='QF'?'Quarter-finals':k==='SF'?'Semi-finals':compass?'Placement matches':'Medal matches',matches:knockoutMatches.filter(m=>k==='medals'?placementStages.includes(m.stage):m.stage===k)}))].filter(g=>g.matches.length);
  const wins=history.filter(m=>(winnerSide(m.result)==='A')===m.teamA.includes(pid)).length;
  return <div className="space-y-4">
  {tab==='live'&&<>{medalNotice||<section role="status" className={'rounded-xl p-4 '+(error?'bg-[#64748B] text-white':personal?(personal.actualMatchStartedAt?'bg-[#15803D]':'bg-[#B45309]')+' text-white':next?'bg-[#15803D] text-white':'bg-[#64748B] text-white')}>

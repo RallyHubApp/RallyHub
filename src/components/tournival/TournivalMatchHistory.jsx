@@ -8,6 +8,6 @@ export default function TournivalMatchHistory({state,event,playerMap}){
   ...match,result:state.results?.[match.round]?.[match.order+1]
  }));
  const bracket=state.knockoutState?.bracket||[];
- const data={event,displayNames:playerMap,allMatches:matches.filter(match=>match.result),bracket:bracket.filter(match=>match.result)};
+ const data={event,playoffFormat:state.knockoutState?.playoffFormat,displayNames:playerMap,allMatches:matches.filter(match=>match.result),bracket:bracket.filter(match=>match.result)};
  return <PlayerSport data={data} tab="results" hostHistory/>;
 }

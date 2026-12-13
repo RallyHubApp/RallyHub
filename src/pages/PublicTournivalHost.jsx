@@ -5,6 +5,7 @@ import TournivalRefereeScorer from '@/components/tournival/TournivalRefereeScore
 import ParticipantContacts from '@/components/tournival/ParticipantContacts';
 import SafetyHostPanel from '@/components/safety/SafetyHostPanel';
 import TournivalKnockout from '@/components/tournival/TournivalKnockout';
+import {compassKnockoutComplete} from '@/lib/tournivalCompass';
 import {rearrangeUnstartedKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
 import TournivalMatchHistory from '@/components/tournival/TournivalMatchHistory';
 import {reliableTournivalSave} from '@/lib/tournivalReliableSave';
@@ -90,7 +91,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const hasKnockout=Boolean(state?.knockoutState?.bracket?.length);
  const tab=manualTab||(hasKnockout?'knockout':'scores');
  const prizes=publicPrizePresentation(state?.spotPrize);
- const medalsComplete=['Final','3rd'].every(stage=>state?.knockoutState?.bracket?.some(match=>match.stage===stage&&match.result));
+ const medalsComplete=(state?.knockoutState?.playoffFormat!=='compass'||compassKnockoutComplete(state.knockoutState))&&['Final','3rd'].every(stage=>state?.knockoutState?.bracket?.some(match=>match.stage===stage&&match.result));
  const prizePresentation=prizes.live&&medalsComplete&&['scores','knockout'].includes(tab);
 
  const setTab=key=>setManualTab(key==='knockout'||(key==='scores'&&!hasKnockout)?null:key);

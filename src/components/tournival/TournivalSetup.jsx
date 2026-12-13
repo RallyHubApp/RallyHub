@@ -124,7 +124,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const compassSetupError=tournivalCompassSetupError({playoffFormat,numCourts,knockoutPairs:selectedKnockoutPairs});
   const qualificationWaves = Math.ceil(numPlayers*numRounds/4/Math.max(1,Math.min(numCourts,Math.floor(numPlayers/4))));
   const duration = estimateDuration({ numPlayers, numCourts, numRounds: qualificationWaves, matchFormat,
-    knockoutPairs:selectedKnockoutPairs, matchMinutes: matchFormat.startsWith('timed_') ? undefined : matchMinutes, changeoverMinutes, venueMinutes });
+    knockoutPairs:selectedKnockoutPairs, playoffFormat, matchMinutes: matchFormat.startsWith('timed_') ? undefined : matchMinutes, changeoverMinutes, venueMinutes });
   const activePlayers = Math.min(numPlayers, numCourts * 4);
   const benchPlayers = Math.max(0, numPlayers - activePlayers);
 
@@ -428,7 +428,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
             <span className="text-foreground font-medium">{duration.groupMinutes}min</span>
           </div>
           <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Knockout including final{selectedKnockoutPairs>=4 ? " and bronze playoff" : ""} ({duration.knockoutMatches || 0} matches)</span>
+            <span className="text-muted-foreground">{playoffFormat==='compass'?'Compass playoffs':selectedKnockoutPairs>=4?'Knockout including final and bronze playoff':'Knockout including final'} ({duration.knockoutMatches || 0} matches)</span>
             <span className="text-foreground font-medium">{duration.knockoutMinutes}min</span>
           </div>
           <div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Setup and changeover allowance</span><span>{(duration.setupMinutes || 0) + (duration.changeoverMinutes || 0)}min</span></div>
@@ -451,7 +451,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       <Button
         className="w-full bg-primary text-primary-foreground hover:bg-primary/90 gap-2 h-12"
         onClick={handleStart}
-        disabled={!isValid || saving || !seedConfirmed || !duration.valid || !!previewError || !previewRounds.length}
+        disabled={!isValid || saving || !seedConfirmed || !duration.valid || !!previewError || !!compassSetupError || !previewRounds.length}
       >
         {saving
           ? <><div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> Generating Fixtures…</>
