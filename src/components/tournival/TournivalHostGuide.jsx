@@ -13,6 +13,12 @@ function planFacts(p){
  if(p.kind==='kotc')return p.rounds+' rounds on '+p.courts+' courts · '+p.matchMinutes+' minutes each';
  return p.qualification+' qualification matches each · '+p.courts+' courts · '+p.matchMinutes+' minutes per match';
 }
+function participation(plan){
+ const guaranteed=plan.qualification+(plan.outAfterQualification?0:plan.playoffFormat==='compass'?3:plan.knockoutPairs===2?1:2);
+ const wait=Math.max(0,plan.qualificationWaves-plan.qualification);
+ const waitingText=wait?' · '+wait+' qualifying sit-out'+(wait===1?'':'s')+' each':' · no scheduled qualifying sit-outs';
+ return 'Everyone plays at least '+guaranteed+' games (about '+(guaranteed*plan.matchMinutes)+' minutes on court)'+waitingText+'.';
+}
 export default function TournivalHostGuide({tournamentId,rehearsal,playerCount,availableCourts,venueMinutes,changeoverMinutes,onUse}){
  const [planFor,setPlanFor]=useState(''),[request,setRequest]=useState(null),[applied,setApplied]=useState('');
  const planningPlayers=planFor===''?null:Number(planFor);
@@ -55,12 +61,16 @@ export default function TournivalHostGuide({tournamentId,rehearsal,playerCount,a
     {plan?<><p className="font-semibold">{planTitle(plan)}</p>
       <p className="text-sm">{planFacts(plan)}.</p>
       <p className="text-sm">{estimate.reason}</p>
+      <p className="text-sm font-medium">{participation(plan)}</p>
       <p className="text-xs text-muted-foreground">Estimated {plan.totalMinutes} min including {estimate.setupMinutes} min setup and {estimate.packMinutes} min pack-down{plan.kind==='tournival'?', plus '+estimate.standingsMinutes+' min to confirm standings':''}. {plan.spareMinutes} min spare.</p>
       {canApply(plan)&&<Button type="button" onClick={()=>apply(plan)}>Use this setup</Button>}
-    </>:<><p className="font-semibold">No timed Tournival fits this booking</p><p className="text-sm">{estimate.reason}</p></>}
+    </>:<><p className="font-semibold">No timed Tournival fits this booking</p><p className="text-sm">{estimate.reason}</p>
+      {estimate.bench>0&&estimate.usableCourts>0&&<p className="text-sm">{estimate.usableCourts*4} can play at once; {estimate.bench} sit out in a full wave.</p>}
+    </>}
     {estimate.fallback&&<details className="rounded border bg-background p-2 text-sm"><summary className="cursor-pointer">Fallback if Tournival cannot go ahead</summary>
       <p className="mt-2">Timed King of the Court: {planFacts(estimate.fallback)}. With an even rotation, {estimate.fallback.minGames===estimate.fallback.maxGames?estimate.fallback.minGames:estimate.fallback.minGames+'–'+estimate.fallback.maxGames} games each.</p>
     </details>}
+    <p className="text-xs text-muted-foreground">Timed matches are easier to fit to a fixed finish. First to 11 has no fixed end time and is still available in Match Format.</p>
     {estimate.alternate&&<details className="rounded border bg-background p-2 text-sm"><summary className="cursor-pointer">Alternative: more qualification matches, shorter playoff</summary>
       <p className="mt-2">{planFacts(estimate.alternate)}. Four pairs play the semi-finals, gold and bronze; {estimate.alternate.outAfterQualification} players finish after qualification. Estimated {estimate.alternate.totalMinutes} min.</p>
       {canApply(estimate.alternate)&&<Button type="button" size="sm" variant="outline" className="mt-2" onClick={()=>apply(estimate.alternate)}>Use semi-finals setup</Button>}
