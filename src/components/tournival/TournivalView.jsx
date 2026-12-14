@@ -54,6 +54,7 @@ import { indexTournivalMatches, scheduleTournivalCourts } from '@/lib/tournivalS
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
 import TournivalSpondImport from './TournivalSpondImport';
 import {addSpondRehearsalRows} from '@/lib/tournivalSpondRehearsal.mjs';
+import {readTournamentSeedDraft,parseTournivalSetupState,hasRehearsalDraw,liveSeedSource,reconcileRehearsalSeeds,inheritRehearsalSeeds,orderRehearsalRows} from '@/lib/tournivalSeedHandoff.mjs';
 
 const TABS = [
   { id: 'setup', label: 'Setup', icon: Zap },
@@ -208,14 +209,19 @@ export default function TournivalView(props) {
   return <TournivalHostView {...props} onRehearse={load} rosterBusy={busy} rosterError={error}/>;
 }
 function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
-  const saved=useMemo(()=>{try{return typeof props.tournament.tournival_state==='string'?JSON.parse(props.tournament.tournival_state):props.tournament.tournival_state}catch{return null}},[props.tournament.tournival_state]);
+  const saved=parseTournivalSetupState(props.tournament);
+  const [seedSource]=useState(()=>liveSeedSource(saved,readTournamentSeedDraft(window.localStorage,props.tournament)));
+  const [seedHandoffId]=useState(()=>crypto.randomUUID());
   const initialRows=()=>{
     const rank=new Map((saved?.seedOrder||[]).map((id,i)=>[id,i]));
     return snapshot.map(r=>({...r,checkedIn:r.checkedIn||(saved?.seedOrderConfirmed===true&&rank.has(r.playerId)&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus))})).sort((a,b)=>(rank.get(a.playerId)??Infinity)-(rank.get(b.playerId)??Infinity));
   };
   const progressKey='rallyhub:progress:rehearsal:'+props.tournament.id;
   const [resume,setResume]=useState(()=>{try{return persistedRecord?JSON.parse(persistedRecord.payload_json):JSON.parse(sessionStorage.getItem(progressKey))}catch{return null}});
-  const [rows,setRows]=useState(()=>resume?.rows||initialRows());
+  const [rows,setRows]=useState(()=>{
+    const initial=resume?.rows||initialRows();
+    return hasRehearsalDraw(resume?.state)?initial:orderRehearsalRows(initial,seedSource);
+  });
   const [started,setStarted]=useState(()=>!!resume?.state|| (saved?.seedOrderConfirmed===true&&initialRows().filter(r=>r.checkedIn&&r.playerId&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus)).length===saved.seedOrder?.length));
   const [version,setVersion]=useState(0);
   const recordRef=useRef(persistedRecord);
@@ -316,6 +322,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
   const selected=rows.filter(r=>eligible(r)&&r.checkedIn&&r.playerId);
   const players=(started?rows.filter(r=>resume?.state?.playerIds?.includes(r.playerId)||selected.includes(r)):selected).map(r=>({id:r.playerId,full_name:personDisplayName(r.name)}));
   const change=(id,patch)=>setRows(old=>old.map(r=>r.id===id?{...r,...patch}:r));
+  const rosterSeedOrder=reconcileRehearsalSeeds(seedSource,rows.map(r=>r.playerId))?.seedOrder||saved?.seedOrder;
   return <div className="space-y-3">
     <section className="relative z-10 bg-amber-100 text-amber-950 border border-amber-500 rounded-lg p-3">
       <strong>REHEARSAL — NOT LIVE</strong><p>No live changes, messages, payments or player links. Ranked confirmed players are selected for simulated attendance.</p>
@@ -345,7 +352,7 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
         setRows(next);
       }}/></div></details>
       <Button variant="outline" onClick={()=>setRows(old=>old.map(r=>eligible(r)?{...r,checkedIn:true}:r))}>Check in all eligible players</Button>
-      {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{saved?.seedOrder?.includes(r.playerId)?(saved.seedOrder.indexOf(r.playerId)+1)+". ":""}{r.name} · {r.status} · {r.paymentStatus}</span>
+      {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{rosterSeedOrder?.includes(r.playerId)?(rosterSeedOrder.indexOf(r.playerId)+1)+". ":""}{r.name} · {r.status} · {r.paymentStatus}</span>
         {eligible(r)&&<Button size="sm" onClick={()=>change(r.id,{checkedIn:!r.checkedIn})}>{r.checkedIn?'Undo check-in':'Check in'}</Button>}
         {r.status==='pending_payment'&&r.playerId&&<Button size="sm" onClick={()=>change(r.id,{status:'confirmed',paymentStatus:'simulated',checkedIn:true})}>Include in rehearsal</Button>}
         {r.status==='waitlisted'&&<Button size="sm" disabled={rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length>=(props.tournament.max_players||24)} onClick={()=>change(r.id,{status:'confirmed',paymentStatus:'simulated',checkedIn:true})}>Simulate replacement</Button>}
@@ -353,12 +360,12 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
       </div>)}
       <Button disabled={players.length<4||new Set(players.map(p=>p.id)).size!==players.length} onClick={async()=>{try{await persist({rows,state:null},'roster');setStarted(true)}catch{}}}>Open rehearsal host controls</Button>
     </section>}
-    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal onRehearsalReplace={async(outgoing,incoming)=>{const r=await base44.functions.invoke('legacyTournamentManager',operationalRequest({rehearsalEventId:props.tournament.id},{action:'tournival_roster_replace',outgoing,incoming,expectedRevision:recordRef.current?.revision}));if(!r.data?.success)throw Error(r.data?.error||'Replacement failed');const loaded=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});if(!loaded.data?.record)throw Error('Replacement saved; refresh rehearsal');const record=loaded.data.record,payload=JSON.parse(record.payload_json);recordRef.current=record;setRows(payload.rows);setResume(payload);sessionStorage.setItem(progressKey,JSON.stringify(payload));}} resumeState={resume?.state||null} onRehearsalProgress={(state,options)=>persist({rows,state},'state',options?.correctionReason)}/>}
+    {started&&<TournivalHostView key={version} {...props} tournament={{...props.tournament,id:'REHEARSAL-LOCAL',rehearsalEventId:props.tournament.id,status:'Draft',tournival_state:props.tournament.tournival_state,kotc_state:props.tournament.kotc_state}} players={players} rehearsalRoster={rows} rehearsal liveRehearsalSeedSource={seedSource} seedHandoffId={seedHandoffId} onRehearsalReplace={async(outgoing,incoming)=>{const r=await base44.functions.invoke('legacyTournamentManager',operationalRequest({rehearsalEventId:props.tournament.id},{action:'tournival_roster_replace',outgoing,incoming,expectedRevision:recordRef.current?.revision}));if(!r.data?.success)throw Error(r.data?.error||'Replacement failed');const loaded=await base44.functions.invoke('legacyTournamentManager',{action:'rehearsal_load',tournamentId:props.tournament.id});if(!loaded.data?.record)throw Error('Replacement saved; refresh rehearsal');const record=loaded.data.record,payload=JSON.parse(record.payload_json);recordRef.current=record;setRows(payload.rows);setResume(payload);sessionStorage.setItem(progressKey,JSON.stringify(payload));}} resumeState={resume?.state||null} onRehearsalProgress={(state,options)=>persist({rows,state},'state',options?.correctionReason)}/>}
   </div>;
 }
-function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress,onRehearsalReplace }) {
+function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdmin, rehearsal=false,rehearsalRoster=[],onRehearse,rosterBusy,rosterError,resumeState,onRehearsalProgress,onRehearsalReplace,liveRehearsalSeedSource,seedHandoffId }) {
   const [savedReplacementNames,setSavedReplacementNames]=useState({});
-  const [localState,setLocalState]=useState(()=>rehearsal?resumeState||null:null);
+  const [localState,setLocalState]=useState(()=>rehearsal&&resumeState?inheritRehearsalSeeds(resumeState,liveRehearsalSeedSource,players.map(p=>p.id)):null);
   React.useEffect(()=>{if(rehearsal&&resumeState)setLocalState(old=>(resumeState.revision||0)>(old?.revision||0)?resumeState:old)},[rehearsal,resumeState]);
   const [outgoing,setOutgoing]=useState('');
   const [incoming,setIncoming]=useState('');
@@ -378,21 +385,16 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [incidentReports,setIncidentReports]=useState([]),[incidentSelected,setIncidentSelected]=useState(null),[incidentError,setIncidentError]=useState('');
 
   // Parse state from tournament
-  const liveState = useMemo(() => {
-    const stored = tournament.tournival_state ?? (tournament.format?.toLowerCase() === 'tournival' ? tournament.kotc_state : null);
-    if (!stored) return null;
-    try { return typeof stored === 'string' ? JSON.parse(stored) : stored; } catch { return null; }
-  }, [tournament.kotc_state, tournament.tournival_state, tournament.format]);
+  const liveState=useMemo(()=>parseTournivalSetupState(tournament),[tournament.kotc_state,tournament.tournival_state,tournament.format]);
 
   const rehearsalInitial = useMemo(()=>{
     if(!rehearsal)return null;
     let settings={};try{settings=JSON.parse(localStorage.getItem('rallyhub:setup:rehearsal:'+tournament.rehearsalEventId))||{}}catch{}
     const source={...liveState,...settings};
-    const ids=players.map(p=>p.id), eligible=new Set(ids);
-    const seedOrder=[...new Set((source.seedOrder||[]).filter(id=>eligible.has(id)))];
-    const exact=seedOrder.length===ids.length;
-    return {seedOrder:[...seedOrder,...ids.filter(id=>!seedOrder.includes(id))],seedOrderConfirmed:exact&&source.seedOrderConfirmed===true,seedOrderLocked:false,playerIds:ids,numCourts:source.numCourts,numRounds:source.qualificationGames||source.numRounds,qualificationGames:source.qualificationGames||source.numRounds,matchFormat:source.matchFormat,knockoutPairs:source.knockoutPairs,playoffFormat:source.playoffFormat,venueMinutes:source.venueMinutes,matchMinutes:source.matchMinutes,changeoverMinutes:source.changeoverMinutes,duprEnabled:false,rounds:[],results:{},currentRound:0,rehearsal:true};
-  },[rehearsal,liveState,players,tournament.rehearsalEventId]);
+    const ids=players.map(p=>p.id);
+    const seed=reconcileRehearsalSeeds(liveRehearsalSeedSource,ids)??reconcileRehearsalSeeds({ids:source.seedOrder,confirmed:source.seedOrderConfirmed},ids)??{seedOrder:ids,seedOrderConfirmed:false};
+    return {...seed,seedOrderLocked:false,playerIds:ids,numCourts:source.numCourts,numRounds:source.qualificationGames||source.numRounds,qualificationGames:source.qualificationGames||source.numRounds,matchFormat:source.matchFormat,knockoutPairs:source.knockoutPairs,playoffFormat:source.playoffFormat,venueMinutes:source.venueMinutes,matchMinutes:source.matchMinutes,changeoverMinutes:source.changeoverMinutes,duprEnabled:false,rounds:[],results:{},currentRound:0,rehearsal:true};
+  },[rehearsal,liveState,players,tournament.rehearsalEventId,liveRehearsalSeedSource]);
   const state = rehearsal ? (localState??rehearsalInitial) : liveState;
   const duprDisabled = rehearsal;
   const hasFixtures = !!state?.rounds?.length;
@@ -902,6 +904,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           onStart={handleStart}
           isAdmin={isAdmin}
           locked={seedOrderLocked}
+          rehearsalSeedHandoff={rehearsal&&!hasRehearsalDraw(state)&&reconcileRehearsalSeeds(liveRehearsalSeedSource,players.map(p=>p.id))?seedHandoffId:null}
           existingState={state}
           onSaveState={saveState}
           onScheduleSaved={times=>{
