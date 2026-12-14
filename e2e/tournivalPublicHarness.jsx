@@ -47,6 +47,8 @@ if(scenario.has('handover')){
 window.hostPreviewCalls=[];
 const hostCall=(body)=>{
  window.hostPreviewCalls.push({worker:'host',action:body.action});
+ const accessCode=Number(scenario.get('account-access'));
+ if(accessCode&&body.action==='get')throw Object.assign(Error('Request failed with status code '+accessCode),{response:{status:accessCode}});
  if(body.action==='get')return {success:true,event,role:'delegated_host',
    permissions:{score:true,courts:true,finance:false,dupr:false},
    state:hostState,playerMap:names};
@@ -93,7 +95,7 @@ base44.functions.invoke=async(name,body)=>{
  return {data:responses[name](body)};
 };
 const kind=new URLSearchParams(location.search).get('kind')||'register';
-const initial=kind==='host-preview'?'/tournival/host/event_test?preview=1':kind==='rehearsal-host-preview'?'/tournival/rehearsal/test/host?preview=1':kind==='rehearsal-player'?'/tournival/rehearsal/test/player/p0':kind==='rehearsal-host'?'/tournival/rehearsal/test/host':kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
+const initial=scenario.has('account-access')?'/tournival/host/event_test?referee=Final_0':kind==='host-preview'?'/tournival/host/event_test?preview=1':kind==='rehearsal-host-preview'?'/tournival/rehearsal/test/host?preview=1':kind==='rehearsal-player'?'/tournival/rehearsal/test/player/p0':kind==='rehearsal-host'?'/tournival/rehearsal/test/host':kind==='player'?'/tournival/player/trp_mock':kind==='hall'?'/tournival/live/test':kind==='host'?'/tournival/host/th_mock':'/tournival/register/trn_mock';
 createRoot(document.getElementById('root')).render(<AppearanceProvider><MemoryRouter initialEntries={[initial]}>
  <Routes>
   <Route path="/tournival/register/:token" element={<PublicTournivalRegistration/>}/>

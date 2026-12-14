@@ -28,7 +28,21 @@ import TournivalPrintPack from '@/components/tournival/TournivalPrintPack';
  */
 export default function PublicTournivalHost({rehearsalId=null}={}){
  const {token,view}=useParams(),[snapshot,setSnapshot]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[manualTab,setManualTab]=useState(null);
- const previewOnly=new URLSearchParams(useLocation().search).get('preview')==='1';
+ const route=useLocation();
+ const returnParams=new URLSearchParams(route.search);
+ const previewOnly=returnParams.get('preview')==='1';
+ const accountLink=!rehearsalId&&!!token?.startsWith('event_');
+ const [accessIssue,setAccessIssue]=useState(null);
+ const continuation=new URLSearchParams();
+ for(const key of ['referee','preview'])if(returnParams.has(key))continuation.set(key,returnParams.get(key));
+ const loginUrl='/login?returnTo='+encodeURIComponent(route.pathname+(continuation.size?'?'+continuation.toString():''));
+ const reportLoadError=useCallback(e=>{
+  const http=Number(e?.response?.status||e?.status||String(e?.message||'').match(/status(?: code)? (401|403)\b/i)?.[1]);
+  const issue=accountLink&&(http===401||http===403)?http:null;
+  setAccessIssue(issue);
+  setError(issue?'':e?.message||'Host link unavailable');
+  return issue;
+ },[accountLink]);
  const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
  const invoke=useCallback(async(payload)=>{
   if(previewOnly&&payload.action!=='get')throw Error('Host link preview is read-only');
@@ -53,7 +67,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  const applySnapshot=useCallback(data=>{
   const previous=snapshotRef.current;
   if(Number(data.state?.revision||0)>=Number(previous?.state?.revision||0)){
-   snapshotRef.current=data;setSnapshot(data);setError('');return data;
+   snapshotRef.current=data;setSnapshot(data);setAccessIssue(null);setError('');return data;
   }
   return previous;
  },[]);
@@ -65,9 +79,9 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  useEffect(()=>{
   let active=true,timer;
   const medalInPlay=()=>snapshotRef.current?.state?.knockoutState?.bracket?.some(m=>['Final','3rd'].includes(m.stage)&&m.actualMatchStartedAt&&!m.result);
-  async function poll(){let failed=false;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)setError(e.message||'Host link unavailable');}finally{if(active&&!previewOnly)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
+  async function poll(){let failed=false;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)reportLoadError(e);}finally{if(active&&!previewOnly)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
   poll();return()=>{active=false;clearTimeout(timer);};
- },[refresh,previewOnly]);
+ },[refresh,previewOnly,reportLoadError]);
  const saveState=async(next,{correctionReason=''}={})=>{
   if(busyRef.current)throw Error('A host change is already saving; check confirmed state before retrying.');
   busyRef.current=true;setBusy(true);setError('');
@@ -163,12 +177,17 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    <div className="glass rounded-xl p-4">
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>
     <p className="font-semibold">{snapshot?.hostName}</p><p className="text-xs">Limited host link: scores, court allocations, timing and hall announcements. No financial, DUPR or tournament configuration privileges.</p>
-    <div className="flex gap-2 mt-2"><Button size="sm" variant="outline" onClick={()=>refresh().catch(e=>setError(e.message))} disabled={busy}>Refresh authoritative scores</Button>
+    <div className="flex gap-2 mt-2"><Button size="sm" variant="outline" onClick={()=>refresh().catch(reportLoadError)} disabled={busy}>Refresh authoritative scores</Button>
      {(rehearsalId||event.id)&&<Button size="sm" variant="outline" onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+(rehearsalId?"/tournival/rehearsal/"+rehearsalId+"/player-select":"/tournival/player/event_"+event.id));setError("");}catch{setError("Unable to copy link");}}}>Copy My Tournival Link</Button>}<span className="text-xs">Revision {state?.revision||0}</span>
     </div>
    </div>
+   {accessIssue&&<section aria-label="Host link access" className="space-y-2 rounded-xl border p-4">
+     <p role="alert" className="font-semibold">{accessIssue===401?'Sign in to open this host link':'This RallyHub account is not appointed for this event'}</p>
+     <p className="text-sm">{accessIssue===401?'Use your own RallyHub account. We’ll take you back to this host link after sign-in.':'Ask the organiser to appoint your account under Manage Hosts, or sign in with the account they appointed.'}</p>
+     <Button asChild><a href={loginUrl}>{accessIssue===401?'Sign in to RallyHub':'Sign in with the appointed account'}</a></Button>
+   </section>}
    {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-   {snapshot&&!previewOnly&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts rehearsal={!!rehearsalId} load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={rehearsalId?null:{source:'tournival',token}} rehearsal={!!rehearsalId} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>:<>
+   {snapshot&&!previewOnly&&<><Button onClick={()=>setTab('contacts')}>Participant Contacts</Button> <Button onClick={()=>setTab('safety')}>Health & Safety</Button>{tab==='contacts'&&<ParticipantContacts rehearsal={!!rehearsalId} load={()=>invoke({action:'contacts'})}/ >}{tab==='safety'&&<SafetyHostPanel safetyContext={rehearsalId?null:{source:'tournival',token}} rehearsal={!!rehearsalId} sessionLabel={event.name} venueLabel={event.location}/>}</>}{!state?(!accessIssue&&<p>{snapshot?'Sporting fixtures not yet released.':'Loading secure host control…'}</p>):<>
     {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
 
     {prizePresentation&&<LivePrizeScreen {...prizes} names={playerMap}/>}
