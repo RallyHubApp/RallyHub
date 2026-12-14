@@ -30,6 +30,18 @@ test('Compass is opt-in in Setup and all four courts keep playing through placem
  await play(4,true);
  await expect(host.getByText('Court 3 · Plate semi-final 1',{exact:true})).toBeVisible();
  await expect(player.getByText('Plate semi-final 1',{exact:true})).toBeVisible();
+ await page.setViewportSize({width:1280,height:900});
+ const semi=host.getByLabel('Compass semi-final courts');
+ const cup=semi.locator('header[data-compass-path="cup"]'),plate=semi.locator('header[data-compass-path="plate"]');
+ await expect(cup).toHaveCount(2);await expect(plate).toHaveCount(2);
+ await expect(cup.first()).toHaveClass(/bg-emerald-800/);
+ await expect(plate.first()).toHaveClass(/bg-violet-800/);
+ await expect(cup.first()).toContainText('Court 1 · Cup semi-final 1');
+ await expect(plate.first()).toContainText('Court 3 · Plate semi-final 1');
+ const [c1,c2,p1,p2]=await Promise.all([cup.nth(0).boundingBox(),cup.nth(1).boundingBox(),plate.nth(0).boundingBox(),plate.nth(1).boundingBox()]);
+ expect(Math.abs(c1.y-c2.y)).toBeLessThan(3);expect(Math.abs(p1.y-p2.y)).toBeLessThan(3);
+ expect(p1.y).toBeGreaterThan(c1.y+c1.height);expect(c2.x).toBeGreaterThan(c1.x);expect(p2.x).toBeGreaterThan(p1.x);
+ await page.setViewportSize({width:390,height:900});
  await play();
  await expect(host.getByRole('heading',{name:'5th/6th playoff'}).or(host.locator('section > p').getByText('5th/6th playoff',{exact:true}))).toBeVisible();
  await play(2);
