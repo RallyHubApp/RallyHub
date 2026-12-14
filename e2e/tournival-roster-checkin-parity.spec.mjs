@@ -62,7 +62,7 @@ test('Setup explains the 16th registration, then saves ten-minute Compass',async
  await choose(page,'a-example');
  await register(page).click();
  await expect(page.getByText('Player added to the roster and Check-in.',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Setup',exact:true}).click();
+ await page.getByRole('button',{name:/^1\. Confirm seeds/}).click();
  await expect(page.getByLabel('Number of players')).toHaveValue('16');
  await page.getByLabel('Playoff format').click();
  await page.getByRole('option',{name:'Compass · everyone keeps playing'}).click();
