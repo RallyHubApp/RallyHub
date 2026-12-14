@@ -1,12 +1,13 @@
+import {isOnlyUnstartedQualificationCourtEdit} from '../../shared/tournivalQualificationCourtPermission.js';
 import {isOnlyUnstartedKnockoutCourtMove} from '../../shared/tournivalCourtMovePermission.js';
 
 /** Non-privileged delegated host mutation boundary; cannot access finance/DUPR/configuration. */
 const CONFIG=['rounds','seedOrder','playerIds','numCourts','numRounds','matchFormat',
  'knockoutPairs','playoffFormat','knockoutState','duprEnabled','venueMinutes','matchMinutes','changeoverMinutes'];
-export function validateDelegatedTournivalHostEdit(before:any,after:any){
+export function validateDelegatedTournivalHostEdit(before:any,after:any,reason=""){
  const invalid=(error:string)=>({valid:false,error});
  if(!before||!after)return invalid('Missing host state');
- if(isOnlyUnstartedKnockoutCourtMove(before,after))return {valid:true};
+ if(isOnlyUnstartedKnockoutCourtMove(before,after)||isOnlyUnstartedQualificationCourtEdit(before,after,reason))return {valid:true};
  for(const field of CONFIG)if(JSON.stringify(before[field]??null)!==JSON.stringify(after[field]??null))
   return invalid('Host link cannot alter tournament configuration or bracket');
  if(after.status==='Completed')return invalid('Host cannot finalise tournament');

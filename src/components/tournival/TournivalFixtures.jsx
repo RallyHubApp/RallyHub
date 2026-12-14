@@ -104,7 +104,7 @@ function FixtureCourtCard({ court, roundNumber, playerMap, editingPlayerId, onRe
 }
 
 /** @param {any} props */
-export default function TournivalFixtures({ rounds, playerMap, onReshuffle, reshuffling, isAdmin, onReplacePlayer, editingPlayerId, seedOrderLocked, hideFairness, dynamic, numCourts=4, matches, unavailable=[], restUntil={}, preCompetition=false, afterCourtAllocation=null }) {
+export default function TournivalFixtures({ rounds, playerMap, onReshuffle, reshuffling, isAdmin, onReplacePlayer, editingPlayerId, seedOrderLocked, hideFairness, dynamic, numCourts=4, matches, unavailable=[], restUntil={}, preCompetition=false, beforeCourtAllocation=null, afterCourtAllocation=null }) {
   const [showAll, setShowAll] = useState(false);
   const issues = checkFairness(rounds);
   const projected = dynamic ? (matches?.length ? matches : scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:Number(numCourts)}).matches) : [];
@@ -130,12 +130,14 @@ export default function TournivalFixtures({ rounds, playerMap, onReshuffle, resh
 
       {dynamic && <section className="space-y-3">
         <h3 className="font-semibold">{preCompetition?'Opening courts':matches?.length?'Current courts':'Opening court allocation preview'} · {numCourts} courts</h3>
+        {beforeCourtAllocation}
         <TournivalCourtGrid numCourts={numCourts}>{Array.from({length:Number(numCourts)},(_,i)=>{const m=active.find(x=>x.court===i+1);return m?<FixtureCourtCard key={i} court={m} heading={'Court '+(i+1)} preCompetition={preCompetition} roundNumber={m.round} playerMap={playerMap}/>:<div key={i} className="rounded-xl border border-blue-400 bg-blue-50 dark:bg-blue-950/40 p-4">Court {i+1} · Available</div>})}</TournivalCourtGrid>
         {queue.some(m=>m.ready)&&<section className="rounded-xl border border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 p-3 space-y-3"><h3 className="font-bold text-emerald-800 dark:text-emerald-200">{preCompetition?'Waiting for a court':'Ready to go'} · {queue.filter(m=>m.ready).length} matches</h3><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{queue.filter(m=>m.ready).map(m=><QueueCard key={m.id} match={m} playerMap={playerMap} preCompetition={preCompetition}/>)}</div></section>}
         {afterCourtAllocation}
         <h3 className="font-semibold">Upcoming rounds · {queue.filter(m=>!m.ready).length} waiting</h3>
         {[...new Set(queue.filter(m=>!m.ready).map(m=>m.round))].sort((a,b)=>a-b).map(r=><section key={r} className={cn("rounded-xl border p-3 space-y-3",roundColour(r))}><h4 className="font-bold">Round {r} · {queue.filter(m=>m.round===r&&!m.ready).length} waiting</h4><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{queue.filter(m=>m.round===r&&!m.ready).map(m=><QueueCard key={m.id} match={m} playerMap={playerMap}/>)}</div></section>)}
       </section>}
+      {!dynamic&&beforeCourtAllocation}
       {!dynamic&&afterCourtAllocation}
       {!dynamic && <>
       {/* Rounds */}

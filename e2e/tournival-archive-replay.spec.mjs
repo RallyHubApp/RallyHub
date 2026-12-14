@@ -1,0 +1,26 @@
+import {test,expect} from '@playwright/test';
+const prefix='http://127.0.0.1:5185';
+test('archive replays actual-shaped scores with independently editable pairing methods',async({page})=>{
+ await page.route('**/*',route=>route.request().url().startsWith(prefix+'/')?route.continue():route.abort());
+ await page.goto(prefix+'/e2e/tournivalArchiveReplayHarness.html');
+ await expect(page.getByRole('heading',{name:'Private standings replay'})).toBeVisible();
+ const original=await page.evaluate(()=>window.replaySourceState());
+ await expect(page.getByText('Qualification complete — 20/20 matches')).toBeVisible();
+ await page.getByRole('button',{name:'Preview knockout draw'}).click();
+ const draft=page.getByRole('region',{name:'Knockout draw preview'});
+ await expect(draft.getByRole('button',{name:'Seeds + standings (75/25)'})).toHaveAttribute('aria-pressed','true');
+ await expect(draft.getByText('Quarter-final 1 · Court 1',{exact:true})).toBeVisible();
+ const slots=draft.locator('button[data-testid*="-slot-"]');
+ const previous=await slots.allTextContents();
+ await slots.nth(0).click();await slots.nth(2).click();
+ const changed=await slots.allTextContents();expect(changed).not.toEqual(previous);
+ await draft.getByRole('button',{name:'Original seeds only'}).click();
+ await expect(draft.getByRole('button',{name:'Original seeds only'})).toHaveAttribute('aria-pressed','true');
+ await draft.getByRole('button',{name:'Seeds + standings (75/25)'}).click();
+ expect(await slots.allTextContents()).toEqual(changed);
+ await draft.getByRole('button',{name:'Confirm and lock knockout draw'}).click();
+ await page.getByRole('button',{name:'Start Match',exact:true}).first().click();
+ await expect(page.getByText('IN PLAY',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.replaySourceState())).toBe(original);
+ expect(await page.evaluate(()=>window.replayApiCalls)).toEqual([]);
+});

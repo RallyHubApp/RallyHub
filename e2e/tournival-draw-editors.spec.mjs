@@ -41,7 +41,7 @@ for(const width of [390,1280])test('draw editors, confirmation and retry at '+wi
  const handle=card(3).getByRole('button',{name:'Move whole Court 3'});
  await handle.focus();await handle.press('Space');await page.keyboard.press('ArrowUp');await page.keyboard.press('Space');
  await expect.poll(()=>snapshot(2)).toEqual(moved);
- await expect(knockout.getByLabel('Semi-final paths')).toContainText('winners of Courts 1 and 2');
+ await expect(knockout.getByLabel('Semi-final paths')).toContainText('winners of quarter-finals 1 and 2');
  await expect(knockout.getByText('Valid draw: all 16 qualifiers assigned once.')).toBeVisible();
  const confirm=knockout.getByRole('button',{name:'Confirm and lock knockout draw'});
  await confirm.click();await expect(knockout.getByRole('alert')).toHaveText('Temporary save failure');

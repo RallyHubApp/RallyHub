@@ -3,6 +3,9 @@ import {tournivalRecoveryMinutes,tournivalUnavailableIds} from '@/lib/tournivalR
 import TournivalRecoveryNotice from './TournivalRecoveryNotice';
 import {Trophy,CheckCircle} from 'lucide-react';
 import TournivalCourtGrid from './TournivalCourtGrid';
+import {KotcLiveCourtEditorToggle} from '@/components/sporting/KotcCourtLayoutEditor';
+import TournivalLiveCourtEditor from './TournivalLiveCourtEditor';
+import {QUALIFICATION_COURT_EDIT_REASON} from '@/lib/tournivalLiveCourtEditor';
 import TournivalMatchClock from './TournivalMatchClock';
 import React,{useRef,useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
@@ -16,7 +19,7 @@ import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qual
  * All commands go through the enclosing authenticated version-checked host save.
  * No KOTC state or operations. The authoritative state is always the server reply.
  */
-export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,nextHostAction=null}) {
+export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,hostJourney=null}) {
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
@@ -28,6 +31,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const [editing,setEditing]=useState(null);
  const [delayedPlayer,setDelayedPlayer]=useState('');
  const [openingMatch,setOpeningMatch]=useState('');
+ const [liveEditorOpen,setLiveEditorOpen]=useState(false);
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
@@ -149,7 +153,6 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
       <h3 className="font-bold text-lg">Continuous Tournival Court Control</h3>
       <p className="text-sm text-slate-200">{complete.length}/{matches.length} qualification matches confirmed · {active.length} active · {waiting.length} waiting · {courtLimit} courts</p>
     </div>
-    {nextHostAction&&<div className="min-w-0 lg:shrink-0">{nextHostAction}</div>}
   </div>
   {isAdmin&&<div className="flex flex-wrap gap-2">
     <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
@@ -162,6 +165,12 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
+  {hostJourney}
+  {isAdmin&&state.actualStartedAt&&!state.knockoutState&&active.length>0&&<>
+    <KotcLiveCourtEditorToggle open={liveEditorOpen} onToggle={()=>setLiveEditorOpen(open=>!open)} testId="tournival-live-player-editor-toggle"/>
+    {liveEditorOpen&&<TournivalLiveCourtEditor state={state} playerMap={playerMap} pending={pending} saving={busy}
+     onSave={next=>apply(()=>next,{correctionReason:QUALIFICATION_COURT_EDIT_REASON})}/>}
+  </>}
   <TournivalCourtGrid numCourts={courtLimit}>{Array.from({length:courtLimit},(_,i)=>{
     const court=i+1;
     const match=active.find(m=>m.court===court);

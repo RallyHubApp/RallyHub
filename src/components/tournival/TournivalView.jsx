@@ -36,6 +36,7 @@ import TournivalSetup from './TournivalSetup';
 import TournivalFixtures, { FairnessAlert } from './TournivalFixtures';
 import TournivalScoring from './TournivalScoring';
 import TournivalLeaderboard from './TournivalLeaderboard';
+import TournivalCompletedReplay from './TournivalCompletedReplay';
 import {advanceTournivalCompass,compassKnockoutComplete,isTournivalKnockoutStageMatch,tournivalCompassSetupError} from '@/lib/tournivalCompass';
 import TournivalKnockout from './TournivalKnockout';
 import {rearrangeUnstartedKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
@@ -49,6 +50,8 @@ import TournivalAudiencePanel from '@/components/communications/TournivalAudienc
 import TournivalDuprReview from './TournivalDuprReview';
 import TournivalAnnouncements from './TournivalAnnouncements';
 import TournivalTimingMonitor from './TournivalTimingMonitor';
+import TournivalHostJourney from './TournivalHostJourney';
+import {tournivalHostJourney} from '@/lib/tournivalHostJourney.mjs';
 import TournivalStatistics from './TournivalStatistics';
 import { indexTournivalMatches, scheduleTournivalCourts } from '@/lib/tournivalScheduler';
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
@@ -594,7 +597,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(canPreviewKnockout&&qualified.length===16){
       const stamp=qualificationStamp();
       setKnockoutDraft(previous=>previous?.qualificationStamp===stamp&&JSON.stringify(previous.overrides)===JSON.stringify(resolved.overrides)
-        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:'original-seeds-only',numCourts:state.numCourts});
+        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:state.playoffFormat==='compass'&&seeds.length!==24?'seed-and-standings':'original-seeds-only',playoffFormat:state.playoffFormat,numCourts:state.numCourts});
       return;
     }
     await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
@@ -724,9 +727,23 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     : [];
 
   const [journeyBusy,setJourneyBusy]=useState(false);
+  const [journeyVisit,setJourneyVisit]=useState(null);
   const publication=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
   const preparedOnly=!!state?.drawPreparedAt&&!state?.actualStartedAt;
-  const navigate=tab=>{setActiveTab(tab);setUtility('')};
+  const journey=tournivalHostJourney({seedConfirmed:state?.seedOrderConfirmed,hasFixtures,publication,preparedOnly,
+    groupStageComplete,hasKnockout,completed:state?.status==='Completed'});
+  const viewingJourneyStep=journeyVisit?.stage===journey.current&&journeyVisit.tab===activeTab?journeyVisit.step:journey.current;
+  const navigate=tab=>{setJourneyVisit(null);setActiveTab(tab);setUtility('')};
+  const visitJourney=step=>{
+    if(step<1||step>journey.current)return;
+    const tab=journey.tabs[step];
+    setJourneyVisit({step,tab,stage:journey.current});
+    setActiveTab(tab);
+    setUtility('');
+  };
+  const reviewingSavedSeeds=activeTab==='setup'&&hasFixtures&&viewingJourneyStep===1;
+  const journeyInFixtures=activeTab==='fixtures'&&!!state;
+  const journeyInScoring=activeTab==='scores'&&!!state?.matches?.length;
   const medalsReady=['Final','3rd'].every(stage=>state?.knockoutState?.bracket?.some(match=>match.stage===stage&&['A','B'].includes(match.result?.winner)));
   const prizeReady=state?.status!=='Cancelled'&&(!!state?.actualStartedAt||medalsReady);
   const prizeBreak=!(state?.matches||[]).some(match=>match.status==='playing'&&!match.result)&&
@@ -781,14 +798,16 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const adminTabs=['rehearsal','registrations','communications','dupr','announcements'];
   const visibleTabs=TABS.filter(t=>!adminTabs.includes(t.id)||(isAdmin&&(!rehearsal||['announcements','registrations','communications','dupr'].includes(t.id))));
   const tabReady=t=>isStarted||t.id==='setup'||adminTabs.includes(t.id)||t.id==='hall';
-  const nextHostActionBlock=isAdmin&&<section className={compactHost?'flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2':'rounded-xl border p-4 space-y-2'} aria-label="Next host action">
-          <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Next host action</p>
-          <p className={compactHost?'text-sm font-semibold':'font-semibold'}>{nextAction.detail}</p>
-          </div>
-          <Button className="w-full sm:w-auto min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
-          {preparedOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button><Button variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button></div>}
-        </section>;
+  const hostJourney=isAdmin&&<TournivalHostJourney current={journey.current} viewing={viewingJourneyStep} finished={journey.finished} onVisit={visitJourney}>
+    <div className="flex flex-wrap items-center gap-2" aria-label="Next host action" role="group">
+     <p className="min-w-0 text-sm text-muted-foreground">{nextAction.detail}</p>
+     <Button type="button" className="min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
+     {preparedOnly&&<div className="flex flex-wrap gap-1">
+        <Button type="button" size="sm" variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button>
+        <Button type="button" size="sm" variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button>
+     </div>}
+    </div>
+  </TournivalHostJourney>;
   const auxiliaryTabs=(ids)=>visibleTabs.filter(t=>ids.includes(t.id)).map(tab=>
     <Button key={tab.id} size="sm" disabled={!tabReady(tab)} variant={activeTab===tab.id?'default':'outline'} onClick={()=>navigate(tab.id)}>{tab.label}</Button>);
   const toggleTool=key=>setUtility(current=>current===key?'':key);
@@ -802,7 +821,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     {key:'comms',label:'Communications',when:isAdmin,content:auxiliaryTabs(['communications','announcements'])},
     {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics','match-history'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},
     {key:'setup',label:'Event Setup',when:true,content:auxiliaryTabs(['setup','timing'])},
-    {key:'testing',label:'Testing & Admin',when:isAdmin,content:<>{auxiliaryTabs(['rehearsal','dupr'])}{!rehearsal&&<Button size="sm" variant="outline" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}</>},
+    {key:'testing',label:'Testing & Admin',when:isAdmin,content:<>{auxiliaryTabs(['rehearsal','dupr'])}{!rehearsal&&state?.status==='Completed'&&canPreviewKnockout&&<Button size="sm" variant="outline" onClick={()=>navigate('completed-standings-replay')}>Replay completed standings</Button>}{!rehearsal&&<Button size="sm" variant="outline" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}</>},
     {key:'fairness',label:'Fairness Check',when:hasFixtures,content:hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>},
     {key:'contacts',label:'Participant Contacts',when:isAdmin,content:null}
   ].filter(tool=>tool.when);
@@ -812,6 +831,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     {selectedTool?.content&&<section aria-label={selectedTool.label+' tools'} className="flex flex-wrap gap-2 rounded-lg border p-3">{selectedTool.content}</section>}
   </div>;
 
+  if(activeTab==='completed-standings-replay'&&isAdmin&&!rehearsal&&state?.status==='Completed'&&canPreviewKnockout)
+    return <TournivalCompletedReplay archived={state} tournament={tournament} playerMap={playerMap} onExit={()=>navigate('knockout')}/>;
   if(activeTab==='spotprize'&&isAdmin)return <TournivalSpotPrize tournament={tournament} rehearsal={rehearsal} playerMap={playerMap} medalsReady={medalsReady} breakAvailable={prizeBreak} onReturn={()=>navigate(prizeOrigin.current)}/>;
 
   return (
@@ -836,10 +857,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           </div>
         </header>}
         {rehearsal&&<div role="status" className={'rounded-lg bg-amber-100 text-amber-950 font-bold '+(compactHost?'px-3 py-1 text-xs':'p-3')}>REHEARSAL MODE — NO LIVE RESULTS</div>}
-        {(!compactHost||activeTab!=='scores')&&nextHostActionBlock}
         {hasFixtures && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} compact={compactHost?'summary':true} />}
         <div className="flex flex-wrap gap-2" aria-label="Match day controls">
-{visibleTabs.filter(t=>['scores','fixtures','standings','knockout'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>{setActiveTab(tab.id);setUtility('')}}><tab.icon size={16} className="mr-1"/>{tab.label}</Button>)}
+{visibleTabs.filter(t=>['scores','fixtures','standings','knockout'].includes(t.id)).map(tab=><Button key={tab.id} size="sm" disabled={!tabReady(tab)} title={!tabReady(tab)?"Available after fixtures are generated":undefined} variant={activeTab===tab.id?'default':'outline'} onClick={()=>navigate(tab.id)}><tab.icon size={16} className="mr-1"/>{tab.label}</Button>)}
 {isAdmin&&hasFixtures&&<Button size="sm" variant="outline" disabled={!prizeReady} title={!prizeReady?'Available after the competition starts':undefined} onClick={openPrize}>Prize Draw</Button>}
 {isAdmin&&<Button size="sm" variant="outline" aria-expanded={utility==='safety'} onClick={()=>setUtility(v=>v==='safety'?'':'safety')}>Health & Safety</Button>}
 {isAdmin&&<Button size="sm" variant={activeTab==='hosts'?'default':'outline'} onClick={()=>navigate('hosts')}>Manage Hosts</Button>}</div>
@@ -849,6 +869,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {utility==='contacts'&&isAdmin&&<ParticipantContacts rehearsal={rehearsal} load={async()=>(await base44.functions.invoke('legacyTournamentManager',operationalRequest(tournament,{action:'tournival_contacts'}))).data}/>}{utility==='safety'&&isAdmin&&<SafetyHostPanel safetyContext={rehearsal?null:{source:'tournival',tournamentId:tournament.id}} rehearsal={rehearsal} sessionLabel={tournament.name} venueLabel={tournament.location}/>}
       {utility==='safety'&&isAdmin&&!rehearsal&&<section className="rounded-xl border p-3 space-y-2"><h3 className="font-semibold">Confidential incident reports</h3><Button onClick={async()=>{setIncidentSelected(null);setIncidentReports([]);setIncidentError('');try{const r=await base44.functions.invoke('clubSafety',{source:'tournival',tournamentId:tournament.id,action:'event_reports'});if(!r.data?.success)throw Error('Reports unavailable');setIncidentReports(r.data.rows);if(!r.data.rows.length)setIncidentError('No submitted reports.')}catch(e){setIncidentError(e.message)}}}>Load submitted reports</Button>{incidentError&&<p role="status">{incidentError}</p>}{incidentReports.map(r=><Button key={r.id} variant="outline" onClick={()=>setIncidentSelected(r)}>{r.type} · {new Date(r.incident_at).toLocaleString()}</Button>)}{incidentSelected&&<><div id="safety-print-report"><SafetyPrintableReport record={incidentSelected}/></div><style>{'@media print {body * {visibility:hidden} #safety-print-report, #safety-print-report * {visibility:visible} #safety-print-report {position:absolute;left:0;top:0;width:100%}}'}</style><Button onClick={()=>window.print()}>Print / save confidential PDF</Button></>}</section>}
       {/* Tab content */}
+      {!journeyInFixtures&&!journeyInScoring&&hostJourney}
       {isAdmin&&activeTab==='hosts'&&<TournivalHostManagement tournament={tournament} candidates={allPlayers||players}/>} 
       {!rehearsal && activeTab === 'players' && (
         <PlayerPanel
@@ -899,7 +920,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           <Button asChild variant="outline" size="sm"><a href={eventDetailsPath(tournament.id)}>Edit event details &amp; artwork</a></Button>
           <Button type="button" variant="outline" size="sm" onClick={()=>navigate('communications')}>Messages for this event</Button>
         </section>}
-      {activeTab === 'setup' && (
+      {reviewingSavedSeeds&&<section aria-label="Saved seed order" className="space-y-2 rounded-xl border p-3">
+       <h3 className="font-semibold">Saved seed order</h3>
+       <p className="text-sm text-muted-foreground">Review the seed order used for this draw. Nothing is changed here.</p>
+       <ol className="grid list-decimal gap-x-6 gap-y-1 pl-6 text-sm sm:grid-cols-2">
+        {(state.seedOrder?.length?state.seedOrder:state.playerIds||[]).map(id=><li key={id}>{playerMap[id]||'Name unavailable'}</li>)}
+       </ol>
+      </section>}
+      {activeTab === 'setup' && !reviewingSavedSeeds && (
         <TournivalSetup
           players={players}
           tournament={tournament}
@@ -929,6 +957,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           seedOrderLocked={seedOrderLocked}
           hideFairness dynamic={!!state.qualificationGames || !!state.matches?.length} numCourts={state.numCourts} matches={state.matches} unavailable={state.unavailablePlayerIds} restUntil={state.restUntil}
           preCompetition={preparedOnly}
+          beforeCourtAllocation={hostJourney}
           afterCourtAllocation={preparedOnly&&isAdmin&&<div className="space-y-2" aria-label="Opening draw tools">
             <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
               <p className="text-sm text-muted-foreground">Replacement needed? Use Roster Management. For a late arrival, move the whole match in Live Scoring before starting that match.</p>
@@ -944,7 +973,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
       {activeTab === 'scores' && state && state.matches?.length > 0 && (
         <div ref={courtControl} tabIndex={-1} data-testid="tournival-court-control" className="scroll-mt-24">
-          <TournivalLiveScoring compact={compactHost} nextHostAction={compactHost?nextHostActionBlock:null} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
+          <TournivalLiveScoring compact={compactHost} hostJourney={hostJourney} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
         </div>
       )}
 

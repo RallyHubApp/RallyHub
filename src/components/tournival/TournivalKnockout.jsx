@@ -43,8 +43,12 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
   const winner=(!editing&&result?.winner)||draft?.winner;
   const players=pair=>[pair?.player1?.name,pair?.player2?.name].filter(Boolean).map(personDisplayName).join(' & ');
   const run=async fn=>{if(busy)return;setBusy(true);setError('');try{await fn()}catch(e){setError(e.message)}finally{setBusy(false)}};
+  const title=match.stage==='QF'?String(match.label).replace(/^Match (?=\d+$)/,'Quarter-final '):match.label;
+  const tone=match.stage==='Final'?'bg-yellow-400 !text-slate-950':match.stage==='3rd'?'bg-amber-800':
+    match.compassPath==='plate'?'bg-violet-800':match.stage==='SF'&&match.compassPath==='cup'?'bg-emerald-800':
+    match.stage==='QF'?'bg-slate-800':result?'bg-slate-600':started?'bg-green-700':'bg-amber-700';
   return <article className="glass rounded-xl overflow-hidden border">
-    <header className={cn('p-3 text-white flex justify-between',match.stage==='Final'?'bg-yellow-500 !text-slate-950':match.stage==='3rd'?'bg-amber-800':result?'bg-slate-600':started?'bg-green-700':'bg-amber-600')}><strong>{court!=null?`Court ${court} · `:''}{match.label}</strong><span className={cn('rounded px-2 py-0.5 text-xs font-bold text-white',result?'bg-slate-700':started?'bg-green-700':'bg-amber-700')}>{result?'COMPLETE':started?'IN PLAY':court==null?'WAITING FOR COURT':'AWAITING START'}</span></header>
+    <header data-compass-path={match.compassPath||undefined} className={cn('p-3 text-white flex justify-between gap-2',tone)}><strong>{court!=null?`Court ${court} · `:''}{title}</strong><span className={cn('rounded px-2 py-0.5 text-xs font-bold text-white',result?'bg-slate-700':started?'bg-green-700':'bg-amber-700')}>{result?'COMPLETE':started?'IN PLAY':court==null?'WAITING FOR COURT':'AWAITING START'}</span></header>
     <div className="p-3 space-y-3">
     <TournivalMatchClock startedAt={match.actualMatchStartedAt} finishedAt={match.finishedAt}/>
     <TournivalRecoveryNotice endsAt={endsAt} now={now} players={recoveryNames}/>
@@ -78,6 +82,10 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
 
   const compass=knockoutState.playoffFormat==='compass';
   const placements=compass?COMPASS_PLACEMENT_STAGES:['Final','3rd'];
+  const courtOf=m=>assignments.get(m.id)??(m.result?m.court??null:null);
+  const courtOrder=(a,b)=>(courtOf(a)??Infinity)-(courtOf(b)??Infinity);
+  const placementMatches=placements.flatMap(stage=>stageMatches[stage]||[]);
+  if(compass)placementMatches.sort(courtOrder);
   const medalsComplete=(!compass||compassKnockoutComplete(knockoutState))&&bracket.some(m=>m.stage==='Final'&&m.result)&&bracket.some(m=>m.stage==='3rd'&&m.result);
   return (
     <div className="space-y-6">
@@ -94,21 +102,21 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
       </div>
 
       {isAdmin&&onArrangeCourts&&<TournivalKnockoutCourtBoard bracket={bracket} assignments={assignments} courtCount={courtCount} stage={currentStage} onMove={onArrangeCourts}/>}
-      {placements.some(stage=>stageMatches[stage]?.length) && <div className={cn('grid grid-cols-1 md:grid-cols-2 gap-3',compass&&'xl:grid-cols-4')}>
-        {placements.map(stage=>stageMatches[stage]?.map((match,i)=><section key={match.id}>
-          <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",stage==='Final'?'border-yellow-500':'border-amber-800')}>{stage==='Final'?'Final — Gold / Silver':stage==='3rd'?'Bronze medal playoff':match.label}</p>
-          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={assignments.get(match.id)??null} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee} recoveryWindows={recoveryWindows}/>
-        </section>))}
+      {placementMatches.length>0&&<div className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label={compass?'Compass placement courts':undefined}>
+        {placementMatches.map(match=><section key={match.id}>
+          <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",match.stage==='Final'?'border-yellow-500':match.stage==='3rd'?'border-amber-800':'border-violet-700')}>{match.stage==='Final'?'Final — Gold / Silver':match.stage==='3rd'?'Bronze medal playoff':match.label}</p>
+          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={courtOf(match)} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee} recoveryWindows={recoveryWindows}/>
+        </section>)}
       </div>}
 
       {/* Stages */}
       {STAGE_ORDER.filter(stage=>stage===currentStage).map(stage => {
-        const matches = stageMatches[stage];
+        const matches = compass&&stageMatches[stage]?[...stageMatches[stage]].sort(courtOrder):stageMatches[stage];
         if (!matches) return null;
         return (
           <motion.div key={stage} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
             <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2", {QF:"border-blue-600",SF:"border-violet-600",Final:"border-yellow-500","3rd":"border-amber-800"}[stage])}>{STAGE_LABELS[stage]}</p>
-            <div className={cn("grid sm:grid-cols-2 gap-3",courtCount===3?"xl:grid-cols-3":courtCount>=4?"xl:grid-cols-4":null)}>
+            <div aria-label={compass&&stage==='SF'?'Compass semi-final courts':undefined} className={cn("grid sm:grid-cols-2 gap-3",!compass&&(courtCount===3?"xl:grid-cols-3":courtCount>=4?"xl:grid-cols-4":null))}>
               {matches.map((match,i) => (
                 <KnockoutMatch
                   key={match.id}
@@ -116,7 +124,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
                   isAdmin={isAdmin}
                   onSaveResult={onSaveResult}
                   onStartMatch={onStartMatch}
-                  court={assignments.get(match.id)??null}
+                  court={courtOf(match)}
                   recoveryWindows={recoveryWindows}
                   allowCorrections={allowCorrections} matchFormat={matchFormat}
                 />

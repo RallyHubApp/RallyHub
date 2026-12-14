@@ -341,7 +341,7 @@ Deno.serve(async (req) => {
         if(state.lastOperationId===operationId)return Response.json({success:true,duplicate:true});
         if(Number(body.expectedRevision)!==Number(state.revision||0))return Response.json({error:'Rehearsal revision changed'},{status:409});
         let next;try{next=JSON.parse(body.stateJson)}catch{return Response.json({error:'Invalid host payload'},{status:400});}
-        const permission=validateDelegatedTournivalHostEdit(state,next);
+        const permission=validateDelegatedTournivalHostEdit(state,next,clean(body.correctionReason,500));
         if(!permission.valid)return Response.json({error:'error' in permission?permission.error:'Host operation not permitted'},{status:403});
         const guard=validateTournivalStateTransition(state,next,{playerIds:state.playerIds,correctionReason:clean(body.correctionReason,500)});
         if(!guard.valid)return Response.json({error:(guard as any).error},{status:409});
