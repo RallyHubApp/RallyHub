@@ -1,0 +1,17 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import TournivalCompletedReplay from '../src/components/tournival/TournivalCompletedReplay.jsx';
+import {generateQualificationFixtures,buildTournivalResult} from '../src/lib/tournivalEngine.js';
+import {indexTournivalMatches} from '../src/lib/tournivalScheduler.js';
+import {base44} from '../src/api/base44Client.js';
+import '../src/index.css';
+const playerIds=Array.from({length:20},(_,i)=>'p'+i),playerMap=Object.fromEntries(playerIds.map((id,i)=>[id,'Archived player '+(i+1)]));
+const rounds=generateQualificationFixtures(playerIds,4,4);
+const results=Object.fromEntries(rounds.map((r,i)=>[r.roundNumber,Object.fromEntries(r.courts.map((c,j)=>[c.courtNumber,(i+j)%3===0?buildTournivalResult(3+(i+j)%5,11,'first_11_by1'):buildTournivalResult(11,2+(i*3+j)%8,'first_11_by1')]))]));
+const matches=indexTournivalMatches(rounds).map(m=>({...m,status:'completed',result:results[m.round][m.order+1]}));
+const archive={status:'Completed',playoffFormat:'standard',playerIds,seedOrder:playerIds,rounds,matches,results,numCourts:4,numRounds:rounds.length,knockoutPairs:8,qualificationGames:4,matchFormat:'first_11_by1',knockoutState:{currentStage:'Final',bracket:[]}};
+window.replaySourceState=()=>JSON.stringify(archive);
+window.replayApiCalls=[];
+base44.functions.invoke=async(...args)=>{window.replayApiCalls.push(args[0]);throw Error('Replay cannot contact API');};
+const event={name:'Archived synthetic Tournival'};
+createRoot(document.getElementById('root')).render(<TournivalCompletedReplay archived={archive} tournament={event} playerMap={playerMap} onExit={()=>{}}/>);
