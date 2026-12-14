@@ -19,7 +19,7 @@ function recommendCourts(playerCount) {
   return Math.floor(playerCount / 4);
 }
 
-export default function SpondImportModal({ open, onOpenChange, tournament, onImported }) {
+export default function SpondImportModal({ open, onOpenChange, tournament, onImported, transport, rehearsal = false }) {
   const [step, setStep] = useState('login');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +27,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
   // Login
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [token, setToken] = useState(() => sessionStorage.getItem('rallyhub_spond_token') || '');
+  const [token, setToken] = useState(() => transport ? '' : sessionStorage.getItem('rallyhub_spond_token') || '');
 
   // Groups + events
   const [groups, setGroups] = useState([]);
@@ -43,12 +43,13 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
   const [sourceGroupName, setSourceGroupName] = useState('');
   const [matchChoices, setMatchChoices] = useState({});
   const [guestChoices, setGuestChoices] = useState({});
+  const [selectedIds, setSelectedIds] = useState([]);
 
-  const invoke = (action, extra = {}) =>
-    base44.functions.invoke('spondIntegrationWorking', { action, spondToken: token, ...extra });
+  const request = transport || (body => base44.functions.invoke('spondIntegrationWorking', body));
+  const invoke = (action, extra = {}) => request({ action, spondToken: token, ...extra });
 
   useEffect(() => {
-    if (!open || !token || step !== 'login') return;
+    if (transport || !open || !token || step !== 'login') return;
     let cancelled = false;
     (async () => {
       try {
@@ -75,15 +76,16 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
     const loginEmail = String(credentials.get('username') || '').trim();
     const loginPassword = String(credentials.get('password') || '');
     if (!loginEmail || !loginPassword || loading) return;
-    try { localStorage.setItem('rallyhub_spond_email', loginEmail); } catch {}
+    if (!transport) try { localStorage.setItem('rallyhub_spond_email', loginEmail); } catch {}
     setError('');
     setLoading(true);
     try {
-      const res = await base44.functions.invoke('spondIntegrationWorking', { action: 'login', spondEmail: loginEmail, spondPassword: loginPassword });
+      const res = await request({ action: 'login', spondEmail: loginEmail, spondPassword: loginPassword });
       if (res.data?.token) {
         setToken(res.data.token);
-        sessionStorage.setItem('rallyhub_spond_token', res.data.token);
-        const gr = await base44.functions.invoke('spondIntegrationWorking', { action: 'get_groups', spondToken: res.data.token });
+        if (!transport) sessionStorage.setItem('rallyhub_spond_token', res.data.token);
+        const gr = await request({ action: 'get_groups', spondToken: res.data.token });
+        if (transport && gr.data?.error) { setToken(''); throw Error(gr.data.error); }
         const last = localStorage.getItem('rallyhub_spond_group_id') || tournament?.kotc_spond_group_id || '';
         setGroups([...(gr.data?.groups || [])].sort((a,b)=>Number(b.id===last)-Number(a.id===last)));
         setStep('select_group');
@@ -99,7 +101,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
 
   const handleSelectGroup = async (group) => {
     setSelectedGroup(group);
-    localStorage.setItem('rallyhub_spond_group_id', group.id);
+    if (!transport) localStorage.setItem('rallyhub_spond_group_id', group.id);
     setLoading(true);
     setError('');
     try {
@@ -131,6 +133,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
       const res = await invoke('get_attendees', { groupId: selectedGroup.id, eventId: event.id, tournamentId: tournament.id, targetDate, selectedStartTimestamp:event.startTimestamp, selectedHeading:event.heading });
       if (res.data?.attendees) {
         setAttendees(res.data.attendees);
+        setSelectedIds(res.data.attendees.filter(a=>a.status==='matched').map(a=>a.spondId));
         setPlayerDirectory(res.data.playerDirectory || []);
         setMatchChoices({});
         setGuestChoices({});
@@ -153,8 +156,9 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
     setError('');
     try {
       const targetDate = String(tournament?.start_date || '').match(/\d{4}-\d{2}-\d{2}/)?.[0] || undefined;
-      const res = await base44.functions.invoke('spondIntegrationWorking', {
+      const res = await request({
         action: 'import_attendees',
+        ...(transport ? {selected: selectedIds, attendees} : {}),
         spondToken: token,
         tournamentId: tournament.id,
         groupId: selectedGroup.id,
@@ -167,8 +171,8 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
         replaceRoster: tournament?.format === 'King of the Court',
       });
       if (res.data?.success) {
-        toast.success(`Imported ${res.data.created} new + ${res.data.matched} matched players!`);
-        onImported(res.data);
+        toast.success(transport ? (rehearsal ? 'Imported into yellow rehearsal only.' : 'Spond roster imported.') : `Imported ${res.data.created} new + ${res.data.matched} matched players!`);
+        onImported?.(res.data);
         setStep('done');
       } else {
         setError(res.data?.error || 'Import failed');
@@ -189,6 +193,8 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
     setEvents([]);
     setSelectedEvent(null);
     setAttendees([]);
+    setSelectedIds([]);
+    if (transport) setToken('');
     setPlayerDirectory([]);
     setWaitingListCount(0);
     setSourceMembershipTrusted(false);
@@ -207,10 +213,11 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
   const matchedCount = attendees.filter(a => a.status === 'matched').length;
   const ambiguousCount = attendees.filter(a => a.status === 'ambiguous' && !matchChoices[a.spondId]).length;
   const unresolvedNewCount = sourceMembershipTrusted ? 0 : attendees.filter(a => a.status === 'new' && !guestChoices[a.spondId] && !matchChoices[a.spondId]).length;
-  const recommendedCourts = recommendCourts(attendees.length);
+  const rosterCount = transport ? selectedIds.length : attendees.length;
+  const recommendedCourts = recommendCourts(rosterCount);
   const activePlayers = recommendedCourts * 4;
-  const benchPlayers = Math.max(0, attendees.length - activePlayers);
-  const importBlocked = loading || attendees.length === 0 || ambiguousCount > 0 || unresolvedNewCount > 0;
+  const benchPlayers = Math.max(0, rosterCount - activePlayers);
+  const importBlocked = loading || (transport ? selectedIds.length === 0 : attendees.length === 0 || ambiguousCount > 0 || unresolvedNewCount > 0);
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -225,7 +232,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
             {tournament?.format === 'King of the Court' ? 'Refresh roster from Spond' : 'Import from Spond'}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            {tournament?.format === 'King of the Court' ? 'Choose the exact Spond event and sync confirmed attendees into this session roster.' : 'Pull confirmed attendees from a Spond event directly into this tournament'}
+            {rehearsal ? 'Import confirmed attendees into the yellow rehearsal only. No live registrations change.' : tournament?.format === 'King of the Court' ? 'Choose the exact Spond event and sync confirmed attendees into this session roster.' : 'Pull confirmed attendees from a Spond event directly into this tournament'}
           </DialogDescription>
             </DialogHeader>
             <Button type="button" variant="outline" size="sm" onClick={handleClose} className="shrink-0 h-9 px-3">Close</Button>
@@ -269,7 +276,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
                 <label htmlFor="spond-import-email" className="text-xs text-muted-foreground block mb-1">Spond Email</label>
                 <Input
                   id="spond-import-email" name="username" autoComplete="username" type="email"
-                  defaultValue={localStorage.getItem('rallyhub_spond_email') || ''}
+                  defaultValue={transport ? '' : localStorage.getItem('rallyhub_spond_email') || ''}
                   required
                   placeholder="you@example.com"
                   className="bg-secondary border-input"
@@ -338,7 +345,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
               <p className="text-xs text-muted-foreground">
                 Select the matching Spond occurrence from <strong className="text-foreground">{selectedGroup?.name}</strong>:
               </p>
-              <p className="text-[11px] text-primary">Showing upcoming Spond events for the next 90 days. Choose the exact date, time and location you want; RallyHub will use that event as the session date.</p>
+              <p className="text-[11px] text-primary">{transport ? 'Showing Spond events on the tournament date. Choose the exact time and location.' : 'Showing upcoming Spond events for the next 90 days. Choose the exact date, time and location you want; RallyHub will use that event as the session date.'}</p>
             </div>
             {loading ? (
               <div className="flex items-center justify-center py-8">
@@ -348,7 +355,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
               <div className="space-y-1.5 max-h-64 overflow-auto">
                 {events.map(ev => (
                   <button
-                    key={ev.id}
+                    key={ev.id+'-'+ev.startTimestamp}
                     onClick={() => handleSelectEvent(ev)}
                     className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-secondary text-left transition-colors"
                   >
@@ -405,7 +412,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
                   </div>
                   <div className="glass rounded-lg p-2.5 text-center">
                     <p className="text-lg font-bold text-accent">{newCount}</p>
-                    <p className="text-[10px] text-muted-foreground">New profiles</p>
+                    <p className="text-[10px] text-muted-foreground">{transport ? 'Unmatched' : 'New profiles'}</p>
                   </div>
                 </div>
 
@@ -420,7 +427,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
                   </div>
                   <div>
                     <p className="text-xs font-semibold text-foreground">Recommended: {recommendedCourts} courts</p>
-                    <p className="text-[10px] text-muted-foreground">{attendees.length} players → {activePlayers} active, {benchPlayers} on bench</p>
+                    <p className="text-[10px] text-muted-foreground">{rosterCount} players → {activePlayers} active, {benchPlayers} on bench</p>
                   </div>
                 </div>
 
@@ -429,14 +436,15 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
                   {attendees.map((a, i) => (
                     <div key={i} className="p-2 rounded-lg hover:bg-secondary transition-colors border border-transparent">
                       <div className="flex items-center gap-2.5">
+                        {transport && <input type="checkbox" aria-label={'Include '+a.fullName} disabled={a.status!=='matched'} checked={selectedIds.includes(a.spondId)} onChange={event=>setSelectedIds(previous=>event.target.checked?[...previous,a.spondId]:previous.filter(id=>id!==a.spondId))}/>}
                         <div className="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0">{a.fullName?.[0] || '?'}</div>
                         <span className="text-xs text-foreground flex-1 truncate">{a.fullName || 'Unknown'}</span>
                         <Badge className={cn('text-[10px] shrink-0', a.status === 'matched' ? 'bg-green-500/10 text-green-400 border-green-500/20' : a.status==='ambiguous'?'bg-destructive/10 text-destructive border-destructive/20':'bg-accent/10 text-accent border-accent/20')}>
-                          {a.status === 'matched' ? <><CheckCircle2 className="w-2.5 h-2.5 mr-0.5 inline" />matched</> : a.status==='ambiguous'?'check match':<><UserPlus className="w-2.5 h-2.5 mr-0.5 inline" />{sourceMembershipTrusted?'new member':'new guest'}</>}
+                          {a.status === 'matched' ? <><CheckCircle2 className="w-2.5 h-2.5 mr-0.5 inline" />matched</> : transport?'needs RallyHub match':a.status==='ambiguous'?'check match':<><UserPlus className="w-2.5 h-2.5 mr-0.5 inline" />{sourceMembershipTrusted?'new member':'new guest'}</>}
                         </Badge>
                       </div>
                       {a.status==='ambiguous'&&<select className="mt-2 w-full h-9 rounded-md bg-secondary border border-border px-2 text-xs" value={matchChoices[a.spondId]||''} onChange={e=>setMatchChoices(prev=>({...prev,[a.spondId]:e.target.value}))}><option value="">Choose existing player…</option>{(a.candidates||[]).map(c=><option key={c.id} value={c.id}>{c.name}{c.email?` · ${c.email}`:''}</option>)}</select>}
-                      {a.status==='new'&&!sourceMembershipTrusted&&<div className="mt-2 rounded-lg border border-amber-400/30 bg-amber-500/5 p-2.5 space-y-2"><p className="text-[11px] font-semibold text-amber-500">Needs review before import</p><select className="w-full h-9 rounded-md bg-secondary border border-border px-2 text-xs" value={matchChoices[a.spondId]||''} onChange={e=>{const playerId=e.target.value;setMatchChoices(prev=>({...prev,[a.spondId]:playerId}));if(playerId)setGuestChoices(prev=>({...prev,[a.spondId]:false}));}}><option value="">Match to existing RallyHub player…</option>{playerDirectory.map(p=><option key={p.id} value={p.id}>{p.name}{p.email?` · ${p.email}`:''}</option>)}</select><label className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-2.5 py-2 text-xs"><input type="checkbox" checked={Boolean(guestChoices[a.spondId])} onChange={e=>{const checked=e.target.checked;setGuestChoices(prev=>({...prev,[a.spondId]:checked}));if(checked)setMatchChoices(prev=>({...prev,[a.spondId]:''}));}}/><span>Guest / One-off Player</span></label></div>}
+                      {a.status==='new'&&!sourceMembershipTrusted&&!transport&&<div className="mt-2 rounded-lg border border-amber-400/30 bg-amber-500/5 p-2.5 space-y-2"><p className="text-[11px] font-semibold text-amber-500">Needs review before import</p><select className="w-full h-9 rounded-md bg-secondary border border-border px-2 text-xs" value={matchChoices[a.spondId]||''} onChange={e=>{const playerId=e.target.value;setMatchChoices(prev=>({...prev,[a.spondId]:playerId}));if(playerId)setGuestChoices(prev=>({...prev,[a.spondId]:false}));}}><option value="">Match to existing RallyHub player…</option>{playerDirectory.map(p=><option key={p.id} value={p.id}>{p.name}{p.email?` · ${p.email}`:''}</option>)}</select><label className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-2.5 py-2 text-xs"><input type="checkbox" checked={Boolean(guestChoices[a.spondId])} onChange={e=>{const checked=e.target.checked;setGuestChoices(prev=>({...prev,[a.spondId]:checked}));if(checked)setMatchChoices(prev=>({...prev,[a.spondId]:''}));}}/><span>Guest / One-off Player</span></label></div>}
                     </div>
                   ))}
                 </div>

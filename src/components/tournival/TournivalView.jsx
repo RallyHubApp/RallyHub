@@ -339,11 +339,11 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">
       <h3 className="font-bold">Roster check-in · {selected.length} ready</h3>
-      <TournivalSpondImport tournament={props.tournament} rehearsal onRehearsalImport={async imported=>{
+      <details className="rounded-lg border p-3"><summary className="cursor-pointer font-semibold">People &amp; Access</summary><div className="pt-2"><TournivalSpondImport tournament={props.tournament} rehearsal onRehearsalImport={async imported=>{
         const next=addSpondRehearsalRows(rows,imported,Number(props.tournament.max_players||32));
         await persist({rows:next,state:null},'roster');
         setRows(next);
-      }}/>
+      }}/></div></details>
       <Button variant="outline" onClick={()=>setRows(old=>old.map(r=>eligible(r)?{...r,checkedIn:true}:r))}>Check in all eligible players</Button>
       {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{saved?.seedOrder?.includes(r.playerId)?(saved.seedOrder.indexOf(r.playerId)+1)+". ":""}{r.name} · {r.status} · {r.paymentStatus}</span>
         {eligible(r)&&<Button size="sm" onClick={()=>change(r.id,{checkedIn:!r.checkedIn})}>{r.checkedIn?'Undo check-in':'Check in'}</Button>}
@@ -787,7 +787,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     <Button key={tab.id} size="sm" disabled={!tabReady(tab)} variant={activeTab===tab.id?'default':'outline'} onClick={()=>navigate(tab.id)}>{tab.label}</Button>);
   const toggleTool=key=>setUtility(current=>current===key?'':key);
   const toolGroups=[
-    {key:'people',label:'People & Access',when:isAdmin,content:<>{auxiliaryTabs(['registrations'])}<Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>{!rehearsal&&<Button size="sm" variant="outline" onClick={()=>navigate('players')}>Players ({players.length})</Button>}</>},
+    {key:'people',label:'People & Access',when:isAdmin,content:<>{auxiliaryTabs(['registrations'])}<Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>{!rehearsal&&<Button size="sm" variant="outline" onClick={()=>navigate('players')}>Players ({players.length})</Button>}{!rehearsal&&isAdmin&&tournament.status==='Draft'&&Number(tournament.event_fee_amount??0)===0&&!state?.actualStartedAt&&!state?.drawPreparedAt&&!state?.seedOrderConfirmed&&!hasFixtures&&
+        <TournivalSpondImport tournament={tournament} onImported={()=>{
+          void queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+          void queryClient.invalidateQueries({queryKey:['tournival-registrations',tournament.id]});
+        }}/>
+      }</>},
     {key:'comms',label:'Communications',when:isAdmin,content:auxiliaryTabs(['communications','announcements'])},
     {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics','match-history'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},
     {key:'setup',label:'Event Setup',when:true,content:auxiliaryTabs(['setup','timing'])},
@@ -888,12 +893,6 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           <Button asChild variant="outline" size="sm"><a href={eventDetailsPath(tournament.id)}>Edit event details &amp; artwork</a></Button>
           <Button type="button" variant="outline" size="sm" onClick={()=>navigate('communications')}>Messages for this event</Button>
         </section>}
-      {!rehearsal&&isAdmin&&activeTab==='setup'&&tournament.status==='Draft'&&Number(tournament.event_fee_amount??0)===0&&!state?.actualStartedAt&&!state?.drawPreparedAt&&!state?.seedOrderConfirmed&&!hasFixtures&&
-        <TournivalSpondImport tournament={tournament} onImported={()=>{
-          void queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
-          void queryClient.invalidateQueries({queryKey:['tournival-registrations',tournament.id]});
-        }}/>
-      }
       {activeTab === 'setup' && (
         <TournivalSetup
           players={players}
