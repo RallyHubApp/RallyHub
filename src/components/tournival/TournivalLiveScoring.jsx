@@ -3,6 +3,9 @@ import {tournivalRecoveryMinutes,tournivalUnavailableIds} from '@/lib/tournivalR
 import TournivalRecoveryNotice from './TournivalRecoveryNotice';
 import {Trophy,CheckCircle} from 'lucide-react';
 import TournivalCourtGrid from './TournivalCourtGrid';
+import {KotcLiveCourtEditorToggle} from '@/components/sporting/KotcCourtLayoutEditor';
+import TournivalLiveCourtEditor from './TournivalLiveCourtEditor';
+import {QUALIFICATION_COURT_EDIT_REASON} from '@/lib/tournivalLiveCourtEditor';
 import TournivalMatchClock from './TournivalMatchClock';
 import React,{useRef,useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
@@ -28,6 +31,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const [editing,setEditing]=useState(null);
  const [delayedPlayer,setDelayedPlayer]=useState('');
  const [openingMatch,setOpeningMatch]=useState('');
+ const [liveEditorOpen,setLiveEditorOpen]=useState(false);
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
@@ -162,6 +166,11 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}
   {hostJourney}
+  {isAdmin&&state.actualStartedAt&&!state.knockoutState&&active.length>0&&<>
+    <KotcLiveCourtEditorToggle open={liveEditorOpen} onToggle={()=>setLiveEditorOpen(open=>!open)} testId="tournival-live-player-editor-toggle"/>
+    {liveEditorOpen&&<TournivalLiveCourtEditor state={state} playerMap={playerMap} pending={pending} saving={busy}
+     onSave={async next=>{const ok=await apply(()=>next,{correctionReason:QUALIFICATION_COURT_EDIT_REASON});if(ok)setLiveEditorOpen(false);}}/>}
+  </>}
   <TournivalCourtGrid numCourts={courtLimit}>{Array.from({length:courtLimit},(_,i)=>{
     const court=i+1;
     const match=active.find(m=>m.court===court);
