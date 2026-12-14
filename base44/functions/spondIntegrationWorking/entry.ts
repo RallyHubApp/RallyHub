@@ -289,7 +289,9 @@ Deno.serve(async (req) => {
 
   if (['tournival_spond_events','tournival_spond_preview','tournival_spond_apply'].includes(action)) {
     const e=base44.asServiceRole.entities;
-    const [t]=await e.Tournament.filter({id:clean(body.tournamentId,100)});
+    const tournamentId=clean(body.tournamentId,100);
+    if(!tournamentId)return Response.json({error:'Tournament required.'},{status:400});
+    const [t]=await e.Tournament.filter({id:tournamentId});
     if(!await allowedTournivalSpond(e,user,t))return Response.json({error:'Tournament host access required.'},{status:403});
     const day=String(t.start_date||'').slice(0,10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return Response.json({error:'Save the Tournival date before opening Spond.'},{status:409});
@@ -324,7 +326,7 @@ Deno.serve(async (req) => {
       if(body.rehearsal!==false)return Response.json({error:'Rehearsal never writes to the live roster.'},{status:400});
       return Response.json(await applyTournivalImport({e,tournament:t,rows,players:clubPlayers,selected:body.selected,operationId:clean(body.operationId,36)}));
     }catch(error){
-      if(error.status)return Response.json({error:error.message},{status:error.status});
+      if(error.tournivalSpondError)return Response.json({error:error.message},{status:error.status});
       console.warn('Tournival Spond operation failed',action);
       return Response.json({error:'Spond or RallyHub did not complete that request. Check the roster before trying again.'},{status:502});
     }

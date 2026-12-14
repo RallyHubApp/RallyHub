@@ -3,7 +3,7 @@ const openStatuses=new Set(['Draft']);
 const clean=(v,n=180)=>String(v??'').trim().slice(0,n);
 const canon=v=>clean(v).toLowerCase();
 const active=(r,now)=>r.status==='active'&&(!r.starts_at||Date.parse(r.starts_at)<=now)&&(!r.ends_at||Date.parse(r.ends_at)>=now);
-const fail=(msg,status=409)=>{throw Object.assign(new Error(msg),{status});};
+const fail=(msg,status=409)=>{throw Object.assign(new Error(msg),{status,tournivalSpondError:true});};
 export async function allowedTournivalSpond(e,user,t,now=Date.now()){
   if(!user?.id||!t?.id||!t.tenant_id||!t.host_club_id||canon(t.format)!=='tournival')return false;
   if(user.role==='admin')return true;
