@@ -1,3 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {isUnplayedPreparedDraw} from '../base44/shared/tournivalDraftEditing.mjs';
+const seed={drawPreparedAt:'2026-12-14T20:00:00Z',rounds:[{}],results:{},matches:[{status:'playing',actualMatchStartedAt:null,startedAt:3}]};
+test('called to court is not commenced; a prepared draw can be reopened',()=>assert.equal(isUnplayedPreparedDraw(seed),true));
+test('actual start, scores, completed matches and knockout block reopening',()=>{
+ for(const patch of [{actualStartedAt:'now'},{results:{1:{2:{scoreA:11}}}},{matches:[{actualMatchStartedAt:'now'}]},{matches:[{result:{scoreA:11}}]},{matches:[{status:'completed'}]},{knockoutState:{}},{status:'Completed'},{status:'Cancelled'},{drawPreparedAt:null}])
+  assert.equal(isUnplayedPreparedDraw({...seed,...patch}),false,JSON.stringify(patch));
+});
 
 import fs from 'node:fs';
 import ts from 'typescript';
