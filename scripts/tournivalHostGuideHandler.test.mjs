@@ -29,7 +29,7 @@ async function proposed({rehearsal=false,planningPlayers=null}={}){
 }
 test('real handler reads the scoped roster and yellow check-ins; it cannot change anything',async()=>{
  user={id:'host',role:'admin'};
- const a=await proposed();assert.equal(a.status,200);assert.equal(a.recommendation.actualPlayers,15);assert.equal(a.recommendation.primary.kind,'kotc');
+ const a=await proposed();assert.equal(a.status,200);assert.equal(a.recommendation.actualPlayers,15);assert.equal(a.recommendation.primary,null);assert.equal(a.recommendation.fallback.kind,'kotc');
  const b=await proposed({rehearsal:true});assert.equal(b.recommendation.actualPlayers,16);assert.equal(b.recommendation.primary.playoffFormat,'compass');
  const c=await proposed({planningPlayers:16});assert.equal(c.recommendation.actualPlayers,15);assert.ok(c.recommendation.hypothetical);
  user={id:'member',role:'user',approval_status:'approved'};assert.equal((await proposed()).status,403);

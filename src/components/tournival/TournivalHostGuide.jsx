@@ -7,7 +7,7 @@ import {Label} from '@/components/ui/label';
 
 function planTitle(p){
  if(p.kind==='kotc')return 'Timed King of the Court';
- return p.playoffFormat==='compass'?'Tournival with full Compass':'Tournival with semi-finals';
+ return p.playoffFormat==='compass'?'Tournival with full Compass':p.knockoutPairs===2?'Tournival with a final only':'Tournival with semi-finals';
 }
 function planFacts(p){
  if(p.kind==='kotc')return p.rounds+' rounds on '+p.courts+' courts · '+p.matchMinutes+' minutes each';
@@ -55,10 +55,12 @@ export default function TournivalHostGuide({tournamentId,rehearsal,playerCount,a
     {plan?<><p className="font-semibold">{planTitle(plan)}</p>
       <p className="text-sm">{planFacts(plan)}.</p>
       <p className="text-sm">{estimate.reason}</p>
-      {plan.kind==='kotc'&&<p className="text-sm">With an even rotation: {plan.minGames===plan.maxGames?plan.minGames:plan.minGames+'–'+plan.maxGames} games each{estimate.bench>0?' · '+estimate.bench+' sit out per round':''}. Use your usual King of the Court session.</p>}
       <p className="text-xs text-muted-foreground">Estimated {plan.totalMinutes} min including {estimate.setupMinutes} min setup and {estimate.packMinutes} min pack-down{plan.kind==='tournival'?', plus '+estimate.standingsMinutes+' min to confirm standings':''}. {plan.spareMinutes} min spare.</p>
       {canApply(plan)&&<Button type="button" onClick={()=>apply(plan)}>Use this setup</Button>}
-    </>:<p className="text-sm">{estimate.reason}</p>}
+    </>:<><p className="font-semibold">No timed Tournival fits this booking</p><p className="text-sm">{estimate.reason}</p></>}
+    {estimate.fallback&&<details className="rounded border bg-background p-2 text-sm"><summary className="cursor-pointer">Fallback if Tournival cannot go ahead</summary>
+      <p className="mt-2">Timed King of the Court: {planFacts(estimate.fallback)}. With an even rotation, {estimate.fallback.minGames===estimate.fallback.maxGames?estimate.fallback.minGames:estimate.fallback.minGames+'–'+estimate.fallback.maxGames} games each.</p>
+    </details>}
     {estimate.alternate&&<details className="rounded border bg-background p-2 text-sm"><summary className="cursor-pointer">Alternative: more qualification matches, shorter playoff</summary>
       <p className="mt-2">{planFacts(estimate.alternate)}. Four pairs play the semi-finals, gold and bronze; {estimate.alternate.outAfterQualification} players finish after qualification. Estimated {estimate.alternate.totalMinutes} min.</p>
       {canApply(estimate.alternate)&&<Button type="button" size="sm" variant="outline" className="mt-2" onClick={()=>apply(estimate.alternate)}>Use semi-finals setup</Button>}
