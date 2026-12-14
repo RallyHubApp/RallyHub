@@ -191,11 +191,11 @@ export default function RoundTimer({
     if ('vibrate' in navigator) navigator.vibrate(signal === 'end' ? [250, 120, 250] : 120);
   };
 
-  const startPhase = async (nextPhase, { unlock = true } = {}) => {
+  const startPhase = async (nextPhase, { unlock = true, announceStart = false } = {}) => {
     if (unlock && localClock) await unlockAudio().catch(() => {});
     else if (unlock) unlockAudio().catch(() => {});
     const duration = nextPhase === 'play' ? playSeconds : restSeconds;
-    const label = localClock ? '' : nextPhase === 'play'
+    const label = localClock ? (announceStart ? 'Starting round.' : '') : nextPhase === 'play'
       ? announcementText('round_start', 'Start round.')
       : announcementText('rest_start', 'Rest time.');
 
@@ -252,7 +252,7 @@ export default function RoundTimer({
       audioRef.current = window.__rallyhubAudioContext;
       setAudioReady(audioRef.current?.state === 'running');
     }
-    startPhase('play', { unlock: false });
+    startPhase('play', { unlock: false, announceStart: localClock });
     persistTimer('start', playSeconds);
     if (autoFullscreen) setFullscreen(true);
     onAutoStartHandled?.();

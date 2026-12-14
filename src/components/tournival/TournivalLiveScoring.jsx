@@ -19,7 +19,7 @@ import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qual
  * All commands go through the enclosing authenticated version-checked host save.
  * No KOTC state or operations. The authoritative state is always the server reply.
  */
-export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,hostJourney=null}) {
+export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,hostJourney=null,groupStart=false}) {
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
@@ -203,7 +203,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
       {selectMatch(match)}{destination(court,match)}
       {isAdmin&&started&&tieControl(match,d,busy||pending.includes(match.id))}
       {winner&&<div className="rounded-lg bg-green-500/10 border border-green-500/30 p-2 text-center text-sm font-bold text-green-700 dark:text-green-300">Winner preview · {label(match['team'+winner])} win {Math.max(Number(d.a),Number(d.b))}–{Math.min(Number(d.a),Number(d.b))}{savedDraft?.method?' · serving at horn':''}</div>}
-      {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||pending.includes(match.id)||!valid}>Save Score &amp; End Match</Button>:<Button className="w-full min-h-12" disabled={busy||pending.includes(match.id)} onClick={()=>onMatchCommand?command(match,'start'):apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
+      {isAdmin&&(started?<Button className="w-full min-h-12 whitespace-normal" onClick={()=>submit(match)} disabled={busy||pending.includes(match.id)||!valid}>Save Score &amp; End Match</Button>:groupStart&&Number(match.round)===Number(state.currentRound)?null:<Button className="w-full min-h-12" disabled={busy||pending.includes(match.id)} onClick={()=>onMatchCommand?command(match,'start'):apply(()=>({...state,matches:startTournivalMatch(matches,match.id)}))}>Start Match</Button>)}
       </div>
     </article>;
   })}</TournivalCourtGrid>
