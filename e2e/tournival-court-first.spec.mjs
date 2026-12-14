@@ -50,3 +50,16 @@ test('warn, reopen, edit Round 2, save privately and undo without disturbing Rou
  await expect(page.getByTestId('qual-count')).toHaveText('0');
  expect(await slots(1).allTextContents()).toEqual(round1);
 });
+test('Setup opens the saved draw without generating a different preview',async({page})=>{
+ await open(page,'courts=4');
+ await page.getByRole('button',{name:'Event Setup',exact:true}).click();
+ await page.getByRole('button',{name:'Setup',exact:true}).click();
+ const saved=page.getByRole('region',{name:'Saved qualification draw'});
+ await expect(saved.getByRole('button',{name:'Open saved draw',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:/Opening court allocation preview/})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Prepare qualification draw',exact:true})).toHaveCount(0);
+ await saved.getByRole('button',{name:'Open saved draw',exact:true}).click();
+ await expect(page.getByRole('region',{name:'Private opening draw'})).toBeVisible();
+ await expect(page.getByTestId('sporting-revision')).toHaveText('0');
+ await expect(page.getByTestId('stage-evidence')).toHaveText('registration');
+});

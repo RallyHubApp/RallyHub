@@ -9,8 +9,8 @@ import { checkFairness } from '@/lib/tournivalEngine';
 import { motion } from 'framer-motion';
 import {indexTournivalMatches,scheduleTournivalCourts,qualificationQueue} from '@/lib/tournivalScheduler';
 
-export function FairnessAlert({ issues, playerMap }) {
-  const [open, setOpen] = useState(false);
+export function FairnessAlert({ issues, playerMap, defaultOpen=false }) {
+  const [open, setOpen] = useState(defaultOpen);
   if (issues.length === 0) return (
     <div className="flex items-center gap-2 text-xs text-primary">
       <CheckCircle className="w-4 h-4" />

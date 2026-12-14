@@ -2,6 +2,7 @@ import React from 'react';
 import {Button} from '@/components/ui/button';
 import KotcCourtLayoutEditor from '@/components/sporting/KotcCourtLayoutEditor';
 import {validateDraw} from '@/lib/tournivalDrawEditor';
+import {FairnessAlert} from './TournivalFixtures';
 import {generateQualificationFixtures,checkFairness} from '@/lib/tournivalEngine';
 import {courtPairKey,lockQualificationPair,moveQualificationCourt,qualificationCourtSlots,swapQualificationBench,swapQualificationSlots} from '@/lib/tournivalQualificationCourtEditor';
 
@@ -19,6 +20,7 @@ export default function TournivalDrawEditor({state,playerMap,onSave,onPendingCha
  };
  React.useEffect(()=>{setDraft(state.rounds);setHistory([]);setSelected(null);},[signature]);
  const errors=validateDraw(draft,state.playerIds,state.qualificationGames||4);
+ const advisory=checkFairness(draft).filter(issue=>issue.type==='repeated_matchup');
  const change=next=>{setSelected(null);setError('');if(next===draft)return;setHistory(h=>[...h,draft]);setDraft(next);};
  const edit=(round,next)=>{if(!busy&&next!==round)change(draft.map(r=>r===round?next:r));};
  const choose=(round,type,id,eligible)=>{if(busy)return;
@@ -35,6 +37,7 @@ export default function TournivalDrawEditor({state,playerMap,onSave,onPendingCha
  };
  return <section className="border rounded-xl p-3 space-y-3"><h3 className="font-bold">Qualification draw editor</h3>
  <p className="text-sm">Use the King of the Court controls to swap players, lock a pair or move a whole court. Save once all rounds validate. Publishing locks the draw.</p>
+ {advisory.length>0&&<div className="rounded-lg border p-2" aria-label="Repeated opponents advisory"><FairnessAlert key={advisory.length} issues={advisory} playerMap={playerMap} defaultOpen={advisory.length===1}/></div>}
  {draft.map(round=>{const ordered=qualificationCourtSlots(round),slots=Object.fromEntries(ordered.map(slot=>[slot.id,slot.participant_id]));
   const eligible=state.playerIds.filter(id=>!state.withdrawnPlayerIds?.includes(id)),active=new Set(Object.values(slots));
   const names=Object.fromEntries(eligible.map(id=>[id,playerMap[id]||'Name to confirm']));

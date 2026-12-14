@@ -31,7 +31,7 @@ const MATCH_FORMATS = [
   { value: 'first_11_by2', label: 'First to 11', icon: Hash, desc: 'Win by 2' },
 ];
 
-export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, onScheduleSaved, rehearsal=false, duprDisabled=false, rehearsalSeedHandoff=null }) {
+export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, onScheduleSaved, onOpenSavedDraw, rehearsal=false, duprDisabled=false, rehearsalSeedHandoff=null }) {
   const courtMax = /doora[\s-]*barefield/i.test(tournament.location||'') ? 4 : 8;
   const [numCourts, setNumCourts] = useState(Math.min(courtMax,existingState?.numCourts || tournament.kotc_num_courts || 4));
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
@@ -132,7 +132,9 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const activePlayers=usableDoublesCourts(numPlayers,numCourts)*4;
   const benchPlayers = Math.max(0, numPlayers - activePlayers);
 
+  const hasSavedDraw=!!existingState?.rounds?.length||!!existingState?.drawPreparedAt;
   const handleStart = async () => {
+    if(hasSavedDraw){onOpenSavedDraw?.();return;}
     const compassStartError=tournivalCompassSetupError({playoffFormat,numCourts,knockoutPairs:selectedKnockoutPairs,players:numPlayers});
     if(compassStartError){toast.error(compassStartError);return;}
     if (!isValid) { toast.error('Add at least 4 players to start.'); return; }
@@ -206,10 +208,10 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   };
 
   const {rounds:previewRounds,error:previewError} = useMemo(()=>{
-    if(!seedConfirmed)return {rounds:[],error:''};
+    if(hasSavedDraw||!seedConfirmed)return {rounds:[],error:''};
     try{return {rounds:generateQualificationFixtures(currentSeedIds,Number(numCourts),Number(numRounds)),error:''};}
     catch(e){return {rounds:[],error:e.message||'Draw unavailable'};}
-  },[seedConfirmed,JSON.stringify(currentSeedIds),numCourts,numRounds]);
+  },[hasSavedDraw,seedConfirmed,JSON.stringify(currentSeedIds),numCourts,numRounds]);
   const previewMap = Object.fromEntries(players.map(p => [p.id, personDisplayName(p.full_name) || p.id]));
 
   return (
@@ -468,7 +470,11 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         </div>
       )}
 
-      <Button
+      {hasSavedDraw?<section className="rounded-xl border p-4 space-y-2" aria-label="Saved qualification draw">
+        <p className="font-semibold">Your qualification draw is already saved.</p>
+        <p className="text-sm text-muted-foreground">Open it in Draw &amp; Courts to see your existing pairings.</p>
+        {onOpenSavedDraw&&<Button type="button" onClick={onOpenSavedDraw}>Open saved draw</Button>}
+      </section>:<Button
         className="w-full bg-primary text-primary-foreground hover:bg-primary/90 gap-2 h-12"
         onClick={handleStart}
         disabled={!isValid || saving || !seedConfirmed || !duration.valid || !!previewError || !!compassSetupError || !previewRounds.length}
@@ -477,7 +483,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
           ? <><div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> Generating Fixtures…</>
           : <><Play className="w-4 h-4" /> {seedConfirmed ? (rehearsal?'Generate Fixtures & Start':'Prepare qualification draw') : 'Confirm seed order first'}</>
         }
-      </Button>
+      </Button>}
     </div>
   );
 }

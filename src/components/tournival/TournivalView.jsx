@@ -918,6 +918,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           rehearsal={rehearsal}
           duprDisabled={duprDisabled}
           onStart={handleStart}
+          onOpenSavedDraw={()=>navigate('fixtures')}
           isAdmin={isAdmin}
           locked={seedOrderLocked}
           rehearsalSeedHandoff={rehearsal&&!hasRehearsalDraw(state)&&reconcileRehearsalSeeds(liveRehearsalSeedSource,players.map(p=>p.id))?seedHandoffId:null}
