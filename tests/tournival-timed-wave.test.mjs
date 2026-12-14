@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {timedWave,startTimedWave,isOnlyTimedWaveStart} from '../base44/shared/tournivalTimedWave.js';
 import {validateDelegatedTournivalHostEdit} from '../base44/functions/tournivalHostAccess/permissions.ts';
+import {validateDelegatedTournivalHostEdit as yellowPermissions} from '../base44/functions/legacyTournamentManager/rehearsalHostPermissions.ts';
 import {validateTournivalStateTransition as gate} from '../base44/functions/tournivalHostAccess/tournivalStateValidation.ts';
 import {buildKnockoutState} from '../src/lib/tournivalKnockoutDraft.js';
 import {generateQualificationFixtures} from '../src/lib/tournivalEngine.js';
@@ -19,6 +20,8 @@ for(const stage of ['qualification','knockout'])test(stage+' starts the entire w
  assert.equal(started.length,4); assert.ok(started.every(m=>m.actualMatchStartedAt===at));
  assert.ok(started.every(m=>!m.result));assert.deepEqual(next.results,s.results);assert.deepEqual(next.seedOrder,s.seedOrder);
  assert.ok(isOnlyTimedWaveStart(s,next));assert.equal(validateDelegatedTournivalHostEdit(s,next).valid,true);
+ assert.equal(yellowPermissions(s,next).valid,true);
+ assert.equal(yellowPermissions(s,{...next,duprEnabled:true}).valid,false);
  const checked=gate(s,next,{playerIds:ids});assert.equal(checked.valid,true,checked.error);
  assert.equal(isOnlyTimedWaveStart(s,{...next,duprEnabled:true}),false);
  assert.equal(isOnlyTimedWaveStart(s,{...next,status:'Completed'}),false);
