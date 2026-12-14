@@ -1,0 +1,36 @@
+
+import fs from 'node:fs';
+import ts from 'typescript';
+const source=fs.readFileSync('base44/functions/legacyTournamentManager/entry.ts','utf8');
+const start=source.indexOf("    if(action==='set_tournival_player_publishing')");
+const end=source.indexOf("    if (action === 'get_state'",start);
+assert(start>0&&end>start,'publication function block is available');
+const compiled=ts.transpileModule('async function handler(action,body,tournament,base44,user,clean,decodeSportState,audit,isUnplayedPreparedDraw){'+source.slice(start,end)+'}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+const handler=new Function(compiled+';return handler;')();
+const setup=()=>({tournament:{id:'event',tenant_id:'tenant',format:'Tournival',status:'In Progress',tournival_player_stage:'fixtures',tournival_state:'unchanged-sport'},body:{stage:'registration',stageOnly:true,confirmPublication:true,reopenDraw:true,expectedSportRevision:7},writes:[],audits:[]});
+function run(sc,sporting,body={}){
+ const entities={
+  TournivalSession:{filter:async q=>{assert.deepEqual(q,{tournament_id:'event',tenant_id:'tenant'});return [{state_json:'authoritative-state'}]}},
+  Tournament:{updateMany:async(q,p)=>{sc.writes.push({q,p});return {updated:1}}}
+ };
+ return handler('set_tournival_player_publishing',{...sc.body,...body},sc.tournament,{asServiceRole:{entities}},{id:'organiser'},(v,n)=>String(v??'').slice(0,n),async()=>sporting,async(...a)=>sc.audits.push(a),isUnplayedPreparedDraw);
+}
+test('real handler changes visibility only after an explicit pre-start reopen',async()=>{
+ const sc=setup(),r=await run(sc,{...seed,revision:7});
+ assert.equal(r.status,200);
+ assert.deepEqual(sc.writes,[{q:{id:'event',tenant_id:'tenant',tournival_player_stage:'fixtures',status:'In Progress',tournival_state:'unchanged-sport'},p:{$set:{tournival_player_stage:'registration'}}}]);
+ assert.equal(sc.audits.length,1);
+});
+test('real handler refuses start, stale revision, wrong stage or no confirmation without writing',async()=>{
+ for(const [body,patch,stage,status] of [
+  [{},{actualStartedAt:'now'},'fixtures',409],
+  [{expectedSportRevision:6},{},'fixtures',409],
+  [{},{},'live',409],
+  [{confirmPublication:false},{},'fixtures',400],
+  [{},{matches:[{result:{scoreA:11}}]},'fixtures',409],
+ ]){
+  const sc=setup();sc.tournament.tournival_player_stage=stage;
+  assert.equal((await run(sc,{...seed,revision:7,...patch},body)).status,status);
+  assert.deepEqual(sc.writes,[]);assert.deepEqual(sc.audits,[]);
+ }
+});
