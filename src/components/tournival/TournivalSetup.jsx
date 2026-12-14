@@ -8,6 +8,7 @@ import { Hash, Play, Zap, Timer, Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { estimateDuration, generateQualificationFixtures } from '@/lib/tournivalEngine';
 import {tournivalCompassSetupError} from '@/lib/tournivalCompass';
+import {readTournamentSeedDraft,tournamentSeedDraftKey} from '@/lib/tournivalSeedHandoff.mjs';
 import TournivalSeedOrder from './TournivalSeedOrder';
 import TournivalFixtures from './TournivalFixtures';
 import TournivalSchedule from './TournivalSchedule';
@@ -28,7 +29,7 @@ const MATCH_FORMATS = [
   { value: 'first_11_by2', label: 'First to 11', icon: Hash, desc: 'Win by 2' },
 ];
 
-export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, onScheduleSaved, rehearsal=false, duprDisabled=false }) {
+export default function TournivalSetup({ players, tournament, onStart, isAdmin, locked, existingState, onSaveState, onScheduleSaved, rehearsal=false, duprDisabled=false, rehearsalSeedHandoff=null }) {
   const courtMax = /doora[\s-]*barefield/i.test(tournament.location||'') ? 4 : 8;
   const [numCourts, setNumCourts] = useState(Math.min(courtMax,existingState?.numCourts || tournament.kotc_num_courts || 4));
   const [numRounds, setNumRounds] = useState(existingState?.qualificationGames || existingState?.numRounds || 4);
@@ -40,16 +41,16 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const [changeoverMinutes, setChangeoverMinutes] = useState(existingState?.changeoverMinutes ?? 2);
   const [matchFormat, setMatchFormat] = useState(existingState?.matchFormat || 'first_11_by1');
   const [duprEnabled, setDuprEnabled] = useState(existingState?.duprEnabled===true);
-  const draftKey='rallyhub:seed:'+(rehearsal?'rehearsal:'+tournament.rehearsalEventId:'live:'+tournament.id);
+  const draftKey=tournamentSeedDraftKey(tournament,rehearsal);
   const [draft] = useState(()=>{
     if(!isAdmin||locked||(rehearsal&&existingState?.seedOrderConfirmed))return null;
-    try {const d=JSON.parse(localStorage.getItem(draftKey));return Array.isArray(d?.ids)?d:null;} catch{return null;}
+    return readTournamentSeedDraft(window.localStorage,tournament,rehearsal,rehearsalSeedHandoff);
   });
   const [seedOrder, setSeedOrder] = useState(draft?.ids || existingState?.seedOrder || players.map(p => p.id));
   const [seedConfirmed, setSeedConfirmed] = useState(draft ? false : !!existingState?.seedOrderConfirmed);
   const [draftStatus,setDraftStatus]=useState(draft?'Saved ranking restored':'');
   const saveDraft=ids=>{
-    try{localStorage.setItem(draftKey,JSON.stringify({ids}));setDraftStatus('Ranking saved on this device');}
+    try{localStorage.setItem(draftKey,JSON.stringify({ids,...(rehearsalSeedHandoff?{handoffId:rehearsalSeedHandoff}:{})}));setDraftStatus('Ranking saved on this device');}
     catch{setDraftStatus('Unable to save ranking on this device');}
   };
   const [saving, setSaving] = useState(false);
