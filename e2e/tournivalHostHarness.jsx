@@ -21,6 +21,8 @@ const harnessMode=new URLSearchParams(location.search);
 const rosterAddTest=harnessMode.has('roster-add');
 let rosterAddRows=players.slice(0,harnessMode.get('roster-add')==='fifteen'?15:1).map(p=>({id:p.id+'-registration',playerId:p.id,name:p.full_name,status:'confirmed',paymentStatus:'not_required',checkedIn:false}));
 window.syntheticRosterAdds=[];
+const savedFifteen=harnessMode.get('roster-add')==='fifteen'?{playerIds:rosterAddRows.map(r=>r.playerId),seedOrder:rosterAddRows.map(r=>r.playerId),seedOrderConfirmed:true,matchFormat:'first_11_by1',numCourts:4,numRounds:4,qualificationGames:4,knockoutPairs:8,playoffFormat:'standard',revision:0,rounds:[]}:null;
+
 const attendanceTest=harnessMode.has('attendance');
 const hostLinksPhase=harnessMode.get('host-links');
 let hostPackGrants=[];
@@ -229,7 +231,7 @@ base44.functions.invoke=async(name,payload)=>{
 };
 function App(){
  const [tournament,setTournament]=useState({id:'tournival-test',format:'Tournival',name:'Tournival Full Host Journey',
-    status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{}),
+    status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{}),...(savedFifteen?{tournival_state:JSON.stringify(savedFifteen)}:{}),
     ...(liveNameRefresh?{status:'In Progress',player_ids:syntheticRows.map(r=>r.playerId),tournival_state:JSON.stringify(initialLiveNameState),tournival_player_stage:'fixtures'}:{}),
     ...(hostLinksPhase?{status:hostPhaseState?.status||'Draft',tournival_state:hostPhaseState?JSON.stringify(hostPhaseState):null,
       tournival_player_stage:({setup:'registration',prepared:'fixtures',live:'live',knockout:'knockout',completed:'results'})[hostLinksPhase]}:{})});

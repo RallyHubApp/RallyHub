@@ -58,7 +58,7 @@ import { indexTournivalMatches, scheduleTournivalCourts } from '@/lib/tournivalS
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
 import TournivalSpondImport from './TournivalSpondImport';
 import {addSpondRehearsalRows} from '@/lib/tournivalSpondRehearsal.mjs';
-import {readTournamentSeedDraft,parseTournivalSetupState,hasRehearsalDraw,liveSeedSource,reconcileRehearsalSeeds,inheritRehearsalSeeds,orderRehearsalRows} from '@/lib/tournivalSeedHandoff.mjs';
+import {seedOrderMatchesRoster,readTournamentSeedDraft,parseTournivalSetupState,hasRehearsalDraw,liveSeedSource,reconcileRehearsalSeeds,inheritRehearsalSeeds,orderRehearsalRows} from '@/lib/tournivalSeedHandoff.mjs';
 
 const TABS = [
   { id: 'setup', label: 'Setup', icon: Zap },
@@ -690,7 +690,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [journeyVisit,setJourneyVisit]=useState(null);
   const publication=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
   const preparedOnly=!!state?.drawPreparedAt&&!state?.actualStartedAt;
-  const journey=tournivalHostJourney({seedConfirmed:state?.seedOrderConfirmed,hasFixtures,publication,preparedOnly,
+  const journey=tournivalHostJourney({seedConfirmed:state?.seedOrderConfirmed&&seedOrderMatchesRoster(state.seedOrder,players.map(p=>p.id)),hasFixtures,publication,preparedOnly,
     groupStageComplete,hasKnockout,completed:state?.status==='Completed'});
   const viewingJourneyStep=journeyVisit?.stage===journey.current&&journeyVisit.tab===activeTab?journeyVisit.step:journey.current;
   const navigate=tab=>{setJourneyVisit(null);setActiveTab(tab);setUtility('')};
@@ -711,7 +711,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const openPrize=()=>{prizeOrigin.current=activeTab;navigate('spotprize');};
   const goToCourtControl=()=>{navigate('scores');setCourtFocusRequest(v=>v+1)};
   const compactHost=!!state?.actualStartedAt&&state.status!=='Cancelled';
-  const playerCount=(state?.playerIds||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
+  const playerCount=((hasFixtures&&state?.playerIds)||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
   const publishStage=async stage=>{
     if(journeyBusy)return;
     if(!window.confirm('Release '+stage+' to all existing player links?'))return;

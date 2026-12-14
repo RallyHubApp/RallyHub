@@ -47,3 +47,10 @@ export function orderRehearsalRows(rows,source){
   return [...rows].sort((a,b)=>(positions.get(a.playerId)??Infinity)-(positions.get(b.playerId)??Infinity));
 }
 
+
+// A confirmation belongs to an exact set of playing registrations.
+export function seedOrderMatchesRoster(seedOrder,playerIds){
+ if(!Array.isArray(seedOrder)||!Array.isArray(playerIds)||!playerIds.length||seedOrder.length!==playerIds.length)return false;
+ const roster=new Set(playerIds);
+ return roster.size===playerIds.length&&new Set(seedOrder).size===seedOrder.length&&seedOrder.every(id=>typeof id==='string'&&id&&roster.has(id));
+}

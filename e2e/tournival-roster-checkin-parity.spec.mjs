@@ -55,7 +55,7 @@ test('Setup explains the 16th registration, then saves ten-minute Compass',async
  let save=page.getByRole('button',{name:'Save Setup',exact:true});
  await page.getByText('10-min timed',{exact:true}).click();
  await expect(save).toBeDisabled();
- await expect(page.getByRole('alert').filter({hasText:'8 playoff pairs needs 16 registered players'})).toContainText('There are 15 now.');
+ await expect(page.getByRole('alert').filter({hasText:'You need 16 registered players for 8 playoff pairs'})).toContainText('There are 15 now.');
  await people(page).click();
  await page.getByRole('button',{name:'Roster Management',exact:true}).click();
  await page.locator('select').first().selectOption('add');
@@ -64,6 +64,7 @@ test('Setup explains the 16th registration, then saves ten-minute Compass',async
  await expect(page.getByText('Player added to the roster and Check-in.',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:/^1\. Confirm seeds/}).click();
  await expect(page.getByLabel('Number of players')).toHaveValue('16');
+ await expect(page.getByRole('button',{name:'Confirm seed order',exact:true})).toBeEnabled();
  await page.getByLabel('Playoff format').click();
  await page.getByRole('option',{name:'Compass · everyone keeps playing'}).click();
  await page.getByText('4 matches',{exact:true}).click();
@@ -73,4 +74,8 @@ test('Setup explains the 16th registration, then saves ten-minute Compass',async
  await save.click();
  await expect(page.getByRole('button',{name:'✓ Setup Saved',exact:true})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>{const s=window.syntheticRosterSportSave;return [s.matchFormat,s.qualificationGames,s.playoffFormat,s.knockoutPairs];})).toEqual(['timed_10',2,'compass',8]);
+ await page.getByRole('button',{name:'Confirm seed order',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Seed order saved and confirmed',exact:true})).toBeDisabled();
+ await expect.poll(()=>page.evaluate(()=>{const s=window.syntheticRosterSportSave;return [s.seedOrder.length,s.seedOrder.at(-1),s.seedOrderConfirmed];})).toEqual([16,'a-example',true]);
+
 });
