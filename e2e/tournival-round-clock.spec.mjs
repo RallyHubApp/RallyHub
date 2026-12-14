@@ -1,0 +1,57 @@
+import {test,expect} from '@playwright/test';
+
+test.beforeEach(async({page})=>{
+ await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+ await page.addInitScript(()=>{
+  window.testRoundSpeech=[];
+  window.speechSynthesis.speak=utterance=>window.testRoundSpeech.push(utterance.text);
+ });
+ await page.clock.install();
+});
+
+test('handheld timed host can adjust and pause the shared clock, with no tournament writes',async({page})=>{
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=host');
+ const panel=page.getByRole('region',{name:'Tournival round timer'});
+ const clock=panel.getByTestId('kotc-timer-value');
+ await expect(clock).toHaveText('10:00');
+ await panel.getByRole('button',{name:'Subtract one minute'}).click();
+ await expect(clock).toHaveText('09:00');
+ await panel.getByRole('button',{name:'Add one minute'}).click();
+ await expect(clock).toHaveText('10:00');
+ await panel.getByRole('button',{name:'Test speaker and spoken announcement'}).click();
+ await page.clock.runFor(600);
+ await expect.poll(()=>page.evaluate(()=>window.testRoundSpeech)).toContain('5, 4, 3, 2, 1. Hand in your scores.');
+ await panel.getByRole('button',{name:'Start Timer',exact:true}).click();
+ await expect(panel.getByRole('button',{name:'Pause Timer'})).toBeVisible();
+ await panel.getByRole('button',{name:'Subtract one minute'}).click();
+ await panel.getByRole('button',{name:'Pause Timer'}).click();
+ await expect(panel.getByRole('button',{name:'Resume Timer'})).toBeVisible();
+ const paused=await clock.innerText();
+ await page.clock.runFor(2500);await expect(clock).toHaveText(paused);
+ await panel.getByRole('button',{name:'Reset',exact:true}).click();
+ await expect(clock).toHaveText('09:00');
+ expect((await page.evaluate(()=>window.hostPreviewCalls)).every(c=>c.action==='get')).toBe(true);
+});
+
+test('organiser timed qualification shows the round clock and speaks the full five-count',async({page})=>{
+ await page.goto('/e2e/tournivalHostHarness.html');
+ await expect(page.getByText('Tournival Setup')).toBeVisible();
+ await page.getByText('10-min timed').click();
+ await page.getByRole('button',{name:'Confirm seed order',exact:true}).click();
+ await page.getByText('Generate Fixtures & Start').click();
+ await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
+ const panel=page.getByRole('region',{name:'Tournival round timer'});
+ const clock=panel.getByTestId('kotc-timer-value');
+ await expect(clock).toHaveText('10:00');
+ for(let i=0;i<9;i++)await panel.getByRole('button',{name:'Subtract one minute'}).click();
+ await expect(clock).toHaveText('01:00');
+ await panel.getByRole('button',{name:'Start Timer',exact:true}).click();
+ await expect(panel.getByRole('button',{name:'Pause Timer'})).toBeVisible();
+ await page.clock.fastForward(54_000);
+ await page.clock.runFor(6_750);
+ await expect(clock).toHaveText('00:00');
+ expect((await page.evaluate(()=>window.testRoundSpeech)).slice(-6)).toEqual(['5','4','3','2','1','Hand in your scores.']);
+ await expect(page.getByText('Continuous Tournival Court Control')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Start Timer',exact:true})).toBeVisible();
+});
