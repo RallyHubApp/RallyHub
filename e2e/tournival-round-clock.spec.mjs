@@ -38,7 +38,7 @@ test('organiser timed qualification shows the round clock and speaks the full fi
  await page.goto('/e2e/tournivalHostHarness.html');
  await expect(page.getByText('Tournival Setup')).toBeVisible();
  await page.getByText('10-min timed').click();
- await page.getByRole('button',{name:'Confirm seed order',exact:true}).click();
+ await page.getByRole('button',{name:'Confirm seed order',exact:true}).last().click();
  await page.getByText('Generate Fixtures & Start').click();
  await page.getByRole('button',{name:'Live Scoring',exact:true}).click();
  const panel=page.getByRole('region',{name:'Tournival round timer'});

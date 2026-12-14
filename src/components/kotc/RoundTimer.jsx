@@ -112,6 +112,7 @@ export default function RoundTimer({
   localClock = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
+  const [localStarted, setLocalStarted] = useState(false);
   const targetMinutes = adjustedMinutes ?? Math.max(1, Number(playMinutes) || DEFAULT_PLAY_MINUTES);
   const playSeconds = targetMinutes * 60;
   const restSeconds = Math.max(0, Number(restMinutes) || 0) * 60;
@@ -187,7 +188,7 @@ export default function RoundTimer({
     if (unlock && localClock) await unlockAudio().catch(() => {});
     else if (unlock) unlockAudio().catch(() => {});
     const duration = nextPhase === 'play' ? playSeconds : restSeconds;
-    const label = nextPhase === 'play'
+    const label = localClock ? '' : nextPhase === 'play'
       ? announcementText('round_start', 'Start round.')
       : announcementText('rest_start', 'Rest time.');
 
@@ -197,6 +198,7 @@ export default function RoundTimer({
     setPhase(nextPhase);
     setSeconds(duration);
     setRunning(true);
+    if (localClock) setLocalStarted(true);
     deadlineRef.current = Date.now() + duration * 1000;
     lastAnnouncedRef.current = new Set();
     requestWakeLock();
@@ -204,6 +206,7 @@ export default function RoundTimer({
 
   const reset = () => {
     persistTimer('reset', playSeconds);
+    if (localClock) setLocalStarted(false);
     setRunning(false);
     setPhase('play');
     setSeconds(playSeconds);
@@ -333,6 +336,7 @@ export default function RoundTimer({
   const maxSeconds = phase === 'play' ? playSeconds : restSeconds;
   const pct = maxSeconds > 0 ? seconds / maxSeconds : 0;
   const isRest = phase === 'rest';
+  const freshStart = localClock ? (!localStarted || seconds === 0) : seconds === maxSeconds;
   const fallbackFullscreen = fullscreen && document.fullscreenElement !== timerRef.current;
 
   return (
@@ -398,7 +402,7 @@ export default function RoundTimer({
 
       <div className="flex gap-2">
         {running&&<Button data-testid="kotc-timer-pause" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {persistTimer('pause',seconds);setRunning(false);deadlineRef.current=null;}} disabled={disabled || !enabled}><Pause className="w-4 h-4" /> Pause Timer</Button>}
-        {!running&&(seconds>0||localClock)&&<Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(seconds===maxSeconds||seconds===0){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {seconds===maxSeconds||seconds===0?'Start Timer':'Resume Timer'}</Button>}
+        {!running&&(seconds>0||localClock)&&<Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(freshStart){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {freshStart?'Start Timer':'Resume Timer'}</Button>}
         <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
       </div>
 
