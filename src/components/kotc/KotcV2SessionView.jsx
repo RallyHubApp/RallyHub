@@ -406,7 +406,7 @@ export default function KotcV2SessionView({ tournament, players, queryClient, se
     const message=errMsg(e);const limited=/rate limit|too many requests|\b429\b|\b503\b/i.test(message);setPrepareStatus(limited?'Base44 is temporarily busy. No second round request was sent. Refresh to check whether the round is ready before retrying.':`Could not prepare the next round: ${message}`);toast.error(limited?'Base44 is busy. Refresh to confirm the round before retrying.':message);
   }finally{if(slowTimer)clearTimeout(slowTimer);setPreparingRound(false);setHostAction('');}};
 
-  const safetyControl=<CompetitionSafetyControl rehearsal={sandboxTournament||!!session?.demo_mode||!!session?.exclude_from_aggregates} safetyContext={session?.id?{source:'kotc',sessionId:session.id}:null} venueLabel={tournament?.location} sessionLabel={tournament?.name}/>;
+  const safetyControl=<CompetitionSafetyControl key={session?.id||tournament?.id} showReports={state?.isAdmin===true} rehearsal={sandboxTournament||!!session?.demo_mode||!!session?.exclude_from_aggregates} safetyContext={session?.id?{source:'kotc',sessionId:session.id}:null} venueLabel={tournament?.location} sessionLabel={tournament?.name}/>;
   if(isLoading)return <div className="glass rounded-xl p-6 text-sm text-muted-foreground">Loading King of the Court…</div>;
   if(!session){
     const orderedPlayers=playerOrder.map(id=>players.find(p=>p.id===id)).filter(Boolean);

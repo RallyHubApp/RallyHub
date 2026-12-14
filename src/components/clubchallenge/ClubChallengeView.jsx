@@ -2996,7 +2996,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
 
   return (
     <div data-testid="cc-root" className="space-y-4 print:space-y-0">
-      {!displayMode&&!displayOnly&&(hasManagePermission||isAdmin)&&<CompetitionSafetyControl
+      {!displayMode&&!displayOnly&&(hasManagePermission||isAdmin)&&<CompetitionSafetyControl key={event?.id||tournament.id} showReports={isAdmin}
         rehearsal={participants.some(p=>String(p.unique_identity_key||'').startsWith('gate3-'))}
         safetyContext={event?.id?{source:'interclub',sessionId:event.id}:null}
         venueLabel={tournament.location} sessionLabel={tournament.name}/>}
