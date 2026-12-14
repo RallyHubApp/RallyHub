@@ -1,6 +1,7 @@
 import { base44 } from '@/api/base44Client';
 
 const amplifiedSpeechCache = new Map();
+const queuedBrowserUtterances = new Set();
 let amplifiedSpeechBackoffUntil = 0;
 let amplifiedSpeechRequestChain = Promise.resolve();
 
@@ -146,26 +147,34 @@ function createRallyHubUtterance(text, { volume = 1, voiceMode = 'rallyhub_defau
 
 /**
  * @param {string} text
- * @param {{ volume?: number, voiceMode?: string, voices?: SpeechSynthesisVoice[], onStart?: (event: any) => void, onEnd?: (event: any) => void, onError?: (event: any) => void }} [options]
+ * @param {{ volume?: number, voiceMode?: string, voices?: SpeechSynthesisVoice[], interrupt?: boolean, onStart?: (event: any) => void, onEnd?: (event: any) => void, onError?: (event: any) => void }} [options]
  */
 export function speakRallyHub(text, options = {}) {
-  const { volume = 1, voiceMode = 'rallyhub_default', voices = [], onStart, onEnd, onError } = options;
+  const { volume = 1, voiceMode = 'rallyhub_default', voices = [], interrupt = true, onStart, onEnd, onError } = options;
   if (!text || typeof window === 'undefined' || !('speechSynthesis' in window) || voiceMode === 'off') return false;
   const utterance = createRallyHubUtterance(text, { volume, voiceMode, voices });
   window.__rallyhubUtterance = utterance;
   if (onStart) utterance.onstart = onStart;
   utterance.onend = event => {
+    queuedBrowserUtterances.delete(utterance);
     if (window.__rallyhubUtterance === utterance) window.__rallyhubUtterance = null;
     onEnd?.(event);
   };
   utterance.onerror = event => {
+    queuedBrowserUtterances.delete(utterance);
     if (window.__rallyhubUtterance === utterance) window.__rallyhubUtterance = null;
     onError?.(event);
   };
   // Chrome can occasionally drop an utterance when speak() follows cancel() in the
   // same task. Queue the new utterance on the next task to make repeated hall
   // announcements more reliable.
-  window.speechSynthesis.cancel();
+  if (interrupt) {
+    window.speechSynthesis.cancel();
+    queuedBrowserUtterances.clear();
+  } else {
+    // Keep references through playback. A countdown must not cut off the previous digit.
+    queuedBrowserUtterances.add(utterance);
+  }
   window.setTimeout(() => {
     window.speechSynthesis.resume?.();
     window.speechSynthesis.speak(utterance);

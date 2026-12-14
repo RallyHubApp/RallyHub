@@ -4,6 +4,8 @@ test.beforeEach(async({page})=>{
  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  await page.addInitScript(()=>{
   window.testRoundSpeech=[];
+  window.testRoundCancels=0;
+  window.speechSynthesis.cancel=()=>{window.testRoundCancels++;};
   window.speechSynthesis.speak=utterance=>window.testRoundSpeech.push(utterance.text);
  });
  await page.clock.install();
@@ -48,10 +50,13 @@ test('organiser timed qualification shows the round clock and speaks the full fi
  await expect(clock).toHaveText('01:00');
  await panel.getByRole('button',{name:'Start Timer',exact:true}).click();
  await expect(panel.getByRole('button',{name:'Pause Timer'})).toBeVisible();
- await page.clock.fastForward(54_000);
- await page.clock.runFor(6_750);
+ const cancelsBefore=await page.evaluate(()=>window.testRoundCancels);
+ // Skip the 5-second browser tick entirely. The full sequence must still be queued.
+ await page.clock.fastForward(56_000);
+ await page.clock.runFor(4_750);
  await expect(clock).toHaveText('00:00');
  expect((await page.evaluate(()=>window.testRoundSpeech)).slice(-6)).toEqual(['5','4','3','2','1','Hand in your scores.']);
+ expect(await page.evaluate(()=>window.testRoundCancels)).toBe(cancelsBefore);
  await expect(page.getByRole('button',{name:'Live Scoring',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Start Timer',exact:true})).toBeVisible();
 });

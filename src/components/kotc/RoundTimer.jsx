@@ -72,9 +72,9 @@ function playSignal(ctx, type, volume) {
   beep(ctx, 330, now + 0.56, 0.35, volume);
 }
 
-function speak(text) {
+function speak(text, {interrupt=true}={}) {
   // Use the same shared RallyHub announcer profile as Interclub and future formats.
-  speakRallyHub(text, { volume: 1, voiceMode: 'rallyhub_default' });
+  speakRallyHub(text, { volume: 1, voiceMode: 'rallyhub_default', interrupt });
 }
 
 export function KotcSoundCheck({ compact = false }) {
@@ -185,9 +185,9 @@ export default function RoundTimer({
     }
   };
 
-  const announce = (text, signal = 'warning') => {
+  const announce = (text, signal = 'warning', options) => {
     playSignal(audioRef.current, signal, volume);
-    speak(text);
+    speak(text, options);
     if ('vibrate' in navigator) navigator.vibrate(signal === 'end' ? [250, 120, 250] : 120);
   };
 
@@ -269,14 +269,19 @@ export default function RoundTimer({
       // KOTC hall audio is deliberately minimal: no 60/30/10 warnings and no
       // start/rest chatter. Every playing round ends with 5-4-3-2-1, then the
       // single instruction to hand in scores.
-      if (phase === 'play' && remaining <= 5 && remaining > 0 && !lastAnnouncedRef.current.has(`count-${remaining}`)) {
-        lastAnnouncedRef.current.add(`count-${remaining}`);
-        speak(String(remaining));
+      if (phase === 'play' && remaining <= 5) {
+        // A hidden or slow tab can jump from 6 to 4. Queue from five in order,
+        // without cancelling pending speech, and leave the horn at zero.
+        for(let count=5; count>=Math.max(1,remaining); count--){
+          if(lastAnnouncedRef.current.has(count)) continue;
+          lastAnnouncedRef.current.add(count);
+          speak(String(count), {interrupt:false});
+        }
       }
       if (remaining === 0) {
         setRunning(false);
         if (phase === 'play') {
-          announce('Hand in your scores.', 'end');
+          announce('Hand in your scores.', 'end', {interrupt:false});
         }
       }
     }, 250);
