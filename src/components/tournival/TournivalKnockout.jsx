@@ -118,7 +118,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
             <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2", {QF:"border-blue-600",SF:"border-violet-600",Final:"border-yellow-500","3rd":"border-amber-800"}[stage])}>{STAGE_LABELS[stage]}</p>
             <div aria-label={compass&&stage==='SF'?'Compass semi-final courts':undefined} className={cn("grid sm:grid-cols-2 gap-3",!compass&&(courtCount===3?"xl:grid-cols-3":courtCount>=4?"xl:grid-cols-4":null))}>
               {matches.map((match,i) => (
-                <KnockoutMatch
+                <KnockoutMatch groupStart={groupStart}
                   key={match.id}
                   match={match}
                   isAdmin={isAdmin}
