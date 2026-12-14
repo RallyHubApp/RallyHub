@@ -97,6 +97,13 @@ export function KotcSoundCheck({ compact = false }) {
   </div>;
 }
 
+export function RoundMinuteButtons({minutes,onAdjust,disabled=false,className}){
+  return <div className={cn('grid grid-cols-2 gap-2',className)}>
+    <Button type="button" variant="outline" className="min-h-11" disabled={disabled || minutes <= 1} onClick={() => onAdjust(-1)}>− 1 min</Button>
+    <Button type="button" variant="outline" className="min-h-11" disabled={disabled || minutes >= 60} onClick={() => onAdjust(1)}>+ 1 min</Button>
+  </div>;
+}
+
 export default function RoundTimer({
   disabled = false,
   playMinutes = DEFAULT_PLAY_MINUTES,
@@ -108,8 +115,13 @@ export default function RoundTimer({
   onAutoStartHandled = null,
   sessionId = null,
   roundId = null,
+  adjustable = false,
+  localClock = false,
 }) {
-  const playSeconds = Math.max(1, Number(playMinutes) || DEFAULT_PLAY_MINUTES) * 60;
+  const [adjustedMinutes, setAdjustedMinutes] = useState(null);
+  const [localStarted, setLocalStarted] = useState(false);
+  const targetMinutes = adjustedMinutes ?? Math.max(1, Number(playMinutes) || DEFAULT_PLAY_MINUTES);
+  const playSeconds = targetMinutes * 60;
   const restSeconds = Math.max(0, Number(restMinutes) || 0) * 60;
   const [phase, setPhase] = useState('play');
   const [seconds, setSeconds] = useState(playSeconds);
@@ -131,6 +143,7 @@ export default function RoundTimer({
   const hydratedRef = useRef(false);
 
   useEffect(() => {
+    if (localClock) return;
     let cancelled = false;
     (async () => {
       try {
@@ -139,7 +152,7 @@ export default function RoundTimer({
       } catch { /* defaults below remain authoritative if settings cannot be loaded */ }
     })();
     return () => { cancelled = true; };
-  }, [sessionId]);
+  }, [sessionId, localClock]);
 
   const announcementText = (key, fallback) => {
     const item = announcementByKey?.[key];
@@ -149,7 +162,7 @@ export default function RoundTimer({
   };
 
   const persistTimer = async (action, remaining = seconds) => {
-    if (!sessionId || !roundId) return;
+    if (localClock || !sessionId || !roundId) return;
     try { await base44.functions.invoke('kotcTimer', { sessionId, roundId, action, remainingSeconds: Math.max(0, Math.ceil(Number(remaining)||0)) }); } catch { /* timer UI remains usable if persistence briefly fails */ }
   };
 
@@ -179,9 +192,10 @@ export default function RoundTimer({
   };
 
   const startPhase = async (nextPhase, { unlock = true } = {}) => {
-    if (unlock) unlockAudio().catch(() => {});
+    if (unlock && localClock) await unlockAudio().catch(() => {});
+    else if (unlock) unlockAudio().catch(() => {});
     const duration = nextPhase === 'play' ? playSeconds : restSeconds;
-    const label = nextPhase === 'play'
+    const label = localClock ? '' : nextPhase === 'play'
       ? announcementText('round_start', 'Start round.')
       : announcementText('rest_start', 'Rest time.');
 
@@ -191,6 +205,7 @@ export default function RoundTimer({
     setPhase(nextPhase);
     setSeconds(duration);
     setRunning(true);
+    if (localClock) setLocalStarted(true);
     deadlineRef.current = Date.now() + duration * 1000;
     lastAnnouncedRef.current = new Set();
     requestWakeLock();
@@ -198,6 +213,7 @@ export default function RoundTimer({
 
   const reset = () => {
     persistTimer('reset', playSeconds);
+    if (localClock) setLocalStarted(false);
     setRunning(false);
     setPhase('play');
     setSeconds(playSeconds);
@@ -210,7 +226,7 @@ export default function RoundTimer({
   };
 
   useEffect(() => {
-    if (!sessionId || !roundId) { hydratedRef.current = true; setHydrated(true); return; }
+    if (localClock || !sessionId || !roundId) { hydratedRef.current = true; setHydrated(true); return; }
     // A fresh sporting round was just started by this host. Do not make the visible
     // timer wait for a second server read before it can start; the explicit START ROUND
     // command is already the authority. Reopened/refresh sessions still hydrate normally.
@@ -224,7 +240,7 @@ export default function RoundTimer({
     setHydrated(false);
     (async()=>{try{const res=await base44.functions.invoke('kotcTimer',{sessionId,roundId,action:'get'});if(cancelled)return;const s=res.data?.state;if(s){const remaining=Math.max(0,Number(s.remainingSeconds||0));setPhase('play');setSeconds(remaining);setRunning(!!s.running&&remaining>0);deadlineRef.current=s.running&&s.deadlineAt?Date.parse(s.deadlineAt):null;if(s.lastAction==='start'||s.lastAction==='resume'||s.lastAction==='pause'||s.lastAction==='finish')autoStartedKeyRef.current=autoStartKey;}}catch{}finally{if(!cancelled){hydratedRef.current=true;setHydrated(true);}}})()
     return()=>{cancelled=true;};
-  },[sessionId,roundId]);
+  },[sessionId,roundId,localClock]);
 
   useEffect(() => { window.speechSynthesis?.resume?.(); }, []);
 
@@ -311,9 +327,23 @@ export default function RoundTimer({
   };
   const endDrag = () => { dragRef.current = null; };
 
+  const adjustTime = delta => {
+    const next = Math.max(1, Math.min(60, targetMinutes + delta));
+    if (next === targetMinutes) return;
+    const change = (next - targetMinutes) * 60;
+    setAdjustedMinutes(next);
+    if (running) {
+      deadlineRef.current = Math.max(Date.now() + 1000, deadlineRef.current + change * 1000);
+      setSeconds(Math.ceil((deadlineRef.current - Date.now()) / 1000));
+    } else {
+      setSeconds(seconds === 0 || seconds === playSeconds ? next * 60 : Math.max(1, seconds + change));
+    }
+    lastAnnouncedRef.current = new Set();
+  };
   const maxSeconds = phase === 'play' ? playSeconds : restSeconds;
   const pct = maxSeconds > 0 ? seconds / maxSeconds : 0;
   const isRest = phase === 'rest';
+  const freshStart = localClock ? (!localStarted || seconds === 0) : seconds === maxSeconds;
   const fallbackFullscreen = fullscreen && document.fullscreenElement !== timerRef.current;
 
   return (
@@ -338,7 +368,7 @@ export default function RoundTimer({
       >
         <div className="min-w-0">
           <p className="text-[10px] sm:text-xs uppercase tracking-[0.25em] text-muted-foreground">{isRest ? 'Rest Time' : 'Play Time'}</p>
-          {!floating && !fullscreen && <p className="text-xs text-muted-foreground">{playMinutes} min round timer</p>}
+          {!floating && !fullscreen && <p className="text-xs text-muted-foreground">{targetMinutes} min round timer</p>}
         </div>
         <div className="flex gap-1.5 shrink-0">
           {floating && !fullscreen && <Move className="w-4 h-4 text-muted-foreground self-center mr-1" />}
@@ -363,6 +393,7 @@ export default function RoundTimer({
         <span data-testid="kotc-timer-value">{formatTime(seconds)}</span>
       </div>
 
+      {adjustable && <RoundMinuteButtons minutes={targetMinutes} onAdjust={adjustTime} disabled={disabled || !enabled}/>}
       <div className="h-2 bg-secondary rounded-full overflow-hidden">
         <div className={cn('h-full rounded-full transition-all duration-300', isRest ? 'bg-yellow-400' : 'bg-primary')} style={{ width: `${pct * 100}%` }} />
       </div>
@@ -375,12 +406,12 @@ export default function RoundTimer({
 
       <div className="flex gap-2">
         {running&&<Button data-testid="kotc-timer-pause" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {persistTimer('pause',seconds);setRunning(false);deadlineRef.current=null;}} disabled={disabled || !enabled}><Pause className="w-4 h-4" /> Pause Timer</Button>}
-        {!running&&seconds>0&&<Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(seconds===maxSeconds){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {seconds===maxSeconds?'Start Timer':'Resume Timer'}</Button>}
+        {!running&&(seconds>0||localClock)&&<Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(freshStart){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {freshStart?'Start Timer':'Resume Timer'}</Button>}
         <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
       </div>
 
       {!audioReady && !floating && !fullscreen && (
-        <p className="text-[11px] text-muted-foreground text-center">Tap the speaker once before play to enable sound. The timer itself starts automatically when the sporting round starts.</p>
+        <p className="text-[11px] text-muted-foreground text-center">Tap the speaker once before play to enable sound. {localClock?'Start the timer when all courts are ready.':'The timer itself starts automatically when the sporting round starts.'}</p>
       )}
     </div>
   );

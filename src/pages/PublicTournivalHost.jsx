@@ -16,6 +16,7 @@ import {Button} from '@/components/ui/button';
 import TournivalLiveScoring from '@/components/tournival/TournivalLiveScoring';
 import TournivalTimingMonitor from '@/components/tournival/TournivalTimingMonitor';
 import TournivalAnnouncements from '@/components/tournival/TournivalAnnouncements';
+import TournivalRoundClock from '@/components/tournival/TournivalRoundClock';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import TournivalHall from '@/components/tournival/TournivalHall';
 import TournivalPrintPack from '@/components/tournival/TournivalPrintPack';
@@ -171,6 +172,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
     {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
 
     {prizePresentation&&<LivePrizeScreen {...prizes} names={playerMap}/>}
+    {!previewOnly&&<TournivalRoundClock state={state} visible={!prizePresentation&&['scores','knockout','timing'].includes(tab)}/>}
     {!prizePresentation&&tab==='scores'&&hasKnockout&&<div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><strong>Knockout matches are ready.</strong><Button size="sm" onClick={()=>setTab('knockout')}>Open knockout matches</Button></div>}
     {!prizePresentation&&tab==='scores'&&<TournivalLiveScoring compact={!!state.actualStartedAt} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={!previewOnly&&!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {!prizePresentation&&tab==='knockout'&&<TournivalKnockout tournament={event} knockoutState={state.knockoutState} recoveryState={state} isAdmin={!previewOnly&&!busy&&state.status!=='Completed'} allowCorrections={false} onArrangeCourts={arrangeCourts} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}
