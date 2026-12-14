@@ -1,3 +1,4 @@
+import { allowedTournivalSpond, exactOccurrence, attendeeRows, applyTournivalImport } from './tournivalSpondRoster.mjs';
 import { authorisedDirectorySuperAdmin } from '../../shared/directorySuperAdmin.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import { tenantCapabilityDecision } from './tenantCapability.ts';
@@ -285,6 +286,51 @@ Deno.serve(async (req) => {
 
   const body = await req.json();
   const { action, spondEmail, spondPassword, spondToken, groupId, eventId, targetDate, selectedStartTimestamp, selectedHeading, listingSlug, interclubEventId, interclubSide } = body;
+
+  if (['tournival_spond_events','tournival_spond_preview','tournival_spond_apply'].includes(action)) {
+    const e=base44.asServiceRole.entities;
+    const tournamentId=clean(body.tournamentId,100);
+    if(!tournamentId)return Response.json({error:'Tournament required.'},{status:400});
+    const [t]=await e.Tournament.filter({id:tournamentId});
+    if(!await allowedTournivalSpond(e,user,t))return Response.json({error:'Tournament host access required.'},{status:403});
+    const day=String(t.start_date||'').slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return Response.json({error:'Save the Tournival date before opening Spond.'},{status:409});
+    const connections=await e.ExternalGroupConnection.filter({tenant_id:t.tenant_id,club_id:t.host_club_id,provider:'spond',status:'active'});
+    const configured=connections.filter(c=>c.connection_mode==='credentials_login'&&c.credential_reference&&c.external_group_id);
+    if(configured.length!==1)return Response.json({error:'A club administrator needs to configure one approved Spond group.'},{status:409});
+    const connection=configured[0];
+    const prefix=String(connection.credential_reference||'');
+    if(!/^[A-Z][A-Z0-9_]{0,70}$/.test(prefix))return Response.json({error:'Spond club connection is not configured.'},{status:409});
+    const account=Deno.env.get(prefix+'_EMAIL'),password=Deno.env.get(prefix+'_PASSWORD');
+    if(!account||!password)return Response.json({error:'The club Spond connection is unavailable.'},{status:503});
+    try{
+      const token=await spondLogin(account,password);
+      const group=String(connection.external_group_id);
+      const centre=Date.parse(day+'T00:00:00.000Z'),min=centre-3*3600000,max=centre+27*3600000;
+      const params=new URLSearchParams({groupId:group,minStartTimestamp:new Date(min).toISOString(),maxStartTimestamp:new Date(max).toISOString(),
+        max:'120',scheduled:'true',includeComments:'false',includeHidden:'false',addProfileInfo:'false'});
+      const listed=await spondRequest('/sponds?'+params.toString(),token);
+      if(!Array.isArray(listed)||listed.length>=120)return Response.json({error:'Could not verify an exact Spond session list for this date.'},{status:409});
+      const available=listed.map(raw=>({raw,id:String(raw.id),heading:clean(raw.heading||'Club session',150),startTimestamp:occurrenceStartInWindow(raw,min,max),
+        location:clean(raw.location?.feature||raw.location?.address,150)})).filter(x=>x.startTimestamp&&irelandDate(x.startTimestamp)===day);
+      if(action==='tournival_spond_events')return Response.json({events:available.map(({raw,...item})=>item).sort((a,b)=>Date.parse(a.startTimestamp)-Date.parse(b.startTimestamp)),groupName:clean(connection.external_group_name,150)});
+      const item=exactOccurrence(available,clean(eventId,150),clean(selectedStartTimestamp,40));
+      if(!item)return Response.json({error:'Choose the exact Spond occurrence for this date.'},{status:409});
+      const [source,clubPlayers]=await Promise.all([fetchGroupForAttendees(group,token),e.Player.filter({tenant_id:t.tenant_id,club_id:t.host_club_id},'id',500)]);
+      if(clubPlayers.length>=500)return Response.json({error:'The club player list requires a paginated review.'},{status:409});
+      const {accepted,waiting}=collectResponseIds(item.raw);
+      const members=buildMemberMap(source);
+      const attendees=[...accepted].filter(x=>!waiting.has(x)).map(memberId=>attendeeFromMember(memberId,members[memberId])).filter(Boolean);
+      const rows=attendeeRows(attendees,clubPlayers,matchAttendee);
+      if(action==='tournival_spond_preview')return Response.json({rows,acceptedCount:accepted.size,waitingCount:waiting.size});
+      if(body.rehearsal!==false)return Response.json({error:'Rehearsal never writes to the live roster.'},{status:400});
+      return Response.json(await applyTournivalImport({e,tournament:t,rows,players:clubPlayers,selected:body.selected,operationId:clean(body.operationId,36)}));
+    }catch(error){
+      if(error.tournivalSpondError)return Response.json({error:error.message},{status:error.status});
+      console.warn('Tournival Spond operation failed',action);
+      return Response.json({error:'Spond or RallyHub did not complete that request. Check the roster before trying again.'},{status:502});
+    }
+  }
 
   if (String(action || '').startsWith('directory_')) {
     const slug = clean(listingSlug, 180);

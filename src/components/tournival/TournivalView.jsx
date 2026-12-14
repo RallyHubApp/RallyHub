@@ -52,6 +52,8 @@ import TournivalTimingMonitor from './TournivalTimingMonitor';
 import TournivalStatistics from './TournivalStatistics';
 import { indexTournivalMatches, scheduleTournivalCourts } from '@/lib/tournivalScheduler';
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
+import TournivalSpondImport from './TournivalSpondImport';
+import {addSpondRehearsalRows} from '@/lib/tournivalSpondRehearsal.mjs';
 
 const TABS = [
   { id: 'setup', label: 'Setup', icon: Zap },
@@ -337,6 +339,11 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     </section>
     {!started&&<section className="space-y-2 border rounded-lg p-3">
       <h3 className="font-bold">Roster check-in · {selected.length} ready</h3>
+      <TournivalSpondImport tournament={props.tournament} rehearsal onRehearsalImport={async imported=>{
+        const next=addSpondRehearsalRows(rows,imported,Number(props.tournament.max_players||32));
+        await persist({rows:next,state:null},'roster');
+        setRows(next);
+      }}/>
       <Button variant="outline" onClick={()=>setRows(old=>old.map(r=>eligible(r)?{...r,checkedIn:true}:r))}>Check in all eligible players</Button>
       {rows.map(r=><div key={r.id} className="flex flex-wrap gap-2 items-center border-b py-2"><span className="flex-1">{saved?.seedOrder?.includes(r.playerId)?(saved.seedOrder.indexOf(r.playerId)+1)+". ":""}{r.name} · {r.status} · {r.paymentStatus}</span>
         {eligible(r)&&<Button size="sm" onClick={()=>change(r.id,{checkedIn:!r.checkedIn})}>{r.checkedIn?'Undo check-in':'Check in'}</Button>}
@@ -881,6 +888,12 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           <Button asChild variant="outline" size="sm"><a href={eventDetailsPath(tournament.id)}>Edit event details &amp; artwork</a></Button>
           <Button type="button" variant="outline" size="sm" onClick={()=>navigate('communications')}>Messages for this event</Button>
         </section>}
+      {!rehearsal&&isAdmin&&activeTab==='setup'&&tournament.status==='Draft'&&Number(tournament.event_fee_amount??0)===0&&!state?.actualStartedAt&&!state?.drawPreparedAt&&!state?.seedOrderConfirmed&&!hasFixtures&&
+        <TournivalSpondImport tournament={tournament} onImported={()=>{
+          void queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+          void queryClient.invalidateQueries({queryKey:['tournival-registrations',tournament.id]});
+        }}/>
+      }
       {activeTab === 'setup' && (
         <TournivalSetup
           players={players}
