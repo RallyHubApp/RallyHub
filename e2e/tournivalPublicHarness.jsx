@@ -12,7 +12,7 @@ import {effectivePlayerStage as rehearsalStage} from '../base44/functions/legacy
 import PublicTournivalHost from '../src/pages/PublicTournivalHost.jsx';
 import {createKnockoutPairs,generateGroupFixtures} from '../src/lib/tournivalEngine.js';
 import {buildKnockoutState} from '../src/lib/tournivalKnockoutDraft.js';
-import {indexTournivalMatches} from '../src/lib/tournivalScheduler.js';
+import {indexTournivalMatches,scheduleTournivalCourts} from '../src/lib/tournivalScheduler.js';
 import '../src/index.css';
 const ids=Array.from({length:16},(_,i)=>'p'+i),names=Object.fromEntries(ids.map((id,i)=>[id,'Test Player '+(i+1)]));
 const state={revision:4,currentRound:1,numCourts:4,numRounds:2,matchFormat:'timed_10',
@@ -44,6 +44,16 @@ if(scenario.has('handover')){
  window.__releaseHostKnockout=release;
  if(scenario.has('locked'))release();
 }
+if(scenario.has('timed-wave')){
+ const mode=scenario.get('timed-wave');
+ const opening=scheduleTournivalCourts(hostState.matches,{courts:4}).matches;
+ hostState={...hostState,matches:opening,drawPreparedAt:Date.now()-40000,actualStartedAt:mode==='not-started'?null:Date.now()-30000};
+ if(mode==='compass'){
+  const pairs=createKnockoutPairs(ids.map(id=>({id,name:names[id]})),ids);
+  hostState={...hostState,knockoutState:buildKnockoutState(pairs,[],null,'compass'),playoffFormat:'compass'};
+ }
+}
+window.hostWaveSaves=[];
 window.hostPreviewCalls=[];
 const hostCall=(body)=>{
  window.hostPreviewCalls.push({worker:'host',action:body.action});
@@ -55,6 +65,7 @@ const hostCall=(body)=>{
  if(body.action==='save'){
    if(body.expectedRevision!==hostState.revision)return {error:'Stale revision'};
    const next=JSON.parse(body.stateJson);
+   if(scenario.has('timed-wave'))window.hostWaveSaves.push(next);
    hostState={...next,revision:hostState.revision+1};
    return {success:true,revision:hostState.revision};
  }

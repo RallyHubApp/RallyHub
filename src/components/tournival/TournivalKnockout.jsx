@@ -19,7 +19,7 @@ import {needsTournivalTieDecision,TournivalTieAtHorn,TournivalTieDecision} from 
 const STAGE_ORDER = ['SF', 'QF'];
 const STAGE_LABELS = { QF: 'Quarter-Finals', SF: 'Semi-Finals', Final: 'Final', '3rd': '3rd/4th Playoff' };
 
-function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true, refereeLink, onReferee, recoveryWindows }) {
+function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat, court, allowCorrections=true, refereeLink, onReferee, recoveryWindows, groupStart=false }) {
   const [scores,setScores]=useState([String(match.result?.scoreA??match.refereeScore?.scoreA??''),String(match.result?.scoreB??match.refereeScore?.scoreB??'')]);
   const [editing,setEditing]=useState(false);
   const [serving,setServing]=useState(match.result?.servingSideAtHorn);
@@ -59,13 +59,13 @@ function KnockoutMatch({ match, isAdmin, onSaveResult, onStartMatch, matchFormat
     {isAdmin&&(started||editing)&&(!result||editing)&&!refereeLocked&&!refMode&&needsTournivalTieDecision(effectiveFormat,scores[0],scores[1])&&<TournivalTieAtHorn selected={serving} onSelect={setServing} disabled={busy} names={{A:players(match.pair1),B:players(match.pair2)}}/>}
     {result&&!editing&&<TournivalTieDecision result={result}/>}
     {isAdmin&&medal&&!result&&(refereeLink?.(match)||onReferee)&&<div className="rounded border p-3 space-y-2"><p className="font-bold text-sm">Scoring method</p><div className="flex gap-2"><Button variant={!refMode&&!match.refereeScore?.actor?'default':'outline'} disabled={!!match.refereeScore?.actor} onClick={()=>setRefMode(false)}>Host scoring</Button><Button variant={refMode||match.refereeScore?.actor?'default':'outline'} onClick={()=>setRefMode(true)}>Referee scoring</Button></div>{(refMode||match.refereeScore?.actor)&&<><p className="text-sm">{match.refereeScore?.actor?'Referee has control':started?'Open referee scoring to take control':'Start match first, then open referee scoring.'}</p><Button disabled={!started} onClick={()=>onReferee?onReferee(match.id):window.open(refereeLink(match),'_blank','noopener,noreferrer')}>Open referee scoring</Button>{refereeLink&&<Button variant="outline" disabled={!started} onClick={()=>navigator.clipboard.writeText(new URL(refereeLink(match),window.location.origin).href)}>Copy referee link</Button>}</>}</div>}
-    {isAdmin&&!result&&(!started?<Button className="w-full" disabled={busy||court==null} onClick={()=>run(()=>onStartMatch(match.id,court))}>{court==null?'Waiting for a court':endsAt>now?'Start now (override break)':'Start Match'}</Button>:<Button className="w-full" disabled={!valid||busy||refereeLocked||refMode} onClick={()=>run(()=>onSaveResult(match.id,draft))}>{match.refereeScore?.submittedAt?'Approve referee result':'Save Score & End Match'}</Button>)}
+    {isAdmin&&!result&&(!started?(groupStart&&court!=null?null:<Button className="w-full" disabled={busy||court==null} onClick={()=>run(()=>onStartMatch(match.id,court))}>{court==null?'Waiting for a court':endsAt>now?'Start now (override break)':'Start Match'}</Button>):<Button className="w-full" disabled={!valid||busy||refereeLocked||refMode} onClick={()=>run(()=>onSaveResult(match.id,draft))}>{match.refereeScore?.submittedAt?'Approve referee result':'Save Score & End Match'}</Button>)}
     {!result&&match.refereeScore&&<p className="text-sm font-semibold">{match.refereeScore.submittedAt?'Referee submitted — awaiting organiser approval':'Live referee score'}: {match.refereeScore.scoreA} – {match.refereeScore.scoreB}</p>}{result&&<p className="text-green-700 font-semibold text-sm">✓ Result confirmed</p>}
     {isAdmin&&allowCorrections&&result&&(!editing?<Button variant="outline" onClick={()=>{setScores([String(result.scoreA),String(result.scoreB)]);setServing(result.servingSideAtHorn);setEditing(true)}}>Edit Score</Button>:<div className="flex gap-2"><Button disabled={!valid||busy} onClick={()=>run(async()=>{await onSaveResult(match.id,draft);setEditing(false)})}>Confirm correction</Button><Button variant="outline" onClick={()=>setEditing(false)}>Cancel</Button></div>)}{error&&<p role="alert">{error}</p>}
     </div></article>;
 }
 
-export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true, refereeLink, onReferee, recoveryState, onArrangeCourts }) {
+export default function TournivalKnockout({ tournament, knockoutState, isAdmin, onSaveResult, onStartMatch, matchFormat, allowCorrections=true, refereeLink, onReferee, recoveryState, onArrangeCourts, groupStart=false }) {
   if (!knockoutState) return null;
 
   const { pairs, bracket, currentStage } = knockoutState;
@@ -105,7 +105,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
       {placementMatches.length>0&&<div className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label={compass?'Compass placement courts':undefined}>
         {placementMatches.map(match=><section key={match.id}>
           <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2",match.stage==='Final'?'border-yellow-500':match.stage==='3rd'?'border-amber-800':'border-violet-700')}>{match.stage==='Final'?'Final — Gold / Silver':match.stage==='3rd'?'Bronze medal playoff':match.label}</p>
-          <KnockoutMatch match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={courtOf(match)} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee} recoveryWindows={recoveryWindows}/>
+          <KnockoutMatch groupStart={groupStart} match={match} isAdmin={isAdmin} onSaveResult={onSaveResult} onStartMatch={onStartMatch} court={courtOf(match)} allowCorrections={allowCorrections} matchFormat={matchFormat} refereeLink={refereeLink} onReferee={onReferee} recoveryWindows={recoveryWindows}/>
         </section>)}
       </div>}
 
@@ -118,7 +118,7 @@ export default function TournivalKnockout({ tournament, knockoutState, isAdmin, 
             <p className={cn("text-sm font-bold mb-3 border-l-4 pl-2", {QF:"border-blue-600",SF:"border-violet-600",Final:"border-yellow-500","3rd":"border-amber-800"}[stage])}>{STAGE_LABELS[stage]}</p>
             <div aria-label={compass&&stage==='SF'?'Compass semi-final courts':undefined} className={cn("grid sm:grid-cols-2 gap-3",!compass&&(courtCount===3?"xl:grid-cols-3":courtCount>=4?"xl:grid-cols-4":null))}>
               {matches.map((match,i) => (
-                <KnockoutMatch
+                <KnockoutMatch groupStart={groupStart}
                   key={match.id}
                   match={match}
                   isAdmin={isAdmin}
