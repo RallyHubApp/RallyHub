@@ -22,10 +22,9 @@ export default function TournivalRoundClock({state,visible=true,onSaveState,allo
   }
   busy.current=true;setPending(true);setError('');
   // Unlock from this device's tap, but don't sound until the match start is saved.
-  const audio=unlockRallyHubAudio().catch(()=>null);
+  void unlockRallyHubAudio().catch(()=>null);
   try{
    await onSaveState(startTimedWave(state));
-   await audio;
    setConfirmed(key);
   }catch(e){setError(e.message||'Round start was not confirmed. Check the courts before retrying.');}
   finally{busy.current=false;setPending(false);}
