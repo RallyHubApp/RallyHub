@@ -15,7 +15,7 @@ for(const [width,confirmed] of [[1280,false],[390,true]])test('yellow carries li
  await expect(page.getByText(/16\. Rehearsal Player 16/)).toBeVisible();
  await page.getByRole('button',{name:'Check in all eligible players'}).click();
  await page.getByRole('button',{name:'Open rehearsal host controls'}).click();
- await page.getByRole('button',{name:'Confirm seed order',exact:true}).click();
+ await page.getByRole('button',{name:'Confirm seed order',exact:true}).filter({has:page.locator('svg')}).click();
  await expect.poll(()=>page.evaluate(()=>window.fixture.writes.at(-1)?.state?.seedOrder)).toEqual([...ranked,'yellow16']);
  const fixture=await page.evaluate(()=>({calls:window.fixture.calls,original:JSON.parse(localStorage.getItem('rallyhub:seed:live:seed-fixture'))?.ids}));
  expect(fixture.calls).not.toContain('update_tournival');
