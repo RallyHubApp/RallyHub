@@ -8,6 +8,8 @@ import {createRoot} from 'react-dom/client';
 import {MemoryRouter} from 'react-router-dom';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import TournivalView from '../src/components/tournival/TournivalView.jsx';
+import {generateQualificationFixtures} from '../src/lib/tournivalEngine.js';
+import {indexTournivalMatches,scheduleTournivalCourts} from '../src/lib/tournivalScheduler.js';
 import {base44} from '../src/api/base44Client.js';
 import '../src/index.css';
 
@@ -18,6 +20,14 @@ const ids=players.map(p=>p.id);
 let updateParent;
 let currentState=null;
 const harnessMode=new URLSearchParams(location.search);
+const waveTest=harnessMode.has('timed-organiser');
+if(waveTest){
+ const rounds=generateQualificationFixtures(ids,4,2);
+ currentState={revision:1,playerIds:ids,seedOrder:ids,seedOrderConfirmed:true,seedOrderLocked:true,numCourts:4,numRounds:2,qualificationGames:2,matchFormat:'timed_10',knockoutPairs:8,playoffFormat:'compass',rounds,
+   matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:4}).matches,results:{},currentRound:1,status:'In Progress',drawPreparedAt:new Date().toISOString(),actualStartedAt:new Date().toISOString()};
+}
+window.organiserWaveSaves=[];
+
 const rosterAddTest=harnessMode.has('roster-add');
 let rosterAddRows=players.slice(0,harnessMode.get('roster-add')==='fifteen'?15:1).map(p=>({id:p.id+'-registration',playerId:p.id,name:p.full_name,status:'confirmed',paymentStatus:'not_required',checkedIn:false}));
 window.syntheticRosterAdds=[];
@@ -212,6 +222,7 @@ base44.functions.invoke=async(name,payload)=>{
   const next=JSON.parse(payload.tournival_state);
   next.revision=(currentState?.revision||0)+1;
   currentState=next;
+  if(waveTest)window.organiserWaveSaves.push(next);
   updateParent(prev=>({...prev,tournival_state:JSON.stringify(next),status:payload.status}));
   return {data:{success:true,revision:next.revision}};
  }
@@ -232,6 +243,7 @@ base44.functions.invoke=async(name,payload)=>{
 function App(){
  const [tournament,setTournament]=useState({id:'tournival-test',format:'Tournival',name:'Tournival Full Host Journey',
     status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{}),...(savedFifteen?{tournival_state:JSON.stringify(savedFifteen)}:{}),
+    ...(waveTest?{status:'In Progress',tournival_state:JSON.stringify(currentState),tournival_player_stage:'live'}:{}),
     ...(liveNameRefresh?{status:'In Progress',player_ids:syntheticRows.map(r=>r.playerId),tournival_state:JSON.stringify(initialLiveNameState),tournival_player_stage:'fixtures'}:{}),
     ...(hostLinksPhase?{status:hostPhaseState?.status||'Draft',tournival_state:hostPhaseState?JSON.stringify(hostPhaseState):null,
       tournival_player_stage:({setup:'registration',prepared:'fixtures',live:'live',knockout:'knockout',completed:'results'})[hostLinksPhase]}:{})});

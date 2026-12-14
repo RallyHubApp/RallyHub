@@ -88,3 +88,21 @@ test('one-tap round start stays unavailable until organiser commences',async({pa
  await expect(page.getByText('Waiting for the organiser to commence play')).toBeVisible();
  expect(await page.evaluate(()=>window.hostWaveSaves.length)).toBe(0);
 });
+
+test('organiser can test and reset locally, then one tap commits and starts the clock',async({page})=>{
+ await page.goto('/e2e/tournivalHostHarness.html?timed-organiser=1');
+ const panel=page.getByRole('region',{name:'Tournival round timer'});
+ const start=panel.getByTestId('tournival-start-round');
+ await expect(start).toHaveText('Start Round · 4 courts');
+ await expect(page.getByRole('button',{name:'Start Match',exact:true})).toHaveCount(0);
+ await panel.getByRole('button',{name:'Reset',exact:true}).click();
+ await panel.getByRole('button',{name:'− 1 min',exact:true}).click();
+ await start.click();
+ await expect(start).toHaveText('Round started · 4 courts in play');
+ await expect(panel.getByRole('button',{name:'Pause Timer'})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>window.testRoundSpeech.filter(x=>x==='Starting round.').length)).toBe(1);
+ const saves=await page.evaluate(()=>window.organiserWaveSaves);
+ expect(saves).toHaveLength(1);
+ expect(saves[0].matches.filter(m=>m.actualMatchStartedAt!=null)).toHaveLength(4);
+ expect(saves[0].matches.every(m=>!m.result)).toBe(true);
+});

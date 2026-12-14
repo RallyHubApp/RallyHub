@@ -41,6 +41,6 @@ export default function TournivalRoundClock({state,visible=true,onSaveState,allo
    {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   </div>}
   <RoundTimer key={key} localClock adjustable playMinutes={minutes} restMinutes={0}
-    autoStart={confirmed===key} autoStartKey={key}/>
+    autoStart={confirmed===key} autoStartKey={confirmed===key?key:null}/>
  </section>;
 }
