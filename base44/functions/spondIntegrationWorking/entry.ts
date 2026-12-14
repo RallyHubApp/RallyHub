@@ -308,7 +308,7 @@ Deno.serve(async (req) => {
       if(!group){
         // Reuse a single group evidenced by multiple recent KOTC imports in this exact club.
         // Never pick a first group from the account, or edit the existing connection here.
-        const imports=await e.Tournament.filter({tenant_id:t.tenant_id,host_club_id:t.host_club_id,format:'King of the Court',kotc_last_imported_at:{\$ne:null}},'-kotc_last_imported_at',50);
+        const imports=await e.Tournament.filter({tenant_id:t.tenant_id,host_club_id:t.host_club_id,format:'King of the Court',kotc_last_imported_at:{$ne:null}},'-kotc_last_imported_at',50);
         group=previouslyUsedKotcGroup(imports,t);
         if(!group)return Response.json({error:'No single, previously used King of the Court Spond group could be verified.'},{status:409});
       }

@@ -1,3 +1,4 @@
+import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
 import {base44} from '@/api/base44Client';
@@ -146,6 +147,7 @@ function HostTrial({event,navigate,invoke}){
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
   {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
+  {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
   {snapshot&&<fieldset disabled={saving||stale} className="space-y-4">
    <nav aria-label="Event links" className="flex flex-wrap gap-2">
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
