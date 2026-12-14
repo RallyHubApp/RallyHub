@@ -1,3 +1,4 @@
+import {eligiblePlanCount,proposeTournivalHostSetup} from '../../shared/tournivalHostGuide.js';
 import {rehearsalCommunication as simulateRehearsalCommunication} from './rehearsalCommunications.ts';
 import {hasRehearsalHostAccess,rehearsalHostOperation} from './rehearsalHostOperations.ts';
 import {saveRehearsalReplacement} from './rehearsalRoster.ts';
@@ -130,6 +131,34 @@ Deno.serve(async (req) => {
         if(active.length===1){const data=await decodeRehearsalPayload(active[0].payload_json);simulatedHost=hasRehearsalHostAccess(data.simulatedOperations,user.id,Date.now());}
       }
       if(!rehearsalHost&&!simulatedHost)return Response.json({ error: 'Forbidden: tournament management access required' }, { status: 403 });
+    }
+
+    if(action==='tournival_setup_recommendation'){
+      if(!organiser||String(tournament.format).toLowerCase()!=='tournival'||!tournament.host_club_id)
+        return Response.json({error:'Tournament host access required'},{status:403});
+      const e=base44.asServiceRole.entities;
+      const scope={tournament_id:tournament.id,tenant_id:tournament.tenant_id};
+      try{
+        const rehearsal=body.rehearsal===true;
+        let rows:any[];
+        if(rehearsal){
+          const records=await e.TournamentRehearsal.filter(scope);
+          const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
+          if(active.length!==1)return Response.json({error:'Open the yellow roster before requesting a setup.'},{status:409});
+          const payload=await decodeRehearsalPayload(active[0].payload_json);
+          const withdrawn=new Set(payload.state?.withdrawnPlayerIds||[]);
+          rows=(payload.rows||[]).filter((r:any)=>!withdrawn.has(r.playerId));
+        }else{
+          rows=await e.TournivalRegistration.filter(scope,'-registered_at',500);
+          if(rows.length>=500)return Response.json({error:'Roster needs review before recommending setup.'},{status:409});
+        }
+        const actualPlayers=eligiblePlanCount(rows,{rehearsal});
+        const recommendation=proposeTournivalHostSetup({actualPlayers,planningPlayers:body.planningPlayers??null,
+          availableCourts:body.availableCourts,venueMinutes:body.venueMinutes,changeoverMinutes:body.changeoverMinutes});
+        return Response.json({success:true,recommendation});
+      }catch(err){
+        return Response.json({error:err instanceof Error?err.message:'Could not recommend a setup.'},{status:400});
+      }
     }
 
     if(action==='spot_prize'){

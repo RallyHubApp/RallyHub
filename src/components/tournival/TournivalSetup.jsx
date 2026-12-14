@@ -12,6 +12,8 @@ import {readTournamentSeedDraft,tournamentSeedDraftKey} from '@/lib/tournivalSee
 import TournivalSeedOrder from './TournivalSeedOrder';
 import TournivalFixtures from './TournivalFixtures';
 import TournivalSchedule from './TournivalSchedule';
+import TournivalHostGuide from './TournivalHostGuide';
+import {usableDoublesCourts,estimateQualificationWaves,HOST_SETUP_MINUTES,HOST_PACK_MINUTES,HOST_STANDINGS_MINUTES} from '../../../base44/shared/tournivalHostGuide.js';
 import { toast } from 'sonner';
 import { base44 } from '@/api/base44Client';
 
@@ -123,10 +125,10 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const maxKnockoutPairs=8; // Selection is a planning choice; validate actual roster before fixture generation.
   const selectedKnockoutPairs=playoffFormat==='compass'?8:Math.min(knockoutPairs,maxKnockoutPairs);
   const compassSetupError=tournivalCompassSetupError({playoffFormat,numCourts,knockoutPairs:selectedKnockoutPairs});
-  const qualificationWaves = Math.ceil(numPlayers*numRounds/4/Math.max(1,Math.min(numCourts,Math.floor(numPlayers/4))));
+  const qualificationWaves=estimateQualificationWaves(numPlayers,numCourts,numRounds);
   const duration = estimateDuration({ numPlayers, numCourts, numRounds: qualificationWaves, matchFormat,
-    knockoutPairs:selectedKnockoutPairs, playoffFormat, matchMinutes: matchFormat.startsWith('timed_') ? undefined : matchMinutes, changeoverMinutes, venueMinutes });
-  const activePlayers = Math.min(numPlayers, numCourts * 4);
+    knockoutPairs:selectedKnockoutPairs, playoffFormat, matchMinutes: matchFormat.startsWith('timed_') ? undefined : matchMinutes, changeoverMinutes, venueMinutes,setupMinutes:HOST_SETUP_MINUTES,breakMinutes:HOST_PACK_MINUTES+HOST_STANDINGS_MINUTES });
+  const activePlayers=usableDoublesCourts(numPlayers,numCourts)*4;
   const benchPlayers = Math.max(0, numPlayers - activePlayers);
 
   const handleStart = async () => {
@@ -215,7 +217,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
           </div>
           <div>
             <p className="text-sm font-semibold text-foreground">Tournival Setup</p>
-            <p className="text-xs text-muted-foreground">{numPlayers} players registered</p>
+            <p className="text-xs text-muted-foreground">{numPlayers} {rehearsal?'checked in for rehearsal':'in the playing roster'}</p>
           </div>
         </div>
         <div className="grid grid-cols-4 gap-2 text-center">
@@ -292,7 +294,19 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
       {/* Configuration */}
       <div className="glass rounded-xl p-5 space-y-4">
         <h3 className="text-sm font-semibold text-foreground">Session Configuration</h3>
+        {isAdmin&&!locked&&!existingState?.rounds?.length&&!existingState?.actualStartedAt&&!existingState?.drawPreparedAt&&
+          <TournivalHostGuide tournamentId={rehearsal?tournament.rehearsalEventId:tournament.id} rehearsal={rehearsal} playerCount={numPlayers}
+            availableCourts={numCourts} venueMinutes={venueMinutes} changeoverMinutes={changeoverMinutes} onUse={plan=>{
+              setNumCourts(plan.courts);setNumRounds(plan.qualification);setPlayoffFormat(plan.playoffFormat);
+              setKnockoutPairs(plan.knockoutPairs);setMatchFormat(plan.matchFormat);setMatchMinutes(plan.matchMinutes);
+            }}/>
+        }
         <div className="grid grid-cols-2 gap-4">
+          <div>
+            <Label htmlFor="tournival-player-count" className="text-xs text-muted-foreground">Number of players</Label>
+            <Input id="tournival-player-count" readOnly value={numPlayers} className="mt-1 bg-secondary border-border"/>
+            <p className="mt-1 text-xs text-muted-foreground">{rehearsal?'From yellow rehearsal check-in.':'From the playing roster in People & Access.'}</p>
+          </div>
           <div>
             <Label className="text-xs text-muted-foreground">Number of Courts</Label>
             <Input
@@ -432,7 +446,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
             <span className="text-muted-foreground">{playoffFormat==='compass'?'Compass playoffs':selectedKnockoutPairs>=4?'Knockout including final and bronze playoff':'Knockout including final'} ({duration.knockoutMatches || 0} matches)</span>
             <span className="text-foreground font-medium">{duration.knockoutMinutes}min</span>
           </div>
-          <div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Setup and changeover allowance</span><span>{(duration.setupMinutes || 0) + (duration.changeoverMinutes || 0)}min</span></div>
+          <div className="flex items-center justify-between text-xs"><span className="text-muted-foreground">Setup, standings, transition and pack-down</span><span>{(duration.setupMinutes || 0) + (duration.breakMinutes || 0) + (duration.changeoverMinutes || 0)}min</span></div>
           <div className="h-px bg-border" />
           <div className="flex items-center justify-between text-sm font-semibold">
             <span className="text-foreground">Total</span>
