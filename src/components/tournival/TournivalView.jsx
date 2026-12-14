@@ -222,7 +222,11 @@ function RosterRehearsal({snapshot,persistedRecord,onExit,...props}){
     const initial=resume?.rows||initialRows();
     return hasRehearsalDraw(resume?.state)?initial:orderRehearsalRows(initial,seedSource);
   });
-  const [started,setStarted]=useState(()=>!!resume?.state|| (saved?.seedOrderConfirmed===true&&initialRows().filter(r=>r.checkedIn&&r.playerId&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus)).length===saved.seedOrder?.length));
+  const [started,setStarted]=useState(()=>{
+    if(resume?.state)return true;
+    const active=rows.filter(r=>r.playerId&&r.status==='confirmed'&&['paid','not_required','simulated'].includes(r.paymentStatus));
+    return saved?.seedOrderConfirmed===true&&active.length>=4&&active.length===saved.seedOrder?.length&&active.every(r=>r.checkedIn&&saved.seedOrder.includes(r.playerId));
+  });
   const [version,setVersion]=useState(0);
   const recordRef=useRef(persistedRecord);
   const writeRef=useRef(false);
