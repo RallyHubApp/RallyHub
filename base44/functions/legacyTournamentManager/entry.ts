@@ -413,7 +413,7 @@ Deno.serve(async (req) => {
         const raw=sportingRows[0]?.state_json||tournament.tournival_state;
         const sporting=await decodeSportState(raw);
         if(body.reopenDraw===true){
-          if(stage!=='registration'||tournament.tournival_player_stage!=='fixtures'||!isUnplayedPreparedDraw(sporting))
+          if(stage!=='registration'||!['fixtures','live'].includes(tournament.tournival_player_stage)||!isUnplayedPreparedDraw(sporting))
             return Response.json({error:'Only a published draw with no play or scores can be reopened. For a live change, use Live Scoring or Roster Management.'},{status:409});
           if(!Number.isInteger(body.expectedSportRevision)||Number(sporting.revision||0)!==body.expectedSportRevision)
             return Response.json({error:'The draw changed. Reopen this screen before trying again.'},{status:409});

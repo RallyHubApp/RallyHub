@@ -34,7 +34,7 @@ test('real handler refuses start, stale revision, wrong stage or no confirmation
  for(const [body,patch,stage,status] of [
   [{},{actualStartedAt:'now'},'fixtures',409],
   [{expectedSportRevision:6},{},'fixtures',409],
-  [{},{},'live',409],
+  [{},{},'results',409],
   [{confirmPublication:false},{},'fixtures',400],
   [{},{matches:[{result:{scoreA:11}}]},'fixtures',409],
  ]){
@@ -42,4 +42,11 @@ test('real handler refuses start, stale revision, wrong stage or no confirmation
   assert.equal((await run(sc,{...seed,revision:7,...patch},body)).status,status);
   assert.deepEqual(sc.writes,[]);assert.deepEqual(sc.audits,[]);
  }
+});
+
+test('a prematurely selected Live visibility can be reopened before commencement',async()=>{
+ const sc=setup();sc.tournament.tournival_player_stage='live';
+ assert.equal((await run(sc,{...seed,revision:7})).status,200);
+ assert.equal(sc.writes[0].q.tournival_player_stage,'live');
+ assert.deepEqual(sc.writes[0].p,{$set:{tournival_player_stage:'registration'}});
 });

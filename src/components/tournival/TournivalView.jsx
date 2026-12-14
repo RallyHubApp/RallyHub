@@ -706,7 +706,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const reviewingSavedSeeds=activeTab==='setup'&&hasFixtures&&viewingJourneyStep===1;
   const journeyInFixtures=activeTab==='fixtures'&&!!state;
   const editOpeningDraw=journeyInFixtures&&isAdmin&&publication==='registration'&&isUnplayedPreparedDraw(state);
-  const canReopenDraw=isAdmin&&publication==='fixtures'&&isUnplayedPreparedDraw(state);
+  const canReopenDraw=isAdmin&&['fixtures','live'].includes(publication)&&isUnplayedPreparedDraw(state);
 
   const journeyInScoring=activeTab==='scores'&&!!state?.matches?.length;
   const medalsReady=['Final','3rd'].every(stage=>state?.knockoutState?.bracket?.some(match=>match.stage===stage&&['A','B'].includes(match.result?.winner)));
