@@ -51,6 +51,7 @@ import TournivalAddPlayer from './TournivalAddPlayer';
 import TournivalAudiencePanel from '@/components/communications/TournivalAudiencePanel.jsx';
 import TournivalDuprReview from './TournivalDuprReview';
 import TournivalAnnouncements from './TournivalAnnouncements';
+import TournivalRoundClock from './TournivalRoundClock';
 import TournivalTimingMonitor from './TournivalTimingMonitor';
 import TournivalHostJourney from './TournivalHostJourney';
 import {tournivalHostJourney} from '@/lib/tournivalHostJourney.mjs';
@@ -856,6 +857,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {utility==='safety'&&isAdmin&&!rehearsal&&<section className="rounded-xl border p-3 space-y-2"><h3 className="font-semibold">Confidential incident reports</h3><Button onClick={async()=>{setIncidentSelected(null);setIncidentReports([]);setIncidentError('');try{const r=await base44.functions.invoke('clubSafety',{source:'tournival',tournamentId:tournament.id,action:'event_reports'});if(!r.data?.success)throw Error('Reports unavailable');setIncidentReports(r.data.rows);if(!r.data.rows.length)setIncidentError('No submitted reports.')}catch(e){setIncidentError(e.message)}}}>Load submitted reports</Button>{incidentError&&<p role="status">{incidentError}</p>}{incidentReports.map(r=><Button key={r.id} variant="outline" onClick={()=>setIncidentSelected(r)}>{r.type} · {new Date(r.incident_at).toLocaleString()}</Button>)}{incidentSelected&&<><div id="safety-print-report"><SafetyPrintableReport record={incidentSelected}/></div><style>{'@media print {body * {visibility:hidden} #safety-print-report, #safety-print-report * {visibility:visible} #safety-print-report {position:absolute;left:0;top:0;width:100%}}'}</style><Button onClick={()=>window.print()}>Print / save confidential PDF</Button></>}</section>}
       {/* Tab content */}
       {!journeyInFixtures&&!journeyInScoring&&hostJourney}
+      {hasFixtures&&isAdmin&&<TournivalRoundClock state={state} visible={['scores','knockout','timing'].includes(activeTab)}/>}
       {isAdmin&&activeTab==='hosts'&&<TournivalHostManagement tournament={tournament} candidates={allPlayers||players}/>} 
       {!rehearsal && activeTab === 'players' && (
         <PlayerPanel
