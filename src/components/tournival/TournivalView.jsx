@@ -36,6 +36,7 @@ import TournivalSetup from './TournivalSetup';
 import TournivalFixtures, { FairnessAlert } from './TournivalFixtures';
 import TournivalScoring from './TournivalScoring';
 import TournivalLeaderboard from './TournivalLeaderboard';
+import TournivalCompletedReplay from './TournivalCompletedReplay';
 import {advanceTournivalCompass,compassKnockoutComplete,isTournivalKnockoutStageMatch,tournivalCompassSetupError} from '@/lib/tournivalCompass';
 import TournivalKnockout from './TournivalKnockout';
 import {rearrangeUnstartedKnockoutCourts} from '@/lib/tournivalKnockoutCourts';
@@ -823,7 +824,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     {key:'comms',label:'Communications',when:isAdmin,content:auxiliaryTabs(['communications','announcements'])},
     {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics','match-history'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},
     {key:'setup',label:'Event Setup',when:true,content:auxiliaryTabs(['setup','timing'])},
-    {key:'testing',label:'Testing & Admin',when:isAdmin,content:<>{auxiliaryTabs(['rehearsal','dupr'])}{!rehearsal&&<Button size="sm" variant="outline" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}</>},
+    {key:'testing',label:'Testing & Admin',when:isAdmin,content:<>{auxiliaryTabs(['rehearsal','dupr'])}{!rehearsal&&state?.status==='Completed'&&canPreviewKnockout&&<Button size="sm" variant="outline" onClick={()=>navigate('completed-standings-replay')}>Replay completed standings</Button>}{!rehearsal&&<Button size="sm" variant="outline" disabled={rosterBusy} onClick={onRehearse}>{rosterBusy?'Loading roster…':'Rehearse This Tournament'}</Button>}</>},
     {key:'fairness',label:'Fairness Check',when:hasFixtures,content:hasFixtures&&<FairnessAlert issues={checkFairness(state.rounds)} playerMap={playerMap}/>},
     {key:'contacts',label:'Participant Contacts',when:isAdmin,content:null}
   ].filter(tool=>tool.when);
@@ -833,6 +834,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     {selectedTool?.content&&<section aria-label={selectedTool.label+' tools'} className="flex flex-wrap gap-2 rounded-lg border p-3">{selectedTool.content}</section>}
   </div>;
 
+  if(activeTab==='completed-standings-replay'&&isAdmin&&!rehearsal&&state?.status==='Completed'&&canPreviewKnockout)
+    return <TournivalCompletedReplay archived={state} tournament={tournament} playerMap={playerMap} onExit={()=>navigate('knockout')}/>;
   if(activeTab==='spotprize'&&isAdmin)return <TournivalSpotPrize tournament={tournament} rehearsal={rehearsal} playerMap={playerMap} medalsReady={medalsReady} breakAvailable={prizeBreak} onReturn={()=>navigate(prizeOrigin.current)}/>;
 
   return (
