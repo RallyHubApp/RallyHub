@@ -14,6 +14,14 @@ export async function allowedTournivalSpond(e,user,t,now=Date.now()){
   ]);
   return event.some(r=>active(r,now)&&roles.has(r.role))||club.some(r=>active(r,now)&&r.permission_bundle==='club_admin');
 }
+export function previouslyUsedKotcGroup(imports,scope,now=Date.now()){
+  const min=now-90*86400000;
+  const valid=imports.filter(row=>row.tenant_id===scope.tenant_id&&row.host_club_id===scope.host_club_id&&
+    canon(row.format)==='king of the court'&&clean(row.kotc_spond_group_id,160)&&Date.parse(row.kotc_last_imported_at)>=min&&
+    Date.parse(row.kotc_last_imported_at)<=now);
+  const groups=new Set(valid.map(row=>clean(row.kotc_spond_group_id,160)));
+  return groups.size===1&&new Set(valid.map(row=>row.id)).size>=2?[...groups][0]:null;
+}
 export function exactOccurrence(events,id,start){
   return events.find(x=>String(x.id)===id&&Date.parse(x.startTimestamp)===Date.parse(start));
 }

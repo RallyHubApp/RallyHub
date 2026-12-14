@@ -89,3 +89,14 @@ test('a concurrent draw change rolls back the batch and leaves event roster unto
   assert.equal(m.event.tournival_registration_lock,null);
 });
 
+test('reuse a single recent King of the Court group recorded for the exact club, not guessed from account groups',async()=>{
+  const {previouslyUsedKotcGroup}=await import('../base44/functions/spondIntegrationWorking/tournivalSpondRoster.mjs');
+  const base={tenant_id:'tenant',host_club_id:'club',format:'King of the Court',kotc_spond_group_id:'verified',kotc_last_imported_at:date};
+  const now=Date.parse(date)+86400000;
+  const one={...base,id:'a'},two={...base,id:'b'};
+  assert.equal(previouslyUsedKotcGroup([one,two],t,now),'verified');
+  assert.equal(previouslyUsedKotcGroup([one],t,now),null);
+  assert.equal(previouslyUsedKotcGroup([one,{...two,kotc_spond_group_id:'another'}],t,now),null);
+  assert.equal(previouslyUsedKotcGroup([one,{...two,host_club_id:'other'}],t,now),null);
+  assert.equal(previouslyUsedKotcGroup([one,two],t,now+91*86400000),null);
+});

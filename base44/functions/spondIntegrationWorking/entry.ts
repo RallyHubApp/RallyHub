@@ -1,4 +1,4 @@
-import { allowedTournivalSpond, exactOccurrence, attendeeRows, applyTournivalImport } from './tournivalSpondRoster.mjs';
+import { allowedTournivalSpond, exactOccurrence, attendeeRows, applyTournivalImport, previouslyUsedKotcGroup } from './tournivalSpondRoster.mjs';
 import { authorisedDirectorySuperAdmin } from '../../shared/directorySuperAdmin.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import { tenantCapabilityDecision } from './tenantCapability.ts';
@@ -296,7 +296,7 @@ Deno.serve(async (req) => {
     const day=String(t.start_date||'').slice(0,10);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return Response.json({error:'Save the Tournival date before opening Spond.'},{status:409});
     const connections=await e.ExternalGroupConnection.filter({tenant_id:t.tenant_id,club_id:t.host_club_id,provider:'spond',status:'active'});
-    const configured=connections.filter(c=>c.connection_mode==='credentials_login'&&c.credential_reference&&c.external_group_id);
+    const configured=connections.filter(c=>c.connection_mode==='credentials_login'&&c.credential_reference);
     if(configured.length!==1)return Response.json({error:'A club administrator needs to configure one approved Spond group.'},{status:409});
     const connection=configured[0];
     const prefix=String(connection.credential_reference||'');
@@ -304,8 +304,21 @@ Deno.serve(async (req) => {
     const account=Deno.env.get(prefix+'_EMAIL'),password=Deno.env.get(prefix+'_PASSWORD');
     if(!account||!password)return Response.json({error:'The club Spond connection is unavailable.'},{status:503});
     try{
+      let group=clean(connection.external_group_id,160),groupName=clean(connection.external_group_name,150);
+      if(!group){
+        // Reuse a single group evidenced by multiple recent KOTC imports in this exact club.
+        // Never pick a first group from the account, or edit the existing connection here.
+        const imports=await e.Tournament.filter({tenant_id:t.tenant_id,host_club_id:t.host_club_id,format:'King of the Court',kotc_last_imported_at:{$ne:null}},'-kotc_last_imported_at',50);
+        group=previouslyUsedKotcGroup(imports,t);
+        if(!group)return Response.json({error:'No single, previously used King of the Court Spond group could be verified.'},{status:409});
+      }
       const token=await spondLogin(account,password);
-      const group=String(connection.external_group_id);
+      if(!connection.external_group_id){
+        const groups=await spondRequest('/groups',token);
+        const exact=(Array.isArray(groups)?groups:[]).filter(g=>String(g.id)===group);
+        if(exact.length!==1)return Response.json({error:'The connected account cannot verify the club’s Spond group.'},{status:409});
+        groupName=clean(exact[0].name,150);
+      }
       const centre=Date.parse(day+'T00:00:00.000Z'),min=centre-3*3600000,max=centre+27*3600000;
       const params=new URLSearchParams({groupId:group,minStartTimestamp:new Date(min).toISOString(),maxStartTimestamp:new Date(max).toISOString(),
         max:'120',scheduled:'true',includeComments:'false',includeHidden:'false',addProfileInfo:'false'});
@@ -313,7 +326,7 @@ Deno.serve(async (req) => {
       if(!Array.isArray(listed)||listed.length>=120)return Response.json({error:'Could not verify an exact Spond session list for this date.'},{status:409});
       const available=listed.map(raw=>({raw,id:String(raw.id),heading:clean(raw.heading||'Club session',150),startTimestamp:occurrenceStartInWindow(raw,min,max),
         location:clean(raw.location?.feature||raw.location?.address,150)})).filter(x=>x.startTimestamp&&irelandDate(x.startTimestamp)===day);
-      if(action==='tournival_spond_events')return Response.json({events:available.map(({raw,...item})=>item).sort((a,b)=>Date.parse(a.startTimestamp)-Date.parse(b.startTimestamp)),groupName:clean(connection.external_group_name,150)});
+      if(action==='tournival_spond_events')return Response.json({events:available.map(({raw,...item})=>item).sort((a,b)=>Date.parse(a.startTimestamp)-Date.parse(b.startTimestamp)),groupName});
       const item=exactOccurrence(available,clean(eventId,150),clean(selectedStartTimestamp,40));
       if(!item)return Response.json({error:'Choose the exact Spond occurrence for this date.'},{status:409});
       const [source,clubPlayers]=await Promise.all([fetchGroupForAttendees(group,token),e.Player.filter({tenant_id:t.tenant_id,club_id:t.host_club_id},'id',500)]);
