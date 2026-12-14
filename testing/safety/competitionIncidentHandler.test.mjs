@@ -33,6 +33,7 @@ function fixture({user=host,venue=true,profile=null,practice=false,interclubPrac
    TournamentUserAccess:interclubGrant?[{tenant_id:scope.tenant_id,user_id:host.id,tournament_id:'parent-cup',status:'active',role:'event_host'}]:[],
    ClubChallengeAudit:interclubPractice?[{tenant_id:scope.tenant_id,challenge_event_id:'interclub-test',action:'practice_roster_loaded'}]:[],
    ClubChallengeParticipant:[],
+   ClubChallengeScorer:[],
    ClubUserAccess:[{...scope,user_id:admin.id,status:'active',permission_bundle:'club_admin'}],
    TenantUserAccess:[],
    SafetyIncident:[],
