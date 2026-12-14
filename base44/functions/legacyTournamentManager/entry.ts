@@ -1,3 +1,4 @@
+import {isUnplayedPreparedDraw} from '../../shared/tournivalDraftEditing.mjs';
 import {eligiblePlanCount,proposeTournivalHostSetup} from '../../shared/tournivalHostGuide.js';
 import {rehearsalCommunication as simulateRehearsalCommunication} from './rehearsalCommunications.ts';
 import {hasRehearsalHostAccess,rehearsalHostOperation} from './rehearsalHostOperations.ts';
@@ -411,11 +412,18 @@ Deno.serve(async (req) => {
         if(sportingRows.length>1) return Response.json({error:'Duplicate sporting sessions'},{status:409});
         const raw=sportingRows[0]?.state_json||tournament.tournival_state;
         const sporting=await decodeSportState(raw);
+        if(body.reopenDraw===true){
+          if(stage!=='registration'||tournament.tournival_player_stage!=='fixtures'||!isUnplayedPreparedDraw(sporting))
+            return Response.json({error:'Only a published draw with no play or scores can be reopened. For a live change, use Live Scoring or Roster Management.'},{status:409});
+          if(!Number.isInteger(body.expectedSportRevision)||Number(sporting.revision||0)!==body.expectedSportRevision)
+            return Response.json({error:'The draw changed. Reopen this screen before trying again.'},{status:409});
+        }
         if(stage!=='registration'&&!sporting?.rounds?.length)return Response.json({error:'Prepare fixtures first'},{status:409});
         if(stage==='live'&&sporting?.drawPreparedAt&&!sporting?.actualStartedAt)return Response.json({error:'Commence competition first'},{status:409});
         if(stage==='knockout'&&!sporting?.knockoutState)return Response.json({error:'Create knockout first'},{status:409});
         if(stage==='results'&&sporting?.status!=='Completed')return Response.json({error:'Finalise competition first'},{status:409});
-        const changed=await base44.asServiceRole.entities.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id,tournival_player_stage:tournament.tournival_player_stage??null},{$set:{tournival_player_stage:stage}});
+        const guard=body.reopenDraw===true?{status:tournament.status,tournival_state:tournament.tournival_state??null}:{};
+        const changed=await base44.asServiceRole.entities.Tournament.updateMany({id:tournament.id,tenant_id:tournament.tenant_id,tournival_player_stage:tournament.tournival_player_stage??null,...guard},{$set:{tournival_player_stage:stage}});
         if(changed.updated!==1)return Response.json({error:'Publication changed; refresh and retry'},{status:409});
         await audit(base44,user,tournament,'tournival_player_publication_updated',{stage});
         return Response.json({success:true,stage});

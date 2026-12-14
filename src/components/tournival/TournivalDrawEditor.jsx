@@ -5,10 +5,18 @@ import {validateDraw} from '@/lib/tournivalDrawEditor';
 import {generateQualificationFixtures,checkFairness} from '@/lib/tournivalEngine';
 import {courtPairKey,lockQualificationPair,moveQualificationCourt,qualificationCourtSlots,swapQualificationBench,swapQualificationSlots} from '@/lib/tournivalQualificationCourtEditor';
 
-export default function TournivalDrawEditor({state,playerMap,onSave}){
+export default function TournivalDrawEditor({state,playerMap,onSave,onPendingChange,onUndoSaved}){
  const [draft,setDraft]=React.useState(state.rounds),[history,setHistory]=React.useState([]),[selected,setSelected]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
  const [savedSignature,setSavedSignature]=React.useState(null);
  const signature=JSON.stringify(state.rounds),draftSignature=JSON.stringify(draft);
+ const dirty=draftSignature!==signature,pending=dirty||busy;
+ React.useEffect(()=>{onPendingChange?.(pending);},[onPendingChange,pending]);
+ React.useEffect(()=>()=>onPendingChange?.(false),[onPendingChange]);
+ const undoSaved=async()=>{
+  if(pending||!onUndoSaved||!window.confirm('Undo the last saved draw edit? The draw will stay private.'))return;
+  setBusy(true);setError('');try{await onUndoSaved();setSavedSignature(null);}
+  catch(e){setError(e.message);}finally{setBusy(false);}
+ };
  React.useEffect(()=>{setDraft(state.rounds);setHistory([]);setSelected(null);},[signature]);
  const errors=validateDraw(draft,state.playerIds,state.qualificationGames||4);
  const change=next=>{setSelected(null);setError('');if(next===draft)return;setHistory(h=>[...h,draft]);setDraft(next);};
@@ -42,7 +50,8 @@ export default function TournivalDrawEditor({state,playerMap,onSave}){
   </section>;
  })}
  <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!history.length||busy} onClick={()=>{setDraft(history.at(-1));setHistory(h=>h.slice(0,-1));setSelected(null);setError('');}}>Undo</Button>
-  <Button variant="outline" disabled={busy} onClick={()=>change(generateQualificationFixtures(state.seedOrder||state.playerIds,state.numCourts,state.qualificationGames||4))}>Restore recommended draw</Button>
+   {onUndoSaved&&<Button variant="outline" disabled={pending} onClick={undoSaved}>Undo last saved draw edit</Button>}
+ <Button variant="outline" disabled={busy} onClick={()=>change(generateQualificationFixtures(state.seedOrder||state.playerIds,state.numCourts,state.qualificationGames||4))}>Restore recommended draw</Button>
   <Button disabled={busy||!!errors.length||savedSignature===draftSignature} onClick={async()=>{setBusy(true);setError('');try{await onSave(draft);setSavedSignature(draftSignature);}catch(e){setError(e.message);}finally{setBusy(false);}}}>{busy?'Saving draw…':'Validate & save draw'}</Button></div>
  {savedSignature===draftSignature&&<p role="status">Draw validated and saved. Publish fixtures when ready to lock the draw.</p>}
  <p role="status">{errors.length?errors.map(e=>Object.keys(playerMap).reduce((s,id)=>s.replaceAll(id,playerMap[id]),e)).join('; '):'Valid draw — '+checkFairness(draft).filter(x=>x.type==='repeated_matchup').length+' repeated opponent combinations (advisory)'}</p>
