@@ -46,6 +46,7 @@ import TournivalPrintPack from './TournivalPrintPack';
 import TournivalHall from './TournivalHall';
 import TournivalLiveScoring from './TournivalLiveScoring';
 import TournivalRegistrations from './TournivalRegistrations';
+import TournivalAddPlayer from './TournivalAddPlayer';
 import TournivalAudiencePanel from '@/components/communications/TournivalAudiencePanel.jsx';
 import TournivalDuprReview from './TournivalDuprReview';
 import TournivalAnnouncements from './TournivalAnnouncements';
@@ -57,7 +58,7 @@ import { indexTournivalMatches, scheduleTournivalCourts } from '@/lib/tournivalS
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
 import TournivalSpondImport from './TournivalSpondImport';
 import {addSpondRehearsalRows} from '@/lib/tournivalSpondRehearsal.mjs';
-import {readTournamentSeedDraft,parseTournivalSetupState,hasRehearsalDraw,liveSeedSource,reconcileRehearsalSeeds,inheritRehearsalSeeds,orderRehearsalRows} from '@/lib/tournivalSeedHandoff.mjs';
+import {seedOrderMatchesRoster,readTournamentSeedDraft,parseTournivalSetupState,hasRehearsalDraw,liveSeedSource,reconcileRehearsalSeeds,inheritRehearsalSeeds,orderRehearsalRows} from '@/lib/tournivalSeedHandoff.mjs';
 
 const TABS = [
   { id: 'setup', label: 'Setup', icon: Zap },
@@ -78,19 +79,7 @@ const TABS = [
 ];
 
 // ── Player Entry Panel ────────────────────────────────────────────────────────
-function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, onRemovePlayer, onImportXlsx }) {
-  const [name, setName] = useState('');
-  const [adding, setAdding] = useState(false);
-
-  const handleAdd = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    setAdding(true);
-    await onAddPlayer(trimmed);
-    setName('');
-    setAdding(false);
-  };
-
+function PlayerPanel({ players, tournament, isAdmin, onRemovePlayer, onImportXlsx }) {
   const [linkCopied, setLinkCopied] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [hostCopied, setHostCopied] = useState(false);
@@ -145,23 +134,7 @@ function PlayerPanel({ players, tournament, isAdmin, queryClient, onAddPlayer, o
           </div>
         )}
 
-        {isAdmin && (
-          <div className="flex gap-2 mb-3">
-            <Input
-              placeholder="Player name…"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleAdd()}
-              className="flex-1 h-8 text-xs bg-secondary border-border"
-            />
-            <Button size="sm" className="h-8 text-xs bg-primary text-primary-foreground px-3 gap-1 shrink-0"
-              disabled={!name.trim() || adding} onClick={handleAdd}>
-              {adding
-                ? <div className="w-3 h-3 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                : <><UserPlus className="w-3 h-3" /> Add</>}
-            </Button>
-          </div>
-        )}
+        {isAdmin&&<TournivalAddPlayer tournament={tournament}/>}
 
         {players.length > 0 ? (
           <div className="space-y-1 max-h-72 overflow-auto">
@@ -702,19 +675,6 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const STAGE_LABELS = { QF: 'Semi-Finals', SF: 'Finals', Final: 'Champion' };
 
-  const handleAddPlayer = async (name) => {
-    const existing = allPlayers.find(p => p.full_name?.toLowerCase() === name.toLowerCase());
-    let player = existing;
-    if (!player) {
-      player = await base44.entities.Player.create({ full_name: name, status: 'Active' });
-    }
-    const newIds = [...(tournament.player_ids || []), player.id];
-    await base44.entities.Tournament.update(tournament.id, { player_ids: newIds });
-    queryClient.invalidateQueries({ queryKey: ['tournament', tournament.id] });
-    queryClient.invalidateQueries({ queryKey: ['players'] });
-    toast.success(`${name} added!`);
-  };
-
   const handleRemovePlayer = async (playerId) => {
     const newIds = (tournament.player_ids || []).filter(id => id !== playerId);
     await base44.entities.Tournament.update(tournament.id, { player_ids: newIds });
@@ -730,7 +690,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const [journeyVisit,setJourneyVisit]=useState(null);
   const publication=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
   const preparedOnly=!!state?.drawPreparedAt&&!state?.actualStartedAt;
-  const journey=tournivalHostJourney({seedConfirmed:state?.seedOrderConfirmed,hasFixtures,publication,preparedOnly,
+  const journey=tournivalHostJourney({seedConfirmed:state?.seedOrderConfirmed&&seedOrderMatchesRoster(state.seedOrder,players.map(p=>p.id)),hasFixtures,publication,preparedOnly,
     groupStageComplete,hasKnockout,completed:state?.status==='Completed'});
   const viewingJourneyStep=journeyVisit?.stage===journey.current&&journeyVisit.tab===activeTab?journeyVisit.step:journey.current;
   const navigate=tab=>{setJourneyVisit(null);setActiveTab(tab);setUtility('')};
@@ -751,7 +711,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const openPrize=()=>{prizeOrigin.current=activeTab;navigate('spotprize');};
   const goToCourtControl=()=>{navigate('scores');setCourtFocusRequest(v=>v+1)};
   const compactHost=!!state?.actualStartedAt&&state.status!=='Cancelled';
-  const playerCount=(state?.playerIds||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
+  const playerCount=((hasFixtures&&state?.playerIds)||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
   const publishStage=async stage=>{
     if(journeyBusy)return;
     if(!window.confirm('Release '+stage+' to all existing player links?'))return;
@@ -876,8 +836,6 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           players={players}
           tournament={tournament}
           isAdmin={isAdmin}
-          queryClient={queryClient}
-          onAddPlayer={handleAddPlayer}
           onRemovePlayer={handleRemovePlayer}
           onImportXlsx={() => setXlsxOpen(true)}
         />
@@ -894,7 +852,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
         }}
       />}
 
-      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement tournament={tournament} state={state} players={players} allPlayers={allPlayers||players} onRehearsalReplace={onRehearsalReplace} onSaveState={saveState} onAddPlayer={handleAddPlayer} onRemovePlayer={handleRemovePlayer} onReplaceBeforeDraw={async(outgoing,incoming)=>{const ids=tournament.player_ids||[];if(!ids.includes(outgoing)||ids.includes(incoming))throw Error('Invalid replacement');await base44.entities.Tournament.update(tournament.id,{player_ids:ids.map(id=>id===outgoing?incoming:id)});await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});}}/>}
+      {activeTab==='operational-roster'&&isAdmin&&<TournivalRosterManagement tournament={tournament} state={state} players={players} allPlayers={allPlayers||players} onRehearsalReplace={onRehearsalReplace} onSaveState={saveState} onRemovePlayer={handleRemovePlayer} onReplaceBeforeDraw={async(outgoing,incoming)=>{const ids=tournament.player_ids||[];if(!ids.includes(outgoing)||ids.includes(incoming))throw Error('Invalid replacement');await base44.entities.Tournament.update(tournament.id,{player_ids:ids.map(id=>id===outgoing?incoming:id)});await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});}}/>}
       {!rehearsal && activeTab === 'rehearsal' && isAdmin && <TournivalRehearsal />}
       {activeTab === 'statistics' && state && <TournivalStatistics state={state} playerMap={playerMap} />}
       {activeTab === 'timing' && state && <TournivalTimingMonitor tournament={tournament} rehearsal={rehearsal} state={state} onSaveState={saveState} isAdmin={isAdmin} />}

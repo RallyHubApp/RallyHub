@@ -7,6 +7,8 @@ import {base44} from '@/api/base44Client';
 import {useQueryClient} from '@tanstack/react-query';
 import {toast} from 'sonner';
 import {registrationRead,checkInRequest} from './checkInRequest.mjs';
+import TournivalAddPlayer from './TournivalAddPlayer';
+import {canRegisterClubPlayer,displayedRegistrationCapacity} from './tournivalAddPlayer.mjs';
 import PublicTournivalPlayer from '@/pages/PublicTournivalPlayer';
 
 export default function TournivalRegistrations({tournament,isAdmin,previewOnly=false}) {
@@ -19,7 +21,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
  const [pendingRows,setPendingRows]=useState([]);
  const [bulkSaving,setBulkSaving]=useState(false);
  const [bulkStatus,setBulkStatus]=useState('');
- const [adding,setAdding]=useState(false),[search,setSearch]=useState(''),[choices,setChoices]=useState([]),[selected,setSelected]=useState(''),[personalPath,setPersonalPath]=useState('');
+ const [adding,setAdding]=useState(false),[personalPath,setPersonalPath]=useState('');
  const [transfer,setTransfer]=useState(null),[targets,setTargets]=useState([]),[destination,setDestination]=useState('');
  const [preview,setPreview]=useState(null);
  const [reminder,setReminder]=useState(null);
@@ -68,8 +70,6 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
    await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
   }catch(e){setError(e.message||'Action failed');}finally{checkInBusy.current=false;setWorking(null);}
  };
- const add=async()=>{if(working||!selected)return;try{setWorking('add');setError('');const result=await invoke({action:'tournival_manual_add',playerId:selected,paymentMode:'complimentary'});setPersonalPath(result.personalPath||'');setAdding(false);setSelected('');await refresh();await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});toast.success('Player registered');}catch(e){setError(e.message);}finally{setWorking(null);}};
- const find=async()=>{try{setSelected('');setChoices((await invoke({action:'tournival_manual_search',search})).players||[]);}catch(e){setError(e.message);}};
  const [invite,setInvite]=useState('');
  const prepareInvite=async()=>{
   try{
@@ -158,11 +158,11 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
    <Button size="sm" variant="outline" disabled={!!working||loading||bulkSaving||pendingRows.length>0} onClick={refresh}>Refresh</Button>
   </div>
   {isAdmin&&!tournament.rehearsalEventId&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={prepareInvite}>Prepare WhatsApp invitation</Button>{invite&&<><Button variant="outline" onClick={()=>window.open('https://wa.me/?text='+encodeURIComponent(invite),'_blank','noopener,noreferrer')}>Share via WhatsApp</Button><Button variant="outline" onClick={()=>navigator.clipboard.writeText(invite).then(()=>toast.success('Invitation copied')).catch(()=>toast.error('Copy failed'))}>Copy invitation</Button></>}</div>}
-  {isAdmin&&['Draft','Registration Open'].includes(tournament.status)&&<Button onClick={()=>setAdding(!adding)}>Add Player</Button>}
-  {adding&&<div className="border rounded-lg p-3 space-y-2"><label>Search existing player<input className="block border rounded p-2 w-full" value={search} onChange={e=>setSearch(e.target.value)}/></label><Button onClick={find} disabled={search.trim().length<2}>Search</Button><select className="block border rounded p-2 w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select player</option>{choices.map(p=><option key={p.id} value={p.id}>{personDisplayName(p.name)} — {p.email}</option>)}</select><p className="text-sm">Complimentary — no payment required</p><Button disabled={!selected||!!working} onClick={add}>Confirm registration</Button></div>}
+  {isAdmin&&canRegisterClubPlayer(tournament)&&<Button onClick={()=>setAdding(!adding)}>Add Player</Button>}
+  {adding&&<TournivalAddPlayer tournament={tournament} disabled={!!working||bulkSaving||pendingRows.length>0} onAdded={result=>{setPersonalPath(result.personalPath||'');setAdding(false);void refresh();toast.success('Player added to the roster and Check-in');}}/>}
   {transfer&&<div className="border rounded-lg p-3 space-y-2"><strong>Transfer {personDisplayName(transfer.name)}</strong><p className="text-sm">Original payment and personal link retained. No additional payment.</p><select className="block border rounded p-2 w-full" value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Select destination</option>{targets.map(t=><option key={t.id} value={t.id}>{t.name} — {t.date} {t.time} ({t.available} places)</option>)}</select>{!targets.length&&<p>No eligible destination with available places.</p>}<Button disabled={!destination||!!working} onClick={confirmTransfer}>Confirm transfer</Button> <Button variant="outline" disabled={!!working} onClick={()=>setTransfer(null)}>Cancel</Button></div>}
   {personalPath&&<p>Personal player link: <a className="underline" href={personalPath}>Open player page</a> <Button variant="outline" onClick={()=>navigator.clipboard.writeText(window.location.origin+personalPath)}>Copy link</Button></p>}
-  {!loading&&!error&&(()=>{const active=rows.filter(r=>['confirmed','pending_payment'].includes(r.status)),cap=capacity??(tournament.max_players||32);return <div className="space-y-2"><strong>{active.length} {tournament.rehearsalEventId?'in the rehearsal roster':'registered'}</strong>{!tournament.rehearsalEventId&&<><p className="text-xs text-muted-foreground">Registration capacity: {cap} · {Math.max(0,cap-active.length)} places left</p><progress aria-label="Registration capacity" className="w-full" value={active.length} max={cap}/></>}<div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">{[['Paid',active.filter(r=>r.paymentStatus==='paid').length],['Complimentary',active.filter(r=>r.paymentReference==='manual:complimentary').length],['Awaiting payment',active.filter(r=>r.status==='pending_payment').length],['Checked in',active.filter(r=>r.checkedIn).length],['Waitlist',rows.filter(r=>r.status==='waitlisted').length]].map(([label,n])=><div className="border rounded p-2" key={label}>{label}: <strong>{n}</strong></div>)}</div></div>})()}
+  {!loading&&!error&&(()=>{const active=rows.filter(r=>['confirmed','pending_payment'].includes(r.status)),cap=displayedRegistrationCapacity(tournament,capacity);return <div className="space-y-2"><strong>{active.length} {tournament.rehearsalEventId?'in the rehearsal roster':'registered'}</strong>{!tournament.rehearsalEventId&&cap!==null&&<><p className="text-xs text-muted-foreground">Registration cap: {cap} · {Math.max(0,cap-active.length)} places left</p><progress aria-label="Registration capacity" className="w-full" value={active.length} max={cap}/></>}<div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">{[['Paid',active.filter(r=>r.paymentStatus==='paid').length],['Complimentary',active.filter(r=>r.paymentReference==='manual:complimentary').length],['Awaiting payment',active.filter(r=>r.status==='pending_payment').length],['Checked in',active.filter(r=>r.checkedIn).length],['Waitlist',rows.filter(r=>r.status==='waitlisted').length]].map(([label,n])=><div className="border rounded p-2" key={label}>{label}: <strong>{n}</strong></div>)}</div></div>})()}
   {isAdmin&&!loading&&confirmedRows.some(eligible)&&<div className="flex flex-wrap items-center gap-2">
    <Button disabled={!!working||bulkSaving||pendingRows.length>0||!notCheckedIn.length} onClick={checkInAll}>
     {bulkSaving?'Checking in…':notCheckedIn.length?'Check in all ('+notCheckedIn.length+')':'All eligible players checked in'}
