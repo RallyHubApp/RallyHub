@@ -597,7 +597,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(canPreviewKnockout&&qualified.length===16){
       const stamp=qualificationStamp();
       setKnockoutDraft(previous=>previous?.qualificationStamp===stamp&&JSON.stringify(previous.overrides)===JSON.stringify(resolved.overrides)
-        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:'original-seeds-only',playoffFormat:state.playoffFormat,numCourts:state.numCourts});
+        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:state.playoffFormat==='compass'&&seeds.length!==24?'seed-and-standings':'original-seeds-only',playoffFormat:state.playoffFormat,numCourts:state.numCourts});
       return;
     }
     await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
@@ -802,13 +802,10 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     <div className="flex flex-wrap items-center gap-2" aria-label="Next host action" role="group">
      <p className="min-w-0 text-sm text-muted-foreground">{nextAction.detail}</p>
      <Button type="button" className="min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
-     {preparedOnly&&<details className="min-h-11 text-sm">
-       <summary className="flex min-h-11 cursor-pointer items-center px-2">Before play</summary>
-       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button>
-        <Button type="button" variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button>
-       </div>
-     </details>}
+     {preparedOnly&&<div className="flex flex-wrap gap-1">
+        <Button type="button" size="sm" variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button>
+        <Button type="button" size="sm" variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button>
+     </div>}
     </div>
   </TournivalHostJourney>;
   const auxiliaryTabs=(ids)=>visibleTabs.filter(t=>ids.includes(t.id)).map(tab=>

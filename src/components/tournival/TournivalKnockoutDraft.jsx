@@ -9,17 +9,27 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
  const qualifiers=review.ranked.slice(0,16);
  const limitedCourts=Number(review.numCourts||4)<4;
  const compass=review.playoffFormat==='compass';
- const seedOnly=review.proposalMode==='original-seeds-only';
- const [local,setLocal]=React.useState(()=>{const original=(seedOnly?proposeSeedOnlyQuarterFinals:proposeFourQuarterFinals)(qualifiers,seeds);return {original,current:original,history:[]};});
+ const seedMode='original-seeds-only',blendMode='seed-and-standings',canBlend=seeds.length!==24;
+ const initialMode=canBlend&&review.proposalMode!==seedMode?blendMode:seedMode;
+ const proposal=mode=>{const original=(mode===seedMode?proposeSeedOnlyQuarterFinals:proposeFourQuarterFinals)(qualifiers,seeds);return {original,current:original,history:[]};};
+ const [local,setLocal]=React.useState(()=>({mode:initialMode,byMode:{[initialMode]:proposal(initialMode)}}));
  const [selected,setSelected]=React.useState(null),[busy,setBusy]=React.useState(false),[error,setError]=React.useState('');
- const draft=review.editorDraft||local,current=draft.current;
+ const editor=review.editorDraft||local;
+ const seedOnly=editor.mode===seedMode;
+ const draft=editor.byMode[editor.mode],current=draft.current;
  const ordered=quarterFinalSlots(current),slots=Object.fromEntries(ordered.map(slot=>[slot.id,slot.participant_id]));
  const names=Object.fromEntries(qualifiers.map(p=>[p.id,p.name]));
  const seedOf=id=>seeds.indexOf(id)+1;
  const labels=Object.fromEntries(qualifiers.map(p=>[p.id,p.name+' · #'+seedOf(p.id)]));
  const topTwoSameHalf=[current.placement.slice(0,2).flat(),current.placement.slice(2).flat()].some(half=>half.includes(1)&&half.includes(2));
  const errors=knockoutDraftErrors(current.pairs,qualifiers,seeds);
- const setDraft=next=>onDraftChange?onDraftChange(next):setLocal(next);
+ const setEditor=next=>onDraftChange?onDraftChange(next):setLocal(next);
+ const setDraft=next=>setEditor({...editor,byMode:{...editor.byMode,[editor.mode]:next}});
+ const chooseMode=mode=>{
+  if(busy||mode===editor.mode)return;
+  setSelected(null);setError('');
+  setEditor({...editor,mode,byMode:{...editor.byMode,[mode]:editor.byMode[mode]||proposal(mode)}});
+ };
  const update=next=>{setSelected(null);setError('');if(next!==current)setDraft({...draft,current:next,history:[...draft.history,current]});};
  const clickCourt=id=>{
   if(busy)return;
@@ -38,7 +48,11 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
  return <section className="glass rounded-xl p-3 sm:p-4 space-y-3" aria-label="Knockout draw preview">
   <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Preview and lock quarter-finals</h3>
    <Button variant="outline" type="button" disabled={busy} onClick={onCancel}><ArrowLeft className="w-4 h-4 mr-2"/>Back to standings without saving</Button></div>
-  <p className="text-sm">The 16 qualifiers stay fixed. {seedOnly?'This rehearsal proposes the four courts using original seeds and combined pair seed totals only.':'This is the proposed draw from original seeds and qualification standings.'} It doesn’t change any player links until you lock it.</p>
+  {canBlend&&<div role="group" aria-label="Quarter-final proposal" className="flex flex-wrap gap-2">
+   <Button type="button" variant={seedOnly?'outline':'default'} aria-pressed={!seedOnly} disabled={busy} onClick={()=>chooseMode(blendMode)}>Seeds + standings (75/25)</Button>
+   <Button type="button" variant={seedOnly?'default':'outline'} aria-pressed={seedOnly} disabled={busy} onClick={()=>chooseMode(seedMode)}>Original seeds only</Button>
+  </div>}
+  <p className="text-sm">The 16 qualifiers stay fixed. {seedOnly?'This proposes the four courts using original seeds and combined pair seed totals only.':'The proposal uses 75% original seed and 25% qualification standing.'} Changing the method doesn’t change any player links until you lock a draw.</p>
   <KotcCourtLayoutEditor session={{}} editorId="quarter-finals" ordered={ordered} draft={slots} selected={selected}
     bench={[]} names={labels} courts={[1,2,3,4]} moveWholeCourt={(a,b)=>update(moveQuarterFinalCourt(current,a,b))}
     clickCourt={clickCourt} lockFor={ids=>current.locks.includes(findPair(ids)?.seed)}
