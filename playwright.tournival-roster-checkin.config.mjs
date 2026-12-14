@@ -1,0 +1,7 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({
+ testDir:'./e2e',testMatch:/tournival-(roster-checkin-parity|bulk-check-in)\.spec\.mjs/,
+ timeout:45000,expect:{timeout:6000},workers:1,reporter:'line',outputDir:'/tmp/tournival-roster-checkin',
+ use:{baseURL:'http://127.0.0.1:5185',headless:true,serviceWorkers:'block'},
+ webServer:{command:'npx vite --config vite.tournival.config.mjs',url:'http://127.0.0.1:5185/e2e/tournivalHostHarness.html',timeout:120000}
+});

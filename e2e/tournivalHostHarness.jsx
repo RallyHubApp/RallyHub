@@ -18,6 +18,9 @@ const ids=players.map(p=>p.id);
 let updateParent;
 let currentState=null;
 const harnessMode=new URLSearchParams(location.search);
+const rosterAddTest=harnessMode.has('roster-add');
+let rosterAddRows=[{id:'p1-registration',playerId:'player1',name:players[0].full_name,status:'confirmed',paymentStatus:'not_required',checkedIn:false}];
+window.syntheticRosterAdds=[];
 const attendanceTest=harnessMode.has('attendance');
 const hostLinksPhase=harnessMode.get('host-links');
 let hostPackGrants=[];
@@ -65,6 +68,25 @@ window.syntheticLiveNameWrites=[];
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
+ if(rosterAddTest&&name==='legacyTournamentManager'){
+  if(payload.tournamentId!=='tournival-test')throw Error('Incorrect tournament scope');
+  if(payload.action==='tournival_roster_candidates')return {data:{people:[]}};
+  if(payload.action==='tournival_registrations')return {data:{success:true,registrations:rosterAddRows,capacity:32}};
+  if(payload.action==='tournival_manual_search')return {data:{success:true,players:[
+   {id:'z-example',name:'Zoe Tester',email:'zoe@example.invalid'},
+   {id:'a-example',name:'Aisling Tester',email:'aisling@example.invalid'}
+  ]}};
+  if(payload.action==='tournival_manual_add'){
+   if(payload.paymentMode!=='complimentary')throw Error('Unexpected payment mode');
+   window.syntheticRosterAdds.push(payload);
+   if(rosterAddRows.some(row=>row.playerId===payload.playerId))return {data:{error:'Player already registered'}};
+   const row={id:'registration-'+payload.playerId,playerId:payload.playerId,name:payload.playerId==='a-example'?'Aisling Tester':'Zoe Tester',status:'confirmed',paymentStatus:'not_required',checkedIn:false};
+   rosterAddRows=[...rosterAddRows,row];
+   updateParent(t=>({...t,player_ids:[...new Set([...t.player_ids,payload.playerId])]}));
+   return {data:{success:true,personalPath:'/tournival/player/isolated-test'}};
+  }
+  throw Error('Unexpected roster action '+payload.action);
+ }
  if(liveNameRefresh&&name==='legacyTournamentManager'){
   if(payload.action==='tournival_registrations')return {data:{registrations:syntheticRows,capacity:20}};
   if(payload.action==='tournival_roster_candidates')return {data:{people:[{player_id:syntheticIncomingId,full_name:'Brian Example'}]}};
@@ -205,7 +227,7 @@ function App(){
     ...(hostLinksPhase?{status:hostPhaseState?.status||'Draft',tournival_state:hostPhaseState?JSON.stringify(hostPhaseState):null,
       tournival_player_stage:({setup:'registration',prepared:'fixtures',live:'live',knockout:'knockout',completed:'results'})[hostLinksPhase]}:{})});
  updateParent=setTournament;
- const rosterPlayers=liveNameRefresh?syntheticRows.map(p=>({id:p.playerId,full_name:p.name})):players;
+ const rosterPlayers=rosterAddTest?rosterAddRows.map(r=>({id:r.playerId,full_name:r.name})):liveNameRefresh?syntheticRows.map(p=>({id:p.playerId,full_name:p.name})):players;
  return <main style={{maxWidth:1050,margin:'auto',padding:10}}>
   <h1>Full Tournival host journey — simulated backend</h1>
   <TournivalView tournament={tournament} players={rosterPlayers} allPlayers={rosterPlayers}
