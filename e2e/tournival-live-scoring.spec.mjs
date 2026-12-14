@@ -15,7 +15,8 @@ for(const width of [390,1280]){
   }
   await expect(page.getByText('Qualification complete. Review standings, then create the mandatory knockout and final.')).toBeVisible();
   await expect(page.getByText('8/8 qualification matches confirmed')).toBeVisible();
-  await expect(page.getByText('Tournival Operational Print Pack')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Tournival Print Centre'})).toBeVisible();
+  await expect(page.getByText('Cut-out match score slips',{exact:false})).toBeVisible();
   await expect(page.getByText('Harness — Live Hall')).toBeVisible();
   const over=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);

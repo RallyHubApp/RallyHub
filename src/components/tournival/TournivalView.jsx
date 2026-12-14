@@ -596,7 +596,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     if(canPreviewKnockout&&qualified.length===16){
       const stamp=qualificationStamp();
       setKnockoutDraft(previous=>previous?.qualificationStamp===stamp&&JSON.stringify(previous.overrides)===JSON.stringify(resolved.overrides)
-        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:'original-seeds-only',numCourts:state.numCourts});
+        ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:'original-seeds-only',playoffFormat:state.playoffFormat,numCourts:state.numCourts});
       return;
     }
     await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
