@@ -2,7 +2,7 @@ import {courtPairKey} from './tournivalQualificationCourtEditor.js';
 import {tournivalUnavailableIds} from './tournivalRecovery.js';
 import {verifyCourtIntegrity} from './tournivalScheduler.js';
 
-export const QUALIFICATION_COURT_EDIT_REASON='Host saved the unstarted qualification court layout';
+export {QUALIFICATION_COURT_EDIT_REASON} from '../../base44/shared/tournivalQualificationCourtPermission.js';
 const players=m=>[...m.teamA,...m.teamB];
 const lockedMatch=m=>!m||m.actualMatchStartedAt!=null||!!m.result||m.status!=='playing';
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -107,9 +107,10 @@ export function applyLiveQualificationCourts(state,draft){
   const courts=r.courts.map((c,index)=>{const next=changedTeams.get(r.roundNumber+':'+index);return next?{...c,teamA:next.teamA,teamB:next.teamB}:c;});
   const assigned=courts.flatMap(players);
   if(new Set(assigned).size!==assigned.length)throw Error('A player already belongs to another match in that qualification round.');
+  if(!same([...assigned].sort(),r.courts.flatMap(players).sort()))throw Error('A bench swap would change who qualifies in this round. Use Roster Management to replace a player without changing the game counts.');
   const survivingPairs=new Set(courts.flatMap(c=>[c.teamA,c.teamB].map(courtPairKey)));
   if(locks.some(key=>!survivingPairs.has(key)))throw Error('Keep each locked pair together.');
-  return {...r,courts,hostLockedPairs:locks,...(touches?{bench:state.playerIds.filter(id=>!assigned.includes(id)&&!(state.withdrawnPlayerIds||[]).includes(id))}:{})};
+  return {...r,courts,hostLockedPairs:locks};
  });
  return {...state,matches,rounds};
 }

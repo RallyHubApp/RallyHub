@@ -169,7 +169,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
   {isAdmin&&state.actualStartedAt&&!state.knockoutState&&active.length>0&&<>
     <KotcLiveCourtEditorToggle open={liveEditorOpen} onToggle={()=>setLiveEditorOpen(open=>!open)} testId="tournival-live-player-editor-toggle"/>
     {liveEditorOpen&&<TournivalLiveCourtEditor state={state} playerMap={playerMap} pending={pending} saving={busy}
-     onSave={async next=>{const ok=await apply(()=>next,{correctionReason:QUALIFICATION_COURT_EDIT_REASON});if(ok)setLiveEditorOpen(false);}}/>}
+     onSave={next=>apply(()=>next,{correctionReason:QUALIFICATION_COURT_EDIT_REASON})}/>}
   </>}
   <TournivalCourtGrid numCourts={courtLimit}>{Array.from({length:courtLimit},(_,i)=>{
     const court=i+1;

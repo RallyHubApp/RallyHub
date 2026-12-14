@@ -1,3 +1,4 @@
+import {isOnlyUnstartedQualificationCourtEdit} from '../../shared/tournivalQualificationCourtPermission.js';
 import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import {eventContacts} from './eventContacts.ts';
 import {knockoutOperation} from './knockoutOperation.ts';
@@ -72,12 +73,14 @@ Deno.serve(async(req)=>{
   if(Number(state.revision||0)!==expectedRevision)
    return Response.json({error:'Host state changed; refresh and review before retry',revision:state.revision||0},{status:409});
   let next:any;
+  let qualificationCourtEdit=false;
   if(action==='knockout'){try{next=knockoutOperation(state,body,link.id)}catch(e){return Response.json({error:(e as Error).message},{status:409});}}else{
   const raw=String(body.stateJson||'');
   if(!raw||raw.length>1_000_000)return Response.json({error:'Invalid host payload'},{status:400});
   try{next=JSON.parse(raw)}catch{return Response.json({error:'Invalid host JSON'},{status:400})}
   if(!next||typeof next!=='object')return Response.json({error:'Invalid host state'},{status:400});
-  if(!isOnlyUnstartedKnockoutCourtMove(state,next))for(const field of [...SPORT_FIELDS,'playoffFormat']){
+  qualificationCourtEdit=isOnlyUnstartedQualificationCourtEdit(state,next,clean(body.correctionReason,500));
+  if(!qualificationCourtEdit&&!isOnlyUnstartedKnockoutCourtMove(state,next))for(const field of [...SPORT_FIELDS,'playoffFormat']){
    if(JSON.stringify(state[field]??null)!==JSON.stringify(next[field]??null))
     return Response.json({error:'Host link cannot alter tournament configuration or bracket'},{status:403});
   }
@@ -86,7 +89,7 @@ Deno.serve(async(req)=>{
   if(next.status==='Completed')return Response.json({error:'Finalisation requires organiser review'},{status:403});
   if(next.status==='Group Complete'&&!(next.matches||[]).every((m:any)=>m.status==='completed'))
    return Response.json({error:'Cannot complete qualification with unfinished matches'},{status:409});
-  const hostPermissions=validateDelegatedTournivalHostEdit(state,next);
+  const hostPermissions=validateDelegatedTournivalHostEdit(state,next,clean(body.correctionReason,500));
   if(!hostPermissions.valid)return Response.json({error:(hostPermissions as any).error},{status:403});
   }
   const guard=validateTournivalStateTransition(state,next,{
@@ -100,8 +103,8 @@ Deno.serve(async(req)=>{
    return Response.json({error:'Host link cannot change fixture count'},{status:409});
   for(const m of next.matches||[]){
    const prior:any=previous.get(m.id);
-   if(!prior||JSON.stringify(prior.teamA)!==JSON.stringify(m.teamA)||
-     JSON.stringify(prior.teamB)!==JSON.stringify(m.teamB))
+   if(!prior||(!qualificationCourtEdit&&(JSON.stringify(prior.teamA)!==JSON.stringify(m.teamA)||
+     JSON.stringify(prior.teamB)!==JSON.stringify(m.teamB))))
     return Response.json({error:'Host link cannot redraw fixtures'},{status:409});
   }
   next.revision=expectedRevision+1;

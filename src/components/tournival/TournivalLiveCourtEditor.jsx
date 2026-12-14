@@ -7,10 +7,10 @@ import {applyLiveQualificationCourts,moveLiveQualificationCourt,qualificationLiv
 
 export default function TournivalLiveCourtEditor({state,playerMap,saving,pending,onSave}){
  const source=qualificationLiveBoard(state);
- const [draft,setDraft]=React.useState(source),[selected,setSelected]=React.useState(null),[error,setError]=React.useState('');
+ const [original,setOriginal]=React.useState(source),[draft,setDraft]=React.useState(source),[selected,setSelected]=React.useState(null),[error,setError]=React.useState('');
  const stale=draft.signature!==source.signature;
- const dirty=JSON.stringify(draft.matches)!==JSON.stringify(source.matches)||JSON.stringify(draft.locks)!==JSON.stringify(source.locks);
- const reset=()=>{setDraft(source);setSelected(null);setError('');};
+ const dirty=JSON.stringify(draft.matches)!==JSON.stringify(original.matches)||JSON.stringify(draft.locks)!==JSON.stringify(original.locks);
+ const reset=()=>{setOriginal(source);setDraft(source);setSelected(null);setError('');};
  const locked=saving||pending.length>0||stale;
  const edit=fn=>{
   if(locked)return;
@@ -40,7 +40,7 @@ export default function TournivalLiveCourtEditor({state,playerMap,saving,pending
  };
  const save=async()=>{
   if(locked||!dirty)return;
-  try{const stateToSave=applyLiveQualificationCourts(state,draft);setError('');await onSave(stateToSave);}
+  try{const stateToSave=applyLiveQualificationCourts(state,draft);setError('');if(await onSave(stateToSave))setOriginal(draft);}
   catch(e){setError(e.message||'Court layout was not saved.');}
  };
  React.useEffect(()=>{if(!stale||dirty)return;reset();},[source.signature,stale,dirty]);

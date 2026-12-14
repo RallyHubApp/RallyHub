@@ -138,6 +138,8 @@ export function validateTournivalStateTransition(current:any,next:any,{
     JSON.stringify(old.teamB)!==JSON.stringify(match.teamB);
    if(changedTeams && old.status==='completed')
     return fail('Completed fixture participants cannot be silently replaced.');
+   if(changedTeams&&old.actualMatchStartedAt!=null)
+    return fail('Started fixture participants cannot be replaced.');
    if(changedTeams && String(correctionReason).trim().length<6)
     return fail('Fixture substitutions require a documented correction reason.');
    if(old.status==='playing'&&old.actualMatchStartedAt!=null&&(match.status==='waiting'||(match.status==='playing'&&match.court!==old.court)))
