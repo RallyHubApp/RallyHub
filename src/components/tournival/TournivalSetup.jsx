@@ -170,6 +170,9 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
   const setupSignature=JSON.stringify([Number(numCourts),Number(numRounds),matchFormat,!duprDisabled&&duprEnabled,selectedKnockoutPairs,playoffFormat,venueMinutes,duration.matchMinutes,changeoverMinutes]);
   const [savedSetupSignature,setSavedSetupSignature]=useState(()=>existingState?.numCourts?JSON.stringify([Number(existingState.numCourts),Number(existingState.qualificationGames||existingState.numRounds||4),existingState.matchFormat,!duprDisabled&&existingState.duprEnabled===true,existingState.knockoutPairs,existingState.playoffFormat||'standard',existingState.venueMinutes,existingState.matchMinutes,existingState.changeoverMinutes]):null);
   const setupSaved=savedSetupSignature===setupSignature;
+  const setupBlockedReason=compassSetupError||(numPlayers<selectedKnockoutPairs*2
+    ? `${playoffFormat==='compass'?'Compass':selectedKnockoutPairs+' playoff pairs'} needs ${selectedKnockoutPairs*2} registered players. There ${numPlayers===1?'is':'are'} ${numPlayers} now. Add the remaining players in People & Access → Check-in or choose a smaller Standard knockout.`
+    : (!duration.valid?duration.error:''));
   const [setupSaveError,setSetupSaveError]=useState('');
   const handleSaveSetup = async () => {
     if(saving||locked||!isAdmin||!onSaveState||compassSetupError)return;
@@ -399,7 +402,7 @@ export default function TournivalSetup({ players, tournament, onStart, isAdmin, 
         <span>DUPR reporting: {!duprDisabled&&duprEnabled ? "On" : "Off"}. {rehearsal ? "Disabled during rehearsal." : "Optional reporting review after the event; unrated or unlinked players can participate."}</span>
       </label>}
 
-      {isAdmin&&!locked&&<div className="space-y-1"><Button disabled={saving||!duration.valid||setupSaved||!!compassSetupError} className={setupSaved?'bg-green-100 text-green-900 border border-green-300 disabled:opacity-100':''} onClick={handleSaveSetup}>{saving?'Saving…':setupSaved?'✓ Setup Saved':'Save Setup'}</Button><p role="status" className={setupSaved?'text-xs text-green-700':'text-xs text-muted-foreground'}>{setupSaved?(rehearsal?'Rehearsal settings saved on this device.':'All tournament settings saved.'):'Tournament settings have unsaved changes.'}</p>{setupSaveError&&<p role="alert" className="text-sm text-destructive">{setupSaveError}</p>}</div>}
+      {isAdmin&&!locked&&<div className="space-y-1"><Button disabled={saving||setupSaved||!!setupBlockedReason} className={setupSaved?'bg-green-100 text-green-900 border border-green-300 disabled:opacity-100':''} onClick={handleSaveSetup}>{saving?'Saving…':setupSaved?'✓ Setup Saved':'Save Setup'}</Button><p role="status" className={setupSaved?'text-xs text-green-700':'text-xs text-muted-foreground'}>{setupSaved?(rehearsal?'Rehearsal settings saved on this device.':'All tournament settings saved.'):'Tournament settings have unsaved changes.'}</p>{setupBlockedReason&&<p role="alert" className="text-sm text-destructive">{setupBlockedReason}</p>}{setupSaveError&&<p role="alert" className="text-sm text-destructive">{setupSaveError}</p>}</div>}
       {/* Seed ordering */}
       {isAdmin&&draftStatus&&<p role="status" className="text-xs text-muted-foreground">{draftStatus}</p>}
       <TournivalSeedOrder

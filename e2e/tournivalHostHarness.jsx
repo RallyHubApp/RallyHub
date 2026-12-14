@@ -19,7 +19,7 @@ let updateParent;
 let currentState=null;
 const harnessMode=new URLSearchParams(location.search);
 const rosterAddTest=harnessMode.has('roster-add');
-let rosterAddRows=[{id:'p1-registration',playerId:'player1',name:players[0].full_name,status:'confirmed',paymentStatus:'not_required',checkedIn:false}];
+let rosterAddRows=players.slice(0,harnessMode.get('roster-add')==='fifteen'?15:1).map(p=>({id:p.id+'-registration',playerId:p.id,name:p.full_name,status:'confirmed',paymentStatus:'not_required',checkedIn:false}));
 window.syntheticRosterAdds=[];
 const attendanceTest=harnessMode.has('attendance');
 const hostLinksPhase=harnessMode.get('host-links');
@@ -70,6 +70,13 @@ window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
  if(rosterAddTest&&name==='legacyTournamentManager'){
   if(payload.tournamentId!=='tournival-test')throw Error('Incorrect tournament scope');
+  if(payload.action==='update_tournival'){
+   if(payload.expectedRevision!==(currentState?.revision||0))throw Error('Stale save');
+   currentState={...JSON.parse(payload.tournival_state),revision:(currentState?.revision||0)+1};
+   window.syntheticRosterSportSave=currentState;
+   updateParent(t=>({...t,tournival_state:JSON.stringify(currentState)}));
+   return {data:{success:true,revision:currentState.revision}};
+  }
   if(payload.action==='tournival_roster_candidates')return {data:{people:[]}};
   if(payload.action==='tournival_registrations')return {data:{success:true,registrations:rosterAddRows,capacity:32}};
   if(payload.action==='tournival_manual_search')return {data:{success:true,players:[
