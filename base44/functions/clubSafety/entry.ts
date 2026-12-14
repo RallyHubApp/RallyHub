@@ -1,3 +1,4 @@
+import {validInterclubSafetyGrant,practiceSafetyEvent} from './competitionPolicy.mjs';
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.48';
 import {activeHost,validateReport} from './policy.js';
 import {readCccAccess} from './accessGate.js';
@@ -144,6 +145,19 @@ Deno.serve(async req=>{
  if(body.source==='kotc'){
  session=(await e.KotcSession.filter({id:body.sessionId}))?.[0];
  if(session){const grants=await e.KotcSessionAccess.filter({tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,user_id:user.id,status:'active'});allowed=grants.some(g=>activeHost(g));}
+ }else if(body.source==='interclub'){
+ const event=(await e.ClubChallengeEvent.filter({id:body.sessionId}))?.[0];
+ if(!event?.tournament_id||!event.host_club_id||!event.tenant_id)return fail('Session unavailable',404);
+ const tournament=(await e.Tournament.filter({id:event.tournament_id,tenant_id:event.tenant_id,host_club_id:event.host_club_id}))?.[0];
+ if(!tournament)return fail('Session unavailable',404);
+ session={id:event.id,tenant_id:event.tenant_id,club_id:event.host_club_id,venue_id:tournament.venue_id};
+ if(user.role!=='admin'){
+ const [grants,organisers]=await Promise.all([
+ e.TournamentUserAccess.filter({tournament_id:event.tournament_id,tenant_id:event.tenant_id,user_id:user.id,status:'active'}),
+ e.ClubChallengeScorer.filter({challenge_event_id:event.id,tenant_id:event.tenant_id,user_id:user.id,active:true}),
+ ]);
+ allowed=(grants||[]).some(a=>validInterclubSafetyGrant(a,event.tenant_id,'tournament'))||(organisers||[]).some(a=>validInterclubSafetyGrant(a,event.tenant_id,'organiser'));
+ }
  }else if(body.source==='activity'){
  session=(await e.ClubActivity.filter({id:body.sessionId,tenant_id:user.active_tenant_id,club_id:user.active_club_id}))?.[0];
  if(session){const access=await readCccAccess(sdk,user,session.tenant_id,session.club_id);
@@ -159,6 +173,21 @@ Deno.serve(async req=>{
  const venue=session.venue_id?(await e.Venue.filter({...scope,id:session.venue_id}))?.[0]:null;
  const profile=venue?(await e.SafetyVenueProfile.filter({...scope,venue_id:venue.id}))?.[0]:null;
  return Response.json({success:true,venue:venue?{id:venue.id,name:venue.name,address:venue.address}:null,profile:profile?.verified_at?{eircode:profile.eircode,aed_location:profile.aed_location,ambulance_access:profile.ambulance_access,kit_location:profile.kit_location,verified_at:profile.verified_at}:null});
+ }
+ if(['reserve','submit','validate'].includes(body.action)&&['kotc','interclub'].includes(body.source)){
+ if(body.rehearsal===true||practiceSafetyEvent(session))return fail('Practice sessions never save incident reports',409);
+ if(body.source==='kotc'&&session.tournament_id){
+ const tournament=(await e.Tournament.filter({id:session.tournament_id,tenant_id:scope.tenant_id,host_club_id:scope.club_id}))?.[0];
+ if(!tournament)return fail('Session unavailable',404);
+ if(practiceSafetyEvent(tournament))return fail('Practice sessions never save incident reports',409);
+ }
+ if(body.source==='interclub'){
+ const practice=await e.ClubChallengeAudit.filter({tenant_id:scope.tenant_id,challenge_event_id:session.id,action:'practice_roster_loaded'},'-created_date',1);
+ const firstDummy=await e.ClubChallengeParticipant.filter({tenant_id:scope.tenant_id,challenge_event_id:session.id,unique_identity_key:'gate3-club-a-1'},'-created_date',1);
+ if(practice?.length||firstDummy?.length)return fail('Practice sessions never save incident reports',409);
+ }
+ const venue=session.venue_id?(await e.Venue.filter({...scope,id:session.venue_id}))?.[0]:null;
+ if(!venue)return fail('Verified venue reference required',409);
  }
  if(['reserve','submit'].includes(body.action)){if(!writesEnabled())return fail('Safety writes disabled',409);try{return Response.json(await handleSubmission(e.SafetyIncident,scope,session,user.id,body,e.SafetyKitItem));}catch(err){return fail(err.message,409);}}
  if(body.action==='validate'){
