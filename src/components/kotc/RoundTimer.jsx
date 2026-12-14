@@ -97,6 +97,13 @@ export function KotcSoundCheck({ compact = false }) {
   </div>;
 }
 
+export function RoundMinuteButtons({minutes,onAdjust,disabled=false,className}){
+  return <div className={cn('grid grid-cols-2 gap-2',className)}>
+    <Button type="button" variant="outline" className="min-h-11" disabled={disabled || minutes <= 1} onClick={() => onAdjust(-1)}>− 1 min</Button>
+    <Button type="button" variant="outline" className="min-h-11" disabled={disabled || minutes >= 60} onClick={() => onAdjust(1)}>+ 1 min</Button>
+  </div>;
+}
+
 export default function RoundTimer({
   disabled = false,
   playMinutes = DEFAULT_PLAY_MINUTES,
@@ -386,10 +393,7 @@ export default function RoundTimer({
         <span data-testid="kotc-timer-value">{formatTime(seconds)}</span>
       </div>
 
-      {adjustable && <div className="grid grid-cols-2 gap-2">
-        <Button type="button" aria-label="Subtract one minute" variant="outline" className="min-h-11" disabled={disabled || !enabled || targetMinutes <= 1} onClick={() => adjustTime(-1)}>−1 minute</Button>
-        <Button type="button" aria-label="Add one minute" variant="outline" className="min-h-11" disabled={disabled || !enabled || targetMinutes >= 60} onClick={() => adjustTime(1)}>+1 minute</Button>
-      </div>}
+      {adjustable && <RoundMinuteButtons minutes={targetMinutes} onAdjust={adjustTime} disabled={disabled || !enabled}/>}
       <div className="h-2 bg-secondary rounded-full overflow-hidden">
         <div className={cn('h-full rounded-full transition-all duration-300', isRest ? 'bg-yellow-400' : 'bg-primary')} style={{ width: `${pct * 100}%` }} />
       </div>

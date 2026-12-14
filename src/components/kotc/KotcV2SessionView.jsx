@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { Crown, Play, Pause, Trophy, AlertTriangle, Undo2, UserRound, HeartPulse, LogOut, Clock3, Menu, Unlock, Phone, History, Settings2, X, Pencil, Link2, Mail, Share2, ArrowLeft,  ArrowUp, ArrowDown, Loader2, RefreshCw } from 'lucide-react';
-import RoundTimer, { KotcSoundCheck } from './RoundTimer';
+import RoundTimer, { KotcSoundCheck, RoundMinuteButtons } from './RoundTimer';
 import KotcHostAccessPanel from './KotcHostAccessPanel';
 import KotcPlayerVerificationPanel from './KotcPlayerVerificationPanel';
 import KotcSetupPanel from './KotcSetupPanel';
@@ -209,7 +209,7 @@ function ProposedRoundEditor({session,round,slots,participants,names,fixedPairs,
       {Number(round.round_number)===1&&onSaveScoringMode&&<Button type="button" data-testid="kotc-save-scoring-mode" variant="outline" className="w-full min-h-11" disabled={saving||prestartMode===scoringMode} onClick={()=>onSaveScoringMode(prestartMode)}>{prestartMode===scoringMode?'Scoring format saved':'Save scoring format'}</Button>}
       {prestartMode==='timed'&&<div className="rounded-xl border bg-background/70 p-3">
         <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><Clock3 className="w-4 h-4 text-primary"/><div><p className="text-xs font-bold">Round timer</p><p className="text-[10px] text-muted-foreground">Adjust now if tonight needs a shorter or longer round.</p></div></div><div data-testid="kotc-prestart-timer-value" className="font-mono text-2xl font-black tabular-nums">{String(roundMinutes).padStart(2,'0')}:00</div></div>
-        <div className="grid grid-cols-2 gap-2 mt-3"><Button type="button" variant="outline" className="min-h-11" onClick={()=>setRoundMinutes(v=>Math.max(1,v-1))} disabled={saving||roundMinutes<=1}>− 1 min</Button><Button type="button" variant="outline" className="min-h-11" onClick={()=>setRoundMinutes(v=>Math.min(60,v+1))} disabled={saving||roundMinutes>=60}>+ 1 min</Button></div>
+        <RoundMinuteButtons minutes={roundMinutes} onAdjust={delta=>setRoundMinutes(v=>Math.min(60,Math.max(1,v+delta)))} disabled={saving} className="mt-3"/>
       </div>}
       <KotcSoundCheck />
       <Button data-testid="kotc-start-round" className="w-full min-h-14 text-base font-bold" onClick={()=>onStart(draft,roundMinutes,prestartMode)} disabled={saving||issues.length>0}><Play className="w-5 h-5 mr-2"/>{saving?'Starting…':`START ROUND ${round.round_number}`}</Button>
