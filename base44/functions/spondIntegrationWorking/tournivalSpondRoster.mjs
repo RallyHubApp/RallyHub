@@ -1,5 +1,5 @@
 const roles=new Set(['event_manager','event_host']);
-const openStatuses=new Set(['Draft','Registration Open']);
+const openStatuses=new Set(['Draft']);
 const clean=(v,n=180)=>String(v??'').trim().slice(0,n);
 const canon=v=>clean(v).toLowerCase();
 const active=(r,now)=>r.status==='active'&&(!r.starts_at||Date.parse(r.starts_at)<=now)&&(!r.ends_at||Date.parse(r.ends_at)>=now);
@@ -57,11 +57,11 @@ export function canImportBeforeDraw(t){
   if(!openStatuses.has(t.status)||Number(t.event_fee_amount??0)!==0)return false;
   let state=t.tournival_state;
   try{if(typeof state==='string')state=JSON.parse(state);}catch{return false;}
-  return !state?.drawPreparedAt&&!state?.actualStartedAt&&!state?.seedOrderConfirmed&&!state?.matches?.length;
+  return !state?.drawPreparedAt&&!state?.actualStartedAt&&!state?.seedOrderConfirmed&&!state?.matches?.length&&!state?.rounds?.length;
 }
 export async function applyTournivalImport({e,tournament,rows,selected,players,operationId,now=new Date().toISOString()}){
   const t=tournament;
-  if(!canImportBeforeDraw(t))fail('Import is available for no-fee Tournivals before seeding is confirmed or a draw is prepared.');
+  if(!canImportBeforeDraw(t))fail('Import is available for no-fee Tournival drafts, before seeding or the draw.');
   if(!/^[a-f0-9-]{36}$/.test(operationId))fail('Import attempt ID required.',400);
   const scope={tournament_id:t.id,tenant_id:t.tenant_id,club_id:t.host_club_id};
   const event={id:t.id,tenant_id:t.tenant_id,host_club_id:t.host_club_id};
