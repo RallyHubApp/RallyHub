@@ -10,7 +10,7 @@ test('exact opponent slots are labelled in both rounds and the advisory does not
   await expect(round.getByTestId('tournival-slot-0:A:0')).toHaveAttribute('data-draw-issue','advisory');
   await expect(round.getByTestId('tournival-slot-0:A:0')).toContainText('Repeated opponent');
   await expect(round.getByTestId('tournival-slot-0:B:0')).toHaveAttribute('data-draw-issue','advisory');
-  await expect(round.getByTestId('tournival-slot-0:A:1')).not.toHaveAttribute('data-draw-issue',/./);
+  await expect(round.getByTestId(n===1?'tournival-slot-1:A:0':'tournival-slot-0:A:1')).not.toHaveAttribute('data-draw-issue',/./);
  }
  await expect(page.getByRole('button',{name:'Validate & save draw'})).toBeEnabled();
 });

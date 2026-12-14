@@ -4,7 +4,7 @@ import TournivalDrawEditor from '../src/components/tournival/TournivalDrawEditor
 import '../src/index.css';
 const malformed=new URLSearchParams(location.search).has('duplicate');
 const court=(courtNumber,teamA,teamB)=>({courtNumber,teamA,teamB});
-const rounds=[{roundNumber:1,courts:[court(1,['a','b'],['c','d']),court(2,['e','f'],['g','h'])]},{roundNumber:2,courts:[court(1,['a','d'],['c','b']),court(2,[malformed?'a':'e','h'],['g','f'])]}];
+const rounds=[{roundNumber:1,courts:[court(1,['a','b'],['c','d']),court(2,['e','f'],['g','h'])]},{roundNumber:2,courts:[court(1,['a','e'],['c','f']),court(2,[malformed?'a':'b','g'],['d','h'])]}];
 const playerIds=[...'abcdefgh'];
 const playerMap=Object.fromEntries(playerIds.map(id=>[id,'Test '+id.toUpperCase()]));
 createRoot(document.getElementById('root')).render(<TournivalDrawEditor state={{rounds,playerIds,numCourts:2,qualificationGames:2}} playerMap={playerMap} onSave={()=>{}}/>);
