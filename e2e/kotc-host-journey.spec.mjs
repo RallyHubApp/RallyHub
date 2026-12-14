@@ -747,3 +747,23 @@ test('Save scoring format before start and retain after reload',async({page})=>{
  }
  await page.getByTestId('kotc-start-round').click();await expect(page.getByText('Round 1 — LIVE')).toBeVisible();expect(model.session.scoring_mode).toBe('first_court_to_target');
 });
+
+test('mobile flags a stale four-court opening draw after withdrawal and bench selection', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const model=createModel();
+  const ids=model.players.slice(0,16).map(p=>p.id);
+  await model.handleFunction('createKotcV2Session',{playerOrder:ids,rankingOrder:ids,round1BenchIds:[],venueCourtLimit:4,playMinutes:8,scoringMode:'timed'});
+  const round=model.rounds[0];
+  const roster=model.participants.filter(p=>ids.includes(p.player_id));
+  expect(roster).toHaveLength(16);
+  roster[15].status='withdrawn';
+  for(const p of roster.slice(12,15)){p.status='voluntary_rest';p.availability_effective_from_round=1;p.available_again_from_round=2;}
+  await installMockBackend(page,model);
+  await page.goto('/e2e/kotcHarness.html');
+  const warning=page.getByTestId('kotc-opening-roster-conflict');
+  await expect(warning).toContainText('Round 1 still shows the old draw');
+  await expect(warning).toContainText('3 courts and 3 on the bench');
+  expect(round.status).toBe('proposed');
+  expect(model.session.status).toBe('ready');
+  expect(model.calls.filter(c=>c.name==='startKotcRound')).toHaveLength(0);
+});
