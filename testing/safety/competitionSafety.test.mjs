@@ -21,7 +21,7 @@ test('competition writes require separate explicit opt-in and obey the emergency
  assert.ok(!enabled(undefined,'true'));
  assert.ok(!enabled('false','true'));
 });
-test('venue must have verifiable sign-off, not merely a venue ID',()=>{
+test('displayed venue emergency details require sign-off, not merely a venue ID',()=>{
  assert.ok(verified({verified_at:'2026-12-10',verified_by:'verifier'}));
  for(const profile of [null,{}, {verified_at:'2026-12-10'}, {verified_at:'invalid',verified_by:'verifier'}])assert.ok(!verified(profile));
 });
