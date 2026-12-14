@@ -1,3 +1,4 @@
+import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
 import {base44} from '@/api/base44Client';

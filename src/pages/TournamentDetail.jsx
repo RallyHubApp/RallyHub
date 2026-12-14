@@ -20,6 +20,7 @@ import BracketView from '@/components/tournaments/BracketView';
 import InterClubUploadModal from '@/components/tournaments/InterClubUploadModal';
 import KotcView from '@/components/kotc/KotcView';
 import TournivalView from '@/components/tournival/TournivalView';
+import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import ClubChallengeView from '@/components/clubchallenge/ClubChallengeView';
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
 import { toast } from 'sonner';
@@ -497,6 +498,7 @@ export default function TournamentDetail() {
         />
       )}
 
+      {isAdmin&&!isKotc&&!isTournival&&!isClubChallenge&&<CompetitionSafetyControl venueLabel={tournament.location} sessionLabel={tournament.name}/>}
       {/* Tabs — standard formats only */}
       {!isKotc && !isTournival && !isClubChallenge && <Tabs defaultValue={matches.length > 0 ? 'draw' : 'players'}>
         <TabsList className="bg-secondary w-full justify-start overflow-x-auto h-auto scrollbar-none">

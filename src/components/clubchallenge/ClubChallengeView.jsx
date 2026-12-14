@@ -503,6 +503,7 @@ function ScoreCard({ match, clubAName, clubBName, onSaved, networkOnline = true,
   );
 }
 
+import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 export default function ClubChallengeView({ tournament, queryClient, isAdmin }) {
   const [tab, setTab] = useState('setup');
   const [setup, setSetup] = useState(() => ({ ...DEFAULT_SETUP, venue: tournament.location || '' }));
@@ -2995,6 +2996,10 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
 
   return (
     <div data-testid="cc-root" className="space-y-4 print:space-y-0">
+      {!displayMode&&!displayOnly&&(hasManagePermission||isAdmin)&&<CompetitionSafetyControl
+        rehearsal={participants.some(p=>String(p.unique_identity_key||'').startsWith('gate3-'))}
+        safetyContext={event?.id?{source:'interclub',sessionId:event.id}:null}
+        venueLabel={tournament.location} sessionLabel={tournament.name}/>}
       {hostAction && <div className="print:hidden sticky top-2 z-40 rounded-xl border-2 border-primary/40 bg-background/95 p-3 shadow-lg"><p className="text-sm font-bold text-primary">{hostAction}</p><p className="text-xs text-muted-foreground mt-1">RallyHub has accepted your tap. Keep this screen open; the control stays locked until the action resolves.</p></div>}
       {typeof document !== 'undefined' && event && ['draw_approved','in_progress','paused','completed','archived'].includes(event.status) ? createPortal(
         <div className="rhpp-print-host"><InterclubPrintPack event={event} tournament={tournament} matches={matches} participants={participants} score={score} overallScore={overallScore} showcaseMatch={showcaseMatch} sections={printSelection} slipDisplayName={name=>privacyName(name,!!event.junior_display_mode)} displayUrl={publicLinks?.displayUrl || ''} votingUrl={printSelection.includeVotingQr ? (publicLinks?.votingUrl || '') : ''} wifiSsid={venueOptions.find(v => String(v.id) === String(tournament?.venue_id || ''))?.wifi_ssid || ''} wifiPassword={venueOptions.find(v => String(v.id) === String(tournament?.venue_id || ''))?.wifi_password || ''} /></div>,
