@@ -416,6 +416,7 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
                   </div>
                 </div>
 
+                {transport && newCount > 0 && <p className="text-xs text-muted-foreground">Unmatched attendees aren’t imported. Check their RallyHub player record first.</p>}
                 {sourceMembershipTrusted && <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-2.5 text-xs text-green-400">Trusted member source: {sourceGroupName || 'Club Members'}. Unmatched attendees will be created as members of the owning club, never guests.</div>}
                 {waitingListCount > 0 && <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-2.5 text-xs text-amber-500">{waitingListCount} waiting-list member{waitingListCount === 1 ? '' : 's'} excluded from the playing roster.</div>}
                 {ambiguousCount > 0 && <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">{ambiguousCount} attendee{ambiguousCount===1?' needs':'s need'} identity confirmation before the roster can be refreshed.</div>}
@@ -478,14 +479,14 @@ export default function SpondImportModal({ open, onOpenChange, tournament, onImp
 
         {step === 'preview' && (
           <div className="shrink-0 border-t border-border bg-card px-4 py-3 sm:px-0 sm:pt-3 sm:pb-0">
-            {(ambiguousCount > 0 || unresolvedNewCount > 0) && (
+            {!transport && (ambiguousCount > 0 || unresolvedNewCount > 0) && (
               <p className="mb-2 text-[11px] text-amber-500">
                 Resolve {ambiguousCount + unresolvedNewCount} player {ambiguousCount + unresolvedNewCount === 1 ? 'identity' : 'identities'} before importing.
               </p>
             )}
             <Button onClick={handleImport} disabled={importBlocked} className="w-full min-h-11 bg-primary text-primary-foreground">
               <ArrowRight className="w-4 h-4 mr-2" />
-              {loading ? 'Importing…' : tournament?.format === 'King of the Court' ? `IMPORT ROSTER · ${attendees.length}` : `IMPORT ${attendees.length} PLAYERS`}
+              {loading ? 'Importing…' : tournament?.format === 'King of the Court' ? `IMPORT ROSTER · ${attendees.length}` : `IMPORT ${rosterCount} PLAYERS`}
             </Button>
           </div>
         )}
