@@ -4,6 +4,7 @@ import KotcCourtLayoutEditor from '@/components/sporting/KotcCourtLayoutEditor';
 import {validateDraw} from '@/lib/tournivalDrawEditor';
 import {FairnessAlert} from './TournivalFixtures';
 import {generateQualificationFixtures,checkFairness} from '@/lib/tournivalEngine';
+import {qualificationSlotIssues} from '@/lib/tournivalQualificationSlotIssues';
 import {courtPairKey,lockQualificationPair,moveQualificationCourt,qualificationCourtSlots,swapQualificationBench,swapQualificationSlots} from '@/lib/tournivalQualificationCourtEditor';
 
 export default function TournivalDrawEditor({state,playerMap,onSave,onPendingChange,onUndoSaved}){
@@ -20,7 +21,8 @@ export default function TournivalDrawEditor({state,playerMap,onSave,onPendingCha
  };
  React.useEffect(()=>{setDraft(state.rounds);setHistory([]);setSelected(null);},[signature]);
  const errors=validateDraw(draft,state.playerIds,state.qualificationGames||4);
- const advisory=checkFairness(draft).filter(issue=>issue.type==='repeated_matchup');
+ const fairness=checkFairness(draft),advisory=fairness.filter(issue=>issue.type==='repeated_matchup');
+ const slotIssues=qualificationSlotIssues(draft,fairness);
  const change=next=>{setSelected(null);setError('');if(next===draft)return;setHistory(h=>[...h,draft]);setDraft(next);};
  const edit=(round,next)=>{if(!busy&&next!==round)change(draft.map(r=>r===round?next:r));};
  const choose=(round,type,id,eligible)=>{if(busy)return;
@@ -49,6 +51,7 @@ export default function TournivalDrawEditor({state,playerMap,onSave,onPendingCha
     selected={selected?.round===round.roundNumber?selected:null} clickCourt={id=>choose(round,'court',id,eligible)}
     clickBench={id=>choose(round,'bench',id,eligible)} pairKey={courtPairKey} pairBusyKey="" testPrefix="tournival" showCrown={false}
     lockFor={ids=>(round.hostLockedPairs||[]).includes(courtPairKey(ids))} togglePair={ids=>edit(round,lockQualificationPair(round,ids))}
+    slotIssue={slot=>slotIssues.get(round.roundNumber)?.get(slot.id)}
     courtLabel={rank=>rank<=Number(state.numCourts||4)?'Court '+rank:'Match '+rank+' · waiting for a court'} saving={busy}/>
   </section>;
  })}
