@@ -53,10 +53,10 @@ test('Ennistymon three courts: fourth quarter-final waits without changing the b
  const nav=page.getByLabel('Match day controls');
  await nav.getByRole('button',{name:'Standings',exact:true}).click();
  await page.getByRole('button',{name:'Preview knockout draw',exact:true}).click();
- await expect(page.getByTestId('tournival-whole-court-4')).toContainText('queues for a court');
+ await expect(page.getByTestId('tournival-whole-court-4')).toContainText('waiting for a court');
  await page.getByRole('button',{name:'Confirm and lock knockout draw',exact:true}).click();
  await expect(page.getByTestId('stage-evidence')).toHaveText('knockout');
- const fourth=page.locator('article').filter({has:page.locator('header strong').filter({hasText:/Match 4$/})});
+ const fourth=page.locator('article').filter({has:page.locator('header strong').filter({hasText:/Quarter-final 4$/})});
  await expect(fourth.getByRole('button',{name:'Waiting for a court'})).toBeDisabled();
  for(let i=0;i<3;i++)await page.getByRole('button',{name:'Start Match',exact:true}).first().click();
  await expect(fourth.getByRole('button',{name:'Waiting for a court'})).toBeDisabled();

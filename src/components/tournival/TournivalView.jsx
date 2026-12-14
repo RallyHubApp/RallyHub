@@ -6,6 +6,7 @@ import TournivalKnockoutDraft from './TournivalKnockoutDraft';
 import {buildKnockoutState,knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
 import {tournivalHostNames} from '@/lib/tournivalHostNames.mjs';
 import TournivalDrawEditor from './TournivalDrawEditor';
+import {isUnplayedPreparedDraw} from '../../../base44/shared/tournivalDraftEditing.mjs';
 import {validateDraw} from '@/lib/tournivalDrawEditor';
 import {persistMatchCommand} from '@/lib/tournivalMatchCommand';
 import TournivalRosterManagement from './TournivalRosterManagement';
@@ -687,6 +688,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     : [];
 
   const [journeyBusy,setJourneyBusy]=useState(false);
+  const [privateDrawPending,setPrivateDrawPending]=useState(false);
   const [journeyVisit,setJourneyVisit]=useState(null);
   const publication=(rehearsal?state?.playerPublicationStage:tournament.tournival_player_stage)||'registration';
   const preparedOnly=!!state?.drawPreparedAt&&!state?.actualStartedAt;
@@ -703,6 +705,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
   const reviewingSavedSeeds=activeTab==='setup'&&hasFixtures&&viewingJourneyStep===1;
   const journeyInFixtures=activeTab==='fixtures'&&!!state;
+  const editOpeningDraw=journeyInFixtures&&isAdmin&&publication==='registration'&&isUnplayedPreparedDraw(state);
+  const canReopenDraw=isAdmin&&['fixtures','live'].includes(publication)&&isUnplayedPreparedDraw(state);
+
   const journeyInScoring=activeTab==='scores'&&!!state?.matches?.length;
   const medalsReady=['Final','3rd'].every(stage=>state?.knockoutState?.bracket?.some(match=>match.stage===stage&&['A','B'].includes(match.result?.winner)));
   const prizeReady=state?.status!=='Cancelled'&&(!!state?.actualStartedAt||medalsReady);
@@ -713,7 +718,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const compactHost=!!state?.actualStartedAt&&state.status!=='Cancelled';
   const playerCount=((hasFixtures&&state?.playerIds)||players.map(p=>p.id)).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
   const publishStage=async stage=>{
-    if(journeyBusy)return;
+    if(journeyBusy||(stage==='fixtures'&&privateDrawPending))return;
     if(!window.confirm('Release '+stage+' to all existing player links?'))return;
     setJourneyBusy(true);
     try{
@@ -723,6 +728,26 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
       toast.success('Player links updated');
     }catch(e){toast.error(e.message)}finally{setJourneyBusy(false)}
+  };
+  const reopenDraw=async()=>{
+    if(journeyBusy||!canReopenDraw)return;
+    if(!window.confirm('Reopen the draw for edits? Fixtures will be hidden from player links until you publish again. Your saved rounds, roster and check-ins will stay as they are.'))return;
+    setJourneyBusy(true);
+    try{
+      if(rehearsal)await saveState({...state,playerPublicationStage:'registration'});
+      else {
+        const r=await base44.functions.invoke('legacyTournamentManager',{action:'set_tournival_player_publishing',tournamentId:tournament.id,stage:'registration',stageOnly:true,confirmPublication:true,reopenDraw:true,expectedSportRevision:Number(state.revision||0)});
+        if(!r.data?.success)throw Error(r.data?.error||'Could not reopen the draw');
+        await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+      }
+      navigate('fixtures');toast.success('Draw reopened. Save your changes before publishing again.');
+    }catch(e){toast.error(e?.response?.data?.error||e.message);}finally{setJourneyBusy(false);}
+  };
+  const saveOpeningDraw=async(rounds,{undo=false}={})=>{
+    if(!editOpeningDraw||validateDraw(rounds,state.playerIds,state.qualificationGames||4).length)throw Error('The draw is not editable or the changes are invalid');
+    if(JSON.stringify(rounds)===JSON.stringify(state.rounds))return;
+    await saveState({...state,rounds,matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:state.numCourts}).matches,
+      openingDrawUndo:undo?null:{rounds:state.rounds}},{correctionReason:undo?'Host undid last saved private draw edit':'Host validated preview draw adjustment'});
   };
   const commence=async()=>{
     if(journeyBusy)return;
@@ -747,7 +772,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     catch(e){toast.error(e.message)}finally{setJourneyBusy(false)}
   };
   const nextAction= !hasFixtures ? {label:state?.seedOrderConfirmed?'Prepare qualification draw':'Confirm seed order',detail:'Rank the confirmed roster and prepare fixtures before play.',run:()=>navigate('setup')}
-    : publication==='registration'?{label:'Publish draw to players',detail:'Release qualification fixtures to existing personal links.',run:()=>publishStage('fixtures')}
+    : publication==='registration'?{label:'Publish draw to players',detail:privateDrawPending?'Save your edits or undo them before publishing.':'Review and edit the private draw first. Publish only when the pairings are final.',disabled:privateDrawPending,run:()=>publishStage('fixtures')}
     : state?.status==='Completed'?publication==='results'?{label:'View final results',detail:'Competition complete.',run:()=>navigate('knockout')}:{label:'Publish final results',detail:'Release final standings and medals.',run:()=>publishStage('results')}
     : preparedOnly?{label:rehearsal?'Commence rehearsal competition':'Commence live competition',detail:'Prepare print packs and check in players first. Start only when ready to play.',run:commence}
     : hasKnockout?publication!=='knockout'?{label:'Release knockout to players',detail:'Knockout draw is ready.',run:()=>publishStage('knockout')}:{label:'Manage knockout & medals',detail:'Continue knockout matches and finalise results.',run:()=>navigate('knockout')}
@@ -761,8 +786,9 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const hostJourney=isAdmin&&<TournivalHostJourney current={journey.current} viewing={viewingJourneyStep} finished={journey.finished} onVisit={visitJourney}>
     <div className="flex flex-wrap items-center gap-2" aria-label="Next host action" role="group">
      <p className="min-w-0 text-sm text-muted-foreground">{nextAction.detail}</p>
-     <Button type="button" className="min-h-11" disabled={journeyBusy} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
+     <Button type="button" className="min-h-11" disabled={journeyBusy||nextAction.disabled} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
      {preparedOnly&&<div className="flex flex-wrap gap-1">
+        {canReopenDraw&&<Button type="button" size="sm" variant="outline" onClick={reopenDraw} disabled={journeyBusy}>Reopen draw for edits</Button>}
         <Button type="button" size="sm" variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button>
         <Button type="button" size="sm" variant="outline" onClick={()=>navigate('registrations')}>Check in players</Button>
      </div>}
@@ -892,6 +918,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           rehearsal={rehearsal}
           duprDisabled={duprDisabled}
           onStart={handleStart}
+          onOpenSavedDraw={()=>navigate('fixtures')}
           isAdmin={isAdmin}
           locked={seedOrderLocked}
           rehearsalSeedHandoff={rehearsal&&!hasRehearsalDraw(state)&&reconcileRehearsalSeeds(liveRehearsalSeedSource,players.map(p=>p.id))?seedHandoffId:null}
@@ -906,7 +933,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       )}
 
       {activeTab === 'fixtures' && state && publication!=='registration' && <p role="status" className="text-sm font-semibold">Qualification draw published and locked.</p>}
-      {activeTab === 'fixtures' && state && (
+      {editOpeningDraw&&<section aria-label="Private opening draw" className="space-y-3">
+        {hostJourney}
+        <p className="text-sm font-semibold">Private draft · Not published</p>
+        <TournivalDrawEditor state={state} playerMap={playerMap} onPendingChange={setPrivateDrawPending}
+          onSave={saveOpeningDraw} onUndoSaved={state.openingDrawUndo?.rounds?.length?()=>saveOpeningDraw(state.openingDrawUndo.rounds,{undo:true}):null}/>
+        <Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>
+      </section>}
+      {journeyInFixtures && !editOpeningDraw && (
         <TournivalFixtures
           rounds={state.rounds || []}
           playerMap={playerMap}
@@ -916,16 +950,10 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           hideFairness dynamic={!!state.qualificationGames || !!state.matches?.length} numCourts={state.numCourts} matches={state.matches} unavailable={state.unavailablePlayerIds} restUntil={state.restUntil}
           preCompetition={preparedOnly}
           beforeCourtAllocation={hostJourney}
-          afterCourtAllocation={preparedOnly&&isAdmin&&<div className="space-y-2" aria-label="Opening draw tools">
-            <section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-              <p className="text-sm text-muted-foreground">Replacement needed? Use Roster Management. For a late arrival, move the whole match in Live Scoring before starting that match.</p>
-              <Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>
-            </section>
-            {publication==='registration'&&<details className="rounded-lg border p-3">
-              <summary className="cursor-pointer font-semibold">Edit player pairings <span className="font-normal text-muted-foreground">· Optional</span></summary>
-              <div className="mt-3"><TournivalDrawEditor state={state} playerMap={playerMap} onSave={async rounds=>{if(state.actualStartedAt||publication!=='registration'||validateDraw(rounds,state.playerIds,state.qualificationGames||4).length)throw Error('Invalid or locked draw');await saveState({...state,rounds,matches:scheduleTournivalCourts(indexTournivalMatches(rounds),{courts:state.numCourts}).matches},{correctionReason:'Host validated preview draw adjustment'});}}/></div>
-            </details>}
-          </div>}
+          afterCourtAllocation={preparedOnly&&isAdmin&&<section className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3" aria-label="Opening draw tools">
+            <p className="text-sm text-muted-foreground">Replacement needed? Use Roster Management. For a late arrival, move the whole match in Live Scoring before starting that match.</p>
+            <Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>
+          </section>}
         />
       )}
 
