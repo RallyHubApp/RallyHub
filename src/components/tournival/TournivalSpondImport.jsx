@@ -37,17 +37,17 @@ export default function TournivalSpondImport({tournament,rehearsal=false,onImpor
       <Button type="button" variant="outline" disabled={busy} onClick={find}>{busy?'Working…':'Find Spond sessions'}</Button>
     </div>
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
-    {status&&<p role="status" className="text-sm">{status}</p>}
+    {status&&<p role="status" className="text-sm leading-normal">{status}</p>}
     {events&&<div className="space-y-2"><p className="text-sm font-semibold">{group||'Approved Spond group'}</p>
-      {!events.length&&<p className="text-sm">No Spond sessions on this tournament date.</p>}
+      {!events.length&&<p className="text-sm leading-normal">No Spond sessions on this tournament date.</p>}
       {events.map(e=><Button key={e.id+'-'+e.startTimestamp} type="button" disabled={busy} variant={event?.id===e.id&&event?.startTimestamp===e.startTimestamp?'default':'outline'} className="w-full min-h-9 h-auto justify-start whitespace-normal text-left" onClick={()=>show(e)}>
         {e.heading} · {date.format(new Date(e.startTimestamp))}{e.location?' · '+e.location:''}
       </Button>)}
     </div>}
     {preview&&<fieldset disabled={busy} className="space-y-2">
       <legend className="text-sm font-semibold">{event.heading} · {date.format(new Date(event.startTimestamp))}</legend>
-      <p className="text-sm">{preview.acceptedCount} Going · {preview.waitingCount} waiting (excluded) · {selected.length} selected</p>
-      {preview.acceptedCount>preview.rows.length&&<p className="text-sm">Some Going responses didn’t have a usable name and aren’t listed.</p>}
+      <p className="text-sm leading-normal">{preview.acceptedCount} Going · {preview.waitingCount} waiting (excluded) · {selected.length} selected</p>
+      {preview.acceptedCount>preview.rows.length&&<p className="text-sm leading-normal">Some Going responses didn’t have a usable name and aren’t listed.</p>}
       <div className="max-h-80 overflow-y-auto rounded border p-2">
         {preview.rows.map(row=><label key={row.spondId} className="flex gap-2 items-center min-h-9 text-sm">
           <input type="checkbox" disabled={!row.playerId} checked={selected.includes(row.spondId)} onChange={e=>S(old=>e.target.checked?[...old,row.spondId]:old.filter(id=>id!==row.spondId))}/>
