@@ -73,7 +73,7 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
      <option value="games">Games per player</option><option value="waves">Qualification waves</option>
     </select></label>
     {byWaves?<><label className="grid gap-1">Qualification waves<select className="h-10 rounded border bg-background px-2" value={waveValid?form.qualificationWaves:''} onChange={e=>set('qualificationWaves',e.target.value)}>
-     <option value="">Choose fair waves</option>{options.map(o=><option key={o.waves} value={o.waves}>{o.waves} waves · {o.games} games each</option>)}
+     <option value="">Choose fair waves</option>{options.map(o=><option key={o.waves} value={o.waves}>{o.waves} waves · {o.games} games each{preview?' · '+forecastSocial({...preview,rounds:Array(o.waves).fill(null),waves:[]}).total+' min est.':''}</option>)}
     </select></label><p className="text-sm">Only counts that give every player equal games are shown. Change courts or player count for other options.</p></>:num('Qualifying games per player','games',2,6)}
     <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={form.knockoutPairs} onChange={e=>set('knockoutPairs',e.target.value)}>
      <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8" disabled={players<16}>Quarter-finals, semi-finals, gold and bronze (16 players)</option>
@@ -92,13 +92,15 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
    <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
-    {num('Prep minutes','prep',0,45)}{num('Changeover minutes','changeover',0,15)}
+    {num('Prep minutes','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
     {form.format!=='timed'&&<>{num('Typical wave, minutes','pointWave',2,60)}{num('Medal wave, minutes','medalWave',2,60)}</>}
    </div></details>
    {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.qualificationWaves} qualifying waves on {preview.effectiveCourts} courts</strong><p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
     <p>Courts used per wave: {preview.waves.map(w=>w.courts.length).join(', ')}</p>
     <p>Players sitting out per wave: {preview.waves.map(w=>w.bench.length).join(', ')}</p>
-    <p>{info.total} minutes estimated · finish around {info.finish}. Estimate only.</p></div>}
+    <p>{info.total} minutes estimated · finish around {info.finish}.</p>
+    <p>{info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'} included · {info.play} min play · {info.prep} min setup · {info.breaks} min changeovers and score entry</p>
+    {info.headroom!==null&&<p>{info.headroom<0?'Estimated to run '+Math.abs(info.headroom)+' min over the booking. Try fewer qualifying waves, a shorter timer or a shorter knockout.':'Estimated to fit the booking, with '+info.headroom+' min spare.'}</p>}</div>}
    <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
  </section>;
 }
