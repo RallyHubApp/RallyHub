@@ -75,6 +75,8 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await page.getByRole('button',{name:'Create event-only host link',exact:true}).click();
  const guestHref=await page.getByRole('link',{name:'Open guest event as Super Admin',exact:true}).getAttribute('href');
  await expect(page.getByRole('button',{name:'Copy host link',exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('link',{name:'Open guest event as Super Admin',exact:true})).toHaveAttribute('href',guestHref);
  const guestContext=await browser.newContext();
  await prepare(guestContext,'allowed',f,net);
  const guest=await guestContext.newPage();
@@ -82,6 +84,18 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await expect(guest.getByRole('textbox',{name:'Player names, one per line'})).toHaveValue('');
  await expect(guest.getByText('Host access is limited to this event.',{exact:true})).toBeVisible();
  await expect(guest.getByRole('button',{name:'Create event-only host link'})).toHaveCount(0);
+ await guest.getByRole('textbox',{name:'Player names, one per line'}).fill(Array.from({length:10},(_,i)=>'Guest '+(i+1)).join('\n'));
+ await guest.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await guest.getByRole('button',{name:'Generate player link',exact:true}).click();
+ await expect(guest.getByRole('button',{name:'Copy player link',exact:true})).toBeVisible();
+ await guest.reload();
+ await expect(guest.getByText('The original link was not saved on this screen.',{exact:false})).toBeVisible();
+ await expect(guest.getByRole('button',{name:'Generate player link',exact:true})).toHaveCount(0);
+ const replace=guest.getByRole('button',{name:'Replace player link',exact:true});
+ guest.once('dialog',d=>d.dismiss());await replace.click();
+ await expect(guest.getByRole('button',{name:'Copy player link',exact:true})).toHaveCount(0);
+ guest.once('dialog',d=>d.accept());await replace.click();
+ await expect(guest.getByRole('button',{name:'Copy player link',exact:true})).toBeVisible();
  await guest.goto(privateHost);
  await expect(guest.getByRole('alert')).toContainText('not available');
  const outsider=await browser.newContext();await prepare(outsider,'stranger',f,net);
