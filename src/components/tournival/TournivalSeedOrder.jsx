@@ -6,14 +6,16 @@ import { Shuffle, RotateCcw, Check, Lock, Unlock, GripVertical, ArrowDownAZ, Che
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { cn } from '@/lib/utils';
 
-function SeedNumberInput({ name, position, max, onMove }) {
+const validSeed=(value,max)=>value===''||(/^[0-9]+$/.test(value)&&Number(value)>=1&&Number(value)<=max);
+
+function SeedNumberInput({ name, position, max, onMove, onValidity }) {
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState(false);
   const commit = () => {
     if (draft === null) return;
     if (draft === '') { setError(false); setDraft(null); return; }
     const next = Number(draft);
-    if (!/^[0-9]+$/.test(draft) || !Number.isInteger(next) || next < 1 || next > max) {
+    if (!validSeed(draft,max)) {
       setError(true);
       return;
     }
@@ -28,11 +30,11 @@ function SeedNumberInput({ name, position, max, onMove }) {
       aria-label={'Seed number for ' + name} aria-invalid={error}
       placeholder="—" value={draft ?? position}
       onFocus={e => e.currentTarget.select()}
-      onChange={e => { setDraft(e.target.value); setError(false); }}
+      onChange={e => { setDraft(e.target.value); setError(false); onValidity?.(validSeed(e.target.value,max)); }}
       onBlur={commit}
       onKeyDown={e => {
         if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-        if (e.key === 'Escape') { e.preventDefault(); setDraft(null); setError(false); }
+        if (e.key === 'Escape') { e.preventDefault(); setDraft(null); setError(false); onValidity?.(true); }
       }}/>
     {error && <span role="alert" className="text-destructive">Use 1–{max}</span>}
   </label>;
@@ -53,7 +55,9 @@ export default function TournivalSeedOrder({
   onUnlock,
   manualAssigned,
   manuallyReady=true,
+  quickSave=false,
 }) {
+  const [invalidSeeds, setInvalidSeeds]=useState({});
   const movePlayer = (from, to) => {
     if (locked || confirming || !isAdmin || to < 0 || to >= orderedPlayers.length || (from === to && !manualAssigned)) return;
     const next = [...orderedPlayers];
@@ -134,7 +138,8 @@ export default function TournivalSeedOrder({
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
                         {manualAssigned ? <SeedNumberInput name={player.full_name}
                           position={manualAssigned.has(player.id)?index+1:''}
-                          max={orderedPlayers.length} onMove={to=>movePlayer(index,to)}/> :
+                          max={orderedPlayers.length} onMove={to=>movePlayer(index,to)}
+                          onValidity={quickSave?valid=>setInvalidSeeds(prev=>({...prev,[player.id]:!valid})):undefined}/> :
                         <select className="h-8 w-12 rounded border bg-background text-xs" aria-label={'Seed position for '+player.full_name} value={manualAssigned&&!manualAssigned.has(player.id)?'':index+1} onChange={e=>movePlayer(index,Number(e.target.value)-1)}>
                           {orderedPlayers.map((_,i)=><option key={i} value={i+1}>{i+1}</option>)}
                         </select>}
@@ -160,8 +165,8 @@ export default function TournivalSeedOrder({
               <Unlock className="w-4 h-4" /> Unlock seed order
             </Button>
           ) : (
-            <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2" onClick={onConfirm} disabled={confirming || confirmed || !manuallyReady || orderedPlayers.length < 4}>
-              <Check className="w-4 h-4" /> {confirming ? 'Saving seed order…' : confirmed ? 'Seed order saved and confirmed' : 'Confirm seed order'}
+            <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2" onClick={onConfirm} disabled={confirming || (!quickSave && confirmed) || !manuallyReady || orderedPlayers.length < 4 || Object.values(invalidSeeds).some(Boolean)}>
+              <Check className="w-4 h-4" /> {confirming ? 'Saving seed order…' : quickSave ? 'Save seed order' : confirmed ? 'Seed order saved and confirmed' : 'Confirm seed order'}
             </Button>
           )}
         </div>

@@ -5,23 +5,23 @@ import {effectiveSocialSeedMode,socialSeedsConfirmed} from '@/lib/socialTourniva
 
 export default function SocialSeedSetup({state,saving,act}){
  const confirmed=socialSeedsConfirmed(state);
- const [draft,D]=useState(null), [assigned,A]=useState(null);
- const editable=!state.current&&!state.done&&!state.pendingKnockout&&state.index===0;
- const order=draft??(confirmed?state.originalSeedOrder:[...state.ids].sort((a,b)=>state.guests[a].localeCompare(state.guests[b],'en-IE')));
- const marked=assigned??new Set(confirmed?state.ids:[]);
+ const [draft,D]=useState(null);
+ const editable=!state.current&&!state.rollingQualification&&!state.done&&!state.pendingKnockout&&state.index===0;
+ const currentOrder=confirmed?state.originalSeedOrder:[...state.ids].sort((a,b)=>state.guests[a].localeCompare(state.guests[b],'en-IE'));
+ const order=draft??currentOrder;
  const mode=effectiveSocialSeedMode(state);
- const onRank=(next,id)=>{D(next);A(new Set([...marked,id]));};
+ const onRank=next=>D(next.every((id,i)=>id===currentOrder[i])?null:next);
  const confirm=async()=>{
-  if(await act('confirm_seed_order',{order,reviewed:[...marked],confirmed:true})){D(null);A(null);}
+  if(await act('confirm_seed_order',{order,reviewed:order,confirmed:true}))D(null);
  };
  return <section className="space-y-3 rounded-2xl border bg-card p-4" aria-label="Manual original seeds">
   <h2 className="text-xl font-black">Knockout seeding</h2>
-  <p>Standings decide who qualifies. To use the 75/25 blend for pairing, assign every original seed, then confirm the numbered list.</p>
+  <p>Standings decide who qualifies. To use the 75/25 blend for pairing, save the seed order shown below. Change only the positions you want to move.</p>
   {!confirmed&&state.settings.seedMode==='blend'&&<p role="status">No manual seeds were confirmed for this event. New knockout drafts use standings only.</p>}
-  {editable&&(draft||!confirmed)&&<p role="status">{marked.size} of {state.ids.length} seeds assigned. Unsaved changes do not affect the draw.</p>}
+  {editable&&(draft||!confirmed)&&<p role="status">{draft?'Unsaved seed order. Save to apply your changes.':'Starting order shown A–Z. It is not used for seeding until you save it.'}</p>}
   <TournivalSeedOrder orderedPlayers={order.map(id=>({id,full_name:state.guests[id]}))} locked={false}
-    isAdmin={editable} confirmed={confirmed&&!draft} confirming={saving} manualAssigned={marked}
-    manuallyReady={marked.size===state.ids.length} onReorder={onRank} onConfirm={confirm}/>
+    isAdmin={editable} confirmed={confirmed&&!draft} confirming={saving} manualAssigned={new Set(state.ids)} quickSave
+    onReorder={onRank} onConfirm={confirm}/>
   <div className="flex flex-wrap gap-2">
    <Button variant={mode==='standings'?'default':'outline'} aria-pressed={mode==='standings'}
      disabled={!editable||saving||mode==='standings'} onClick={()=>act('set_seed_mode',{mode:'standings'})}>Standings only</Button>
