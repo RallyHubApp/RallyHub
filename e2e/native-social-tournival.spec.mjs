@@ -1,10 +1,14 @@
 import {test,expect} from '@playwright/test';
 import {makeSocialTrialFixture,owner,allowed,stranger} from '../tests/fixtures/nativeSocialTrials.mjs';
 const origin='http://127.0.0.1:5189';
-const prepare=async (context,role,fixture,net)=>{
+const prepare=async (context,role,fixture,net,artwork=true)=>{
  await context.addInitScript(role=>window.localStorage.setItem('test-trial-account',role),role);
  await context.route(/^https?:\/\//,async route=>{
   const url=new URL(route.request().url());
+  if(url.pathname.endsWith('_rallyhub-social-pickleball-medals.png')){
+   if(!artwork)return route.abort();
+   return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#cca155"/></svg>'});
+  }
   if(url.origin!==origin){
    if(url.host==='fonts.googleapis.com')return route.fulfill({contentType:'text/css',body:''});
    net.push(url.origin);return route.abort();
@@ -76,7 +80,13 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  for(const screen of [page,preview]){
   const medals=screen.getByTestId('tournival-podium');
   await expect(medals.locator('img')).toHaveCount(0);
-  expect((await medals.locator('svg text').allTextContents()).sort()).toEqual(['1','1','2','2','3','3']);
+  for(const rank of [1,2,3]){
+   const art=medals.locator('[data-medal-art-rank="'+rank+'"]');
+   await expect(art).toHaveCount(2);
+   await expect(art.first()).toHaveCSS('background-position-x',([0,50,100][rank-1])+'%');
+   await expect(art.first()).toHaveCSS('background-size','300% 100%');
+   await expect(art.first()).toHaveCSS('background-image',/_rallyhub-social-pickleball-medals\.png/);
+  }
   await expect(medals).not.toContainText('Clare Pickleball');
  }
  page.on('dialog',dialog=>dialog.accept());
@@ -100,7 +110,7 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  const publicContext=await browser.newContext();
  await prepare(publicContext,'none',f,net);
  const publicPlayer=await publicContext.newPage();
- await publicPlayer.goto('/social-tournival/player/shared#'+playerToken);
+ await publicPlayer.goto(origin+'/social-tournival/player/shared#'+playerToken);
  await expect(publicPlayer.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
  await expect(publicPlayer.getByRole('option',{name:'Guest 1',exact:true})).toHaveCount(1);
  await expect(publicPlayer.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
@@ -187,7 +197,7 @@ test('Social seed order starts blank, requires each position, then survives relo
 
 test('straight final shows neutral gold and silver only in the same host and player podiums',async({page,context})=>{
  const f=makeSocialTrialFixture(),net=[];
- await prepare(context,'owner',f,net);
+ await prepare(context,'owner',f,net,false);
  await page.setViewportSize({width:390,height:900});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
