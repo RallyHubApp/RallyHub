@@ -1,4 +1,4 @@
-import {matchingFullSumUpRefund,confirmSumUpRefundReceipt,settleExternalTournivalRefund} from './tournivalExternalRefund.mjs';
+import {inspectFullSumUpRefund,confirmSumUpRefundReceipt,settleExternalTournivalRefund} from './tournivalExternalRefund.mjs';
 import {applyTournivalRefundToRegistration,isUnrefundedSumUpTransaction} from './tournivalRefundGuards.mjs';
 import {isUnplayedPreparedDraw} from '../../shared/tournivalDraftEditing.mjs';
 import {eligiblePlanCount,proposeTournivalHostSetup} from '../../shared/tournivalHostGuide.js';
@@ -1118,8 +1118,8 @@ Deno.serve(async (req) => {
       const account={provider:'sumup',merchantAccountId:accountRow.merchant_account_id,
         credentialSecretName:accountRow.credential_reference||'SUMUP_API_KEY',connectionMode:accountRow.connection_mode||'api_key'};
       const transaction=await retrieveSumUpTransaction(payment.provider_transaction_id,account);
-      const event=matchingFullSumUpRefund(transaction,payment,account.merchantAccountId);
-      if(!event)return fail('SumUp does not show one successful full refund for this exact payment');
+      const {event,reason}=inspectFullSumUpRefund(transaction,payment,account.merchantAccountId);
+      if(!event)return fail('SumUp does not show one successful full refund for this exact payment. Check: '+reason);
       const receipt=await retrieveSumUpRefundReceipt(payment.provider_transaction_id,event.id,account);
       const proof=confirmSumUpRefundReceipt(receipt,event,payment,account.merchantAccountId);
       if(!proof)return fail('The SumUp receipt could not confirm the event, payment, and full amount');
