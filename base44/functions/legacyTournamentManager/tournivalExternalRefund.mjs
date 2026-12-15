@@ -29,18 +29,32 @@ export function inspectFullSumUpRefund(tx,payment,merchantCode){
 export function matchingFullSumUpRefund(tx,payment,merchantCode){
   return inspectFullSumUpRefund(tx,payment,merchantCode).event;
 }
-export function confirmSumUpRefundReceipt(receipt,event,payment,merchantCode){
+export function inspectSumUpRefundReceipt(receipt,event,payment,merchantCode){
+  const block=reason=>({proof:null,reason});
   const tx=receipt?.transaction_data;
-  if(tx?.transaction_id!==payment.provider_transaction_id||tx.merchant_code!==merchantCode||tx.currency!==payment.currency||
-     Number(tx.amount)!==Number(payment.amount)||!Array.isArray(tx.events))return null;
+  if(!tx||typeof tx!=='object')return block('receipt_transaction_data_missing');
+  if(tx.transaction_id!==payment.provider_transaction_id)
+    return block(tx.transaction_id?'receipt_original_id_mismatch':'receipt_original_id_missing');
+  if(tx.merchant_code!==merchantCode)return block(tx.merchant_code?'receipt_merchant_mismatch':'receipt_merchant_missing');
+  if(tx.currency!==payment.currency)return block(tx.currency?'receipt_currency_mismatch':'receipt_currency_missing');
+  if(Number(tx.amount)!==Number(payment.amount))return block(tx.amount==null?'receipt_original_amount_missing':'receipt_original_amount_mismatch');
+  if(!Array.isArray(tx.events))return block('receipt_events_missing');
   const matches=tx.events.filter(e=>e?.id===event.id);
-  if(matches.length!==1)return null;
+  if(matches.length!==1)return block(matches.length?'receipt_event_id_ambiguous':
+    (tx.events.some(e=>typeof e?.id==='string'&&e.id===String(event.id))?'receipt_event_id_string':'receipt_event_id_missing'));
   const match=matches[0];
+  if(match.transaction_id!==tx.transaction_id)return block(match.transaction_id?'receipt_event_transaction_mismatch':'receipt_event_transaction_missing');
+  if(match.type!=='REFUND')return block(match.type?'receipt_event_type_not_refund':'receipt_event_type_missing');
+  if(!finalStatus.has(match.status))return block(match.status?'receipt_refund_not_final':'receipt_refund_status_missing');
+  if(!amountMatches(match.amount,payment.amount))return block(match.amount==null?'receipt_refund_amount_missing':'receipt_refund_amount_mismatch');
   const receiptNumber=typeof match.receipt_no==='string'?match.receipt_no.trim():'';
+  if(!receiptNumber||receiptNumber.length>120)return block('receipt_refund_number_missing_or_invalid');
   const date=Date.parse(match.timestamp);
-  return match.transaction_id===tx.transaction_id&&match.type==='REFUND'&&finalStatus.has(match.status)&&
-    amountMatches(match.amount,payment.amount)&&receiptNumber&&receiptNumber.length<=120&&Number.isFinite(date)?
-    {receiptNumber,providerRefundEventId:String(match.id),completedAt:new Date(date).toISOString()}:null;
+  if(!Number.isFinite(date))return block(match.timestamp?'receipt_refund_date_invalid':'receipt_refund_date_missing');
+  return {proof:{receiptNumber,providerRefundEventId:String(match.id),completedAt:new Date(date).toISOString()},reason:null};
+}
+export function confirmSumUpRefundReceipt(receipt,event,payment,merchantCode){
+  return inspectSumUpRefundReceipt(receipt,event,payment,merchantCode).proof;
 }
 
 export async function settleExternalTournivalRefund(e,{scope,tournamentId,reg,payment,proof,userId,now=new Date()}){

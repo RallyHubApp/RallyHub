@@ -1,4 +1,4 @@
-import {inspectFullSumUpRefund,confirmSumUpRefundReceipt,settleExternalTournivalRefund} from './tournivalExternalRefund.mjs';
+import {inspectFullSumUpRefund,inspectSumUpRefundReceipt,settleExternalTournivalRefund} from './tournivalExternalRefund.mjs';
 import {applyTournivalRefundToRegistration,isUnrefundedSumUpTransaction} from './tournivalRefundGuards.mjs';
 import {isUnplayedPreparedDraw} from '../../shared/tournivalDraftEditing.mjs';
 import {eligiblePlanCount,proposeTournivalHostSetup} from '../../shared/tournivalHostGuide.js';
@@ -1121,8 +1121,8 @@ Deno.serve(async (req) => {
       const {event,reason}=inspectFullSumUpRefund(transaction,payment,account.merchantAccountId);
       if(!event)return fail('SumUp does not show one successful full refund for this exact payment. Check: '+reason);
       const receipt=await retrieveSumUpRefundReceipt(payment.provider_transaction_id,event.id,account);
-      const proof=confirmSumUpRefundReceipt(receipt,event,payment,account.merchantAccountId);
-      if(!proof)return fail('The SumUp receipt could not confirm the event, payment, and full amount');
+      const {proof,reason:receiptReason}=inspectSumUpRefundReceipt(receipt,event,payment,account.merchantAccountId);
+      if(!proof)return fail('The SumUp receipt could not confirm the event, payment, and full amount. Check: '+receiptReason);
       if(preview)return Response.json({success:true,amount:Number(payment.amount),currency:payment.currency,...proof});
       if(body.confirmReconciliation!==true||body.expectedReceiptNumber!==proof.receiptNumber||body.expectedRefundEventId!==String(event.id))
         return fail('Review and explicitly confirm the verified SumUp receipt before recording it');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchingFullSumUpRefund,confirmSumUpRefundReceipt,settleExternalTournivalRefund} from '../base44/functions/legacyTournamentManager/tournivalExternalRefund.mjs';
+import {matchingFullSumUpRefund,confirmSumUpRefundReceipt,inspectSumUpRefundReceipt,settleExternalTournivalRefund} from '../base44/functions/legacyTournamentManager/tournivalExternalRefund.mjs';
 const date='2026-12-15T11:35:22.000Z';
 const pay={id:'payment',provider_transaction_id:'tx',provider_account_id:'merchant',amount:21,currency:'EUR',payment_status:'paid'};
 const event={id:12345,transaction_id:'tx',type:'REFUND',status:'REFUNDED',amount:21,timestamp:date};
@@ -45,4 +45,11 @@ test('interrupted after ledger creation resumes from the same receipt without du
 test('simultaneous reconciliation creates at most one ledger row',async()=>{
  const f=setup();const results=await Promise.allSettled([f.run(),f.run()]);
  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(f.ledger.length,1);
+});
+
+test('receipt failure returns only an allowlisted reason and never includes provider data',()=>{
+ const result=inspectSumUpRefundReceipt({transaction_data:{...receipt.transaction_data,merchant_code:'not-for-logs'}},event,pay,'merchant');
+ assert.deepEqual(result,{proof:null,reason:'receipt_merchant_mismatch'});
+ const missing=inspectSumUpRefundReceipt({transaction_data:{...receipt.transaction_data,events:[]}},event,pay,'merchant');
+ assert.deepEqual(missing,{proof:null,reason:'receipt_event_id_missing'});
 });
