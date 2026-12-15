@@ -18,9 +18,21 @@ const eventTitle=(x)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=9
 const bytes=(n)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 export const hashSocialPlayer=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
 const parse=row=>row.state_json?JSON.parse(row.state_json):null;
+const courtGrants=row=>row.court_grants_json?JSON.parse(row.court_grants_json):[];
+function scorerView(row,state,court,stamp){
+ const wave=state?.current&&state.waves[state.index], match=wave?.courts.find(m=>m.court===court);
+ const score=match?state.current.savedScores?.[match.id]:null;
+ const timed=state?.settings.format==='timed';
+ return {title:row.title,court,revision:row.revision,wave:wave?.title??null,
+  match:match?{id:match.id,teams:[match.teamA,match.teamB].map(ids=>ids.map(id=>state.guests[id]))}:null,
+  score:score?{a:score.scoreA,b:score.scoreB}:null, timed,
+  canScore:!!match&&(!timed||(state.current.pausedRemainingMs==null&&stamp>=state.current.endAt)),
+  waveIndex:state?.index??null,startedAt:state?.current?.startedAt??null};
+}
 const snapshot=(row,user,state=parse(row),now=Date.now())=>({
  event:row.event_slug,title:row.title,revision:row.revision,
  mode:row.rehearsal?'rehearsal':'single_event',manager:owner(row,user),
+ courtScorers:courtGrants(row).filter(g=>g.expirationMs>now).map(({court,email,expirationMs})=>({court,email,expirationMs})),
  hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,playerLinkActive:!!row.player_hash&&row.player_expiration_ms>now,defaults:row.setup_json?JSON.parse(row.setup_json):null,state,
 });
 export function socialPlayerProjection(state,title){
@@ -72,7 +84,7 @@ function waveScores(state,raw){
 
 // All trial access is from the verified account or a read-only player proof.
 // It does not consult club memberships, create Club/Player records or use payments/comms.
-export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,clock=Date.now}){
+export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,findApproval,clock=Date.now}){
  return async function handle({body,user}){
   if(!object(body)||typeof body.action!=='string')return result(400,{error:'Invalid Social Tournival action.'});
   const action=body.action,stamp=clock();
@@ -90,7 +102,29 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   }
   if(!EVENT.test(typeof body.event==='string'?body.event:''))return missing();
   const row=await findEvent(body.event);
-  if(!active(row,stamp)||row.event_slug!==body.event||!canHost(row,user,stamp))return missing();
+  if(!active(row,stamp)||row.event_slug!==body.event)return missing();
+  if(action==='scorer_load'||action==='scorer_save'){
+   // An account grant is evaluated again on every call; no bearer access is granted by an event URL.
+   if(row.rehearsal!==false)return missing();
+   const approval=findApproval&&row.host_user_id ? await findApproval(row.host_user_id) : null;
+   if(approval==='revoked'||(row.owner_user_id===row.host_user_id&&approval!=='approved'))return missing();
+   const grant=courtGrants(row).find(x=>x.accountId===user.id&&x.expirationMs>stamp);
+   if(!grant)return missing();
+   const state=parse(row), view=scorerView(row,state,grant.court,stamp);
+   if(action==='scorer_load')return result(200,{courtScore:view});
+   if(!view.match||body.matchId!==view.match.id||body.revision!==row.revision)return conflict();
+   if(view.score)return result(409,{error:'This score is already saved. Ask your host if it needs correcting.'});
+   try{
+    assertSocialCourtWave(state,body.waveIndex,body.startedAt,stamp);
+    const {a,b,serving}=object(body.score)?body.score:{};
+    if(!['string','number'].includes(typeof a)||!['string','number'].includes(typeof b)||![undefined,'','A','B'].includes(serving))return result(422,{error:'Check the score values.'});
+    const next=saveSocialCourt(state,view.match.id,{a,b,serving});
+    const patch={state_json:JSON.stringify(next),revision:row.revision+1};
+    if(!await saveIfCurrent(row,patch,stamp))return conflict();
+    return result(200,{courtScore:scorerView({...row,...patch},next,grant.court,stamp)});
+   }catch(e){return result(422,{error:String(e?.message||'Check the score.').slice(0,200)});}
+  }
+  if(!canHost(row,user,stamp))return missing();
   const state=parse(row);
   const handoffTarget=async reservation=>{
    if(!reservation||!EVENT.test(reservation.event))return null;
@@ -136,7 +170,21 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
   let patch,next=state,token;
   try{
-   if(action==='setup'){
+   if(action==='appoint_scorer'||action==='remove_scorer'){
+    if(row.rehearsal||!state||(state.done&&action==='appoint_scorer'))return missing();
+    const court=body.court;
+    if(!Number.isInteger(court)||court<1||court>state.settings.courts)return result(422,{error:'Choose a court in this event.'});
+    const grants=courtGrants(row).filter(g=>g.expirationMs>stamp&&g.court!==court);
+    if(action==='appoint_scorer'){
+     const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
+     if(email.length>254||!EMAIL.test(email))return result(422,{error:'Enter the helper’s RallyHub sign-in email.'});
+     const account=await findOneAccount(email);
+     if(!account?.id||account.role==='admin'||account.id===row.owner_user_id||account.id===row.host_user_id||grants.some(g=>g.accountId===account.id))
+      return result(422,{error:'Use a separate RallyHub account not already appointed in this event.'});
+     grants.push({court,accountId:account.id,email,expirationMs:Math.min(row.expiration_ms,row.host_expiration_ms>0?row.host_expiration_ms:row.expiration_ms,stamp+DAY)});
+    }
+    patch={court_grants_json:JSON.stringify(grants)};
+   }else if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
    }else if(action==='confirm_seed_order'){
@@ -182,7 +230,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
     patch={player_hash:await hashSocialPlayer(token),player_expiration_ms:Math.min(row.expiration_ms,stamp+DAY)};
    }else if(action==='revoke_host'){
     if(!owner(row,user)||row.rehearsal)return missing();
-    patch={host_user_id:'',host_expiration_ms:0,player_hash:'',player_expiration_ms:0};
+    patch={host_user_id:'',host_expiration_ms:0,court_grants_json:'',player_hash:'',player_expiration_ms:0};
    }else if(action==='reset_rehearsal'){
     if(!owner(row,user)||row.rehearsal!==true||body.confirmed!==true)return missing();
     next=null;
