@@ -826,7 +826,7 @@ test('Social only offers Compass for four courts and sixteen players, and matche
    await live.getByRole('textbox',{name:'Court '+court+' Team A score',exact:true}).fill('11');
    await live.getByRole('textbox',{name:'Court '+court+' Team B score',exact:true}).fill(String(5+court));
    await live.getByRole('button',{name:'Save score for Court '+court,exact:true}).click();
-   await expect(page.getByText(new RegExp('^Court '+court+' saved:'))).toBeVisible();
+   await expect(live.getByText(new RegExp('^Court '+court+' saved:'))).toBeVisible();
   }
   await live.getByRole('button',{name:'Next: confirm wave'}).click();
  };
