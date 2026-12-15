@@ -77,11 +77,15 @@ Deno.test('dispatcher claims once under exact scope; ambiguity never replays',as
  await x.service.enqueue(intent,principal,{mode:'reviewed',explicitApproval:true,reviewDigest:p.reviewDigest});
  const snapshot=[...x.queued.values()][0];
  let claimed=false,calls=0;
- const attempt={id:'attempt',scope,status:'approved' as const,snapshot,senderRouteVersion:'route-1'};
+ const attempt={id:'attempt',scope,status:'approved' as const,snapshot,senderRouteId:'route',senderRouteVersion:'route-1',senderAccountId:'club-mailbox'};
  const deps={
   loadApprovedAttempt:async()=>attempt,verifyCurrentApprovalAndEligibility:async()=>true,
+  resolveVerifiedSender:async()=>({
+   route:{id:'route',version:'route-1',accountId:'club-mailbox',purpose:intent.source.purpose,scope,state:'configured',channel:'email',senderEmail:'club@example.invalid',senderClass:'tenant_dedicated',credentialMode:'tenant_gateway'},
+   identity:{scope,status:'verified',routeId:'route',routeVersion:'route-1',actualAccountId:'club-mailbox',actualSenderEmail:'club@example.invalid',credentialMode:'tenant_gateway'}
+  }),
   claimApprovedAttempt:async()=>{if(claimed)return false;claimed=true;return true;},
-  sendWithExactTenantTransport:async()=>{calls++;throw Error('timeout');},
+  sendWithExactCentreTransport:async()=>{calls++;throw Error('timeout');},
   recordConfirmedAcceptance:async()=>false
  };
  assert(await dispatchCentreAttempt(deps,{attemptId:'attempt',scope:{...scope,clubId:'other'}})==='held');

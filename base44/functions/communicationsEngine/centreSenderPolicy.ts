@@ -19,12 +19,12 @@ const normalized=(value:string)=>value.toLowerCase();
  * scope and verified the effective account through the approved connector or
  * gateway. Never convert raw module/HTTP data into SenderIdentityProof.
  */
-export function verifyCentreSender(input:{scope:Scope;purpose:string;expectedVersion:string;route:unknown;identity:unknown}):VerifiedCentreSender|null{
+export function verifyCentreSender(input:{scope:Scope;purpose:string;expectedRouteId:string;expectedVersion:string;expectedAccountId:string;route:unknown;identity:unknown}):VerifiedCentreSender|null{
  const r=input.route as SenderRoute;
  const p=input.identity as SenderIdentityProof;
  if(!r||!p||!sameCommsScope(input.scope,r.scope)||!sameCommsScope(input.scope,p.scope)||
     r.state!=='configured'||r.channel!=='email'||p.status!=='verified'||
-    r.purpose!==input.purpose||r.version!==input.expectedVersion||
+    r.purpose!==input.purpose||r.id!==input.expectedRouteId||r.version!==input.expectedVersion||r.accountId!==input.expectedAccountId||
     !identifier(r.id)||!identifier(r.version)||!identifier(r.accountId)||
     r.id!==p.routeId||r.version!==p.routeVersion||r.credentialMode!==p.credentialMode||
     r.accountId!==p.actualAccountId||!email(r.senderEmail)||!email(p.actualSenderEmail)||

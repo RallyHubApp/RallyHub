@@ -1,7 +1,7 @@
-import {sameCommsScope,type Scope,type Snapshot} from './communicationsContract.ts';
+import {isStrictCommsScope,sameCommsScope,type Scope,type Snapshot} from './communicationsContract.ts';
 import {verifyCentreSender,type VerifiedCentreSender} from './centreSenderPolicy.ts';
 
-type AuthorizedAttempt={id:string;scope:Scope;status:'approved';snapshot:Snapshot;senderRouteVersion:string};
+type AuthorizedAttempt={id:string;scope:Scope;status:'approved';snapshot:Snapshot;senderRouteId:string;senderRouteVersion:string;senderAccountId:string};
 type Receipt={state:'accepted';correlationId:string;providerReceiptId:string}|{state:'unverified'};
 type DispatchDeps={
  loadApprovedAttempt:(id:string,scope:Scope)=>Promise<AuthorizedAttempt|null>;
@@ -19,14 +19,16 @@ type DispatchDeps={
  * claims may not be reset by this boundary. WhatsApp is never sent here.
  */
 export async function dispatchCentreAttempt(deps:DispatchDeps,request:{attemptId:string;scope:Scope}){
- if(Object.keys(request).some(k=>k!=='attemptId'&&k!=='scope')||!/^[a-zA-Z0-9._:-]{1,160}$/.test(request.attemptId))
+ if(Object.keys(request).some(k=>k!=='attemptId'&&k!=='scope')||!isStrictCommsScope(request.scope)||!/^[a-zA-Z0-9._:-]{1,160}$/.test(request.attemptId))
   throw Error('Dispatch only accepts an approved attempt and its scope');
  const a=await deps.loadApprovedAttempt(request.attemptId,request.scope);
- if(!a||a.id!==request.attemptId||a.status!=='approved'||a.snapshot.channel!=='email'||!a.senderRouteVersion||
+ if(!a||a.id!==request.attemptId||a.status!=='approved'||a.snapshot.channel!=='email'||!a.senderRouteId||!a.senderRouteVersion||!a.senderAccountId||
   !sameCommsScope(a.scope,request.scope)||!sameCommsScope(a.snapshot.scope,a.scope)||
   !await deps.verifyCurrentApprovalAndEligibility(a))return 'held';
- const resolution=await deps.resolveVerifiedSender(a);
- const sender=verifyCentreSender({scope:a.scope,purpose:a.snapshot.source.purpose,expectedVersion:a.senderRouteVersion,...resolution});
+ let resolution;
+ try{resolution=await deps.resolveVerifiedSender(a);}catch{return 'held';}
+ const sender=verifyCentreSender({scope:a.scope,purpose:a.snapshot.source.purpose,expectedRouteId:a.senderRouteId,expectedVersion:a.senderRouteVersion,
+  expectedAccountId:a.senderAccountId,route:resolution?.route,identity:resolution?.identity});
  if(!sender)return 'held';
  if(!await deps.claimApprovedAttempt(a))return 'already_claimed';
  let receipt:Receipt;
