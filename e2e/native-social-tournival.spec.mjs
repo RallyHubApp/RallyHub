@@ -777,7 +777,7 @@ test('Social only offers Compass for four courts and sixteen players, and matche
   return page.getByRole('combobox',{name:'Knockout',exact:true}).locator('option[value="compass"]');
  };
  for(const [players,courts,inUse] of [[10,2,2],[12,3,3],[16,3,3]]){
-  await expect(await open(players,courts)).toBeDisabled();
+  await expect(await open(players,courts)).toHaveJSProperty('disabled',true);
   await page.getByRole('button',{name:'Create the draw',exact:true}).click();
   await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
   await expect(page.getByRole('region',{name:'Live scoring'}).locator('[data-testid^="trial-court-"]')).toHaveCount(inUse);
@@ -789,7 +789,7 @@ test('Social only offers Compass for four courts and sixteen players, and matche
   await expect(first).toContainText((players-4*inUse)+' sitting out');
   await local.close();
  }
- await expect(await open(16,4)).toBeEnabled();
+ await expect(await open(16,4)).toHaveJSProperty('disabled',false);
  await page.getByRole('combobox',{name:'Knockout',exact:true}).selectOption('compass');
  await expect(page.getByText('68 minutes total · finish around 15:08',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
