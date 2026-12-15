@@ -36,7 +36,8 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
       transport=await resolveEmailTransport(base44,{
         scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose
       });
-    }catch{
+    }catch(e:any){
+      if(e?.message!=='No authorised tenant sender is configured for this purpose.')throw e;
       return Response.json({error:'No tenant sender configured for this communication purpose; message remains queued'},{status:409});
     }
     if(transport.status!=='configured')

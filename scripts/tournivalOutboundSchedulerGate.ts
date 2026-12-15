@@ -23,7 +23,7 @@ Deno.test('synthetic scheduled function: bounded, scoped, one provider submissio
  const db=Object.fromEntries(Object.entries(internal).map(([name,value])=>{
    const all=value as any[];
    return [name,{
-     filter:(f:any,_order:string,limit:number)=>{counters[name]=(counters[name]||0)+1;return all.filter(r=>match(r,f)).slice(0,limit).map(r=>structuredClone(r));},
+     filter:async(f:any,_order:string,limit:number)=>{counters[name]=(counters[name]||0)+1;return all.filter(r=>match(r,f)).slice(0,limit).map(r=>structuredClone(r));},
      updateMany:(f:any,data:any)=>{const rows=all.filter(r=>match(r,f));for(const r of rows)Object.assign(r,data.$set);return {updated:rows.length};},
      create:(r:any)=>all.push(r)
    }];
