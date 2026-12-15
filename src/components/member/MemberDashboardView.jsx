@@ -166,7 +166,7 @@ export default function MemberDashboardView({ snapshot, play = null, playLoading
       <section>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-bold text-foreground">Next up</h2>
-          <Link to="/app/play" className="text-xs text-primary font-semibold">View Play</Link>
+          <Link to="/app/play" className="text-xs text-primary font-semibold">View Calendar</Link>
         </div>
         <GlassCard className="p-0 overflow-hidden">
           {playLoading ? (

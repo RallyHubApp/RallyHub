@@ -4,6 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import GlassCard from '@/components/shared/GlassCard';
+import { directoryCalendarItems, filterDirectoryCalendar, directoryCalendarClubs } from '@/lib/memberCalendar.mjs';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, List, MapPin, Map as MapIcon } from 'lucide-react';
 import { getClub } from '@/data/directorySeed';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
@@ -37,6 +38,7 @@ function responseLabel(status) {
   if (value === 'declined') return 'Declined';
   if (value === 'unanswered') return 'Response needed';
   if (value === 'entered') return 'You’re entered';
+  if (value === 'club_event') return null;
   if (value === 'shared_by_club') return 'Shared by your club';
   return value ? value.replaceAll('_', ' ') : null;
 }
@@ -110,17 +112,23 @@ function MonthView({ items }) {
   const byDay = new Map();
   items.forEach(item => {
     const d = new Date(item.start);
-    if (d.getFullYear() !== year || d.getMonth() !== month) return;
-    const day = d.getDate();
-    if (!byDay.has(day)) byDay.set(day, []);
-    byDay.get(day).push(item);
+    if (item.startDay && item.endDay) {
+      const prefix = String(year) + '-' + String(month + 1).padStart(2, '0') + '-';
+      for (let day = 1; day <= daysInMonth; day++) {
+        const key = prefix + String(day).padStart(2, '0');
+        if (item.startDay <= key && item.endDay >= key) byDay.set(day, [...(byDay.get(day) || []), item]);
+      }
+    } else if (d.getFullYear() === year && d.getMonth() === month) {
+      const day = d.getDate();
+      byDay.set(day, [...(byDay.get(day) || []), item]);
+    }
   });
   return (
     <GlassCard className="overflow-hidden p-0">
       <div className="flex items-center justify-between p-4 border-b border-border">
-        <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(year, month - 1, 1))}><ChevronLeft className="w-4 h-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => setCursor(new Date(year, month - 1, 1))}><ChevronLeft className="w-4 h-4" /></Button>
         <p className="font-bold">{cursor.toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}</p>
-        <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(year, month + 1, 1))}><ChevronRight className="w-4 h-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Next month" onClick={() => setCursor(new Date(year, month + 1, 1))}><ChevronRight className="w-4 h-4" /></Button>
       </div>
       <div className="grid grid-cols-7 border-b border-border bg-secondary/20">
         {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day => <div key={day} className="py-2 text-center text-[10px] font-semibold text-muted-foreground">{day}</div>)}
@@ -130,7 +138,7 @@ function MonthView({ items }) {
           const dayItems = day ? byDay.get(day) || [] : [];
           return (
             <div key={`${day || 'blank'}-${index}`} className="min-h-20 sm:min-h-24 border-r border-b border-border last:border-r-0 p-1.5 sm:p-2">
-              {day && <><p className="text-xs font-semibold">{day}</p><div className="mt-1 space-y-1">{dayItems.slice(0, 2).map(item => <div key={item.id} title={item.title} className={`rounded-md px-1.5 py-1 text-[9px] sm:text-[10px] font-semibold truncate ${['club_event','shared_event'].includes(item.source)?'bg-primary text-primary-foreground ring-1 ring-primary/30':'bg-primary/10 text-primary'}`} >{formatTime(item.start)} {item.title}</div>)}{dayItems.length > 2 && <p className="text-[9px] text-muted-foreground">+{dayItems.length - 2} more</p>}</div></>}
+              {day && <><p className="text-xs font-semibold">{day}</p><div className="mt-1 space-y-1">{dayItems.slice(0, 2).map(item => <div key={item.id} title={item.title} className={`rounded-md px-1.5 py-1 text-[9px] sm:text-[10px] font-semibold truncate ${['club_event','shared_event'].includes(item.source)?'bg-primary text-primary-foreground ring-1 ring-primary/30':'bg-primary/10 text-primary'}`} >{!item.allDay && formatTime(item.start)} {item.title}</div>)}{dayItems.length > 2 && <p className="text-[9px] text-muted-foreground">+{dayItems.length - 2} more</p>}</div></>}
             </div>
           );
         })}
@@ -141,6 +149,10 @@ function MonthView({ items }) {
 
 export default function MemberPlay({ previewData = null }) {
   const [view, setView] = useState('schedule');
+  const [scope, setScope] = useState('club');
+  const [organiser, setOrganiser] = useState('');
+  const [day, setDay] = useState('');
+  const isDirectory = scope === 'directory';
   const { data: fetchedPlay = null, isLoading, error } = useQuery({
     queryKey: ['member-portal-play'],
     queryFn: async () => {
@@ -150,29 +162,64 @@ export default function MemberPlay({ previewData = null }) {
     },
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    enabled: !previewData,
+    enabled: !previewData && !isDirectory,
+  });
+  const directory = useQuery({
+    queryKey: ['public-events-v2'],
+    queryFn: async () => {
+      const res = await base44.functions.invoke('publicEvents', { action: 'list' });
+      if (res.data?.error) throw new Error(res.data.error);
+      return res.data?.events || [];
+    },
+    enabled: isDirectory,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: 1,
   });
   const play = previewData || fetchedPlay;
 
   const directoryClub = play?.club?.slug ? getClub(play.club.slug) : null;
-  const items = useMemo(() => (play?.items || []).map(item => enrichItem(item, directoryClub)), [play?.items, directoryClub]);
-  const mapItems = items.filter(item => Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)));
+  const clubItems = useMemo(() => (play?.items || []).map(item => enrichItem(item, directoryClub)), [play?.items, directoryClub]);
+  const publicItems = useMemo(() => directoryCalendarItems(directory.data), [directory.data]);
+  const organisers = useMemo(() => directoryCalendarClubs(publicItems), [publicItems]);
+  const items = isDirectory ? filterDirectoryCalendar(publicItems, organiser, day) : clubItems;
+  const mapItems = items.filter(item => item.latitude != null && item.longitude != null && Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)));
   const mapCenter = /** @type {[number,number]} */ (mapItems.length ? [Number(mapItems[0].latitude), Number(mapItems[0].longitude)] : [53.35, -7.75]);
 
-  if (isLoading) return <div className="glass rounded-xl p-6 text-sm text-muted-foreground">Loading your calendar…</div>;
-  if (error) return <div className="glass rounded-xl p-6 text-sm text-destructive">{error.message || 'Could not load your calendar.'}</div>;
+  const loading = isDirectory ? directory.isLoading : isLoading;
+  const failure = isDirectory ? directory.error : error;
 
   return (
     <div className="space-y-4 sm:space-y-6 pb-20 lg:pb-0 max-w-6xl mx-auto">
       <div>
         <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">{play?.club?.name || 'RallyHub'}</p>
-        <h1 className="text-2xl sm:text-3xl font-black mt-1">Play</h1>
-        <p className="text-sm text-muted-foreground mt-1">Your personal schedule. Spond sessions are included only when the connector identifies you as an invited participant.</p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" disabled={!items.length} onClick={() => downloadCalendar(items, 'rallyhub-calendar.ics', `${play?.club?.name || 'RallyHub'} Calendar`)}><Download className="w-3.5 h-3.5" /> Connect / export calendar</Button>
+        <h1 className="text-2xl sm:text-3xl font-black mt-1">Calendar</h1>
+        <p className="text-sm text-muted-foreground mt-1">See what’s on at your club, or browse published events across the RallyHub Directory.</p>
+        {!isDirectory && <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" className="gap-1.5" disabled={isDirectory || !items.length} onClick={() => downloadCalendar(items, 'rallyhub-calendar.ics', `${play?.club?.name || 'RallyHub'} Calendar`)}><Download className="w-3.5 h-3.5" /> Connect / export calendar</Button>
           <span className="text-[11px] text-muted-foreground">Works with Apple Calendar, Google Calendar, Outlook and other calendar apps that import .ics files.</span>
-        </div>
+        </div>}
       </div>
+
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Calendar source">
+        <Button type="button" variant={isDirectory ? 'outline' : 'default'} aria-pressed={!isDirectory} onClick={() => setScope('club')}>My Club</Button>
+        <Button type="button" variant={isDirectory ? 'default' : 'outline'} aria-pressed={isDirectory} onClick={() => { if (isDirectory) directory.refetch(); else setScope('directory'); }}>Directory Events</Button>
+      </div>
+      {isDirectory && <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm font-medium">Club / organiser
+          <select className="min-h-10 rounded-lg border border-border bg-background px-2" value={organiser} onChange={event => setOrganiser(event.target.value)}>
+            <option value="">All clubs and organisers</option>
+            {organisers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">Event date
+          <input type="date" className="min-h-10 rounded-lg border border-border bg-background px-2" value={day} onChange={event => { setDay(event.target.value); setView('schedule'); }} />
+        </label>
+        {(organiser || day) && <Button variant="ghost" onClick={() => { setOrganiser(''); setDay(''); }}>Clear filters</Button>}
+      </div>}
+
+      {loading && <div role="status" className="glass rounded-xl p-6 text-sm text-muted-foreground">Loading your calendar…</div>}
+      {failure && <div role="alert" className="glass rounded-xl p-6 text-sm text-destructive">Could not load this calendar. {isDirectory && <Button variant="outline" onClick={() => directory.refetch()}>Retry</Button>}</div>}
 
       <div className="grid grid-cols-3 gap-2 rounded-xl bg-secondary/40 p-1">
         {(/** @type {[string,import('lucide-react').LucideIcon,string][]} */ ([
@@ -184,19 +231,19 @@ export default function MemberPlay({ previewData = null }) {
         ))}
       </div>
 
-      {play?.spond?.status === 'connected' && (
+      {!isDirectory && play?.spond?.status === 'connected' && (
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
           Spond connected to <span className="font-semibold text-foreground">{play.spond.connection?.group_name || 'your club group'}</span>. Only sessions where your Spond identity appears in that event’s invitation/response data are shown.
         </div>
       )}
 
-      {play?.spond?.status === 'identity_not_matched' && (
+      {!isDirectory && play?.spond?.status === 'identity_not_matched' && (
         <div className="rounded-xl border border-amber-400/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">RallyHub has not safely matched your Spond identity yet, so no Spond sessions are shown. This prevents unrelated club sessions being exposed.</div>
       )}
 
-      {view === 'schedule' && (
+      {!loading && !failure && view === 'schedule' && (
         <div className="space-y-3">
-          {items.length === 0 && <GlassCard className="text-center py-10"><CalendarDays className="w-8 h-8 mx-auto text-muted-foreground mb-2" /><p className="font-semibold">Nothing upcoming yet</p><p className="text-xs text-muted-foreground mt-1">Your invited sessions and entered competitions will appear here.</p></GlassCard>}
+          {items.length === 0 && <GlassCard className="text-center py-10"><CalendarDays className="w-8 h-8 mx-auto text-muted-foreground mb-2" /><p className="font-semibold">Nothing upcoming yet</p><p className="text-xs text-muted-foreground mt-1">{isDirectory ? 'No published events match these filters.' : 'Published club events, invited sessions and entered competitions will appear here.'}</p></GlassCard>}
           {items.map(item => (
             <GlassCard key={item.id} className={`p-4 sm:p-5 ${item.source==='club_event'?'border-primary/30 ring-1 ring-primary/10':''}`}>
               <div className="flex items-start gap-3 sm:gap-4">
@@ -206,13 +253,15 @@ export default function MemberPlay({ previewData = null }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><h2 className="font-bold truncate">{item.title}</h2><p className="text-xs text-muted-foreground mt-1">{formatDate(item.start, { weekday: 'short', day: 'numeric', month: 'short' })} · {formatTime(item.start)}{item.end ? `–${formatTime(item.end)}` : ''}</p></div>
-                    <Badge variant={['club_event','shared_event'].includes(item.source)?'default':'outline'} className="text-[9px] shrink-0">{item.source==='club_event'?'Club event':item.source==='shared_event'?'Shared event':item.source === 'spond' ? 'Spond' : 'RallyHub'}</Badge>
+                    <div className="min-w-0"><h2 className="font-bold truncate">{item.title}</h2><p className="text-xs text-muted-foreground mt-1">{formatDate(item.start, { weekday: 'short', day: 'numeric', month: 'short' })}{!item.allDay && ' · ' + formatTime(item.start)}{item.end ? `–${formatTime(item.end)}` : ''}</p></div>
+                    <Badge variant={['club_event','shared_event'].includes(item.source)?'default':'outline'} className="text-[9px] shrink-0">{item.source==='directory'?'Directory event':item.source==='club_event'?'Club event':item.source==='shared_event'?'Shared event':item.source === 'spond' ? 'Spond' : 'RallyHub'}</Badge>
                   </div>
+                  {item.organiser && <p className="mt-1 text-xs text-muted-foreground">{item.organiser}</p>}
+                  {item.eventStatus && <Badge variant="outline" className="mt-2 capitalize">{item.eventStatus}</Badge>}
                   {(item.venue || item.address) && <p className="text-xs text-muted-foreground mt-2 flex items-start gap-1.5"><MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />{item.venue || item.address}</p>}
                   <div className="flex flex-wrap items-center gap-2 mt-3">
                     {responseLabel(item.response_status) && <Badge className="bg-primary/15 text-primary text-[10px]">{responseLabel(item.response_status)}</Badge>}
-                    <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => addToCalendar(item)}><Download className="w-3.5 h-3.5" /> Add to calendar</Button>
+                    {!isDirectory && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => addToCalendar(item)}><Download className="w-3.5 h-3.5" /> Add to calendar</Button>}
                     {item.venueMapUrl && <a href={item.venueMapUrl} target="_blank" rel="noreferrer"><Button variant="ghost" size="sm" className="h-8 text-xs">Directions</Button></a>}
                     {item.player_link_url && <a href={item.player_link_url}><Button size="sm" className="h-8 text-xs">Open Player Link</Button></a>}
                     {item.public_event_url && <a href={item.public_event_url} target="_blank" rel="noreferrer"><Button variant="ghost" size="sm" className="h-8 text-xs">View public event</Button></a>}
@@ -224,9 +273,9 @@ export default function MemberPlay({ previewData = null }) {
         </div>
       )}
 
-      {view === 'month' && <MonthView items={items} />}
+      {!loading && !failure && view === 'month' && <MonthView key={scope + day} items={items} />}
 
-      {view === 'map' && (
+      {!loading && !failure && view === 'map' && (
         <GlassCard className="p-0 overflow-hidden">
           {mapItems.length ? (
             <MapContainer center={mapCenter} zoom={9} scrollWheelZoom className="h-[58vh] min-h-[420px] w-full">
