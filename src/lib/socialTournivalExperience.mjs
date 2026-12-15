@@ -1,12 +1,13 @@
+import {proposeSeedStandingBlendPairs} from './tournivalKnockoutCourtEditor.js';
 import {
  generateQualificationFixtures, validateTournivalScore, computeLeaderboard, createKnockoutPairs
 } from './tournivalEngine.js';
 import {buildKnockoutState} from './tournivalKnockoutDraft.js';
 
-export const FORMATS={timed:'Timed',first_11_by1:'First to 11, win by one',first_11_by2:'First to 11, win by two'};
+export const FORMATS={timed:'Timed',first_11_by1:'First to 11, win by one',first_11_by2:'First to 11, win by two',first_15_by1:'First to 15, win by one',first_15_by2:'First to 15, win by two'};
 export const DEMO_NAMES=['Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley','Sam'];
 export const DEFAULT_SOCIAL={name:'Family Tournival',names:DEMO_NAMES.join('\n'),courts:2,games:4,knockoutPairs:4,
- format:'timed',minutes:10,start:'14:00',end:'16:00',prep:10,changeover:2,pointWave:15,medalWave:22};
+ seedMode:'standings',format:'timed',minutes:10,start:'14:00',end:'16:00',prep:10,changeover:2,pointWave:15,medalWave:22};
 const integer=(v,min,max)=>Number.isInteger(Number(v))&&String(v).trim()!==''&&Number(v)>=min&&Number(v)<=max;
 const clockIn=value=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value||'')?Number(value.slice(0,2))*60+Number(value.slice(3)):null;
 export function clockOut(minutes){
@@ -33,7 +34,7 @@ export function makeSocialSetup(form,eventId='practice-event'){
  })),bench:r.bench}));
  const slots=pairs===8?[{type:'quarter',matches:4},{type:'semi',matches:2},{type:'medals',matches:2}]:
   pairs===4?[{type:'semi',matches:2},{type:'medals',matches:2}]:[{type:'medals',matches:1}];
- return {id:eventId,settings:{...form,name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
+ return {id:eventId,settings:{...form,seedMode:form.seedMode==='blend'?'blend':'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
   changeover:Number(form.changeover),prep:Number(form.prep),pointWave:Number(form.pointWave),medalWave:Number(form.medalWave)},
   effectiveCourts,guests,ids,rounds,waves,slots,index:0,current:null,results:{},bracket:[],done:false};
 }
@@ -41,7 +42,7 @@ export function eligiblePilotHost(eventId,grant,accountId,now){
  return !!grant&&grant.eventId===eventId&&grant.accountId===accountId&&grant.role==='host'&&Number(grant.expiresAt)>now;
 }
 export function startSocialWave(state,nextMinutes,at){
- if(state.done||state.current||!state.waves[state.index])throw Error('No new wave ready to start.');
+ if(state.done||state.pendingKnockout||state.current||!state.waves[state.index])throw Error('No new wave ready to start.');
  const w=state.waves[state.index];
  const length=state.settings.format==='timed'?Number(nextMinutes):null;
  if(length!==null&&!integer(length,2,60))throw Error('Choose between 2 and 60 minutes.');
@@ -64,7 +65,10 @@ export function socialScore(format,a,b,serving){
 const pairIds=p=>[p.player1.id,p.player2.id];
 const ordered=(m,win)=>((m.result.winner==='A')===win)?m.pair1:m.pair2;
 export function socialTable(state){
- return computeLeaderboard(state.ids,state.rounds,state.results,state.guests,state.ids);
+ const table=computeLeaderboard(state.ids,state.rounds,state.results,state.guests,state.ids);
+ if(!state.earlyQualification)return table;
+ const compare=(a,b)=>a.played&&b.played?(b.wins*a.played-a.wins*b.played)||(b.diff*a.played-a.diff*b.played)||(b.pf*a.played-a.pf*b.played):b.played-a.played;
+ return table.sort(compare);
 }
 const stageWaves=(state,bracket,type)=>{
  const labels={quarter:'Quarter-finals',semi:'Semi-finals',medals:bracket.length===1?'Final':'Gold final and bronze playoff'};
@@ -89,9 +93,7 @@ export function finishSocialWave(state,inputs){
  if(wave.type==='qualification'){
   next.results[wave.round]=Object.fromEntries(wave.courts.map(m=>[m.court,scores[m.id]]));
   if(next.index===state.rounds.length){
-   const ranked=socialTable(next).slice(0,state.settings.knockoutPairs*2);
-   const ko=buildKnockoutState(createKnockoutPairs(ranked,state.ids)).bracket;
-   next.bracket=ko;next.waves=[...next.waves,...stageWaves(next,ko,state.slots[0].type)];
+   return prepareSocialKnockout(next);
   }
  }else if(next.index===next.waves.length){
   const winners=next.bracket.filter(m=>m.result&&m.stage===(wave.type==='quarter'?'QF':'SF')).map(m=>ordered(m,true));
@@ -131,4 +133,60 @@ export function forecastSocial(state,nextMinutes=state.settings.minutes){
  return {waves:plan.length,qualificationWaves:state.rounds.length,knockoutWaves:plan.length-state.rounds.length,play,breaks,prep,total,
   remaining:lengths.slice(state.index).reduce((sum,n)=>sum+n,0)+Math.max(0,plan.length-Math.max(state.index,1))*f.changeover,
   finish:clockOut(finish),headroom:end===null?null:(end<start?end+1440:end)-finish,lengths};
+}
+
+export function editSocialQualification(state,allocations){
+ if(!state||state.done||!Array.isArray(allocations)||!allocations.length)throw Error('No qualification changes to save.');
+ const first=state.index+(state.current?1:0), seen=new Set(), waves=[...state.waves], rounds=[...state.rounds];
+ for(const row of allocations){
+  const i=row?.index, old=waves[i];
+  if(!Number.isInteger(i)||i<first||seen.has(i)||old?.type!=='qualification'||old.courts.some(m=>m.result))throw Error('Only unstarted qualification waves can be edited.');
+  seen.add(i);
+  if(!Array.isArray(row.players)||row.players.length!==old.courts.length||row.players.some(ids=>!Array.isArray(ids)||ids.length!==4))throw Error('Each court needs four players.');
+  const all=row.players.flat();
+  if(new Set(all).size!==all.length||all.some(id=>typeof id!=='string'||!state.ids.includes(id)))throw Error('Only different players from this event can be assigned.');
+  const bench=state.ids.filter(id=>!all.includes(id));
+  const courts=old.courts.map((m,j)=>({...m,teamA:row.players[j].slice(0,2),teamB:row.players[j].slice(2)}));
+  waves[i]={...old,courts,bench};
+  rounds[i]={...rounds[i],bench,courts:rounds[i].courts.map((m,j)=>({...m,teamA:courts[j].teamA,teamB:courts[j].teamB}))};
+ }
+ const counts=Object.fromEntries(state.ids.map(id=>[id,0]));
+ for(const w of waves.filter(w=>w.type==='qualification'))for(const m of w.courts)for(const id of [...m.teamA,...m.teamB])counts[id]++;
+ if(Object.values(counts).some(n=>n!==Number(state.settings.games)))throw Error('Playing time would be unequal. Swap the same players in a second unstarted wave to balance their games before saving.');
+ return {...state,waves,rounds};
+}
+
+export function adjustSocialClock(state,delta,now){
+ const current=state?.current;
+ if(state?.settings.format!=='timed'||state.done||!current||![-1,1].includes(delta)||current.endAt-now<=5000)throw Error('The active timer can only be adjusted before its final five seconds.');
+ const minutes=current.minutes+delta, endAt=current.endAt+delta*60000;
+ if(minutes<2||minutes>60||endAt-now<=5000)throw Error('Choose a duration from 2 to 60 minutes that leaves more than five seconds.');
+ return {...state,current:{...current,minutes,endAt,matches:current.matches.map(m=>({...m,endAt}))}};
+}
+
+function prepareSocialKnockout(state){
+ const size=state.settings.knockoutPairs*2, eligible=socialTable(state).filter(p=>p.played>0);
+ if(eligible.length<size)throw Error('Only '+eligible.length+' players have scores. Play another qualification wave before this knockout.');
+ const ranks=eligible.slice(0,size);
+ const pairs=state.settings.seedMode==='blend'?proposeSeedStandingBlendPairs(ranks,state.ids):createKnockoutPairs(ranks,state.ids);
+ const draft=buildKnockoutState(pairs).bracket;
+ return {...state,pendingKnockout:{draft,qualifiers:ranks.map(p=>p.id)}};
+}
+
+export function earlySocialQualification(state,confirmed){
+ if(!state||state.done||state.current||state.pendingKnockout||state.index<1||state.index>=state.rounds.length||confirmed!==true)throw Error('Finish and save the active wave, then confirm to end qualification early.');
+ if(state.waves.slice(0,state.index).some(w=>w.type!=='qualification'||w.courts.some(m=>!m.result)))throw Error('Every completed wave needs saved scores.');
+ return prepareSocialKnockout({...state,earlyQualification:true,waves:state.waves.slice(0,state.index),rounds:state.rounds.slice(0,state.index)});
+}
+export function publishSocialKnockout(state,players){
+ if(!state?.pendingKnockout||state.current||state.done)throw Error('There is no knockout draft to publish.');
+ const {draft,qualifiers}=state.pendingKnockout;
+ if(!Array.isArray(players)||players.length!==draft.length||players.some(p=>!Array.isArray(p)||p.length!==4))throw Error('The knockout needs four players on each court.');
+ const all=players.flat();
+ if(new Set(all).size!==qualifiers.length||all.length!==qualifiers.length||all.some(id=>!qualifiers.includes(id)))throw Error('Use each eligible qualifier exactly once.');
+ const bracket=draft.map((m,i)=>{
+  const pair=(old,j)=>({...old,player1:{id:players[i][j],name:state.guests[players[i][j]]},player2:{id:players[i][j+1],name:state.guests[players[i][j+1]]}});
+  return {...m,pair1:pair(m.pair1,0),pair2:pair(m.pair2,2)};
+ });
+ return {...state,pendingKnockout:null,bracket,waves:[...state.waves,...stageWaves(state,bracket,state.slots[0].type)]};
 }
