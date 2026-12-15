@@ -85,21 +85,29 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
  </section>;
 }
-function CurrentWave({state,now,next,setNext,inputs,enter,run}){
+function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
  if(state.done)return <section className={box}><h2 className="font-bold">Event complete</h2><p>All scores are confirmed.</p></section>;
- const wave=state.waves[state.index];
+ const wave=state.waves[state.index],c=state.current;
+ const paused=c?.pausedRemainingMs!=null, timed=state.settings.format==='timed';
+ const timing=timed&&c&&(paused||c.endAt>now);
+ const timerAction=(action,confirmed)=>run(action,{waveStartedAt:c.startedAt,confirmed});
  return <section className={box} aria-label="Live scoring">
   <h2 className="text-xl font-black">{wave.title}</h2>
   <p>{wave.courts.length*4} on court · {wave.bench?.length??0} sitting out{wave.bench?.length?': '+wave.bench.map(id=>state.guests[id]).join(', '):''}</p>
   {state.settings.format==='timed'?<>
    <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
-   <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(state.current.endAt,now)+' remaining':Number(next)+':00 · ready'}</p>
-   {state.current&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
+   <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(paused?now+c.pausedRemainingMs:c.endAt,now)+(paused?' remaining · paused':' remaining'):Number(next)+':00 · ready'}</p>
+   {timing&&<div className="flex flex-wrap gap-2">
+    {paused?<Button variant="outline" className="min-h-12" disabled={busy} onClick={()=>timerAction('resume_clock')}>Resume timer</Button>
+      :<Button variant="outline" className="min-h-12" disabled={busy||c.endAt-now<=5000} onClick={()=>timerAction('pause_clock')}>Pause timer</Button>}
+    <Button variant="outline" className="min-h-12" disabled={busy} onClick={()=>{if(window.confirm('End this timed wave on all courts? Enter and save the scores next. Existing results will not change.'))timerAction('end_clock_early',true);}}>End wave early → Scores</Button>
+   </div>}
+   {state.current&&!paused&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
    {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(state.settings.minutes)}>Reset next wave</Button></div>}
    <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
   </>:<p>{FORMATS[state.settings.format]}</p>}
   {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
-  {state.current&&<p role="status" className="font-semibold">{state.settings.format==='timed'&&now>=state.current.endAt?'Time is up. Enter and save the scores.':'Wave started on all listed courts.'}</p>}
+  {state.current&&<p role="status" className="font-semibold">{timed&&paused?'Timer paused on all courts.':timed&&now>=c.endAt?((c.endedEarlyAt!=null?'Wave ended early. ':'Time is up. ')+'Enter and save the scores.'):'Wave started on all listed courts.'}</p>}
   <TournivalCourtGrid numCourts={state.effectiveCourts}>{wave.courts.map(m=>{
    const values=inputs[m.id]||{};
    const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
@@ -114,7 +122,7 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run}){
     </div>
    </article>;
   })}</TournivalCourtGrid>
-  {state.current&&<Button onClick={()=>run('finish',{scores:inputs})}>Save wave scores</Button>}
+  {state.current&&<Button disabled={busy||paused} onClick={()=>run('finish',{scores:inputs})}>Save wave scores</Button>}
  </section>;
 }
 function HostTrial({event,navigate,invoke}){
@@ -126,11 +134,13 @@ function HostTrial({event,navigate,invoke}){
  useEffect(()=>()=>{clearTimeout(audio.current?.startSpeech);audio.current=null;},[event]);
  useEffect(()=>{
   const cue=audio.current;
-  if(!cue||cue.endAt!==state?.current?.endAt||cue.ended)return;
+  const c=state?.current;
+  if(!cue||cue.startedAt!==c?.startedAt||cue.ended||c.pausedRemainingMs!=null||saving)return;
+  if(c.endAt!==cue.endAt){cue.endAt=c.endAt;cue.last=6;}
   const left=Math.ceil((cue.endAt-now)/1000);
-  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('End games.',{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
+  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('Hand in your scores.',{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
   else if(left<=5&&left<cue.last){cue.last=left;speakRallyHub(String(left),{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
- },[state?.current?.endAt,now]);
+ },[state?.current,now,saving]);
  useEffect(()=>{
   let active=true;
   saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
@@ -165,7 +175,7 @@ function HostTrial({event,navigate,invoke}){
     const endAt=row.state?.current?.endAt;
     if(hostCue&&Number.isFinite(endAt)&&endAt>Date.now()){
      clearTimeout(audio.current?.startSpeech);
-     const cue={ctx:null,endAt,last:6,ended:false,startSpeech:null};
+     const cue={ctx:null,startedAt:row.state.current.startedAt,endAt,last:6,ended:false,startSpeech:null};
      audio.current=cue;
      void unlocked.then(ctx=>{
       if(audio.current!==cue||cue.ended)return;
@@ -202,7 +212,7 @@ function HostTrial({event,navigate,invoke}){
    {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
     <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
    </div>}
-   {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave state={state} now={now} next={next} setNext={M} inputs={inputs}
+   {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
     enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
    {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won{state.earlyQualification?(x.played?' · Wins '+x.wins+'/'+x.played+' · Points difference '+x.diff+'/'+x.played:' · Unranked (no games played)'):''}</li>)}</ol></section>}
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
@@ -263,6 +273,8 @@ function PlayerTrial({event,token,invoke}){
   {board&&<>
    <label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
      {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+   {board.timedWave?.pausedRemainingMs!=null&&<p role="status">The host has paused the wave.</p>}
+   {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. Waiting for court scores.</p>}
    {board.waves.length>0&&<details className={box} open={tab==='fixtures'||undefined}><summary className="font-bold">All waves and court assignments</summary>
      {board.waves.map((w,j)=>{const waiting=w.bench||[];return <section key={w.title}><h3 className="font-semibold">{w.title}{j===board.currentIndex?' · Playing now':j===board.nextIndex?' · Up next':''}</h3>
       <p>{w.courts.length*4} on court · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>
