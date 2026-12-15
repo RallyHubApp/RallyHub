@@ -55,8 +55,8 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
   if(i===6)await expect(page.getByRole('heading',{name:'Gold final and bronze playoff',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Start this wave',exact:true}).click();
   for(const c of [1,2]){
-   await page.getByRole('spinbutton',{name:'Court '+c+' Team A score',exact:true}).fill('11');
-   await page.getByRole('spinbutton',{name:'Court '+c+' Team B score',exact:true}).fill(i===0?'11':'7');
+   await page.getByRole('textbox',{name:'Court '+c+' Team A score',exact:true}).fill('11');
+   await page.getByRole('textbox',{name:'Court '+c+' Team B score',exact:true}).fill(i===0?'11':'7');
    if(i===0)await page.getByTestId('trial-court-'+c).getByLabel('Serving at the whistle').selectOption('B');
   }
   await page.getByRole('button',{name:'Save wave scores',exact:true}).click();
@@ -125,7 +125,76 @@ test('the starting host schedules three beeps, Start round, then the countdown a
  await expect(page.getByRole('timer')).toContainText('2 minutes on the courts');
  await page.clock.runFor(120000);
  await expect(page.getByText('Time is up. Enter and save the scores.',{exact:true})).toBeVisible();
- await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.','5','4','3','2','1','beep','beep','beep','End games.']);
+ await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.','5','4','3','2','1','beep','beep','beep','Hand in your scores.']);
+ expect(net).toEqual([]);
+});
+
+test('mobile Social timer pause, reload, resume and early end preserve draft scores and avoid duplicate cue',async({page,context,browser})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ const audio=()=>{window.testRoundAudio=[];Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[],cancel(){},resume(){},speak(u){window.testRoundAudio.push(u.text);}}});};
+ await page.addInitScript(audio);
+ const at=new Date('2026-12-11T16:55:00Z'); await page.clock.install({time:at});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+ await page.getByRole('button',{name:'Pause timer',exact:true}).click();
+ const timer=page.getByRole('timer'); await expect(timer).toContainText('paused');
+ const paused=await timer.innerText(); f.advance(30000);await page.clock.runFor(30000);
+ expect(await timer.innerText()).toBe(paused);
+ await page.getByLabel('Court 1 Team A score').fill('7');
+ const follower=await browser.newContext(); await prepare(follower,'owner',f,net);
+ const other=await follower.newPage(); await other.addInitScript(audio);
+ await other.clock.install({time:new Date(+at+30000)}); await other.goto(page.url());
+ await expect(other.getByRole('timer')).toContainText('paused');
+ await page.getByRole('button',{name:'Resume timer',exact:true}).click();
+ await expect(timer).not.toContainText('paused');
+ const end=page.getByRole('button',{name:'End wave early → Scores',exact:true});
+ page.once('dialog',d=>d.dismiss()); await end.click(); await expect(end).toBeVisible();
+ page.once('dialog',d=>d.accept()); await end.click();
+ await expect(page.getByText('Wave ended early. Enter and save the scores.',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Court 1 Team A score')).toHaveValue('7');
+ await expect(page.getByRole('button',{name:'Save wave scores',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>window.testRoundAudio.filter(x=>x==='Hand in your scores.'))).toHaveLength(1);
+ await other.reload();await expect(other.getByText('Wave ended early. Enter and save the scores.',{exact:true})).toBeVisible();
+ expect(await other.evaluate(()=>window.testRoundAudio)).toEqual([]);
+ expect(net).toEqual([]);await follower.close();
+});
+
+test('Social seed order starts blank, requires each position, then survives reload separately from the roster',async({page,context})=>{
+ const f=makeSocialTrialFixture(), net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ const saved=JSON.parse([...f.rows.values()][0].state_json);
+ await page.getByRole('button',{name:'Seed Order',exact:true}).click();
+ await expect(page.getByText('0 of 10 seeds assigned.',{exact:false})).toBeVisible();
+ const blend=page.getByRole('button',{name:'75% original seeds · 25% standings',exact:true});
+ const confirm=page.getByRole('button',{name:'Confirm seed order',exact:true});
+ await expect(blend).toBeDisabled();
+ await expect(confirm).toBeDisabled();
+ const names=['Sam','Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley'];
+ await page.getByRole('button',{name:'Move Sam up',exact:true}).click();
+ for(let i=0;i<names.length;i++)await page.getByRole('combobox',{name:'Seed position for '+names[i],exact:true}).selectOption(String(i+1));
+ await expect(confirm).toBeEnabled();
+ await confirm.click();
+ await expect(blend).toBeEnabled();
+ await blend.click();
+ await expect(blend).toHaveAttribute('aria-pressed','true');
+ const changed=JSON.parse([...f.rows.values()][0].state_json);
+ expect(changed.originalSeedOrder.map(id=>changed.guests[id])).toEqual(names);
+ expect(changed.waves).toEqual(saved.waves);
+ expect(changed.ids).toEqual(saved.ids);
+ await page.reload();
+ await page.getByRole('button',{name:'Seed Order',exact:true}).click();
+ await expect(blend).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('combobox',{name:'Seed position for Sam',exact:true})).toHaveValue('1');
  expect(net).toEqual([]);
 });
 
@@ -162,4 +231,67 @@ test('Social scorecards share two-digit typing, paste and clear behaviour withou
  await expect(page.getByRole('heading',{name:'Qualification 2',exact:true})).toBeVisible();
  const saved=JSON.parse([...f.rows.values()][0].state_json).waves[0].courts[0].result;
  expect([saved.scoreA,saved.scoreB]).toEqual([99,0]);
+});
+
+test('Social draw highlights newly repeated partners and opponents across waves but still saves and continues',async({page,context})=>{
+ const f=makeSocialTrialFixture();
+ await prepare(context,'owner',f,[]);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ const panel=page.getByRole('region',{name:'Qualification draw',exact:true});
+ await expect(panel).toBeVisible();
+ const initial=JSON.parse([...f.rows.values()][0].state_json);
+ const {checkFairness,qualificationSlotIssues}=await page.evaluate(async()=>{
+  const results=await Promise.all([import('/src/lib/tournivalEngine.js'),import('/src/lib/tournivalQualificationSlotIssues.js')]);
+  window.sharedCheck=results[0].checkFairness;window.sharedSlotCheck=results[1].qualificationSlotIssues;
+  return {checkFairness:typeof window.sharedCheck,qualificationSlotIssues:typeof window.sharedSlotCheck};
+ });
+ expect([checkFairness,qualificationSlotIssues]).toEqual(['function','function']);
+ const proposal=await page.evaluate(waves=>{
+  const rounds=waves.map((w,j)=>({...w,roundNumber:j+1}));
+  const marks=items=>window.sharedSlotCheck(items,window.sharedCheck(items));
+  const baseline=marks(rounds).get(1)??new Map();
+  const labels=['Repeated partner','Repeated opponent'];
+  for(let a=0;a<8;a++)for(let b=a+1;b<8;b++){
+   const edited=structuredClone(rounds);
+   const get=(i)=>[edited[0].courts[Math.floor(i/4)][i%4<2?'teamA':'teamB'],i%2];
+   const [first,ia]=get(a),[second,ib]=get(b),p=first[ia];first[ia]=second[ib];second[ib]=p;
+   const after=marks(edited).get(1)??new Map();
+   const added=labels.map(label=>[...after].find(([id,issue])=>issue.labels.includes(label)&&!baseline.get(id)?.labels.includes(label))?.[0]);
+   if(added.every(Boolean))return {a,b,added};
+  }
+  return null;
+ },initial.waves.filter(w=>w.type==='qualification'));
+ expect(proposal).not.toBeNull();
+ const bySeat=n=>panel.getByTestId('social-draw-slot-'+Math.floor(n/4)+':'+n%4);
+ const slot=id=>{const [court,side,seat]=id.split(':');return bySeat(Number(court)*4+(side==='B'?2:0)+Number(seat));};
+ const swap=async()=>{await bySeat(proposal.a).click();await bySeat(proposal.b).click();};
+ const labels=['Repeated partner','Repeated opponent'];
+ const alerts=panel.locator('details[aria-label="Qualification draw advisories"]');
+ const save=panel.getByRole('button',{name:'Save draw changes',exact:true});
+ await swap();
+ for(const [j,id] of proposal.added.entries()){
+  await expect(slot(id)).toHaveAttribute('data-draw-issue','advisory');
+  await expect(slot(id)).toContainText(labels[j]);
+ }
+ await alerts.locator('summary').click();
+ await expect(alerts.getByText('Qualification 1',{exact:true})).toBeVisible();
+ for(const id of proposal.added)await expect(alerts.locator('li').first()).toContainText('Court '+(Number(id.split(':')[0])+1));
+ await panel.getByRole('button',{name:'Qualification 2',exact:true}).click();
+ await expect(alerts.getByText('Qualification 1',{exact:true})).toBeVisible();
+ await panel.getByRole('button',{name:/^Qualification 1 · Up next$/}).click();
+ for(const [j,id] of proposal.added.entries())await expect(slot(id)).toContainText(labels[j]);
+ await swap();
+ for(const [j,id] of proposal.added.entries())await expect(slot(id)).not.toContainText(labels[j]);
+ await swap();
+ await expect(save).toBeEnabled();
+ await save.click();
+ await expect(save).toHaveCount(0);
+ const updated=JSON.parse([...f.rows.values()][0].state_json);
+ expect(updated.waves[0].courts).not.toEqual(initial.waves[0].courts);
+ for(const [j,id] of proposal.added.entries())await expect(slot(id)).toContainText(labels[j]);
+ await panel.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Qualification 1',exact:true})).toBeVisible();
 });
