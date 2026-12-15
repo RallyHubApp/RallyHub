@@ -1,4 +1,4 @@
-import {sameCommsScope,type Scope,type Intent,type Principal} from './communicationsContract.ts';
+import {isStrictCommsScope,sameCommsScope,type Scope,type Intent,type Principal} from './communicationsContract.ts';
 import {resolveMembershipPaidCommsFacts} from '../../shared/sessionMembershipCommsFacts.mjs';
 
 const purpose='membership_paid_welcome';
@@ -26,7 +26,7 @@ type Binding={
  senderPurpose:'club_comms';senderRouteId:string;senderRouteVersion:string;senderAccountId:string
 };
 type CurrentPresentation={templateId:string;templateVersion:string;brandKitId:string;brandKitVersion:string;
- senderPurpose:string;senderRouteId:string;senderRouteVersion:string;senderAccountId:string};
+ senderIdentityVerified:true;senderPurpose:string;senderRouteId:string;senderRouteVersion:string;senderAccountId:string};
 type WorkflowPrincipal=Extract<Principal,{kind:'workflow'}>;
 const allowed=new Set<PaidOrigin>(['verified_sumup_webhook','verified_membership_mobile_sumup']);
 const key=(x:unknown)=>typeof x==='string'&&/^[a-zA-Z0-9._:-]{1,160}$/.test(x);
@@ -72,7 +72,7 @@ export function assessMembershipPaidStanding(input:{
  for(const k of ['templateId','templateVersion','brandKitId','brandKitVersion','senderRouteId','senderRouteVersion','senderAccountId'] as const){
   if(!key(a[k])||p[k]!==a[k])return block('approved_presentation_or_sender_changed');
  }
- if(a.senderPurpose!=='club_comms'||p.senderPurpose!==a.senderPurpose)return block('approved_presentation_or_sender_changed');
+ if(p.senderIdentityVerified!==true||a.senderPurpose!=='club_comms'||p.senderPurpose!==a.senderPurpose)return block('approved_presentation_or_sender_changed');
  return {eligible:true as const,scope:c.scope,eventNonce:e.nonce,occurrenceId:c.businessVersion,
    snapshotIdentity:[c.scope.tenantId,c.scope.clubId,'member',purpose,c.applicationId,c.businessVersion,'email'] as const};
 }
@@ -81,7 +81,7 @@ export function assessMembershipPaidStanding(input:{
  * from the separate same-occurrence cutover/reconciliation register. */
 export async function resolveCurrentMembershipPaidProof(db:any,intent:Intent,legacyState:CurrentMembership['legacyState']){
  const scope=intent.scope;
- if(scope.kind!=='tenant'||intent.source.module!=='member'||intent.source.purpose!==purpose||intent.channel!=='email')
+ if(!isStrictCommsScope(scope)||scope.kind!=='tenant'||intent.source.module!=='member'||intent.source.purpose!==purpose||intent.channel!=='email')
    throw Error('Exact scoped membership paid welcome required');
  const f=await resolveMembershipPaidCommsFacts(db,{...intent,source:{...intent.source,module:'Membership'}});
  const paymentId=f.businessVersion.slice('payment:'.length);
