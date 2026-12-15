@@ -207,7 +207,7 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
       const scope={scopeType:'tenant' as const,tenantId,clubId,purpose:data.campaign.purpose};
       const status=await deliverOne({
         correlationId:attempt.id,trace,
-        claim:async()=> (await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED,updated_date:attempt.updated_date},
+        claim:async()=> (await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:attempt.error_code,updated_date:attempt.updated_date},
           {$set:{status:'sending',error_code:'unverified_provider_outcome'}})).updated===1,
         send:async()=>sendWithConfiguredEmailTransport(base44,scope,{
           to:data.recipient.email,subject:data.message.subject,textBody:data.message.plain_text_body,htmlBody:data.message.html_body
