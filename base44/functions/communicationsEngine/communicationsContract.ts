@@ -36,7 +36,7 @@ const trustedAuto:Readonly<Partial<Record<Module,readonly string[]>>> = {
  tournival:['tournival_registration_received','tournival_waitlist_added','tournival_waitlist_promoted','tournival_payment_required','tournival_payment_confirmed','tournival_refund_confirmed'],
  // These are candidate bindings, not activated workflows. The verified event
  // gate and a deployed source facts adapter are also mandatory.
- events:['event_booking_confirmed'], payments:['payment_confirmed','refund_confirmed'], booking:['booking_confirmed','booking_cancelled'],
+ events:['event_booking_confirmed'], member:['membership_paid_welcome'], payments:['payment_confirmed','refund_confirmed'], booking:['booking_confirmed','booking_cancelled'],
 };
 const canonical=(s:Scope)=>s.kind==='platform'?['platform']:['tenant',s.tenantId,s.clubId];
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[a-zA-Z0-9._:-]{1,160}$/.test(x);
