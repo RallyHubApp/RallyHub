@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {APPROVED,approvalProof,deliverOne,signedSnapshot} from '../base44/functions/communicationsEngine/outboundWorker.mjs';
+import {APPROVED,approvalProof,deliverOne,signedSnapshot,transportFailure} from '../base44/functions/communicationsEngine/outboundWorker.mjs';
 globalThis.crypto ||= webcrypto;
 const mock=(id,mode='ok',status='queued',marker=APPROVED)=>{
  let writes=0,sends=0,receipt;
@@ -39,3 +39,8 @@ assert.match(handler,/tenant_id:tenantId,club_id:clubId,source_module:'Tournival
 assert.match(handler,/tenant_id:tenantId,campaign_id:\{\$in:campaigns\},channel:'email',status:'queued',error_code:APPROVED/);
 assert.match(handler,/transport.provider!=='google_apps_script'/);
 console.log('PASS: concurrent claim, bounded mixed batch, 524/429, lost receipt, malformed/mismatched receipt, quota, older queued exclusion and tenant/club/content binding.');
+
+assert.equal(transportFailure({status:524}),'timeout');
+assert.equal(transportFailure({name:'AbortError'}),'timeout');
+assert.equal(transportFailure({status:429}),'rate_limited_429');
+assert.equal(transportFailure({status:503,message:'potentially private error text'}),'unknown');
