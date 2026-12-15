@@ -21,6 +21,25 @@ let updateParent;
 let currentState=null;
 const harnessMode=new URLSearchParams(location.search);
 const waveTest=harnessMode.has('timed-organiser');
+const draftHandoff=harnessMode.has('draft-handoff');
+let pendingLast;
+if(draftHandoff){
+ const rounds=generateQualificationFixtures(ids,4,2);
+ const matches=indexTournivalMatches(rounds).map((m,i)=>({...m,status:i===7?'playing':'completed',actualMatchStartedAt:1,...(i===7?{}:{result:{scoreA:11,scoreB:6,winner:'A'}})}));
+ const results={};
+ for(const m of matches.slice(0,7))results[m.round]={...results[m.round],[m.order+1]:m.result};
+ pendingLast=matches.at(-1);
+ let saved;
+ try{saved=JSON.parse(sessionStorage.getItem('mock:handoff:sporting'));}catch{}
+ currentState=saved||{revision:8,playerIds:ids,seedOrder:ids,seedOrderConfirmed:true,seedOrderLocked:true,numCourts:4,numRounds:2,qualificationGames:2,matchFormat:'timed_10',knockoutPairs:8,playoffFormat:'compass',rounds,matches,results,currentRound:2,status:'In Progress',drawPreparedAt:new Date().toISOString(),actualStartedAt:new Date().toISOString()};
+ window.submitDelegatedLastScore=()=>{
+  const result={scoreA:11,scoreB:8,winner:'A'};
+  currentState={...currentState,revision:9,currentRound:3,status:'Group Complete',matches:currentState.matches.map(m=>m.id===pendingLast.id?{...m,status:'completed',result}:m),results:{...currentState.results,[pendingLast.round]:{...currentState.results[pendingLast.round],[pendingLast.order+1]:result}}};
+  sessionStorage.setItem('mock:handoff:sporting',JSON.stringify(currentState));
+ };
+ window.draftTestWrites=[];
+}
+
 if(waveTest){
  const rounds=generateQualificationFixtures(ids,4,2);
  currentState={revision:1,playerIds:ids,seedOrder:ids,seedOrderConfirmed:true,seedOrderLocked:true,numCourts:4,numRounds:2,qualificationGames:2,matchFormat:'timed_10',knockoutPairs:8,playoffFormat:'compass',rounds,
@@ -78,6 +97,7 @@ const initialLiveNameState={...allRoundsInitial.state,rehearsal:false,actualStar
 window.syntheticLiveNameBefore=initialLiveNameState;
 window.syntheticLiveNameWrites=[];
 const queryClient=new QueryClient({defaultOptions:{queries:{retry:false}}});
+if(draftHandoff){queryClient.setQueryData=(_key,fn)=>updateParent(fn);}
 window.syntheticCalls=[];
 base44.functions.invoke=async(name,payload)=>{
  if(rosterAddTest&&name==='legacyTournamentManager'){
@@ -215,6 +235,14 @@ base44.functions.invoke=async(name,payload)=>{
   }
   throw Error('Blocked action '+payload.action);
  }
+ if(draftHandoff&&name==='legacyTournamentManager'&&payload.action==='get_state'&&payload.sportingOnly){
+  return {data:{success:true,revision:currentState.revision,...(payload.clientRevision===currentState.revision?{unchanged:true}:{state:currentState})}};
+ }
+ if(draftHandoff&&name==='legacyTournamentManager'&&payload.action==='set_tournival_player_publishing'){
+  window.draftTestWrites.push(payload.stage);
+  updateParent(prev=>({...prev,tournival_player_stage:payload.stage}));
+  return {data:{success:true,stage:payload.stage}};
+ }
  if(name==='legacyTournamentManager'&&payload.action==='update_tournival'){
   if((currentState?.revision||0)!==payload.expectedRevision){
    return {data:{error:'Stale version, refresh state'}};
@@ -223,6 +251,7 @@ base44.functions.invoke=async(name,payload)=>{
   next.revision=(currentState?.revision||0)+1;
   currentState=next;
   if(waveTest)window.organiserWaveSaves.push(next);
+  if(draftHandoff){window.draftTestWrites.push(next);sessionStorage.setItem('mock:handoff:sporting',JSON.stringify(next));}
   updateParent(prev=>({...prev,tournival_state:JSON.stringify(next),status:payload.status}));
   return {data:{success:true,revision:next.revision}};
  }
@@ -243,7 +272,7 @@ base44.functions.invoke=async(name,payload)=>{
 function App(){
  const [tournament,setTournament]=useState({id:'tournival-test',format:'Tournival',name:'Tournival Full Host Journey',
     status:'Draft',kotc_num_courts:4,player_ids:ids,event_fee_amount:0,host_club_id:'sandbox',...(scheduleTest?readSchedule():{}),...(savedFifteen?{tournival_state:JSON.stringify(savedFifteen)}:{}),
-    ...(waveTest?{status:'In Progress',tournival_state:JSON.stringify(currentState),tournival_player_stage:'live'}:{}),
+    ...((waveTest||draftHandoff)?{status:'In Progress',tournival_state:JSON.stringify(currentState),tournival_player_stage:'live'}:{}),
     ...(liveNameRefresh?{status:'In Progress',player_ids:syntheticRows.map(r=>r.playerId),tournival_state:JSON.stringify(initialLiveNameState),tournival_player_stage:'fixtures'}:{}),
     ...(hostLinksPhase?{status:hostPhaseState?.status||'Draft',tournival_state:hostPhaseState?JSON.stringify(hostPhaseState):null,
       tournival_player_stage:({setup:'registration',prepared:'fixtures',live:'live',knockout:'knockout',completed:'results'})[hostLinksPhase]}:{})});

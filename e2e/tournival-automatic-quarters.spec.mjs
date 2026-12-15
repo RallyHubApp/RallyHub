@@ -1,0 +1,26 @@
+import {test,expect} from '@playwright/test';
+test('last external result opens private editable quarters and refresh preserves a swap',async({page})=>{
+ await page.setViewportSize({width:384,height:824});
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.clock.install();
+ await page.goto('/e2e/tournivalHostHarness.html?draft-handoff=1');
+ await expect(page.getByRole('region',{name:'Knockout draw preview'})).toHaveCount(0);
+ await page.evaluate(()=>window.submitDelegatedLastScore());
+ await page.clock.runFor(13000);
+ const draft=page.getByRole('region',{name:'Knockout draw preview'});
+ await expect(draft).toBeVisible();
+ const court=n=>draft.getByTestId('tournival-whole-court-'+n);
+ const slots=n=>court(n).locator('button[data-testid^="tournival-slot-"]');
+ for(const n of [1,2,3,4])await expect(slots(n)).toHaveCount(4);
+ const before=await slots(1).allTextContents();
+ await slots(1).nth(0).click();await slots(1).nth(2).click();
+ const after=await slots(1).allTextContents();
+ expect(after).not.toEqual(before);
+ expect(await page.evaluate(()=>window.draftTestWrites)).toEqual([]);
+ await page.reload();
+ await expect(draft).toBeVisible();
+ expect(await slots(1).allTextContents()).toEqual(after);
+ await draft.getByRole('button',{name:'Save & publish quarter-finals'}).click();
+ await expect.poll(()=>page.evaluate(()=>window.draftTestWrites.map(x=>typeof x==='string'?x:x.knockoutState?.bracket?.length))).toEqual([4,'knockout']);
+ await expect(draft).toHaveCount(0);
+});
