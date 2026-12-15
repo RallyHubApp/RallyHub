@@ -56,9 +56,10 @@ if(scenario.has('timed-wave')){
 window.hostWaveSaves=[];
 window.hostPreviewCalls=[];
 const hostCall=(body)=>{
- window.hostPreviewCalls.push({worker:'host',action:body.action});
+ window.hostPreviewCalls.push({worker:'host',action:body.action,...(scenario.has('conditional-poll')?{clientRevision:body.clientRevision}:{} )});
  const accessCode=Number(scenario.get('account-access'));
  if(accessCode&&body.action==='get')throw Object.assign(Error('Request failed with status code '+accessCode),{response:{status:accessCode}});
+ if(scenario.has('conditional-poll')&&body.action==='get'&&body.clientRevision===hostState.revision)return {success:true,unchanged:true,revision:hostState.revision};
  if(body.action==='get')return {success:true,event,role:'delegated_host',
    permissions:{score:true,courts:true,finance:false,dupr:false},
    state:hostState,playerMap:names};

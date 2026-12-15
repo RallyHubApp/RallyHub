@@ -80,3 +80,13 @@ test('the single shared start preserves the complete end cue',async({page})=>{
  expect((await page.evaluate(()=>window.testRoundSpeech)).slice(-6)).toEqual(['5','4','3','2','1','Hand in your scores.']);
  await expect(panel.getByRole('button',{name:/^Start Timer/})).toHaveCount(0);
 });
+
+test('background host poll asks for just changes and keeps the existing view on unchanged',async({page})=>{
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=host&timed-wave=qualification&conditional-poll=1');
+ const panel=page.getByRole('region',{name:'Tournival round timer'});
+ await expect(panel.getByTestId('tournival-start-round')).toBeVisible();
+ await page.clock.runFor(7600);
+ await expect.poll(()=>page.evaluate(()=>window.hostPreviewCalls.filter(x=>x.worker==='host'&&x.action==='get').at(-1)?.clientRevision)).toBe(1);
+ await expect(panel.getByTestId('tournival-start-round')).toBeEnabled();
+ expect(await page.evaluate(()=>window.hostWaveSaves)).toEqual([]);
+});
