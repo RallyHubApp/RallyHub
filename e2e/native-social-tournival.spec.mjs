@@ -229,3 +229,38 @@ test('straight final shows neutral gold and silver only in the same host and pla
  }
  expect(net).toEqual([]);
 });
+
+test('Social mobile host can look back from an active wave without changing its state',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ const guide=page.getByRole('region',{name:'Host journey',exact:true});
+ await expect(guide.getByRole('button',{name:/^1\. Event setup/})).toHaveAttribute('aria-current','step');
+ await expect(guide.getByRole('button',{name:/^6\. Podium/})).toBeDisabled();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await expect(guide.getByRole('button',{name:/^3\. Draw/})).toHaveAttribute('aria-current','step');
+ await expect(guide.getByRole('button',{name:/^2\. Seed order .*skipped/})).toBeEnabled();
+ const revision=()=>[...f.rows.values()][0].revision;
+ const drawRev=revision();
+ await guide.getByRole('button',{name:'Back a step',exact:true}).click();
+ await expect(guide.getByText('Reviewing step 2 · current step 3')).toBeVisible();
+ await guide.getByRole('button',{name:'Return to current step',exact:true}).click();
+ await guide.getByRole('button',{name:'Open Live Scoring',exact:true}).click();
+ expect(revision()).toBe(drawRev);
+ await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+ await expect(guide.getByRole('button',{name:/^4\. Score waves/})).toHaveAttribute('aria-current','step');
+ await expect(guide.getByRole('button',{name:/^5\. Knockouts/})).toBeDisabled();
+ await page.getByLabel('Court 1 Team A score').fill('7');
+ const underwayRev=revision();
+ for(const step of [/^1\. Event setup/,/^2\. Seed order/,/^3\. Draw/])await guide.getByRole('button',{name:step}).click();
+ await guide.getByRole('button',{name:'Return to current step',exact:true}).click();
+ await expect(page.getByLabel('Court 1 Team A score')).toHaveValue('7');
+ const box=await guide.boundingBox();
+ expect(box.x+box.width).toBeLessThanOrEqual(390);
+ expect(revision()).toBe(underwayRev);
+ await page.reload();
+ await expect(guide.getByRole('button',{name:/^4\. Score waves/})).toHaveAttribute('aria-current','step');
+ expect(revision()).toBe(underwayRev);
+});
