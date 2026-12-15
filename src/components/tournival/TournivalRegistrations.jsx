@@ -110,6 +110,26 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
   }catch(e){setRefundReview(null);setError(e?.response?.data?.error||e.message||'Refund could not be verified. Check SumUp before retrying.');}
   finally{checkInBusy.current=false;setWorking(null);}
  };
+ const [refundNotice,setRefundNotice]=useState(null);
+ const reviewRefundNotice=async(row,review)=>{
+  if(tournament.rehearsalEventId||!isAdmin||!row.canReconcileRefund||row.paymentStatus!=='refunded'||working||checkInBusy.current)return;
+  checkInBusy.current=true;setWorking(row.id);setError('');setBulkStatus('');
+  try{
+   if(!review){
+    const data=await invoke({action:'preview_tournival_refund_notice',registrationId:row.id});
+    if(!data.success||!data.reviewKey)throw Error('Could not preview the approved refund email.');
+    setRefundNotice({...data,id:row.id});
+   }else{
+    const data=await invoke({action:'queue_tournival_refund_notice',registrationId:row.id,confirmQueue:true,reviewKey:review.reviewKey});
+    if(!data.success)throw Error('Could not confirm the refund email queue. Nothing was sent.');
+    setRefundNotice(null);
+    setBulkStatus(data.queued?'Refund email queued. Open Communications Centre → Audiences to send it. Nothing was sent.':
+      data.status==='sent'?'This refund email is already marked as sent. No duplicate was sent.':
+      'An existing refund email entry needs review in Communications Centre → Audiences. Nothing new was sent.');
+   }
+  }catch(e){setRefundNotice(null);setError(e?.response?.data?.error||e.message);}
+  finally{checkInBusy.current=false;setWorking(null);}
+ };
  const [invite,setInvite]=useState('');
  const prepareInvite=async()=>{
   try{
@@ -233,6 +253,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
        {r.id===nextWaitlisted?.id&&['Draft','Registration Open'].includes(tournament.status)&&rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length<(capacity??tournament.max_players??32)&&<Button disabled={!!working} size="sm" onClick={()=>promote(r)}>Offer Place & Request Payment</Button>}
        {r.canReconcileRefund&&!tournament.rehearsalEventId&&externalRefund?.id!==r.id&&<Button disabled={!!working||bulkSaving||pendingRows.length>0} variant="outline" size="sm" onClick={()=>reviewExternal(r,null)}>Record existing SumUp refund</Button>}
        {r.canRefund&&!tournament.rehearsalEventId&&refundReview?.id!==r.id&&<Button disabled={!!working||bulkSaving||pendingRows.length>0} variant="outline" size="sm" onClick={()=>runRefund(r,null)}>Refund payment</Button>}
+       {r.canReconcileRefund&&r.paymentStatus==='refunded'&&!tournament.rehearsalEventId&&refundNotice?.id!==r.id&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>reviewRefundNotice(r,null)}>Review refund confirmation</Button>
        {r.status!=='withdrawn'&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>withdraw(r)}>Withdraw</Button>}
       </div>}
       {isAdmin&&r.canReconcileRefund&&externalRefund?.id===r.id&&!tournament.rehearsalEventId&&<div className="space-y-2 border rounded-lg p-3" role="group" aria-label="Review existing SumUp refund">
@@ -245,6 +266,12 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
        <p>They stay withdrawn. The refund is real and may trigger the club's refund confirmation email.</p>
        <label className="block">Reason for refund<input className="block w-full border rounded p-2" maxLength={500} value={refundReason} onChange={e=>setRefundReason(e.target.value)}/></label>
        <Button disabled={!!working||refundReason.trim().length<5} onClick={()=>runRefund(r,refundReview)}>{working?'Confirming refund…':'Confirm refund'}</Button> <Button variant="outline" disabled={!!working} onClick={()=>setRefundReview(null)}>Cancel</Button>
+      </div>}
+      {isAdmin&&refundNotice?.id===r.id&&<div className="space-y-2 border rounded-lg p-3" role="group" aria-label="Review refund confirmation">
+       <p>To: {refundNotice.to}</p><p><strong>{refundNotice.subject}</strong></p>
+       <iframe title="Branded refund email preview" sandbox="" referrerPolicy="no-referrer" srcDoc={refundNotice.html} className="h-96 w-full rounded border bg-white"/>
+       <p>Queueing does not send anything. Send the reviewed email individually in <a className="underline" href="/app/communications">Communications Centre</a> → Audiences.</p>
+       <Button disabled={!!working} onClick={()=>reviewRefundNotice(r,refundNotice)}>Queue approved email</Button> <Button variant="outline" disabled={!!working} onClick={()=>setRefundNotice(null)}>Cancel</Button>
       </div>}
       {isAdmin&&reminder?.id===r.id&&r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<div className="border rounded-lg p-3 space-y-2">
        <strong>Payment reminder for {personDisplayName(reminder.name)}</strong>
