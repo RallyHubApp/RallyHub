@@ -20,7 +20,7 @@ async function fixture(){
     provider_checkout_id:'qa_checkout',provider_transaction_id:'qa_transaction',person_id:'qa_person',club_membership_id:'qa_member',
     purpose_id:'qa_member',amount:21,amount_refunded:0,currency:'EUR'};
  const booking={...within,id:'qa_booking',person_id:'qa_guest',session_link_id:'qa_session',participant_type:'guest',booking_status:'confirmed',
-    email:'qa_guest@example.invalid',full_name:'Eve <Visitor>'};
+    email:'qa_guest@example.invalid',full_name:'Eve<Visitor> Example'};
  const attendance={...within,session_link_id:'qa_session',booking_id:'qa_booking',status:'attended'};
  const common={...within,owner_scope:'tenant',status:'approved',version:'1',approved_by_user_id:'qa_owner',approved_at:'2026-12-15T12:00:00Z',brand_kit_id:'qa_brand'};
  const original={...common,id:'qa_guest_original',name:'Guest thank-you',purpose:guest.source.purpose,subject_template:'Welcome {{recipient.first_name}}',
@@ -139,4 +139,13 @@ Deno.test('verified locked sender cannot bypass exact receipt or exact scoped cl
  assert.equal(await dispatchCentreAttempt(deps,{attemptId:attempt.id,scope}),'provider_unverified');
  assert.equal(await dispatchCentreAttempt(deps,{attemptId:attempt.id,scope}),'already_claimed');
  assert.equal(contacts,1);assert.equal(recorded,0);
+ const preview=await x.harness.previewGuest(guest,principal);
+ await x.harness.enqueueReviewedGuest(guest,principal,preview.reviewDigest,true);
+ const projected=[...x.reserve.values()].find(e=>e.s.source.purpose==='guest_session_followup')!;
+ const approvedGuest={...attempt,id:'qa_guest_attempt',snapshot:projected.s};
+ const golden={...deps,loadApprovedAttempt:async()=>approvedGuest,claimApprovedAttempt:async()=>true,
+  sendWithExactCentreTransport:async()=>({state:'accepted' as const,correlationId:approvedGuest.id,providerReceiptId:'qa_receipt'})};
+ assert.equal(await dispatchCentreAttempt(golden,{attemptId:approvedGuest.id,scope}),'accepted');
+ assert.equal(recorded,1);
+
 });

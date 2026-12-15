@@ -87,3 +87,51 @@ multi-instance lock; a real implementation needs durable fencing, expiry
 and recovery semantics that do not overlap an unsettled worker, plus scoped
 and shared backpressure measured during normal operation. Bounded native
 Workflow recurrence remains the recovery fallback, not the broadcast pump.
+
+## Current-core Membership and guest follow-up harness
+
+The current Centre harness now registers two synthetic tenant sources:
+membership_paid_welcome with fresh standing approval and guest_session_followup
+with manual operator review only. The older frozen-core tests remain only a
+regression baseline. Both use authoritative scoped facts, active same-club
+branding, suppression checks and existing club_comms transport purpose. The
+pure harness separately verifies the effective mailbox and pins the route ID,
+version and account in the exact snapshot. It uses no existing live provider
+or sender credential. Guest follow-up binds the exact attendance, booking,
+session and approved canonical template fingerprint (not the duplicate),
+plus server-resolved booking link. Sender or CTA changes require review
+again. No caller CC, unapproved stand-in or automatic guest send. Old legacy
+keys are reconciled on the exact guest session/booking or original Membership
+payment, never inferred from queue status.
+
+Synthetic dispatch can confirm an exact matching receipt after one claim,
+but leaves a wrong receipt uncertain and never releases the claim for an
+automatic retry. This is not a real mailbox receipt. Both module callsites
+remain legacy-only, no shadow writes. Membership return-page/old payment
+context does not automatically email; the new adapter needs the authenticated
+transition original. The guest fixture uses explicitly approved synthetic
+merge/CTA placement rather than assuming anything about real stored templates.
+
+### Concrete gate to verify a locked sender and real test receipt
+
+1. Obtain explicit authority for one controlled QA test using an isolated
+   tenant, a consented test inbox and dedicated approved tenant sender.
+   Verify the effective provider account through a trusted provider identity
+   check, not an address label entered into a config row. Record the exact
+   tenant+club, purpose, route ID/revision, account fingerprint, template
+   revision and Brand Kit approval. Directory uses a separate platform-only
+   route and is not part of this tenant test.
+2. Stage the consented fixture only. Verify the approved template/recipient
+   and that two worker attempts produce one atomic claim. For the one claimed
+   attempt, require provider acceptance with its actual, matching stable
+   attempt correlation ID, confirm it in the correct sender's Sent (and the
+   owned test inbox if appropriate), then verify the exact ledger receipt and
+   audit event together. Use a separate synthetic/mocked ambiguity drill to
+   show an unknown receipt never automatically resends. Do not retry a live
+   ambiguous test automatically or infer non-delivery from missing Sent.
+3. No new OAuth, working gateway call, live sender test, workflow activation
+   or credit usage has been approved by this fixture. Keep actual application
+   cutover off until the sender receipt, source auth and exclusive routing
+   gates are independently green. If a hosted Vite test is separately
+   approved, keep its synthetic workflow/credits within the agreed allowance
+   and archive/delete only its namespaced resources when done.

@@ -61,7 +61,7 @@ export function tenantMembershipGuestDryRun(deps:Deps){
   ]);
   if(brands.length!==1||clubs.length!==1)throw Error('Exact active club Brand Kit required');
   const [brand]=brands,[club]=clubs;
-  const binding=routes.binding;
+  const binding={...routes.binding};
   const rightSender=verifyCentreSender({scope,purpose:centreSenderPurpose(source),expectedRouteId:binding.id,expectedVersion:binding.version,
    expectedAccountId:binding.accountId,route:routes.route,identity:routes.identity});
   if(!rightSender||!rightSender.senderEmail.endsWith('.invalid'))throw Error('Locked verified synthetic tenant sender required');

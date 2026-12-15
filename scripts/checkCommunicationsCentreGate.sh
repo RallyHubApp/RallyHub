@@ -11,4 +11,4 @@ deno test --cached-only --allow-env=TOURNIVAL_OUTBOUND_WORKER_KEY,FIXTURE_GATEWA
   scripts/communicationsCentreContractGate.ts scripts/centreSenderPolicyGate.ts \
   scripts/standardEventConfirmationPilotGate.ts scripts/directoryWelcomePilotGate.ts \
   scripts/tournivalOutboundSchedulerGate.ts scripts/tournivalOutboundWorkloadGate.ts \
-  scripts/membershipStandingEligibilityGate.ts scripts/approvedBatchWakeGate.ts tests/comms-membership-guest-centre-gate.ts
+  scripts/membershipStandingEligibilityGate.ts scripts/approvedBatchWakeGate.ts scripts/tenantMembershipGuestPilotGate.ts tests/comms-membership-guest-centre-gate.ts
