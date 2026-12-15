@@ -1,3 +1,4 @@
+import {yellowFixedWavePlan} from '@/lib/tournivalYellowFixedWave';
 import React,{useEffect,useRef,useState} from 'react';
 import {Play,Check} from 'lucide-react';
 import RoundTimer from '@/components/kotc/RoundTimer';
@@ -28,10 +29,12 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
  const wave=timedWave(state);
  if(!wave)return null;
  const {key,stage,round,minutes,ready,active,started,canStart}=wave;
+ const fixed=yellowFixedWavePlan(state);
+ const fullReady=stage||!fixed||fixed.canStart;
  const followerDeadline=confirmed!==key&&!pending?yellowFollowerDeadline(state,wave):null;
  const heading=stage==='QF'?'Quarter-finals':stage==='SF'?'Semi-finals':stage==='Final'?'Finals & playoffs':'Qualification · Round '+round;
  const begin=async unlockAudio=>{
-  if(busy.current||confirmed===key)return;
+  if(busy.current||confirmed===key||!fullReady)return;
   if(stage){
    const rest=knockoutRecoveryWindows(state,state.knockoutState.bracket);
    const recovering=ready.some(({match})=>[match.pair1,match.pair2].some(pair=>[pair?.player1?.id,pair?.player2?.id].some(id=>(rest[id]||0)>Date.now())));
@@ -55,13 +58,14 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
   {(started||confirmed===key)&&<p role="status" className="mb-2 rounded-lg bg-emerald-100 p-2 text-sm font-bold text-emerald-950">
     <Check size={18} className="mr-1 inline"/> Round started{active?' · '+active+' courts in play':''}
   </p>}
+  {!started&&fixed&&!fixed.canStart&&<p role="status" className="mb-2 rounded-lg bg-amber-100 p-2 text-sm text-amber-950">Waiting for the whole round · {fixed.allocated}/{fixed.expected} courts assigned{fixed.block?' · '+fixed.block:''}. The timer won’t start a partial round.</p>}
   {error&&<p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
   {followerDeadline!==null?<YellowFollowerClock key={key} deadline={followerDeadline}/>:<RoundTimer key={key} localClock adjustable sharedStartCue playMinutes={minutes} restMinutes={0}
     autoStart={confirmed===key} autoStartKey={confirmed===key?key:null}
     renderFreshStart={unlockAudio=>allowStart&&onSaveState&&!(started||confirmed===key)?<Button type="button" aria-busy={pending}
       data-testid="tournival-start-round" className="min-h-12 flex-1 gap-2 bg-emerald-700 font-bold text-white hover:bg-emerald-800"
-      disabled={pending||!canStart||!ready.length} onClick={()=>begin(unlockAudio)}>
-      <Play size={18}/>{pending?'Starting round…':'Start Timer'+(ready.length?' · '+ready.length+' courts':'')}
+      disabled={pending||!canStart||!ready.length||!fullReady} onClick={()=>begin(unlockAudio)}>
+      <Play size={18}/>{pending?'Starting round…':(!fullReady?'Waiting for full round':'Start Timer'+(ready.length?' · '+ready.length+' courts':''))}
     </Button>:null}/>}
  </section>;
 }

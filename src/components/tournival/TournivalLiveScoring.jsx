@@ -1,3 +1,4 @@
+import {isYellowFixedWave,yellowFixedWavePlan,yellowRecoveryMinutes} from '@/lib/tournivalYellowFixedWave';
 import {callTournivalRecoveryMatch,changeQualificationAvailability,DEFAULT_TOURNIVAL_RECOVERY_MINUTES} from '@/lib/tournivalScheduler';
 import {tournivalRecoveryMinutes,tournivalUnavailableIds} from '@/lib/tournivalRecovery';
 import TournivalRecoveryNotice from './TournivalRecoveryNotice';
@@ -19,7 +20,7 @@ import {indexTournivalMatches,scheduleTournivalCourts,recordTournivalResult,qual
  * All commands go through the enclosing authenticated version-checked host save.
  * No KOTC state or operations. The authoritative state is always the server reply.
  */
-export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,hostJourney=null,groupStart=false}) {
+export default function TournivalLiveScoring({state,playerMap={},onSaveState,onMatchCommand,isAdmin,compact=false,hostJourney=null,groupStart=false,yellowAllocationOwner=false}) {
  const busyRef=useRef(false);
  const [busy,setBusy]=useState(false);
  const [now,setNow]=useState(Date.now());useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[]);
@@ -33,11 +34,13 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const [openingMatch,setOpeningMatch]=useState('');
  const [liveEditorOpen,setLiveEditorOpen]=useState(false);
  const matches=state.matches||indexTournivalMatches(state.rounds||[]);
+ const fixedWave=isYellowFixedWave(state);
+ const fixedPlan=fixedWave?yellowFixedWavePlan(state,now):null;
  const courtLimit=Number(state.numCourts||4);
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
  const waiting=matches.filter(m=>m.status==='waiting');
  const complete=matches.filter(m=>m.status==='completed');
- const queue=qualificationQueue(matches,{unavailable:tournivalUnavailableIds(state),restUntil:tournivalRecoveryMinutes(state.restMinutes)?state.restUntil||{}:{},at:now});
+ const queue=qualificationQueue(matches,{unavailable:tournivalUnavailableIds(state),restUntil:(fixedWave?yellowRecoveryMinutes(state):tournivalRecoveryMinutes(state.restMinutes))?state.restUntil||{}:{},at:now});
  const recommended=queue.find(m=>m.ready);
  const upcoming=[...queue.filter(m=>m.ready),...queue.filter(m=>!m.ready).sort((a,b)=>a.unavailableIds.length-b.unavailableIds.length||a.round-b.round)].slice(0,4);
  const remaining=queue.filter(m=>!upcoming.some(u=>u.id===m.id));
@@ -71,19 +74,27 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    finally{busyRef.current=false;setBusy(false);}
  };
  const allocate=()=>apply(()=>{
-   const scheduled=scheduleTournivalCourts(matches,{courts:courtLimit,
+   const scheduled=fixedWave?yellowFixedWavePlan(state):scheduleTournivalCourts(matches,{courts:courtLimit,
      unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{},paused:state.paused===true});
-   if(!scheduled.assignments.length)throw Error('No eligible match can be assigned. Check holds, rest and player availability.');
+   if(!scheduled?.assignments.length)throw Error('No eligible match can be assigned. Check holds, rest and player availability.');
    return {...state,matches:scheduled.matches};
  });
  useEffect(()=>{
+   if(fixedWave){
+    if(!yellowAllocationOwner||!isAdmin||!state.actualStartedAt||!fixedPlan?.assignments.length||busyRef.current)return;
+    const key='fixed:'+String(state.revision??0)+':'+fixedPlan.round;
+    if(recoveryAllocationRef.current===key)return;
+    recoveryAllocationRef.current=key;
+    void allocate();
+    return;
+   }
    if(!isAdmin||!state.actualStartedAt||state.knockoutState||state.paused||busyRef.current||!recommended||active.length>=courtLimit)return;
    if(!Object.values(state.restUntil||{}).some(until=>until>0&&until<=now))return;
    const key=String(state.revision??0)+':'+recommended.id;
    if(recoveryAllocationRef.current===key)return;
    recoveryAllocationRef.current=key;
    void allocate();
- },[now,state.revision,state.actualStartedAt,state.knockoutState,state.paused,isAdmin,recommended?.id,active.length,courtLimit]);
+ },[now,state.revision,state.actualStartedAt,state.knockoutState,state.paused,isAdmin,recommended?.id,active.length,courtLimit,fixedWave,yellowAllocationOwner,fixedPlan?.assignments.length]);
  const submit=match=>onMatchCommand?command(match,'score',{scoreA:drafts[match.id]?.a,scoreB:drafts[match.id]?.b,servingSideAtHorn:drafts[match.id]?.serving}):apply(()=>{
    if(match.calledAt!=null && match.actualMatchStartedAt==null)throw Error('Start the match before recording a score');
    const d=drafts[match.id]||{};
@@ -91,7 +102,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    if(!validated.valid)throw Error(validated.error);
    const saved=recordTournivalResult(matches,{matchId:match.id,
      expectedRevision:match.revision,idempotencyKey:crypto.randomUUID(),scoreA:d.a,scoreB:d.b,matchFormat:format,servingSideAtHorn:d.serving},validateTournivalScore);
-   const scheduled=scheduleTournivalCourts(saved.matches,{courts:courtLimit,preferredCourt:match.court,
+   const scheduled=fixedWave?yellowFixedWavePlan({...state,matches:saved.matches})||saved:scheduleTournivalCourts(saved.matches,{courts:courtLimit,preferredCourt:match.court,
      unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{},paused:state.paused===true});
    const results={...state.results};
    for(const m of scheduled.matches.filter(x=>x.status==='completed')){
@@ -145,7 +156,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    {(state.delayedPlayerIds||[]).map(id=><Button key={id} variant="outline" disabled={busy} onClick={()=>apply(()=>changeQualificationAvailability(state,id,'reinstate'))}>{playerMap[id]||id} arrived</Button>)}
    <p className="text-xs">Free courts refill automatically after an adjustment when eligible players are ready.</p>
   </details>}
-  {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes??DEFAULT_TOURNIVAL_RECOVERY_MINUTES} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value),...(Number(e.target.value)===0?{restUntil:{}}:{})}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
+  {isAdmin&&<div className="rounded-xl border p-3 space-y-2"><label className="flex items-center justify-between gap-2">Player recovery target <select aria-label="Recovery minutes" className="border rounded p-2 bg-background" value={state.restMinutes??(fixedWave?0:DEFAULT_TOURNIVAL_RECOVERY_MINUTES)} disabled={busy} onChange={e=>apply(()=>({...state,restMinutes:Number(e.target.value),...(Number(e.target.value)===0?{restUntil:{}}:{})}))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n===0?'Off':n+' min'}</option>)}</select></label>{Object.entries(state.restUntil||{}).filter(([,until])=>until>now).map(([id,until])=><div key={id} className="flex justify-between text-sm"><span>{playerMap[id]||id}</span><strong>{Math.ceil((until-now)/1000)}s remaining</strong></div>)}<p className="text-xs">Use Move or swap whole matches to override recovery when players are ready. Player and court clashes remain protected.</p></div>}
  </>);
  return <section className="space-y-4">
   <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
@@ -155,8 +166,8 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
     </div>
   </div>
   {isAdmin&&<div className="flex flex-wrap gap-2">
-    <Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>
-    <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused,matches:state.paused?scheduleTournivalCourts(matches,{courts:courtLimit,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}}).matches:matches}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
+    {fixedWave?(yellowAllocationOwner&&!!fixedPlan?.assignments.length&&<Button onClick={allocate} disabled={busy||missing}>Prepare full timed round</Button>):<Button onClick={allocate} disabled={busy||missing||state.paused===true||!recommended||active.length>=courtLimit}>Retry automatic allocation</Button>}
+    <Button variant="outline" onClick={()=>apply(()=>({...state,paused:!state.paused,matches:state.paused&&!fixedWave?scheduleTournivalCourts(matches,{courts:courtLimit,unavailable:state.unavailablePlayerIds||[],restUntil:state.restUntil||{}}).matches:matches}))} disabled={busy||missing}>{state.paused?'Resume allocations':'Pause allocations'}</Button>
    </div>}
   {compact&&isAdmin?<details className="rounded-lg border px-3 py-2" data-testid="secondary-court-tools">
     <summary className="cursor-pointer text-sm font-semibold">Court tools <span className="font-normal text-muted-foreground">· Move matches, late arrivals and recovery</span></summary>
