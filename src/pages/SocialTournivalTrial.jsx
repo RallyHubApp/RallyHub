@@ -14,7 +14,7 @@ import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
-import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,socialQualificationOptions,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,socialQualificationOptions,forecastSocial,socialTable,socialTimedMinutes,SOCIAL_TIMING_KEYS} from '@/lib/socialTournivalExperience.mjs';
 
 const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
 const base='/social-tournival';
@@ -36,8 +36,8 @@ function ErrorLine({value}){return value?<p role="alert" className="rounded-lg b
 const labelFor=(state,ids)=>ids.map(id=>state.guests[id]).join(' & ');
 const modeLabel=(minute,now)=>{const s=Math.max(0,Math.ceil((minute-now)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
 
-function Setup({form,set,busy,preview,onSubmit,onError}){
- const num=(title,key,min,max)=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]} onChange={e=>set(key,e.target.value)}/></label>;
+function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
+ const num=(title,key,min,max,fallback='')=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]??fallback} onChange={e=>set(key,e.target.value)}/></label>;
  const info=preview&&forecastSocial(preview), players=form.names.split(/\n/).filter(n=>n.trim()).length;
  let nextStageIndex=info?.qualificationWaves??0;
  const stageMinutes=(first,count)=>info.lengths.slice(first,first+count).reduce((sum,m)=>sum+m,0);
@@ -101,18 +101,28 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
    <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
     {num('Prep minutes','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
-    {form.format!=='timed'&&<>{num('Typical wave, minutes','pointWave',2,60)}{num('Medal wave, minutes','medalWave',2,60)}</>}
+    {form.format==='timed'?<>
+     {num('Timed semi-final / quarter-final wave (minutes)','semiMinutes',2,60,form.minutes)}
+     {num('Timed final / medal wave (minutes)','finalMinutes',2,60,form.minutes)}
+    </>:<>
+     {num('Qualifying wave estimate (minutes)','pointWave',2,60)}
+     {num('Semi-final / quarter-final estimate (minutes)','earlyWave',2,60,form.pointWave)}
+     {num('Final / medal wave estimate (minutes)','medalWave',2,60)}
+    </>}
    </div></details>
    {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.total} minutes total · finish around {info.finish}</strong>
     <p>{stageMinutes(0,info.qualificationWaves)} min qualifying ({info.qualificationWaves} waves) · {plannedStages}</p>
     <p>{info.prep} min setup + {info.breaks} min score entry and changeovers ({form.changeover} min × {info.waves-1} gaps).</p>
-    <p>{form.format==='timed'?form.minutes+' min per timed wave':form.pointWave+' min per qualifying/early knockout wave · '+form.medalWave+' min per medal wave'} · estimate only</p>
+    <p>{form.format==='timed'?form.minutes+' min per timed qualifying wave · '+socialTimedMinutes(form,'semi')+' min per timed early knockout wave · '+socialTimedMinutes(form,'medals')+' min per timed final/medal wave':form.pointWave+' min per qualifying wave · '+(form.earlyWave||form.pointWave)+' min per early knockout wave · '+form.medalWave+' min per medal wave'} · estimate only</p>
     <p>{preview.settings.games} qualifying games per player · {info.qualificationWaves} qualifying waves + {info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'}</p>
     <p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
     <p>Courts used per wave: {preview.waves.map(w=>w.courts.length).join(', ')}</p>
     <p>Players sitting out per wave: {preview.waves.map(w=>w.bench.length).join(', ')}</p>
     {info.headroom!==null&&<p>{info.headroom<0?'Estimated to run '+Math.abs(info.headroom)+' min over the booking. Try fewer qualifying waves, a shorter timer or a shorter knockout.':'Estimated to fit the booking, with '+info.headroom+' min spare.'}</p>}</div>}
-   <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
+   <div className="flex flex-wrap gap-2">
+    {onSaveTiming&&<Button type="button" disabled={busy} onClick={onSaveTiming}>Save timing only</Button>}
+    <Button type="button" variant={onSaveTiming?'outline':'default'} disabled={busy||!preview} onClick={()=>{if(!onSaveTiming||window.confirm('Replace this unstarted draw? Saved court edits would be replaced.'))onSubmit();}}>{onSaveTiming?'Recreate the draw':'Create the draw'}</Button>
+   </div>
  </section>;
 }
 function CurrentWave({state,now,next,setNext,inputs,enter,run}){
@@ -125,7 +135,7 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run}){
    <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
    <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(state.current.endAt,now)+' remaining':Number(next)+':00 · ready'}</p>
    {state.current&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
-   {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(state.settings.minutes)}>Reset next wave</Button></div>}
+   {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(socialTimedMinutes(state.settings,wave.type))}>Reset next wave</Button></div>}
    <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
   </>:<p>{FORMATS[state.settings.format]}</p>}
   {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
@@ -168,7 +178,7 @@ function HostTrial({event,navigate,invoke}){
    if(!active)return;
    saveSnapshot(row);
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
-   M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
+   M(row.state?socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type):row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
    if(row.state&&!row.state.current&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
   return ()=>{active=false;};
@@ -189,7 +199,10 @@ function HostTrial({event,navigate,invoke}){
    if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
    if(row.state?.pendingKnockout)select('run');
    if(action==='publish_knockout')select('run');
-   if(action==='setup'){M(row.state.settings.minutes);select('draw');}
+   if(['setup','update_timing','finish','publish_knockout'].includes(action)&&row.state&&!row.state.done&&!row.state.pendingKnockout)
+    M(socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type));
+   if(action==='update_timing')N('Timing saved. The draw is unchanged.');
+   if(action==='setup')select('draw');
    if(action==='start'){
     T(Date.now());
     const endAt=row.state?.current?.endAt;
@@ -225,7 +238,8 @@ function HostTrial({event,navigate,invoke}){
    </nav>
    {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}}/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
-    preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
+    preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}
+    onSaveTiming={state?()=>call('update_timing',{timing:Object.fromEntries(SOCIAL_TIMING_KEYS.filter(k=>Object.hasOwn(form,k)).map(k=>[k,form[k]]))}):undefined}/>}
    {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
    {state&&tab==='run'&&state.pendingKnockout&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
