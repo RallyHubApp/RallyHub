@@ -1,3 +1,4 @@
+import {applyTournivalRefundToRegistration,isUnrefundedSumUpTransaction} from './tournivalRefundGuards.mjs';
 import {isUnplayedPreparedDraw} from '../../shared/tournivalDraftEditing.mjs';
 import {eligiblePlanCount,proposeTournivalHostSetup} from '../../shared/tournivalHostGuide.js';
 import {rehearsalCommunication as simulateRehearsalCommunication} from './rehearsalCommunications.ts';
@@ -18,8 +19,17 @@ import { validateTournivalStateTransition } from './tournivalStateValidation.ts'
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
 import { safelyQueueTournivalNotice } from './tournivalNoticeBridge.ts';
 import {hasFreshTournivalResultsTrigger,initialiseTournivalResultsTrigger,runTournivalResultsNotice} from './tournivalResultsBulk.ts';
-import {refundPayment,retrievePayment,createCheckout,providerConfigured} from './payments.ts';
+import {refundPayment,retrievePayment,retrieveSumUpTransaction,createCheckout,providerConfigured} from './payments.ts';
 
+async function canManageTournivalRefunds(base44:any,user:any,tournament:any){
+  if(user.role==='admin')return true;
+  const [tenantGrants,clubGrants]=await Promise.all([
+    base44.asServiceRole.entities.TenantUserAccess.filter({tenant_id:tournament.tenant_id,user_id:user.id,status:'active'}),
+    base44.asServiceRole.entities.ClubUserAccess.filter({tenant_id:tournament.tenant_id,club_id:tournament.host_club_id,user_id:user.id,status:'active'})
+  ]);
+  return (tenantGrants||[]).some((g:any)=>activeNow(g)&&['owner','admin'].includes(g.role))||
+    (clubGrants||[]).some((g:any)=>activeNow(g)&&g.permission_bundle==='club_admin');
+}
 function activeNow(access:any) {
   if (!access || access.status !== 'active') return false;
   const now = Date.now();
@@ -669,11 +679,12 @@ Deno.serve(async (req) => {
       const registrations=await base44.asServiceRole.entities.TournivalRegistration.filter({
         tournament_id:tournament.id,tenant_id:tournament.tenant_id
       },'-registered_at',500);
+      const canRefund=registrations.some((r:any)=>r.registration_status==='withdrawn'&&r.payment_status==='paid'&&r.payment_record_id)&&await canManageTournivalRefunds(base44,user,tournament);
       return Response.json({success:true,capacity:Number(tournament.max_players||32),registrations:(registrations||[]).map((r:any)=>({
         id:r.id,playerId:r.player_id,name:r.full_name,email:r.email,mobile:r.mobile,
         status:r.registration_status,paymentStatus:r.payment_status,
         paymentReference:r.payment_reference,amountDue:r.amount_due,waitlistPosition:r.waitlist_position||null,
-        checkedIn:!!r.checked_in_at,registeredAt:r.registered_at
+        checkedIn:!!r.checked_in_at,registeredAt:r.registered_at,canRefund:!!(canRefund&&r.registration_status==='withdrawn'&&r.payment_status==='paid'&&r.payment_record_id)
       }))});
     }
     if (action === 'tournival_check_in_all') {
@@ -1050,33 +1061,23 @@ Deno.serve(async (req) => {
     // Owner-approved, full-value Tournival online refund. The duplicate/processing
     // claim happens BEFORE any external SumUp API call. Refunded registration
     // vacates its reserved place; no automated waitlist promotion is invented.
-    if(action==='refund_tournival_registration'){
+    if(action==='refund_tournival_registration'||action==='preview_tournival_refund'){
+      const preview=action==='preview_tournival_refund';
+      if(body.rehearsal||body.rehearsalEventId)return Response.json({error:'No refunds in rehearsal'},{status:403});
       if(String(tournament.format).toLowerCase()!=='tournival')
         return Response.json({error:'Not a Tournival tournament'},{status:400});
-      if(body.confirmRefund!==true||clean(body.reason,500).length<5)
+      if(!preview&&(body.confirmRefund!==true||clean(body.reason,500).length<5))
         return Response.json({error:'Explicit refund confirmation and a reason are required'},{status:400});
       // A delegated host cannot move club money. The same commercial admin
       // permission rules used for the event entry fee apply.
-      if(user.role!=='admin'){
-        const [tenantGrants,clubGrants]=await Promise.all([
-          base44.asServiceRole.entities.TenantUserAccess.filter({
-            tenant_id:tournament.tenant_id,user_id:user.id,status:'active'
-          }),
-          base44.asServiceRole.entities.ClubUserAccess.filter({
-            tenant_id:tournament.tenant_id,club_id:tournament.host_club_id,user_id:user.id,status:'active'
-          })
-        ]);
-        if(!(tenantGrants||[]).some((g:any)=>activeNow(g)&&['owner','admin'].includes(g.role))&&
-           !(clubGrants||[]).some((g:any)=>activeNow(g)&&g.permission_bundle==='club_admin'))
-          return Response.json({error:'Only club/tenant administrators can refund payments'},{status:403});
-      }
+      if(!await canManageTournivalRefunds(base44,user,tournament))return Response.json({error:'Only club/tenant administrators can refund payments'},{status:403});
       const regId=clean(body.registrationId,120);
       const registrations=await base44.asServiceRole.entities.TournivalRegistration.filter({
         id:regId,tournament_id:tournament.id,tenant_id:tournament.tenant_id,
         club_id:tournament.host_club_id
       },'-registered_at',1);
       const reg=registrations?.[0];
-      if(!reg||reg.registration_status!=='confirmed'||reg.payment_status!=='paid')
+      if(!reg||!['confirmed','withdrawn'].includes(reg.registration_status)||reg.payment_status!=='paid')
         return Response.json({error:'Only a verified paid registration can be refunded'},{status:409});
       const payments=await base44.asServiceRole.entities.PaymentRecord.filter({
         id:reg.payment_record_id,tenant_id:tournament.tenant_id,
@@ -1086,7 +1087,7 @@ Deno.serve(async (req) => {
       const payment=payments?.[0];
       if(!payment||payment.payment_status!=='paid'||payment.provider!=='sumup'||
          !payment.provider_transaction_id||!payment.provider_checkout_id||
-         payment.currency!=='EUR'||!Number.isFinite(Number(payment.amount))||
+         payment.currency!=='EUR'||Number(payment.amount_refunded||0)!==0||!Number.isFinite(Number(payment.amount))||
          Number(payment.amount)<=0||Number(payment.amount)>10000)
         return Response.json({error:'Verified eligible SumUp payment not found'},{status:409});
       const accounts=await base44.asServiceRole.entities.PaymentGatewayAccount.filter({
@@ -1112,6 +1113,12 @@ Deno.serve(async (req) => {
       },'-requested_at',30);
       if((previous||[]).some((r:any)=>['processing','succeeded','pending','unknown'].includes(r.status)))
         return Response.json({error:'A refund is already processing or completed. Do not retry'},{status:409});
+      const transaction=await retrieveSumUpTransaction(payment.provider_transaction_id,account);
+      if(!isUnrefundedSumUpTransaction(transaction,payment,gateway.merchant_account_id))
+        return Response.json({error:'SumUp reports a refund, pending refund, or payment mismatch. Reconcile in SumUp; do not retry.'},{status:409});
+      if(preview)return Response.json({success:true,amount:Number(payment.amount),currency:'EUR'});
+      if(body.expectedAmount!==Number(payment.amount))
+        return Response.json({error:'The verified refund amount changed. Preview it again before confirming.'},{status:409});
       const now=new Date().toISOString();
       // Payment status CAS blocks concurrent refund requests across two operators.
       const claim=await base44.asServiceRole.entities.PaymentRecord.updateMany({
@@ -1158,15 +1165,7 @@ Deno.serve(async (req) => {
         payment_status:'refunded',provider_status:confirmed.providerStatus||'REFUNDED',
         amount_refunded:Number(payment.amount),last_refund_at:completedAt
       });
-      await base44.asServiceRole.entities.TournivalRegistration.update(reg.id,{
-        payment_status:'refunded',registration_status:'withdrawn'
-      });
-      // Release only the reservation for this registration; do not modify
-      // any unrelated court assignment, already-played result or other event.
-      await base44.asServiceRole.entities.Tournament.updateMany({
-        id:tournament.id,tenant_id:tournament.tenant_id,
-        tournival_reserved_count:{$gt:0}
-      },{$inc:{tournival_reserved_count:-1},$pull:{player_ids:reg.player_id}});
+      await applyTournivalRefundToRegistration(base44.asServiceRole.entities,reg,tournament,completedAt);
       const club=(await base44.asServiceRole.entities.Club.filter({
         id:tournament.host_club_id,tenant_id:tournament.tenant_id
       },'-updated_date',1))?.[0];

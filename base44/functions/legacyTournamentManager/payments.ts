@@ -167,3 +167,13 @@ export async function refundPayment(input:RefundRequest):Promise<RefundResult>{
     transactionId:input.transactionId,merchantAccountId,raw:data,
   };
 }
+
+// Checkout can still be paid after a refund made in the merchant dashboard.
+export async function retrieveSumUpTransaction(id:string,account:ProviderAccount){
+  const {apiKey,merchantAccountId}=sumUpCredentials(account);
+  const url=new URL(`https://api.sumup.com/v2.1/merchants/${encodeURIComponent(merchantAccountId)}/transactions`);
+  url.searchParams.set('id',id);
+  const response=await fetch(url,{headers:{Authorization:`Bearer ${apiKey}`}});
+  if(!response.ok)throw Error('Could not verify SumUp refund history. No refund was requested.');
+  return await response.json();
+}
