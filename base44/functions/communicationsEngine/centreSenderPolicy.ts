@@ -30,6 +30,7 @@ export function verifyCentreSender(input:{scope:Scope;purpose:string;expectedRou
     r.accountId!==p.actualAccountId||!email(r.senderEmail)||!email(p.actualSenderEmail)||
     normalized(r.senderEmail)!==normalized(p.actualSenderEmail))return null;
  if(input.scope.kind==='platform'){
+  if(['tenantId','clubId','tenant_id','club_id'].some(k=>Object.hasOwn(r,k)||Object.hasOwn(p,k)))return null;
   if(r.senderClass!=='rallyhub_platform'||r.credentialMode!=='platform_shared_gmail')return null;
  }else if(r.senderClass!=='tenant_dedicated'||!['tenant_gateway','tenant_byo_gmail'].includes(r.credentialMode))return null;
  return r as VerifiedCentreSender;

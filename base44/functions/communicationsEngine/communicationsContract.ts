@@ -41,9 +41,9 @@ const trustedAuto:Readonly<Partial<Record<Module,readonly string[]>>> = {
 const canonical=(s:Scope)=>s.kind==='platform'?['platform']:['tenant',s.tenantId,s.clubId];
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[a-zA-Z0-9._:-]{1,160}$/.test(x);
 const noExtra=(value:any,allowed:string[])=>!!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>allowed.includes(k));
-export const isStrictCommsScope=(s:any):s is Scope=>!!s&&(
+export const isStrictCommsScope=(s:any):s is Scope=>!!s&&Object.hasOwn(s,'kind')&&(
  (s.kind==='platform'&&noExtra(s,['kind']))||
- (s.kind==='tenant'&&noExtra(s,['kind','tenantId','clubId'])&&validId(s.tenantId)&&validId(s.clubId))
+ (s.kind==='tenant'&&noExtra(s,['kind','tenantId','clubId'])&&Object.hasOwn(s,'tenantId')&&Object.hasOwn(s,'clubId')&&validId(s.tenantId)&&validId(s.clubId))
 );
 export const sameCommsScope=(a:unknown,b:unknown)=>isStrictCommsScope(a)&&isStrictCommsScope(b)&&JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 const sameScope=sameCommsScope;
