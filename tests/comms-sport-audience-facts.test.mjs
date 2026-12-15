@@ -11,7 +11,7 @@ const match=(...ids)=>({tenant_id:'tenant',challenge_event_id:'event',status:'co
 const tok=(id,rest={})=>({participant_id:id,challenge_event_id:'event',tenant_id:'tenant',club_id:'club',status:'active',token:'ipr_'+id,...rest});
 test('KOTC takes only linked, eligible same-club players and keeps the existing CTA',()=>{
  const rows=[kp('a'),kp('n','no_show'),kp('w','withdrawn'),kp('g','present',{participant_type:'guest'}),kp('x','present',{tenant_id:'neighbour'}),kp('y'),kp('o','present',{session_id:'other'})];
- const out=resolve(make('kotc','results',{participants:rows,players:[...rows.map(r=>player(r.id)),player('y',{club_id:'wrong'})],share}));
+ const out=resolve(make('kotc','results',{participants:rows,players:[...rows.filter(r=>r.id!=='y').map(r=>player(r.id)),player('y',{club_id:'wrong'})],share}));
  assert.deepEqual(out.recipients.map(r=>r.recipientId),['a']);
  assert.equal(out.recipients[0].ctaFacts.path,'/kotc-live/ktc_test');
  assert.equal(out.skip.wrongScope,2);
