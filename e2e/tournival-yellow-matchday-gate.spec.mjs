@@ -9,6 +9,16 @@ test('existing Yellow delegated route uses single four-court Start Timer and onl
  await expect(page.getByTestId('kotc-timer-start')).toHaveCount(0);
  await start.click();
  await expect(page.getByRole('status')).toContainText('Round started · 4 courts in play');
+ const slim=page.getByTestId('yellow-slim-round-timer');
+ await expect(slim).toBeVisible();
+ const timer=page.getByTestId('kotc-timer-value');
+ const atStart=await timer.textContent();
+ await slim.getByRole('button',{name:'Expand timer'}).click();
+ await expect(page.getByRole('button',{name:'Pause Timer'})).toBeVisible();
+ await page.getByRole('button',{name:'Collapse timer'}).click();
+ await expect(slim).toBeVisible();
+ await expect.poll(()=>timer.textContent()).not.toBe(atStart);
+
  const evidence=await page.evaluate(()=>({calls:window.hostPreviewCalls,saves:window.hostWaveSaves}));
  expect(evidence.saves).toHaveLength(1);
  expect(evidence.saves[0].matches.filter(m=>m.actualMatchStartedAt)).toHaveLength(4);
@@ -124,4 +134,14 @@ test('three independent Yellow seats share qualification scores after a simulate
   console.log('Yellow fixture calls:',JSON.stringify(log));
   await Promise.allSettled(seats.map(ctx=>ctx.close()));
  }
+});
+
+for(const extras of [1,2])test(`Yellow mobile names ${extras} sit-out players without creating unplanned courts`,async({page})=>{
+ await page.setViewportSize({width:384,height:824});
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday&extra-bench='+extras);
+ await expect(page.getByTestId('tournival-start-round')).toHaveText('Start Timer · 4 courts');
+ await expect(page.getByText('Sitting out this round:',{exact:true})).toBeVisible();
+ await expect(page.getByText('Bench Player 1',{exact:false}).first()).toBeVisible();
+ if(extras===2)await expect(page.getByText('Bench Player 2',{exact:false}).first()).toBeVisible();
+ else await expect(page.getByText('Bench Player 2',{exact:false})).toHaveCount(0);
 });
