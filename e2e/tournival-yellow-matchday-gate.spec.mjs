@@ -193,6 +193,7 @@ test('Yellow prefers identified female English across locales; normal KOTC defau
 test('completed Yellow can test the actual start cue with zero writes',async({page})=>{
  await page.addInitScript(()=>{
   window.previewVoice=[];
+  window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
   const old=AudioContext.prototype.createOscillator;
   window.previewBeeps=0;
   AudioContext.prototype.createOscillator=function(){window.previewBeeps++;return old.call(this)};
