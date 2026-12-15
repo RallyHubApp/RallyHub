@@ -137,6 +137,7 @@ function HostTrial({event,navigate,invoke}){
   invoke({action:'load',event}).then(row=>{
    if(!active)return;
    saveSnapshot(row);
+   if(row.guestHandoff?.status==='ready')G(getURL(hostHref(row.guestHandoff.event)));
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
    M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
    if(row.state&&!row.state.current&&row.state.index===0)select('draw');
@@ -152,7 +153,13 @@ function HostTrial({event,navigate,invoke}){
   const unlocked=hostCue?unlockRallyHubAudio().catch(()=>null):null;
   try{
    const row=await invoke({action,event,revision:snapshot.revision,...extras});
-   if(action==='create_guest_event'){G(getURL(hostHref(row.event)));return;}
+   if(action==='create_guest_event'){
+    const handoff=row.pending?{status:'pending'}:{status:'ready',event:row.event};
+    saveSnapshot(old=>({...old,revision:row.sourceRevision??old.revision,guestHandoff:handoff}));
+    if(row.pending)N('Still verifying the same handoff. No new event will be created on retry.');
+    else G(getURL(hostHref(row.event)));
+    return;
+   }
    saveSnapshot(row);
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
    if(['setup','reset_rehearsal','finish'].includes(action))I({});
@@ -211,12 +218,16 @@ function HostTrial({event,navigate,invoke}){
    {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
     <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
     <label className="grid gap-1">Guest’s RallyHub email<Input type="email" autoComplete="off" value={email} onChange={e=>E(e.target.value)}/></label>
-    <Button disabled={!email.trim()||!!guestLink} onClick={()=>{if(window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>Create event-only host link</Button>
+    {snapshot.guestHandoff?.status==='pending'&&<p role="status">A handoff is pending. Enter the same account to check it. This will not create another event.</p>}
+    <Button disabled={saving||!email.trim()||!!guestLink} onClick={()=>{if(snapshot.guestHandoff?.status==='pending'||window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>{snapshot.guestHandoff?.status==='pending'?'Check existing handoff':'Create event-only host link'}</Button>
     {guestLink&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>copy(guestLink)}>Copy host link</Button><Button asChild variant="outline"><a href={guestLink}>Open guest event as Super Admin</a></Button></div>}
    </section>}
    {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. Generating again replaces the previous link.</p>
-    <Button onClick={()=>call('issue_player')}>Generate player link</Button>
-    {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
+    {snapshot.playerLinkActive
+      ?<><p role="status">A player link is active. {share?'Copy it here without replacing it.':'The original link was not saved on this screen. Links already shared still work until they expire or are replaced.'}</p>
+         {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
+         <Button variant="outline" disabled={saving} onClick={()=>{if(window.confirm('Replace the player link? Anyone with the old link will lose access.'))void call('issue_player',{confirmedReplace:true});}}>Replace player link</Button></>
+      :<Button disabled={saving} onClick={()=>call('issue_player')}>Generate player link</Button>}
    </section>}
    {snapshot.mode==='single_event'&&snapshot.manager&&snapshot.hasHost&&<Button variant="outline" onClick={()=>{if(window.confirm('End this guest’s host access and revoke their player link?'))void call('revoke_host');}}>Revoke guest access</Button>}
    {snapshot.mode==='rehearsal'&&snapshot.manager&&state&&<Button variant="outline" onClick={()=>{if(window.confirm('Reset only this private rehearsal and remove its practice scores?'))void call('reset_rehearsal',{confirmed:true});}}>Reset private rehearsal</Button>}
