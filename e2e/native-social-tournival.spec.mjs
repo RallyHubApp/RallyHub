@@ -831,4 +831,3 @@ test('Social only offers Compass for four courts and sixteen players, and matche
  await expect(placements).toContainText('0 sitting out');
  expect(net).toEqual([]);
 });
-

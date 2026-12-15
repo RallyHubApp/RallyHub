@@ -317,4 +317,3 @@ test('Social Compass shares all four main Tournival court paths and publishes on
  assert.equal(clone.body.defaults.playoffFormat,'compass');
  assert.equal(clone.body.state,null);
 });
-
