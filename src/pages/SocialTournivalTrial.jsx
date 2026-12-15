@@ -433,6 +433,7 @@ function PlayerTrial({event,token,invoke}){
   return()=>{keep=false;clearTimeout(timer);};
  },[event,token,invoke,shared]);
  const hasResults=!!board?.waves.some(w=>w.courts.some(m=>m.result));
+ const scoresReady=board?.currentIndex!=null&&board.waves[board.currentIndex]?.courts.every(m=>m.result);
  const stage=board?.medals.length?'results':board?.waves.some(w=>w.courts.some(m=>m.stage))?'knockout':'live';
  useEffect(()=>{if(stage!=='live')T(stage);},[stage]);
  return <BrandedPlayerFrame brand={brand} title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults}>
@@ -442,7 +443,7 @@ function PlayerTrial({event,token,invoke}){
    {!shared&&<label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
      {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
    {board.timedWave?.pausedRemainingMs!=null&&<p role="status">The host has paused the wave.</p>}
-   {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. Waiting for court scores.</p>}
+   {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. {scoresReady?'All scores are saved. Waiting for host confirmation.':'Waiting for court scores.'}</p>}
    {board.rollingCourts&&<section className={box} aria-label="Playing now"><h2 className="font-bold">Playing now</h2>
      {!board.rollingCourts.length?<p>No courts in play.</p>:<SocialPlayerCourtCards matches={[...board.rollingCourts].sort((a,b)=>a.court-b.court)} current/>}
    </section>}
@@ -450,7 +451,7 @@ function PlayerTrial({event,token,invoke}){
      <div className="space-y-5">{board.waves.map((w,j)=>{
       const waiting=w.bench||[],current=j===board.currentIndex,next=j===board.nextIndex;
       return <section key={w.title} aria-label={w.title} className="space-y-2 border-t pt-3">
-       <h3 className="font-bold">{w.title}{current?(board.timedWave?.endedEarlyAt!=null?' · Awaiting scores':board.timedWave?.pausedRemainingMs!=null?' · Paused':' · Playing now'):next?' · Up next':''}</h3>
+       <h3 className="font-bold">{w.title}{current?(scoresReady?' · All scores saved':board.timedWave?.endedEarlyAt!=null?' · Awaiting scores':board.timedWave?.pausedRemainingMs!=null?' · Paused':' · Playing now'):next?' · Up next':''}</h3>
        <p className="text-sm text-muted-foreground">{w.courts.length*4} {board.rollingCourts?'scheduled':'on court'} · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>
        <SocialPlayerCourtCards matches={w.courts} round={w.courts.some(m=>m.stage)?null:j+1} playerId={shared?'':chosen}
         rolling={!!board.rollingCourts} activeMatches={new Map(board.rollingCourts?.map(m=>[m.id,m])??[])}
