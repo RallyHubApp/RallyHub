@@ -19,6 +19,7 @@ import TournivalAnnouncements from '@/components/tournival/TournivalAnnouncement
 import TournivalRoundClock from '@/components/tournival/TournivalRoundClock';
 import YellowTournivalRoundClock from '@/components/tournival/YellowTournivalRoundClock';
 import {isYellowMatchday} from '@/lib/tournivalYellowMatchday';
+import {tournivalHttpStatus,yellowRetryAt,yellowBusyError} from '@/lib/tournivalYellowRateLimit';
 import {canRetryTournivalKnockoutResult} from '@/lib/tournivalKnockoutResultRetry';
 import {timedWave} from '../../base44/shared/tournivalTimedWave.js';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
@@ -47,7 +48,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   setError(issue?'':e?.message||'Host link unavailable');
   return issue;
  },[accountLink]);
- const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0);
+ const snapshotRef=useRef(null),busyRef=useRef(false),readSequence=useRef(0),rehearsalBackoff=useRef(0);
  const invoke=useCallback(async(payload)=>{
   if(previewOnly&&payload.action!=='get')throw Error('Host link preview is read-only');
   if(previewOnly&&!rehearsalId&&token?.startsWith('event_')){
@@ -63,7 +64,15 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    if(res.data?.error)throw Error(res.data.error);
    return res.data;
   }
-  if(rehearsalId){if(!['get','knockout','save'].includes(payload.action))throw Error('Unsupported rehearsal host operation');const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':payload.action==='save'?'rehearsal_host_save':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});if(res.data?.error)throw Error(res.data.error);return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;}
+  if(rehearsalId){
+   if(Date.now()<rehearsalBackoff.current)throw yellowBusyError(rehearsalBackoff.current);
+   if(!['get','knockout','save'].includes(payload.action))throw Error('Unsupported rehearsal host operation');
+   try{
+    const res=await base44.functions.invoke('legacyTournamentManager',{...payload,action:payload.action==='get'?'rehearsal_preview':payload.action==='save'?'rehearsal_host_save':'rehearsal_referee',tournamentId:rehearsalId,view:'host'});
+    if(res.data?.error)throw Object.assign(Error(res.data.error),{status:res.status||res.data.status});
+    return payload.action==='get'?{...res.data.preview,event:res.data.preview.tournament,hostName:'Rehearsal host'}:res.data;
+   }catch(e){if(tournivalHttpStatus(e)===429){rehearsalBackoff.current=yellowRetryAt(e);throw yellowBusyError(rehearsalBackoff.current);}throw e;}
+  }
   const res=await base44.functions.invoke('tournivalHostAccess',{token,...payload});
   if(res.data?.error)throw Error(res.data.error);
   return res.data||{};
@@ -83,7 +92,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  useEffect(()=>{
   let active=true,timer;
   const medalInPlay=()=>snapshotRef.current?.state?.knockoutState?.bracket?.some(m=>['Final','3rd'].includes(m.stage)&&m.actualMatchStartedAt&&!m.result);
-  async function poll(){let failed=false;polling=true;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)reportLoadError(e);}finally{polling=false;if(active&&!previewOnly)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
+  async function poll(){let failed=false;polling=true;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)reportLoadError(e);}finally{polling=false;if(active&&!previewOnly)timer=setTimeout(poll,failed?(rehearsalId&&rehearsalBackoff.current>Date.now()?Math.max(1000,rehearsalBackoff.current-Date.now())+1500:30000):medalInPlay()?3500:7000);}}
   const resumeYellow=()=>{
    if(!rehearsalId||!active||previewOnly||busyRef.current||document.hidden)return;
    // Refresh once when returning to a Yellow host screen, without waiting
@@ -105,7 +114,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    if(Number(next.revision||0)!==Number(current.revision||0))throw Error('Scores changed on another host device. Review the refreshed scores before saving.');
    const operationId=crypto.randomUUID();
    const receipt=await reliableTournivalSave(payload=>invoke(payload),{action:'save',expectedRevision:current.revision||0,operationId,
-    stateJson:JSON.stringify(next),correctionReason});
+    stateJson:JSON.stringify(next),correctionReason},{retryRateLimit:!rehearsalId});
    if(!isYellowMatchday(rehearsalId,current)){await refresh();return;}
    if(receipt?.duplicate){await refresh();return;}
    if(!receipt?.success||!Number.isInteger(receipt.revision))throw Error('Host save not confirmed; check the latest state before retrying.');
@@ -115,12 +124,20 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    }
    void refresh().catch(()=>{}); // a follow-up read cannot invalidate the write receipt
   }catch(e){
-   await refresh().catch(()=>{});
+   if(!rehearsalId||tournivalHttpStatus(e)!==429)await refresh().catch(()=>{});
    setError(e.message||'Host save not confirmed; check latest state before retrying.');
    throw e;
   }finally{busyRef.current=false;setBusy(false);}
  };
- const matchCommand=async command=>{await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});if(isYellowMatchday(rehearsalId,snapshotRef.current?.state))void refresh().catch(()=>{});else await refresh();};
+ const matchCommand=async command=>{
+  const yellow=isYellowMatchday(rehearsalId,snapshotRef.current?.state);
+  let cached=yellow?snapshotRef.current.state:null;
+  try{
+   await persistMatchCommand(command,{read:async()=>{if(cached){const state=cached;cached=null;return state;}return (await refresh()).state;},
+    save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)},{retryRateLimit:!yellow}),maxAttempts:yellow?3:5});
+  }catch(e){if(yellow&&tournivalHttpStatus(e)===409)throw Error('Another host updated the courts. Your score is still here. Check the latest court result before retrying.');throw e;}
+  if(yellow)void refresh().catch(()=>{});else await refresh();
+ };
  const state=snapshot?.state,playerMap=snapshot?.playerMap||{},event=snapshot?.event||{};
  const MatchdayClock=isYellowMatchday(rehearsalId,state)?YellowTournivalRoundClock:TournivalRoundClock;
  // Follow the current scoring phase by default, including when a fresh poll brings

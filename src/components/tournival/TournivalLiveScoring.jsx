@@ -37,6 +37,9 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
  const fixedWave=isYellowFixedWave(state);
  const fixedPlan=fixedWave?yellowFixedWavePlan(state,now):null;
  const courtLimit=Number(state.numCourts||4);
+ const currentWavePlayers=new Set(matches.filter(m=>m.round===(fixedPlan?.round??state.currentRound)).flatMap(m=>[...m.teamA,...m.teamB]));
+ const sitOut=fixedWave&&fixedPlan?(state.playerIds||[]).filter(id=>!currentWavePlayers.has(id)&&!tournivalUnavailableIds(state).includes(id)).map(id=>playerMap[id]).filter(Boolean):[];
+
  const active=matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
  const waiting=matches.filter(m=>m.status==='waiting');
  const complete=matches.filter(m=>m.status==='completed');
@@ -173,6 +176,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
     <summary className="cursor-pointer text-sm font-semibold">Court tools <span className="font-normal text-muted-foreground">· Move matches, late arrivals and recovery</span></summary>
     <div className="mt-2 space-y-3">{courtTools}</div>
   </details>:courtTools}
+  {!!sitOut.length&&<p className="rounded-xl border p-3 text-sm"><strong>Sitting out this round:</strong> {sitOut.join(', ')}</p>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}

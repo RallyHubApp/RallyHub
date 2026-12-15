@@ -40,3 +40,14 @@ test('A scheduled three-court wave on a four-court venue does not require an uns
  const red=score(state({rehearsal:false,restMinutes:0}),0);
  assert.equal(red.matches.filter(m=>m.round===2&&m.status==='playing').length,1);
 });
+
+test('Yellow honors Retry-After and makes only one write on 429',async()=>{
+ const {yellowRetryAt,yellowBusyError}=await import('../src/lib/tournivalYellowRateLimit.js');
+ const {reliableTournivalSave}=await import('../src/lib/tournivalReliableSave.js');
+ let calls=0;
+ const err={response:{status:429,headers:{'retry-after':'4'}}};
+ assert.equal(yellowRetryAt(err,1000),5000);
+ assert.match(yellowBusyError(5000,1000).message,/retry in 4s/);
+ await assert.rejects(reliableTournivalSave(async()=>{calls++;throw err;},{},{retryRateLimit:false,sleep:async()=>assert.fail('automatic retry')}),e=>e===err);
+ assert.equal(calls,1);
+});
