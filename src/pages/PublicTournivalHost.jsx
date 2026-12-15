@@ -73,15 +73,19 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   }
   return previous;
  },[]);
- const refresh=useCallback(async()=>{
+ const refresh=useCallback(async({conditional=false}={})=>{
   const sequence=++readSequence.current;
-  const data=await invoke({action:'get'});
+  const cached=snapshotRef.current;
+  const data=await invoke({action:'get',...(conditional&&!rehearsalId&&!previewOnly&&cached?.state?{
+   clientRevision:Number(cached.state.revision||0),clientEventStatus:cached.event?.status
+  }:{})});
+  if(data.unchanged)return snapshotRef.current||data;
   return sequence===readSequence.current?applySnapshot(data):(snapshotRef.current||data);
- },[invoke,applySnapshot]);
+ },[invoke,applySnapshot,rehearsalId,previewOnly]);
  useEffect(()=>{
   let active=true,timer;
   const medalInPlay=()=>snapshotRef.current?.state?.knockoutState?.bracket?.some(m=>['Final','3rd'].includes(m.stage)&&m.actualMatchStartedAt&&!m.result);
-  async function poll(){let failed=false;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)reportLoadError(e);}finally{if(active&&!previewOnly)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
+  async function poll(){let failed=false;try{if(!busyRef.current&&!document.hidden)await refresh({conditional:true});}catch(e){failed=true;if(active)reportLoadError(e);}finally{if(active&&!previewOnly)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
   poll();return()=>{active=false;clearTimeout(timer);};
  },[refresh,previewOnly,reportLoadError]);
  const saveState=async(next,{correctionReason=''}={})=>{

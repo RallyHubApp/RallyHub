@@ -49,6 +49,10 @@ Deno.serve(async(req)=>{
   if(sessions?.length!==1)return Response.json({error:'Tournival session not ready or requires reconciliation'},{status:409});
   const session=sessions[0];
   if(session.rehearsal)return Response.json({error:'Delegated live host access cannot control rehearsal'},{status:409});
+  const revision=Number(session.state_revision||0);
+  if(action==='get'&&typeof body.clientRevision==='number'&&body.clientRevision===revision
+      &&body.clientEventStatus===tournament.status)
+   return Response.json({success:true,unchanged:true,revision});
   const state=await decodeSportState(session.state_json||'{}');
   if(action==='get'){
    const ids=Array.isArray(state.playerIds)?state.playerIds:[];
