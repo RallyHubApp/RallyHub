@@ -123,6 +123,7 @@ export default function RoundTimer({
   localClock = false,
   renderFreshStart = null,
   sharedStartCue = false,
+  recordedSharedStartAt = null,
   slim = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
@@ -200,25 +201,29 @@ export default function RoundTimer({
     if ('vibrate' in navigator) navigator.vibrate(signal === 'end' ? [250, 120, 250] : 120);
   };
 
-  const startPhase = async (nextPhase, { unlock = true, announceStart = false } = {}) => {
+  const startPhase = async (nextPhase, { unlock = true, announceStart = false, recordedStartAt = null } = {}) => {
     if (unlock && localClock) await unlockAudio().catch(() => {});
     else if (unlock) unlockAudio().catch(() => {});
     const duration = nextPhase === 'play' ? playSeconds : restSeconds;
+    const now=Date.now();
+    const recorded=nextPhase==='play'&&Number.isSafeInteger(recordedStartAt)&&recordedStartAt>0;
+    const deadline=recorded ? recordedStartAt + duration*1000 : now+duration*1000;
+    const remaining=recorded ? Math.max(0,Math.ceil((deadline-now)/1000)) : duration;
     const label = localClock ? (announceStart ? 'Starting round.' : '') : nextPhase === 'play'
       ? announcementText('round_start', 'Start round.')
       : announcementText('rest_start', 'Rest time.');
 
     // Fire the audible start cue before any best-effort wake-lock work so the
     // host hears the instruction at the same moment the sporting timer starts.
-    if (sharedStartCue && announceStart) {
+    if (remaining>0 && sharedStartCue && announceStart) {
       playSignal(audioRef.current, 'shared-start', volume);
       startSpeechRef.current = window.setTimeout(() => speak('Start round.'), 680);
-    } else announce(label, 'start');
+    } else if(remaining>0||!recorded)announce(label, 'start');
     setPhase(nextPhase);
-    setSeconds(duration);
-    setRunning(true);
+    setSeconds(remaining);
+    setRunning(remaining>0||!recorded);
     if (localClock) setLocalStarted(true);
-    deadlineRef.current = Date.now() + duration * 1000;
+    deadlineRef.current = deadline;
     lastAnnouncedRef.current = new Set();
     requestWakeLock();
   };
@@ -265,13 +270,13 @@ export default function RoundTimer({
       audioRef.current = window.__rallyhubAudioContext;
       setAudioReady(audioRef.current?.state === 'running');
     }
-    startPhase('play', { unlock: false, announceStart: localClock });
+    startPhase('play', { unlock: false, announceStart: localClock, recordedStartAt: sharedStartCue ? recordedSharedStartAt : null });
     persistTimer('start', playSeconds);
     if (autoFullscreen) setFullscreen(true);
     onAutoStartHandled?.();
     // autoStartKey is the sporting round identity; one automatic timer start per round.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, autoStartKey, enabled, disabled, hydrated]);
+  }, [autoStart, autoStartKey, enabled, disabled, hydrated, recordedSharedStartAt]);
 
   useEffect(() => {
     if (!running) return;
