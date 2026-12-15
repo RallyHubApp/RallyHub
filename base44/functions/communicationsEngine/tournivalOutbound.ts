@@ -7,7 +7,9 @@ export const workerKey=()=>Deno.env.get('TOURNIVAL_OUTBOUND_WORKER_KEY')||'';
 const lookup=(db:any,id:string,tenantId:string)=>db.CommunicationDeliveryAttempt.filter({id,tenant_id:tenantId},'-created_date',1);
 const json=(error:string,status:number)=>Response.json({error},{status});
 
-async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,worker:boolean){
+type SharedRead=(id:string,load:()=>Promise<any>)=>Promise<any>;
+async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,worker:boolean,knownCampaign?:any,readShared?:SharedRead){
+    const shared=(kind:string,load:()=>Promise<any>)=>readShared?readShared(JSON.stringify([kind,tenantId,clubId]),load):load();
     const [messages,recipients,campaigns]=await Promise.all([
       base44.asServiceRole.entities.CommunicationMessage.filter({
         id:attempt.message_id,tenant_id:tenantId
@@ -15,7 +17,7 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
       base44.asServiceRole.entities.CommunicationRecipient.filter({
         id:attempt.recipient_id,tenant_id:tenantId
       },'-created_date',1),
-      base44.asServiceRole.entities.CommunicationCampaign.filter({
+      knownCampaign?Promise.resolve([knownCampaign]):base44.asServiceRole.entities.CommunicationCampaign.filter({
         id:attempt.campaign_id,tenant_id:tenantId,club_id:clubId
       },'-created_date',1)
     ]);
@@ -24,7 +26,7 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
        recipient.eligibility_status!=='eligible'||!recipient.email)
       return Response.json({error:'Recipient or campaign is not authorised for delivery'},{status:409});
     const currentState=await validateTournivalDeliveryEligibility(base44,{
-      tenantId,clubId,campaign,recipient
+      tenantId,clubId,campaign,recipient,readShared
     });
     if(!currentState.eligible)return Response.json({
       error:'Tournival delivery is no longer eligible: '+currentState.reason
@@ -43,7 +45,7 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
       return Response.json({error:'A dedicated, approved tenant HTML sender is required; message remains queued'},{status:409});
     // Honour tenant channel suppressions and explicit withdrawn preferences
     // immediately before any provider call, including operator resends.
-    const people=await base44.asServiceRole.entities.Person.filter({
+    const people=recipient.person_id?[]:await base44.asServiceRole.entities.Person.filter({
       tenant_id:tenantId,primary_email:recipient.email
     },'-updated_date',2);
     const personId=recipient.person_id||people?.[0]?.id||'';
@@ -52,9 +54,9 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
     const endpointHash=Array.from(new Uint8Array(digest),
       b=>b.toString(16).padStart(2,'0')).join('');
     const [suppressions,preferences]=await Promise.all([
-      base44.asServiceRole.entities.CommunicationSuppression.filter({
+      shared('suppressions',()=>base44.asServiceRole.entities.CommunicationSuppression.filter({
         owner_scope:'tenant',tenant_id:tenantId,channel:'email',active:true
-      },'-created_date',500),
+      },'-created_date',500)),
       personId?base44.asServiceRole.entities.CommunicationPreference.filter({
         owner_scope:'tenant',tenant_id:tenantId,person_id:personId,channel:'email'
       },'-updated_date',100):Promise.resolve([])
@@ -108,7 +110,14 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
   const db=base44.asServiceRole.entities;
   const [club]=await db.Club.filter({id:clubId,tenant_id:tenantId},'-created_date',1);
   if(!club)return json('Club unavailable',404);
-  const campaigns=(await db.CommunicationCampaign.filter({tenant_id:tenantId,club_id:clubId,source_module:'Tournival'},'-created_date',500)).map((c:any)=>c.id);
+  const scoped=await db.CommunicationCampaign.filter({tenant_id:tenantId,club_id:clubId,source_module:'Tournival'},'-created_date',500);
+  const known=new Map(scoped.map((c:any)=>[c.id,c]));
+  const campaigns=Array.from(known.keys());
+  const reads=new Map<string,Promise<any>>();
+  const readShared:SharedRead=(key,load)=>{
+    if(!reads.has(key))reads.set(key,load().catch((e:any)=>{reads.delete(key);throw e;}));
+    return reads.get(key)!;
+  };
   if(!campaigns.length)return Response.json({success:true,outcomes:[]});
   const candidates=await db.CommunicationDeliveryAttempt.filter({tenant_id:tenantId,campaign_id:{$in:campaigns},channel:'email',status:'queued',error_code:APPROVED},'updated_date',2);
   const outcomes=[];
@@ -120,7 +129,7 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
     }
     const where={id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,channel:'email'};
     try{
-      const data=await prepare(base44,attempt,tenantId,clubId,true);
+      const data=await prepare(base44,attempt,tenantId,clubId,true,known.get(attempt.campaign_id),readShared);
       if(data instanceof Response){
         // No provider contact. Stop poison rows from starving the queue.
         await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED},
@@ -152,7 +161,7 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
         try{await db.CommunicationEvent.create({campaign_id:attempt.campaign_id,message_id:attempt.message_id,recipient_id:attempt.recipient_id,delivery_attempt_id:attempt.id,tenant_id:tenantId,event_type:'sent',occurred_at:new Date().toISOString(),actor_user_id:a.actor,metadata:{approval_at:a.at}});}catch{/* authoritative receipt already recorded; never resend */}
       }
       outcomes.push({id:attempt.id,status});
-    }catch{outcomes.push({id:attempt.id,status:'check_ledger'});}
+    }catch(e:any){outcomes.push({id:attempt.id,status:'check_ledger'});if(Number(e?.status||e?.response?.status)===429)break;}
   }
   return Response.json({success:true,outcomes});
 }

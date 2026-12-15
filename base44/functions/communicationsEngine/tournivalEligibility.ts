@@ -44,11 +44,12 @@ export function reasonForTournivalDelivery(purpose:string,reg:any,payment:any,ha
  return '';
 }
 export async function validateTournivalDeliveryEligibility(base44:any,{
- tenantId,clubId,campaign,recipient
+ tenantId,clubId,campaign,recipient,readShared
 }:any){
- const t=(await base44.asServiceRole.entities.Tournament.filter({
+ const shared=(kind:string,load:()=>Promise<any>)=>readShared?readShared(JSON.stringify([kind,tenantId,clubId,campaign.source_record_id]),load):load();
+ const t=(await shared('event',()=>base44.asServiceRole.entities.Tournament.filter({
   id:campaign.source_record_id,tenant_id:tenantId,host_club_id:clubId
- },'-created_date',1))?.[0];
+ },'-created_date',1)))?.[0];
  if(!t||String(t.format).toLowerCase()!=='tournival')
   return {eligible:false,reason:'Tournival not found in the tenant and club'};
  const purpose=String(campaign.purpose||'');
@@ -91,9 +92,9 @@ export async function validateTournivalDeliveryEligibility(base44:any,{
    id:reg.payment_record_id,tenant_id:tenantId,purpose_id:reg.id
   },'-created_date',1))?.[0]||null;
  if(['tournival_results','tournival_post_event_thanks'].includes(purpose)){
-  const all=await base44.asServiceRole.entities.TournivalRegistration.filter({
+  const all=await shared('checkins',()=>base44.asServiceRole.entities.TournivalRegistration.filter({
    tournament_id:t.id,tenant_id:tenantId,registration_status:'confirmed'
-  },'-created_date',500);
+  },'-created_date',500));
   checkIns=(all||[]).some((x:any)=>!!x.checked_in_at);
  }
  const reason=reasonForTournivalDelivery(purpose,reg,payment,checkIns);
