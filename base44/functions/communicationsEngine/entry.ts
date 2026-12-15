@@ -1,4 +1,4 @@
-import {approveOutbound,runApprovedOutbound} from './tournivalOutbound.ts';
+import {approveOutbound,approveOutboundBatch,runApprovedOutbound} from './tournivalOutbound.ts';
 import {safeUpdateHtml} from './tournivalHtml.ts';
 import {renderUpdateBody} from './tournivalRichText.ts';
 import {renderBasicBrandedEmail} from './clareBrandedRenderer.ts';
@@ -293,6 +293,11 @@ Deno.serve(async(req)=>{
   // Only the operator can release a pre-queued email. Claim the attempt
   // atomically before provider contact. Ambiguous sends stay 'sending' and
   // require investigation rather than unsafe automatic retries.
+  if(action==='approve_tournival_batch'){
+    if(ownerScope!=='tenant'||!clubId||body.confirmDispatch!==true)return Response.json({error:'Explicit tenant and operator send confirmation required'},{status:400});
+    if(tenantId!==user.active_tenant_id||clubId!==user.active_club_id)return Response.json({error:'Select the active tenant and club'},{status:403});
+    return await approveOutboundBatch(base44,user,tenantId,clubId,body.items);
+  }
   if(action==='dispatch_tournival'){
     if(ownerScope!=='tenant'||!clubId||body.confirmDispatch!==true)return Response.json({error:'Explicit tenant and operator send confirmation required'},{status:400});
     if(tenantId!==user.active_tenant_id||clubId!==user.active_club_id)return Response.json({error:'Select the active tenant and club'},{status:403});

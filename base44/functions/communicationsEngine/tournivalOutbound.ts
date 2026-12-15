@@ -8,13 +8,24 @@ const lookup=(db:any,id:string,tenantId:string)=>db.CommunicationDeliveryAttempt
 const json=(error:string,status:number)=>Response.json({error},{status});
 
 type SharedRead=(id:string,load:()=>Promise<any>)=>Promise<any>;
-async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,worker:boolean,knownCampaign?:any,readShared?:SharedRead){
+const PRIORITY='outbound_approved_priority_v1';
+const approvalLane=(purpose:string)=>['tournival_refund_confirmed','tournival_payment_required','tournival_payment_confirmed'].includes(purpose)?PRIORITY:APPROVED;
+const approvedCode=(code:string)=>code===APPROVED||code===PRIORITY;
+const makeSharedRead=():SharedRead=>{
+  const reads=new Map<string,Promise<any>>();
+  return (key,load)=>{
+    if(!reads.has(key))reads.set(key,load().catch((e:any)=>{reads.delete(key);throw e;}));
+    return reads.get(key)!;
+  };
+};
+type Prefetched={message:any, recipient:any};
+async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,worker:boolean,knownCampaign?:any,readShared?:SharedRead,prefetched?:Prefetched){
     const shared=(kind:string,load:()=>Promise<any>)=>readShared?readShared(JSON.stringify([kind,tenantId,clubId]),load):load();
     const [messages,recipients,campaigns]=await Promise.all([
-      base44.asServiceRole.entities.CommunicationMessage.filter({
+      prefetched?Promise.resolve([prefetched.message]):base44.asServiceRole.entities.CommunicationMessage.filter({
         id:attempt.message_id,tenant_id:tenantId
       },'-created_date',1),
-      base44.asServiceRole.entities.CommunicationRecipient.filter({
+      prefetched?Promise.resolve([prefetched.recipient]):base44.asServiceRole.entities.CommunicationRecipient.filter({
         id:attempt.recipient_id,tenant_id:tenantId
       },'-created_date',1),
       knownCampaign?Promise.resolve([knownCampaign]):base44.asServiceRole.entities.CommunicationCampaign.filter({
@@ -33,9 +44,9 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
     },{status:409});
     let transport:any;
     try{
-      transport=await resolveEmailTransport(base44,{
+      transport=await shared('transport:'+campaign.purpose,()=>resolveEmailTransport(base44,{
         scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose
-      });
+      }));
     }catch(e:any){
       if(e?.message!=='No authorised tenant sender is configured for this purpose.')throw e;
       return Response.json({error:'No tenant sender configured for this communication purpose; message remains queued'},{status:409});
@@ -67,7 +78,7 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
     if(!consent.allowed){
       if(!worker)return Response.json({error:'Recipient suppressed by tenant communications preferences; no message sent'},{status:409});
       await base44.asServiceRole.entities.CommunicationDeliveryAttempt.updateMany({
-        id:attempt.id,tenant_id:tenantId,status:'queued',error_code:APPROVED
+        id:attempt.id,tenant_id:tenantId,status:'queued',error_code:attempt.error_code
       },{$set:{status:'suppressed',error_code:'recipient_suppressed'}});
       await base44.asServiceRole.entities.CommunicationEvent.create({
         campaign_id:campaign.id,message_id:message.id,recipient_id:recipient.id,
@@ -81,27 +92,67 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
   return {campaign,recipient,message,transport};
 }
 export async function approveOutbound(base44:any,user:any,tenantId:string,clubId:string,attemptId:string,purpose:string){
-  const startedAt=Date.now();
   const key=workerKey();
   if(key.length<32)return json('Scheduled sending is not configured; no email was approved or sent',503);
+  const [attempt]=await lookup(base44.asServiceRole.entities,attemptId,tenantId);
+  return await approveLoaded(base44,user,tenantId,clubId,attempt,purpose,key);
+}
+
+async function approveLoaded(base44:any,user:any,tenantId:string,clubId:string,attempt:any,purpose:string,key:string,campaign?:any,readShared?:SharedRead,prefetched?:Prefetched){
+  const startedAt=Date.now();
   const db=base44.asServiceRole.entities;
-  const [attempt]=await lookup(db,attemptId,tenantId);
   if(!attempt||attempt.channel!=='email'||attempt.status!=='queued')return json('Email not queued or already claimed',409);
-  const prepared=await prepare(base44,attempt,tenantId,clubId,false);
+  const prepared=await prepare(base44,attempt,tenantId,clubId,false,campaign,readShared,prefetched);
   if(prepared instanceof Response)return prepared;
   if(prepared.campaign.purpose!==purpose)return json('Approval purpose does not match the queued message',409);
-  if(attempt.error_code===APPROVED){
+  if(approvedCode(attempt.error_code)){
     if(attempt.metadata?.outbound_approval?.club!==clubId)return json('Approval does not match this club',409);
     return Response.json({success:true,status:'approved_for_delivery',deliveryAttemptId:attempt.id}, {status:202});
   }
   if(attempt.error_code)return json('Attempt requires review before approval',409);
   const approval={actor:user.id,club:clubId,at:new Date().toISOString()};
   const proof=await approvalProof(key,signedSnapshot(attempt,prepared,approval));
-  const saved=await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',updated_date:attempt.updated_date,error_code:{$ne:APPROVED}},
-    {$set:{error_code:APPROVED,metadata:{...attempt.metadata,outbound_approval:{...approval,proof}}}});
+  const saved=await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',updated_date:attempt.updated_date,error_code:{$nin:[APPROVED,PRIORITY]}},
+    {$set:{error_code:approvalLane(purpose),metadata:{...attempt.metadata,outbound_approval:{...approval,proof}}}});
   if(saved.updated!==1)return json('Approval changed elsewhere; refresh before retrying',409);
   traceOutbound(attempt.id,'approved_queued',startedAt);
   return Response.json({success:true,status:'approved_for_delivery',deliveryAttemptId:attempt.id},{status:202});
+}
+
+// Review and approve at most eight explicit existing rows under one confirmation.
+// Nothing is sent by this operation. Background preflight is independently rerun.
+export async function approveOutboundBatch(base44:any,user:any,tenantId:string,clubId:string,items:any){
+  const key=workerKey();
+  if(key.length<32)return json('Scheduled sending is not configured; no email was approved or sent',503);
+  if(!Array.isArray(items)||items.length<1||items.length>8||items.some(x=>!x||typeof x.id!=='string'||!/^[a-zA-Z0-9_-]{1,120}$/.test(x.id)||typeof x.purpose!=='string'||x.purpose.length<1||x.purpose.length>120)||new Set(items.map(x=>x.id)).size!==items.length)
+    return json('Select 1–8 distinct reviewed email attempts with their purpose',400);
+  const db=base44.asServiceRole.entities;
+  const rows=await db.CommunicationDeliveryAttempt.filter({id:{$in:items.map(x=>x.id)},tenant_id:tenantId,channel:'email'},'-created_date',8);
+  const ids=(field:string)=>[...new Set(rows.map((r:any)=>r[field]).filter(Boolean))];
+  const [messages,recipients,campaigns]=await Promise.all([
+    db.CommunicationMessage.filter({id:{$in:ids('message_id')},tenant_id:tenantId},'-created_date',8),
+    db.CommunicationRecipient.filter({id:{$in:ids('recipient_id')},tenant_id:tenantId},'-created_date',8),
+    db.CommunicationCampaign.filter({id:{$in:ids('campaign_id')},tenant_id:tenantId,club_id:clubId,source_module:'Tournival'},'-created_date',8),
+  ]);
+  const indexed=(data:any[])=>new Map(data.map(r=>[r.id,r]));
+  const attempts=indexed(rows), m=indexed(messages), r=indexed(recipients), c=indexed(campaigns);
+  const shared=makeSharedRead();
+  const outcomes=[];
+  let rateLimited=false;
+  for(const item of items){
+    if(rateLimited){outcomes.push({id:item.id,status:'not_processed'});continue;}
+    const attempt=attempts.get(item.id);
+    const campaign=c.get(attempt?.campaign_id);
+    if(!campaign||!attempt){outcomes.push({id:item.id,status:'not_approved'});continue;}
+    try{
+      const answer=await approveLoaded(base44,user,tenantId,clubId,attempt,item.purpose,key,campaign,shared,{message:m.get(attempt.message_id),recipient:r.get(attempt.recipient_id)});
+      outcomes.push({id:item.id,status:answer.status===202?'approved_for_delivery':'not_approved'});
+    }catch(error:any){
+      rateLimited=transportFailure(error)==='rate_limited_429';
+      outcomes.push({id:item.id,status:'check_approval'});
+    }
+  }
+  return Response.json({success:true,outcomes,rateLimited},{status:202});
 }
 
 export async function runApprovedOutbound(base44:any,req:Request,body:any){
@@ -116,13 +167,16 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
   const scoped=await db.CommunicationCampaign.filter({tenant_id:tenantId,club_id:clubId,source_module:'Tournival'},'-created_date',500);
   const known=new Map(scoped.map((c:any)=>[c.id,c]));
   const campaigns=Array.from(known.keys());
-  const reads=new Map<string,Promise<any>>();
-  const readShared:SharedRead=(key,load)=>{
-    if(!reads.has(key))reads.set(key,load().catch((e:any)=>{reads.delete(key);throw e;}));
-    return reads.get(key)!;
-  };
+  const readShared=makeSharedRead();
   if(!campaigns.length)return Response.json({success:true,outcomes:[]});
-  const candidates=await db.CommunicationDeliveryAttempt.filter({tenant_id:tenantId,campaign_id:{$in:campaigns},channel:'email',status:'queued',error_code:APPROVED},'updated_date',2);
+  const filter={tenant_id:tenantId,campaign_id:{$in:campaigns},channel:'email',status:'queued'};
+  const [priority,bulk]=await Promise.all([
+    db.CommunicationDeliveryAttempt.filter({...filter,error_code:PRIORITY},'updated_date',2),
+    db.CommunicationDeliveryAttempt.filter({...filter,error_code:APPROVED},'updated_date',2)
+  ]);
+  // Each tick can start one urgent email first and still reserve one slot
+  // for bulk whenever both lanes have work; unused capacity is borrowed.
+  const candidates=[priority?.[0],bulk?.[0],priority?.[1],bulk?.[1]].filter(Boolean).slice(0,2);
   const outcomes=[];
   for(const attempt of candidates||[]){
     const startedAt=Date.now();
@@ -130,7 +184,7 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
     trace('worker_selected');
     const a=attempt.metadata?.outbound_approval;
     if(!a||a.club!==clubId||!a.actor||!a.proof){
-      await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',error_code:APPROVED},{$set:{status:'failed',error_code:'outbound_approval_missing'}});
+      await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',error_code:attempt.error_code},{$set:{status:'failed',error_code:'outbound_approval_missing'}});
       continue;
     }
     const where={id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,channel:'email'};
@@ -138,14 +192,14 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
       const data=await prepare(base44,attempt,tenantId,clubId,true,known.get(attempt.campaign_id),readShared);
       if(data instanceof Response){
         // No provider contact. Stop poison rows from starving the queue.
-        await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED},
+        await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:attempt.error_code},
           {$set:{status:'failed',error_code:'outbound_preflight_rejected'}});
         outcomes.push({id:attempt.id,status:'preflight_rejected'});
         continue;
       }
       const proof=await approvalProof(key,signedSnapshot(attempt,data,a));
-      if(a.proof!==proof){
-        await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED},
+      if(a.proof!==proof||(attempt.error_code===PRIORITY&&approvalLane(data.campaign.purpose)!==PRIORITY)){
+        await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:attempt.error_code},
           {$set:{status:'failed',error_code:'outbound_approval_changed'}});
         outcomes.push({id:attempt.id,status:'approval_changed'});
         continue;
