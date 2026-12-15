@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -32,13 +32,13 @@ export function socialPlayerProjection(state,title){
   title:state.settings.name,earlyQualification:!!state.earlyQualification,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
   plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]),
   players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
-  waves:state.waves.map(({title:waveTitle,courts,bench})=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(m=>({
+  waves:state.waves.map(({title:waveTitle,courts,bench},index)=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(original=>{const partial=index===state.index?state.current?.savedScores?.[original.id]:null;const m=partial?{...original,result:partial}:original;return ({
    id:m.id,court:m.court,stage:m.stage,
    players:[...m.teamA,...m.teamB].map(id=>aliases.get(id)),
    teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id])),
    ...(m.result?{result:{scoreA:m.result.scoreA,scoreB:m.result.scoreB,winner:m.result.winner,
     method:m.result.method}}:{})
-  }))})),
+  });})})),
   standings:socialTable(state).map(x=>({id:aliases.get(x.id),name:x.name,wins:x.wins,played:x.played,diff:x.diff,ranked:x.played>0})),
   medals:state.done?socialPodium(state):[],
  };
@@ -130,8 +130,21 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
     next=adjustSocialClock(state,body.delta,stamp);
    }else if(['pause_clock','resume_clock','end_clock_early'].includes(action)){
     next=socialClockControl(state,action,stamp,{waveStartedAt:body.waveStartedAt,confirmed:body.confirmed});
+   }else if(['save_court','correct_court','advance_scored_wave'].includes(action)){
+    assertSocialCourtWave(state,body.waveIndex,body.startedAt,stamp);
+    if(action==='advance_scored_wave')next=advanceSocialScoredWave(state);
+    else {
+     const previous=typeof body.matchId==='string'&&Object.hasOwn(state.current.savedScores||{},body.matchId)?state.current.savedScores[body.matchId]:null;
+     if(action==='correct_court'&&(!previous||!object(body.expected)||JSON.stringify(previous)!==JSON.stringify(body.expected)))
+      return result(409,{error:'That court changed. Review the latest score before correcting it.'});
+     if(action==='save_court'&&previous)return result(409,{error:'That court already has a saved score. Use Correct score to change it.'});
+     const {a,b,serving}=object(body.score)?body.score:{};
+     if(!['string','number'].includes(typeof a)||!['string','number'].includes(typeof b)||![undefined,'','A','B'].includes(serving))return result(422,{error:'Check the score values.'});
+     next=saveSocialCourt(state,body.matchId,body.score);
+    }
    }else if(action==='finish'){
-    if(!state)return conflict();
+    if(!state||Object.keys(state.current?.savedScores||{}).length)return conflict();
+    if(row.rehearsal!==true)assertSocialCourtWave(state,state.index,state.current?.startedAt,stamp);
     if(state.settings.format==='timed'&&state.current?.pausedRemainingMs!=null)return result(422,{error:'Resume or end the timer before saving scores.'});
     next=finishSocialWave(state,waveScores(state,body.scores));
    }else if(action==='issue_player'){

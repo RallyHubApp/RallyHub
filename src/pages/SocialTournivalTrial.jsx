@@ -85,6 +85,7 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
  </section>;
 }
 function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
+ const [editing,setEditing]=useState(null);
  if(state.done)return <section className={box}><h2 className="font-bold">Event complete</h2><p>All scores are confirmed.</p></section>;
  const wave=state.waves[state.index],c=state.current;
  const paused=c?.pausedRemainingMs!=null, timed=state.settings.format==='timed';
@@ -108,20 +109,28 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
   {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
   {state.current&&<p role="status" className="font-semibold">{timed&&paused?'Timer paused on all courts.':timed&&now>=c.endAt?((c.endedEarlyAt!=null?'Wave ended early. ':'Time is up. ')+'Enter and save the scores.'):'Wave started on all listed courts.'}</p>}
   <TournivalCourtGrid numCourts={state.effectiveCourts}>{wave.courts.map(m=>{
-   const values=inputs[m.id]||{};
+   const saved=c?.savedScores?.[m.id], edit=editing?.id===m.id&&editing.wave===c?.startedAt;
+   const values=inputs[m.id]||{}, maySave=!!c&&!timing;
    const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
    return <article key={m.id} className="rounded-2xl border overflow-hidden" data-testid={'trial-court-'+m.court}>
     <h3 className="bg-[#07184c] px-3 py-2 font-bold text-white">Court {m.court}{m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
     <div className="space-y-2 p-3">
     {['A','B'].map((side,i)=><label key={side} className="grid grid-cols-[minmax(0,1fr)_65px] items-center gap-2">
-      <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{state.current&&<TournivalScoreField aria-label={'Court '+m.court+' Team '+side+' score'}
+      <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{c&&(!saved||edit)&&<TournivalScoreField aria-label={'Court '+m.court+' Team '+side+' score'}
        value={values[side.toLowerCase()]??''} onScoreChange={value=>enter(m.id,side.toLowerCase(),value)}/>}</label>)}
-    {state.current&&tied&&<label className="grid gap-1">Serving at the whistle<select className="rounded border bg-background p-2" value={values.serving||''} onChange={e=>enter(m.id,'serving',e.target.value)}>
+    {c&&(!saved||edit)&&tied&&<label className="grid gap-1">Serving at the whistle<select className="rounded border bg-background p-2" value={values.serving||''} onChange={e=>enter(m.id,'serving',e.target.value)}>
      <option value="">Choose team</option><option value="A">Team A</option><option value="B">Team B</option></select></label>}
+    {saved&&!edit&&<div className="space-y-2"><p role="status" className="font-semibold text-green-700">Court {m.court} saved: {saved.scoreA}–{saved.scoreB}{saved.servingSideAtHorn?' · '+saved.servingSideAtHorn+' served':''}</p>
+     <Button variant="outline" aria-label={'Correct score for Court '+m.court} disabled={busy||!maySave} onClick={()=>{enter(m.id,'a',saved.scoreA);enter(m.id,'b',saved.scoreB);enter(m.id,'serving',saved.servingSideAtHorn||'');setEditing({id:m.id,wave:c.startedAt,expected:saved});}}>Correct score</Button></div>}
+    {c&&(!saved||edit)&&<Button disabled={busy||!maySave||String(values.a??'')===''||String(values.b??'')===''||(tied&&!values.serving)}
+     aria-label={(edit?'Save correction for Court ':'Save score for Court ')+m.court}
+     onClick={async()=>{if(await run(edit?'correct_court':'save_court',{waveIndex:state.index,startedAt:c.startedAt,matchId:m.id,expected:edit?editing.expected:null,score:values})){if(edit)setEditing(null);}}}>{edit?'Save correction':'Save score'}</Button>}
+    {edit&&<Button type="button" variant="ghost" onClick={()=>setEditing(null)}>Cancel correction</Button>}
     </div>
    </article>;
   })}</TournivalCourtGrid>
-  {state.current&&<Button disabled={busy||paused} onClick={()=>run('finish',{scores:inputs})}>Save wave scores</Button>}
+  {c&&<Button disabled={busy||timing||editing?.wave===c.startedAt||!wave.courts.every(m=>c.savedScores?.[m.id])}
+   onClick={()=>run('advance_scored_wave',{waveIndex:state.index,startedAt:c.startedAt})}>Next: confirm wave</Button>}
  </section>;
 }
 function HostTrial({event,navigate,invoke}){
@@ -160,11 +169,25 @@ function HostTrial({event,navigate,invoke}){
   const hostCue=action==='start'&&state?.settings.format==='timed';
   const unlocked=hostCue?unlockRallyHubAudio().catch(()=>null):null;
   try{
-   const row=await invoke({action,event,revision:snapshot.revision,...extras});
+   let row;
+   try{row=await invoke({action,event,revision:snapshot.revision,...extras});}
+   catch(e){
+    if(!['save_court','correct_court','advance_scored_wave'].includes(action)||!isConflict(e))throw e;
+    const latest=await invoke({action:'load',event});
+    saveSnapshot(latest);
+    const latestState=latest.state, active=latestState?.current;
+    const expected=action==='correct_court'?extras.expected:null;
+    const untouched=JSON.stringify(active?.savedScores?.[extras.matchId]||null)===JSON.stringify(expected);
+    if(action==='advance_scored_wave'||!active||latestState.index!==extras.waveIndex||active.startedAt!==extras.startedAt||!untouched){
+     setError('The event changed. The latest scores are shown; your other entries are kept.');return false;
+    }
+    try{row=await invoke({action,event,revision:latest.revision,...extras});}
+    catch(retry){if(!isConflict(retry))throw retry;saveSnapshot(await invoke({action:'load',event}));setError('The court changed again. Review the saved results and recheck your entries.');return false;}
+   }
    if(action==='create_guest_event'){G(getURL(hostHref(row.event)));return;}
    saveSnapshot(row);
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
-   if(['setup','reset_rehearsal','finish'].includes(action))I({});
+   if(['setup','reset_rehearsal','finish','advance_scored_wave'].includes(action))I({});
    if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
    if(row.state?.pendingKnockout)select('run');
    if(action==='publish_knockout')select('run');
