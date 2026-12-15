@@ -76,3 +76,60 @@ are not called from any booking, payment or webhook.
    backfill. Disable one old branch per migrated purpose; do not trigger it on
    a failed provider attempt. Unknown original outcomes require proof, not a
    retry triggered by rollback.
+
+## Stage-by-stage inventory and guest follow-up pin
+
+`base44/shared/clubCommsWorkflowInventory.mjs` distinguishes 22 purpose
+lanes, including guest enquiry/approval (GuestBookingRequest) versus a
+reserved guest/member session (GuestSessionBooking). Host, organiser and
+applicant are separate audiences. Values like automatic_candidate describe
+existing intent, not approval of any automatic Centre policy or replay.
+
+* Guest enquiry receipt/pending-admin/participant approval already have local
+  sends. Venue approval variants for Clarecastle, Shannon, Corofin and
+  Ennistymon are draft; current code can fall back to local wording.
+  Legacy editor cards (guest_approved, guest_pending_admin, session_private_invite,
+  session_booking_guest, session_booking_host, session_refund) are not canonical
+  tenant template records. Separate paid booking proof and actual secure link
+  issuance are prerequisites for any payment-needed migration.
+* Alternative-session offer has a draft template. The reminder has local
+  reviewed copy. Acceptance moves the booking and invokes current
+  confirmation behavior; it is not an approval to notify old books.
+  Cancellation/retraction and Spond waiting-list status do not themselves
+  authorise a new outgoing notice. Generic event/club waiting-list mail is
+  a distinct audience and not a substitute.
+* Existing guest after-session send is manual selected-only; attendance must
+  be marked attended. The new read-only adapter does not accept caller CC,
+  emergency contacts, health information, or automatic mode. Centre must
+  revalidate suppression, approved recipient list and the old delivery key
+  guest_session_followup:{tenant}:{session}:{booking} before any new attempt.
+* As checked read-only on 15 Dec 2026, tenant-wide Clare approved
+  guest_session_followup records 6ad120917b002c4cfc5d176b (approval time
+  2026-10-15 18:51:03.281Z) and 6ad1114fbfa5ab61cacbde30 (version label
+  2026-10-15-owner-approved; approval time not populated) are byte-identical
+  in subject, plain body, HTML including both button targets, rendered
+  Brand Kit reference, and override metadata. The existing caller chooses
+  first approved by updated date; neither ordering nor a version label is a
+  safe permanent selection. For a future reviewed Clare integration, pin
+  the first (timestamped) record AND the exact duplicate, scoped to this
+  tenant with approvedFingerprint
+  c125fd445398543db56d8d25fec1c049de5b03b106be7974424d06d49b72568f.
+  The pure resolver refuses changes to either approved copy, CTAs, Brand Kit
+  reference, scope, coverage, or status even if both copies changed together.
+  Verify the referenced Brand Kit is still active and reviewed in the Centre;
+  no template/brand was edited and no production pin was added.
+* Membership stored approved: received, admin_received, invitation,
+  payment_reminder, paid_welcome, venue_host_activated. The webhook
+  payment-failed message is local copy without a verified approved template
+  of that distinct purpose; a failed payment cannot be rendered as welcome or
+  as a reminder without the existing permission and purpose. Keep the
+  configured venue host and administrator routes separate from applicant.
+  The paid-welcome adapter is the only membership route prepared as full
+  source facts. Invites and reminders must reuse the trusted one-use link
+  issuance without reading/accepting an operator-entered URL. No historic
+  membership or booking notice backfill.
+
+Only standard event confirmed, guest participant confirmed, membership paid
+welcome, and attended guest follow-up have context resolvers at this point.
+All other lanes are inventory and need purpose-specific template/recipient
+gates before a runtime adapter or migration. No runtime entry point is wired.
