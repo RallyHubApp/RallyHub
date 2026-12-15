@@ -51,3 +51,39 @@ CTA, preview, Branding, sender, audit and approval decisions to the Centre.
    change, with rollback that leaves uncertain attempts on hold and never
    sends new copies across both paths. Record known remaining drafts or legacy
    scopes and any approved connector/account resolution. Verify after release.
+
+## Membership standing approval and worker admission prototypes
+
+Only membership_paid_welcome is a candidate for standing permission in the
+member module. The exact current, owner-approved workflow, scoped template,
+active Brand Kit, and approved tenant club_comms sender/account fingerprint
+must match. It needs a server-verified original pending-to-paid transition,
+fresh nonce and unchanged approved membership/application/recipient/payment
+proof: exact checkout, SumUp transaction, amount in euro minor units and
+currency. A previously verified mobile flow is eligible only when its server
+actually verified the provider and committed that same new transition; a
+mobile return URL, existing paid page, ordinary reconciliation scan, imported
+paid record, historical record or newly regenerated nonce is not proof.
+Require the transition after the approved cutover timestamp and verify its
+issuance/freshness window. Receipt uncertainty, prior legacy dispatch, changed
+scope, inactive approval, refunds or failed lookups hold. The original
+payment-ledger ID is the stable occurrence across callback retries, different
+webhook/mobile nonces and editing the template. The canonical atomic queue
+reservation must still claim it before writes. No webhook/mobile caller was
+changed and all production Membership paths remain legacy-only; no shadow row
+or parallel send. Guests, session bookings and membership reminders remain
+separate. Imported immutable old-Contract fixtures deliberately prove their
+then-current legacy gating, not a second production implementation.
+
+The approved-batch wake prototype depends only on a trusted committed-batch
+grant, scoped queue lookup, and a handoff adapter, never a gateway. It checks
+bounded approved attempts and the existing fair priority lanes, holds one
+process-local lease per exact tenant/club and admits at most two attempts.
+One stale/unverified or cross-scope result fails closed. A watchdog aborts
+admission; it cannot safely reclaim a lease while a worker is still running.
+No asynchronous expiry steal, raw caller-selected attempts, provider actions
+or active routes are implemented. The process-local lease is not a production
+multi-instance lock; a real implementation needs durable fencing, expiry
+and recovery semantics that do not overlap an unsettled worker, plus scoped
+and shared backpressure measured during normal operation. Bounded native
+Workflow recurrence remains the recovery fallback, not the broadcast pump.

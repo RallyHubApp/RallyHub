@@ -103,4 +103,3 @@ Deno.test('paid membership: exact payment and approved welcome, no standing auth
  assert.equal(results.filter(a=>a.state==='queued').length,1);assert.equal(x.reserved.size,1);
  assert.equal([...x.reserved.values()][0].destination,'member@example.invalid');
 });
-
