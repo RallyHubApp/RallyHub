@@ -1,4 +1,4 @@
-import {startSocialRollingQualification,scoreSocialRollingQualification} from './socialRollingQualificationState.mjs';
+import {startSocialRollingQualification,scoreSocialRollingQualification,setSocialRollingClosing,correctSocialRollingResult,finishSocialRollingEarly} from './socialRollingQualificationState.mjs';
 import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
@@ -220,7 +220,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    }catch{return sameHandoff(reservation,sourceRevision);}
   }
   if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
-  if(state?.rollingQualification&&['setup','confirm_seed_order','set_seed_mode','edit_qualification','start','end_qualification','finish','save_court','correct_court','advance_scored_wave'].includes(action))return conflict();
+  if(state?.rollingQualification&&['setup','update_timing','confirm_seed_order','set_seed_mode','edit_qualification','start','end_qualification','finish','save_court','correct_court','advance_scored_wave'].includes(action))return conflict();
   let patch,next=state,token;
   try{
    if(action==='appoint_scorer'||action==='remove_scorer'){
@@ -256,6 +256,13 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    }else if(action==='save_rolling_court'){
     if(!state?.rollingQualification)return conflict();
     next=scoreSocialRollingQualification(state,{matchId:body.matchId,court:body.court,revision:body.matchRevision},body.score,stamp);
+   }else if(action==='pause_rolling'||action==='resume_rolling'){
+    if(action==='pause_rolling'&&body.confirmed!==true)return conflict();
+    next=setSocialRollingClosing(state,action==='pause_rolling',stamp);
+   }else if(action==='finish_rolling_early'){
+    next=finishSocialRollingEarly(state,body.confirmed);
+   }else if(action==='correct_rolling_court'){
+    next=correctSocialRollingResult(state,body);
    }else if(action==='start'){
     if(!state)return conflict();
     next=startSocialWave(state,body.minutes,stamp);

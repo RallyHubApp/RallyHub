@@ -23,10 +23,10 @@ export function assignSocialRollingCourts(matches,options) {
  return {...result,matches:matches.map(m=>indexed.get(m.id)||m)};
 }
 
-export function acceptSocialRollingResult(matches,{matchId,court,revision,score,validateScore,at,courts}) {
+export function acceptSocialRollingResult(matches,{matchId,court,revision,score,validateScore,at,courts,closing=false}) {
  const target=matches.find(m=>m.id===matchId);
  if(!target||target.status!=='playing'||target.court!==court||target.revision!==revision)throw Error('The active match changed. Refresh your court.');
  const result=validateScore(score);
  const updated=matches.map(m=>m===target?{...m,status:'completed',court:null,completedCourt:court,revision:m.revision+1,finishedAt:at,result}:m);
- return assignSocialRollingCourts(updated,{courts,preferredCourt:court,at});
+ return closing?{matches:updated,assignments:[]}:assignSocialRollingCourts(updated,{courts,preferredCourt:court,at});
 }

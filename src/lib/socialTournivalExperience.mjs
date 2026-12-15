@@ -101,7 +101,13 @@ export function socialScore(format,a,b,serving){
 const pairIds=p=>[p.player1.id,p.player2.id];
 const ordered=(m,win)=>((m.result.winner==='A')===win)?m.pair1:m.pair2;
 export function socialTable(state){
- const table=computeLeaderboard(state.ids,state.rounds,state.results,state.guests,state.ids);
+ const results={...state.results};
+ for(const m of state.rollingQualification?.matches??[]){
+  if(m.status!=='completed')continue;
+  const round=state.waves[m.round-1]?.round;
+  results[round]={...results[round],[m.plannedCourt]:m.result};
+ }
+ const table=computeLeaderboard(state.ids,state.rounds,results,state.guests,state.ids);
  if(!state.earlyQualification)return table;
  const compare=(a,b)=>a.played&&b.played?(b.wins*a.played-a.wins*b.played)||(b.diff*a.played-a.diff*b.played)||(b.pf*a.played-a.pf*b.played):b.played-a.played;
  return table.sort(compare);
@@ -231,7 +237,7 @@ export function socialClockControl(state,action,now,{waveStartedAt,confirmed}={}
  return {...state,current:{...updated,matches:c.matches.map(m=>({...m,endAt:updated.endAt}))}};
 }
 
-function prepareSocialKnockout(state){
+export function prepareSocialKnockout(state){
  const size=state.settings.knockoutPairs*2, eligible=socialTable(state).filter(p=>p.played>0);
  if(eligible.length<size)throw Error('Only '+eligible.length+' players have scores. Play another qualification wave before this knockout.');
  const ranks=eligible.slice(0,size);

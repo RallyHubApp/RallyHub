@@ -1,4 +1,4 @@
-import {startSocialWave,finishSocialWave,socialScore} from './socialTournivalExperience.mjs';
+import {startSocialWave,finishSocialWave,socialScore,prepareSocialKnockout} from './socialTournivalExperience.mjs';
 import {buildSocialRollingQueue,assignSocialRollingCourts,acceptSocialRollingResult} from './socialRollingQualification.mjs';
 
 export function startSocialRollingQualification(state,at) {
@@ -10,7 +10,7 @@ export function startSocialRollingQualification(state,at) {
 export function scoreSocialRollingQualification(state,expected,score,at) {
  if(!state.rollingQualification||state.settings.format==='timed') throw Error('There is no active points qualification.');
  const {matches}=acceptSocialRollingResult(state.rollingQualification.matches,{
-  ...expected,score,courts:state.effectiveCourts,at,validateScore:s=>socialScore(state.settings.format,s?.a,s?.b,s?.serving)
+  ...expected,score,courts:state.effectiveCourts,at,closing:!!state.rollingQualification.closing,validateScore:s=>socialScore(state.settings.format,s?.a,s?.b,s?.serving)
  });
  if(matches.some(m=>m.status!=='completed'))return {...state,rollingQualification:{...state.rollingQualification,matches}};
  // Fold against planned round/court, not the physical court, to retain the
@@ -27,4 +27,37 @@ export function scoreSocialRollingQualification(state,expected,score,at) {
   next=finishSocialWave(startSocialWave(next,null,rollingQualification.openedAt),scores);
  }
  return next;
+}
+
+export function setSocialRollingClosing(state,closing,at) {
+ const rolling=state?.rollingQualification;
+ if(!rolling||state.pendingKnockout||state.done)throw Error('There is no rolling qualification to change.');
+ const matches=closing?rolling.matches:assignSocialRollingCourts(rolling.matches,{courts:state.effectiveCourts,at}).matches;
+ return {...state,rollingQualification:{...rolling,closing,matches}};
+}
+
+export function correctSocialRollingResult(state,{matchId,matchRevision,score}) {
+ const rolling=state?.rollingQualification;
+ const target=rolling?.matches.find(m=>m.id===matchId);
+ if(!target||target.status!=='completed'||target.revision!==matchRevision||state.pendingKnockout)throw Error('The saved match changed. Review it before correcting the result.');
+ const result=socialScore(state.settings.format,score?.a,score?.b,score?.serving);
+ return {...state,rollingQualification:{...rolling,matches:rolling.matches.map(m=>m===target?{...m,revision:m.revision+1,result}:m)}};
+}
+
+export function finishSocialRollingEarly(state,confirmed) {
+ const rolling=state?.rollingQualification;
+ if(confirmed!==true||!rolling?.closing||rolling.matches.some(m=>m.status==='playing'))throw Error('Stop new matches and save all courts in play before ending qualification.');
+ const scored=new Map(rolling.matches.filter(m=>m.status==='completed').map(m=>[m.id,m]));
+ const results={...state.results};
+ const waves=state.waves.slice(0,state.rounds.length).map(w=>{
+  const courts=w.courts.flatMap(m=>{
+   const recorded=scored.get(m.id);
+   if(!recorded)return m.result?[m]:[];
+   results[w.round]={...results[w.round],[recorded.plannedCourt]:recorded.result};
+   return [{...m,court:recorded.completedCourt,result:recorded.result}];
+  });
+  return {...w,courts};
+ }).filter(w=>w.courts.length>0);
+ const {rollingQualification,...original}=state;
+ return prepareSocialKnockout({...original,index:waves.length,waves,results,earlyQualification:true});
 }
