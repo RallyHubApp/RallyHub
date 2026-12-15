@@ -167,3 +167,23 @@ for(const extras of [1,2])test(`Yellow mobile names ${extras} sit-out players wi
  const bench=page.getByTestId('yellow-timed-sit-outs');
  await expect(bench).toHaveText(extras===2?'Sitting out this round: Bench Player 1, Bench Player 2':'Sitting out this round: Bench Player 1');
 });
+
+test('Yellow prefers identified female English across locales; normal KOTC default remains locale-first',async({page})=>{
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'languages',{get:()=>['en-US']});
+  Object.defineProperty(navigator,'language',{get:()=>'en-US'});
+ });
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday');
+ const selected=await page.evaluate(async()=>{
+  const {chooseRallyHubVoice}=await import('/src/lib/rallyHubHallAudio.js');
+  const localeMale={name:'Male same locale',lang:'en-US',default:true}, otherFemale={name:'Female UK',lang:'en-GB'};
+  const otherLanguage={name:'Female French',lang:'fr-FR'};
+  return [
+   chooseRallyHubVoice([localeMale,otherFemale,otherLanguage],'yellow_female_english')?.name,
+   chooseRallyHubVoice([localeMale,otherFemale,otherLanguage],'rallyhub_default')?.name,
+   chooseRallyHubVoice([localeMale,otherLanguage],'yellow_female_english')?.name,
+   chooseRallyHubVoice([otherLanguage],'yellow_female_english'),
+  ];
+ });
+ expect(selected).toEqual(['Female UK','Male same locale','Male same locale',null]);
+});

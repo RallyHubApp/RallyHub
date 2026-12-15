@@ -76,7 +76,7 @@ function playSignal(ctx, type, volume) {
   beep(ctx, 330, now + 0.56, 0.35, volume);
 }
 
-function speak(text, {interrupt=true}={}) {
+function sayRoundTimer(text, {interrupt=true,voiceMode='rallyhub_default'}={}) {
   // Use the same shared RallyHub announcer profile as Interclub and future formats.
   speakRallyHub(text, { volume: 1, voiceMode, interrupt });
 }
