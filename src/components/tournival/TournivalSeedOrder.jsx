@@ -19,20 +19,24 @@ export default function TournivalSeedOrder({
   onReset,
   onConfirm,
   onUnlock,
+  manualAssigned,
+  manuallyReady=true,
 }) {
   const movePlayer = (from, to) => {
-    if (locked || confirming || !isAdmin || to < 0 || to >= orderedPlayers.length || from === to) return;
+    if (locked || confirming || !isAdmin || to < 0 || to >= orderedPlayers.length || (from === to && !manualAssigned)) return;
     const next = [...orderedPlayers];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
-    onReorder(next.map(p => p.id));
+    if (manualAssigned) onReorder(next.map(p => p.id), moved.id);
+    else onReorder(next.map(p => p.id));
   };
   const handleDragEnd = (result) => {
     if (!result.destination || locked || confirming || !isAdmin) return;
     const next = [...orderedPlayers];
     const [moved] = next.splice(result.source.index, 1);
     next.splice(result.destination.index, 0, moved);
-    onReorder(next.map(p => p.id));
+    if (manualAssigned) onReorder(next.map(p => p.id), moved.id);
+    else onReorder(next.map(p => p.id));
   };
 
   return (
@@ -52,7 +56,7 @@ export default function TournivalSeedOrder({
           <p className="text-xs text-muted-foreground mt-1">Rank all {orderedPlayers.length} players. Drag, use the arrows, or choose a position.</p>
         </div>
 
-        {isAdmin && !locked && !confirming && (
+        {isAdmin && !locked && !confirming && !manualAssigned && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" className="text-xs gap-1" onClick={onSortByRanking}>
               <ArrowDownAZ className="w-3 h-3" /> Sort by ranking
@@ -85,7 +89,7 @@ export default function TournivalSeedOrder({
                       <div {...dragProvided.dragHandleProps} className={cn('text-muted-foreground', (locked || confirming || !isAdmin) && 'opacity-30')}>
                         <GripVertical className="w-4 h-4" />
                       </div>
-                      <div className="w-8 text-center text-xs font-bold text-primary">#{index + 1}</div>
+                      <div className="w-8 text-center text-xs font-bold text-primary">{manualAssigned&&!manualAssigned.has(player.id)?'—':'#'+(index+1)}</div>
                       <div className="hidden sm:flex w-7 h-7 rounded-full bg-primary/10 items-center justify-center text-xs font-bold text-primary shrink-0">
                         {(player.full_name || '?')[0]}
                       </div>
@@ -96,7 +100,8 @@ export default function TournivalSeedOrder({
                       {isAdmin && !locked && !confirming && <div className="col-start-3 flex items-center justify-end gap-1 shrink-0">
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
-                        <select className="h-8 w-12 rounded border bg-background text-xs" aria-label={'Seed position for '+player.full_name} value={index+1} onChange={e=>movePlayer(index,Number(e.target.value)-1)}>
+                        <select className="h-8 w-12 rounded border bg-background text-xs" aria-label={'Seed position for '+player.full_name} value={manualAssigned&&!manualAssigned.has(player.id)?'':index+1} onChange={e=>movePlayer(index,Number(e.target.value)-1)}>
+                          {manualAssigned&&!manualAssigned.has(player.id)&&<option value="" disabled>—</option>}
                           {orderedPlayers.map((_,i)=><option key={i} value={i+1}>{i+1}</option>)}
                         </select>
                       </div>}
@@ -121,7 +126,7 @@ export default function TournivalSeedOrder({
               <Unlock className="w-4 h-4" /> Unlock seed order
             </Button>
           ) : (
-            <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2" onClick={onConfirm} disabled={confirming || confirmed || orderedPlayers.length < 4}>
+            <Button className="w-full bg-accent text-accent-foreground hover:bg-accent/90 gap-2" onClick={onConfirm} disabled={confirming || confirmed || !manuallyReady || orderedPlayers.length < 4}>
               <Check className="w-4 h-4" /> {confirming ? 'Saving seed order…' : confirmed ? 'Seed order saved and confirmed' : 'Confirm seed order'}
             </Button>
           )}
