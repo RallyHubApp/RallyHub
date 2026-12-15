@@ -49,11 +49,18 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
 
  await expect(page.getByRole('heading',{name:'Qualification 1',exact:true})).toBeVisible();
+ await page.getByText('Host help',{exact:true}).click();
+ await expect(page.getByText('Yellow rehearsal.',{exact:true})).toBeVisible();
+ await expect(page.getByText(/If it was tied at the whistle/)).toBeVisible();
+ await expect(page.getByText(/If play must stop/)).toBeVisible();
+ await expect(page.getByText('Save the score on each court:',{exact:true})).toBeVisible();
+ await page.getByText('Host help',{exact:true}).click();
  const privateHost=page.url();
  const preview=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Open player preview',exact:true}).click()]).then(a=>a[0]);
  await expect(preview.getByAltText('RallyHub logo',{exact:true})).toBeVisible();
  await expect(preview.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
  await expect(preview.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
+ await expect(preview.getByText('Host help',{exact:true})).toHaveCount(0);
  for(let i=0;i<7;i++){
   if(i===5){
    await expect(page.getByRole('heading',{name:'Semi-finals',exact:true})).toBeVisible();
@@ -113,6 +120,8 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await expect(guest.getByRole('button',{name:'Create event-only host link'})).toHaveCount(0);
  await guest.getByRole('textbox',{name:'Player names, one per line'}).fill(Array.from({length:10},(_,i)=>'Guest '+(i+1)).join('\n'));
  await guest.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await guest.getByText('Host help',{exact:true}).click();
+ await expect(guest.getByText('Live competition.',{exact:true})).toBeVisible();
  await guest.getByRole('button',{name:'Generate player link',exact:true}).click();
  await expect(guest.getByRole('button',{name:'Copy player link',exact:true})).toBeVisible();
  await guest.reload();
