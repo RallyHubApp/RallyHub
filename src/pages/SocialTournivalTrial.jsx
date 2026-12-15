@@ -32,6 +32,7 @@ const defaults={...DEFAULT_SOCIAL,name:'Christmas Social Tournival'};
 const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'seeds',label:'Seed Order'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
 const box='rounded-2xl border bg-card p-4 space-y-3';
 const errText=e=>e?.response?.data?.error||e?.message||'Cannot open the rehearsal.';
+const accessDenied=e=>[401,403,404].includes(e?.response?.status||e?.status);
 const isConflict=e=>e?.status===409||e?.response?.status===409;
 const getURL=path=>new URL(path,location.origin).href;
 async function request(body){
@@ -269,6 +270,7 @@ function HostTrial({event,navigate,invoke}){
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
+   {snapshot.repeatHosting&&<div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link to={base}>My Social Tournaments</Link></Button>{state?.done&&<Button asChild><Link to={base+'?from='+encodeURIComponent(event)}>Run another tournament</Link></Button>}</div>}
    {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
     <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
     <label className="grid gap-1">Guest’s RallyHub email<Input type="email" autoComplete="off" value={email} onChange={e=>E(e.target.value)}/></label>
@@ -347,14 +349,62 @@ function PlayerTrial({event,token,invoke}){
   </>}
  </BrandedPlayerFrame>;
 }
+function SocialHostApproval({invoke}){
+ const [email,E]=useState(''),[decision,D]=useState(null),[error,X]=useState(''),[busy,B]=useState(false);
+ const change=async next=>{
+  if(next==='revoked'&&!window.confirm('Revoke Social Host approval for '+email.trim()+'? Existing host links for this account will stop working.'))return;
+  X('');D(null);B(true);
+  try{D(await invoke({action:'host_approval',email,decision:next}));}catch(e){X(errText(e));}finally{B(false);}
+ };
+ return <section className={box}><h2 className="text-xl font-black">RallyHub Social Host approval</h2>
+  <p>Approve an existing RallyHub account once. This does not grant Clare Pickleball membership, club access or platform privileges.</p>
+  <label className="grid gap-1">RallyHub sign-in email<Input type="email" autoComplete="off" value={email} onChange={e=>{E(e.target.value);D(null);}}/></label>
+  <div className="flex flex-wrap gap-2"><Button disabled={busy||!email.trim()} onClick={()=>change('approved')}>Approve Social Host</Button>
+  <Button disabled={busy||!email.trim()} variant="outline" onClick={()=>change('revoked')}>Revoke Social Host</Button>
+  <Button disabled={busy||!email.trim()} variant="ghost" onClick={()=>change('status')}>Check approval</Button></div>
+  {decision&&<p role="status">{decision.email} · {decision.decision.replaceAll('_',' ')}</p>}<ErrorLine value={error}/>
+ </section>;
+}
 function StartTrial({navigate,invoke}){
+ const location=useLocation();
+ const [home,H]=useState(null),[homeError,HE]=useState(''),[title,T]=useState(''),[copy,C]=useState('blank');
+ const requestedFrom=new URLSearchParams(location.search).get('from')||'';
+ useEffect(()=>{let alive=true;invoke({action:'my_tournaments'}).then(data=>{if(alive)H(data);}).catch(e=>{if(alive)HE(errText(e));});return()=>{alive=false;};},[invoke]);
+ useEffect(()=>{C(requestedFrom?'setup':'blank');},[requestedFrom]);
+
  const [err,E]=useState(''),[busy,B]=useState(false);
  const start=async()=>{
   B(true);E('');
   try{const row=await invoke({action:'create_rehearsal',title:'Christmas Social Tournival — private rehearsal'});navigate(hostHref(row.event));}
   catch(e){E(errText(e));}finally{B(false);}
  };
+ const from=home?.events?.find(e=>e.event===requestedFrom);
+ const create=async event=>{
+  event.preventDefault();B(true);E('');
+  try{const row=await invoke({action:'new_tournament',title,...(from&&copy!=='blank'?{fromEvent:from.event,copyPlayers:copy==='players'}:{})});navigate(hostHref(row.event));}
+  catch(e){E(errText(e));}finally{B(false);}
+ };
+ if(!home?.admin)return <BrandedHostFrame brand={brand} title="My Social Tournaments" subtitle="RallyHub" hostTabs={[]} onTab={()=>{}}>
+  <ErrorLine value={homeError||err}/>
+  {!home&&!homeError&&<p role="status">Checking Social Host access…</p>}
+  {home&&!home.approved&&<p>Social Host approval is required to create tournaments. Register with your own RallyHub account and ask the organiser to approve it.</p>}
+  {home?.approved&&<>
+   <form onSubmit={create} className={box}><h2 className="text-xl font-black">{from?'Run another tournament':'New tournament'}</h2>
+    <label className="grid gap-1">Tournament name<Input value={title} required maxLength={90} onChange={e=>T(e.target.value)}/></label>
+    {from&&<label className="grid gap-1">Starting point<select value={copy} onChange={e=>C(e.target.value)}>
+     <option value="blank">Start blank</option><option value="setup">Copy setup only</option><option value="players">Copy setup and players</option>
+    </select></label>}
+    {from&&<p>Review and edit names before making the draw. Seeds must be confirmed again. Scores, draws and links never carry over.</p>}
+    <Button disabled={busy||!title.trim()} type="submit">{busy?'Creating…':'Create draft'}</Button>
+   </form>
+   <section className={box}><h2 className="text-xl font-black">Your tournaments</h2>
+    {!home.events.length&&<p>No events yet.</p>}
+    {home.events.map(e=><div key={e.event} className="flex flex-wrap gap-3"><Link to={hostHref(e.event)}>{e.title} · {e.done?'Completed':'Open'}</Link><Link to={base+'?from='+e.event}>Run another</Link></div>)}
+   </section>
+  </>}
+ </BrandedHostFrame>;
  return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
+  <SocialHostApproval invoke={invoke}/>
   <section className={box}><h2 className="text-xl font-black">Create a private rehearsal</h2>
    <p>Run a RallyHub-branded Social Tournival using sample names. Nothing is added to Clare Pickleball.</p>
    <p>Default: 10 players, two courts, five timed qualifying waves, then semi-finals, gold and bronze.</p>
