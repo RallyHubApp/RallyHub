@@ -124,12 +124,14 @@ existing intent, not approval of any automatic Centre policy or replay.
   of that distinct purpose; a failed payment cannot be rendered as welcome or
   as a reminder without the existing permission and purpose. Keep the
   configured venue host and administrator routes separate from applicant.
-  The paid-welcome adapter is the only membership route prepared as full
-  source facts. Invites and reminders must reuse the trusted one-use link
+  Paid welcome, receipt/admin alert and manual payment reminder
+  have fact resolvers. Invites and reminders must reuse the trusted one-use link
   issuance without reading/accepting an operator-entered URL. No historic
   membership or booking notice backfill.
 
-Only standard event confirmed, guest participant confirmed, membership paid
-welcome, and attended guest follow-up have context resolvers at this point.
-All other lanes are inventory and need purpose-specific template/recipient
-gates before a runtime adapter or migration. No runtime entry point is wired.
+The resolvers additionally prepare scoped membership receipt, administrative
+alert, manually reviewed payment-reminder facts and guest approval with exact
+linked active session facts. They surface typed references for a trusted link
+resolver, not private links or send-ready output. Unapproved venue copy remains
+blocked. Other lanes need purpose-specific template/recipient gates before
+runtime migration. No runtime entry point is wired.
