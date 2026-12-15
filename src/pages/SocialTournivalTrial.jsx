@@ -105,7 +105,8 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    </div></details>
    {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.total} minutes total · finish around {info.finish}</strong>
     <p>{stageMinutes(0,info.qualificationWaves)} min qualifying ({info.qualificationWaves} waves) · {plannedStages}</p>
-    <p>{info.prep} min setup + {info.breaks} min changeovers and score entry · estimate only</p>
+    <p>{info.prep} min setup + {info.breaks} min score entry and changeovers ({form.changeover} min × {info.waves-1} gaps).</p>
+    <p>{form.format==='timed'?form.minutes+' min per timed wave':form.pointWave+' min per qualifying/early knockout wave · '+form.medalWave+' min per medal wave'} · estimate only</p>
     <p>{preview.settings.games} qualifying games per player · {info.qualificationWaves} qualifying waves + {info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'}</p>
     <p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
     <p>Courts used per wave: {preview.waves.map(w=>w.courts.length).join(', ')}</p>
