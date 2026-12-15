@@ -337,7 +337,7 @@ test('mobile Social timer pause, reload, resume and early end preserve draft sco
  expect(net).toEqual([]);await follower.close();
 });
 
-test('Social seed order starts blank, requires each position, then survives reload separately from the roster',async({page,context})=>{
+test('Social seed order shows current numbers and saves a single change without redrawing',async({page,context})=>{
  const f=makeSocialTrialFixture(), net=[];
  await prepare(context,'owner',f,net);
  await page.setViewportSize({width:390,height:900});
@@ -346,28 +346,24 @@ test('Social seed order starts blank, requires each position, then survives relo
  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
  const saved=JSON.parse([...f.rows.values()][0].state_json);
  await page.getByRole('button',{name:'Seed Order',exact:true}).click();
- await expect(page.getByText('0 of 10 seeds assigned.',{exact:false})).toBeVisible();
  const blend=page.getByRole('button',{name:'75% original seeds · 25% standings',exact:true});
- const confirm=page.getByRole('button',{name:'Confirm seed order',exact:true});
- await expect(blend).toBeDisabled();
- await expect(confirm).toBeDisabled();
- const names=['Sam','Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley'];
- await page.getByRole('button',{name:'Move Sam up',exact:true}).click();
+ const save=page.getByRole('button',{name:'Save seed order',exact:true});
  const seed=(name)=>page.getByRole('textbox',{name:'Seed number for '+name,exact:true});
+ const names=['Sam','Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley'];
+ await expect(seed('Alex')).toHaveValue('1');
+ await expect(seed('Sam')).toHaveValue('10');
  await expect(seed('Sam')).toHaveAttribute('inputmode','numeric');
+ await expect(blend).toBeDisabled();
+ await expect(page.getByText('Starting order shown A–Z.',{exact:false})).toBeVisible();
  await seed('Sam').fill('11');
  await seed('Sam').press('Enter');
  await expect(seed('Sam')).toHaveAttribute('aria-invalid','true');
  await expect(page.getByText('Use 1–10',{exact:true})).toBeVisible();
- for(let i=0;i<names.length;i++){
-  const input=seed(names[i]);
-  await input.fill(String(i+1));
-  await input.press(i===0?'Tab':'Enter');
-  await expect(input).toHaveValue(String(i+1));
- }
- await expect(page.getByText('Use 1–10',{exact:true})).toHaveCount(0);
- await expect(confirm).toBeEnabled();
- await confirm.click();
+ await expect(save).toBeDisabled();
+ await seed('Sam').fill('1');
+ await expect(save).toBeEnabled();
+ // Tapping Save while the input has focus applies the typed position.
+ await save.click();
  await expect(blend).toBeEnabled();
  await blend.click();
  await expect(blend).toHaveAttribute('aria-pressed','true');
@@ -380,6 +376,18 @@ test('Social seed order starts blank, requires each position, then survives relo
  await expect(blend).toHaveAttribute('aria-pressed','true');
  await expect(seed('Sam')).toHaveValue('1');
  await expect(seed('Riley')).toHaveValue('10');
+ await seed('Riley').fill('2');
+ await save.click();
+ await expect(page.getByText('Confirmed',{exact:true})).toBeVisible();
+ await page.reload();
+ await page.getByRole('button',{name:'Seed Order',exact:true}).click();
+ await expect(seed('Sam')).toHaveValue('1');
+ await expect(seed('Riley')).toHaveValue('2');
+ await expect(seed('Alex')).toHaveValue('3');
+ if(process.env.SEED_MOBILE_VISUAL==='1'){
+  await page.getByRole('heading',{name:'Knockout seeding',exact:true}).evaluate(el=>el.scrollIntoView({block:'center'}));
+  await page.screenshot({path:'/tmp/social-seed-editable.jpg',type:'jpeg',quality:42});
+ }
  expect(net).toEqual([]);
 });
 
