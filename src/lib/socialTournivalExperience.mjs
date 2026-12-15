@@ -158,10 +158,24 @@ export function editSocialQualification(state,allocations){
 
 export function adjustSocialClock(state,delta,now){
  const current=state?.current;
- if(state?.settings.format!=='timed'||state.done||!current||![-1,1].includes(delta)||current.endAt-now<=5000)throw Error('The active timer can only be adjusted before its final five seconds.');
+ if(state?.settings.format!=='timed'||state.done||!current||![-1,1].includes(delta)||(current.pausedRemainingMs!=null||current.endedEarlyAt!=null||current.endAt-now<=5000))throw Error('The active timer can only be adjusted before its final five seconds.');
  const minutes=current.minutes+delta, endAt=current.endAt+delta*60000;
  if(minutes<2||minutes>60||endAt-now<=5000)throw Error('Choose a duration from 2 to 60 minutes that leaves more than five seconds.');
  return {...state,current:{...current,minutes,endAt,matches:current.matches.map(m=>({...m,endAt}))}};
+}
+
+export function socialClockControl(state,action,now,{waveStartedAt,confirmed}={}){
+ const c=state?.current;
+ if(state?.settings.format!=='timed'||state.done||!c||c.startedAt!==waveStartedAt||
+    !Number.isSafeInteger(now)||now<c.startedAt||!Number.isSafeInteger(c.endAt))throw Error('Open the current timed wave first.');
+ const paused=c.pausedRemainingMs!=null, left=paused?c.pausedRemainingMs:c.endAt-now;
+ if(c.endedEarlyAt!=null||left<=0)throw Error('The timer has already ended. Save the scores.');
+ let updated;
+ if(action==='pause_clock'&&!paused&&left>5000)updated={...c,pausedRemainingMs:left};
+ else if(action==='resume_clock'&&paused)updated={...c,pausedRemainingMs:null,endAt:now+left};
+ else if(action==='end_clock_early'&&confirmed===true)updated={...c,pausedRemainingMs:null,endAt:now,endedEarlyAt:now};
+ else throw Error('This timer action is not available.');
+ return {...state,current:{...updated,matches:c.matches.map(m=>({...m,endAt:updated.endAt}))}};
 }
 
 function prepareSocialKnockout(state){
