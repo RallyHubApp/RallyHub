@@ -176,7 +176,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
     <summary className="cursor-pointer text-sm font-semibold">Court tools <span className="font-normal text-muted-foreground">· Move matches, late arrivals and recovery</span></summary>
     <div className="mt-2 space-y-3">{courtTools}</div>
   </details>:courtTools}
-  {!!sitOut.length&&<p className="rounded-xl border p-3 text-sm"><strong>Sitting out this round:</strong> {sitOut.join(', ')}</p>}
+  {!!sitOut.length&&<p data-testid="yellow-timed-sit-outs" className="rounded-xl border p-3 text-sm"><strong>Sitting out this round:</strong> {sitOut.join(', ')}</p>}
   {state.paused&&<p className="text-xs text-amber-400">Court allocations paused. Existing matches remain visible.</p>}
   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
   {missing&&<p role="alert">No fixture records found. Generate a draw in Setup.</p>}

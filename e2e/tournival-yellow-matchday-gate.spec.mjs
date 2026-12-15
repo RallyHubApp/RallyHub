@@ -141,7 +141,6 @@ for(const extras of [1,2])test(`Yellow mobile names ${extras} sit-out players wi
  await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday&extra-bench='+extras);
  await expect(page.getByTestId('tournival-start-round')).toHaveText('Start Timer · 4 courts');
  await expect(page.getByText('Sitting out this round:',{exact:true})).toBeVisible();
- await expect(page.getByText('Bench Player 1',{exact:false}).first()).toBeVisible();
- if(extras===2)await expect(page.getByText('Bench Player 2',{exact:false}).first()).toBeVisible();
- else await expect(page.getByText('Bench Player 2',{exact:false})).toHaveCount(0);
+ const bench=page.getByTestId('yellow-timed-sit-outs');
+ await expect(bench).toHaveText(extras===2?'Sitting out this round: Bench Player 1, Bench Player 2':'Sitting out this round: Bench Player 1');
 });
