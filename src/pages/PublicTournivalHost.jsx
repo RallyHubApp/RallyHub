@@ -83,9 +83,19 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  useEffect(()=>{
   let active=true,timer;
   const medalInPlay=()=>snapshotRef.current?.state?.knockoutState?.bracket?.some(m=>['Final','3rd'].includes(m.stage)&&m.actualMatchStartedAt&&!m.result);
-  async function poll(){let failed=false;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)reportLoadError(e);}finally{if(active&&!previewOnly)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
-  poll();return()=>{active=false;clearTimeout(timer);};
- },[refresh,previewOnly,reportLoadError]);
+  async function poll(){let failed=false;polling=true;try{if(!busyRef.current&&!document.hidden)await refresh();}catch(e){failed=true;if(active)reportLoadError(e);}finally{polling=false;if(active&&!previewOnly)timer=setTimeout(poll,failed?30000:medalInPlay()?3500:7000);}}
+  const resumeYellow=()=>{
+   if(!rehearsalId||!active||previewOnly||busyRef.current||document.hidden)return;
+   // Refresh once when returning to a Yellow host screen, without waiting
+   // another full cycle. Prevent double focus/online events from bursting.
+   if(Date.now()-lastResume<900)return;
+   lastResume=Date.now();clearTimeout(timer);
+   if(!polling)void poll();
+  };
+  let polling=false,lastResume=0;
+  if(rehearsalId){document.addEventListener('visibilitychange',resumeYellow);window.addEventListener('online',resumeYellow);}
+  poll();return()=>{active=false;clearTimeout(timer);if(rehearsalId){document.removeEventListener('visibilitychange',resumeYellow);window.removeEventListener('online',resumeYellow);}};
+ },[refresh,previewOnly,reportLoadError,rehearsalId]);
  const saveState=async(next,{correctionReason=''}={})=>{
   if(busyRef.current)throw Error('A host change is already saving; check confirmed state before retrying.');
   busyRef.current=true;setBusy(true);setError('');

@@ -1,9 +1,26 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Play,Check} from 'lucide-react';
 import RoundTimer from '@/components/kotc/RoundTimer';
 import {Button} from '@/components/ui/button';
 import {knockoutRecoveryWindows} from '@/lib/tournivalRecovery';
 import {startTimedWave,timedWave} from '../../../base44/shared/tournivalTimedWave.js';
+import {yellowFollowerDeadline,remainingYellowSeconds} from '@/lib/tournivalYellowFollowerClock';
+
+function YellowFollowerClock({deadline}) {
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+   const tick=()=>setNow(Date.now());
+   tick();
+   const interval=window.setInterval(tick,250);
+   document.addEventListener('visibilitychange',tick);
+   window.addEventListener('online',tick);
+   return ()=>{window.clearInterval(interval);document.removeEventListener('visibilitychange',tick);window.removeEventListener('online',tick);};
+ },[deadline]);
+ const seconds=remainingYellowSeconds(deadline,now);
+ const display=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+ return <div className="rounded-xl border bg-card p-4 text-center"><p className="font-semibold">{seconds?'Live round clock · sound from the starting device':'Round time elapsed · enter court scores'}</p><p role="timer" aria-label="Round time remaining" data-testid="tournival-follower-timer" className="text-5xl font-bold tabular-nums">{display}</p></div>;
+}
+
 
 export default function YellowTournivalRoundClock({state,visible=true,onSaveState,allowStart=true}){
  const busy=useRef(false);
@@ -11,6 +28,7 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
  const wave=timedWave(state);
  if(!wave)return null;
  const {key,stage,round,minutes,ready,active,started,canStart}=wave;
+ const followerDeadline=confirmed!==key&&!pending?yellowFollowerDeadline(state,wave):null;
  const heading=stage==='QF'?'Quarter-finals':stage==='SF'?'Semi-finals':stage==='Final'?'Finals & playoffs':'Qualification · Round '+round;
  const begin=async unlockAudio=>{
   if(busy.current||confirmed===key)return;
@@ -38,12 +56,12 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
     <Check size={18} className="mr-1 inline"/> Round started{active?' · '+active+' courts in play':''}
   </p>}
   {error&&<p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
-  <RoundTimer key={key} localClock adjustable sharedStartCue playMinutes={minutes} restMinutes={0}
+  {followerDeadline!==null?<YellowFollowerClock key={key} deadline={followerDeadline}/>:<RoundTimer key={key} localClock adjustable sharedStartCue playMinutes={minutes} restMinutes={0}
     autoStart={confirmed===key} autoStartKey={confirmed===key?key:null}
     renderFreshStart={unlockAudio=>allowStart&&onSaveState&&!(started||confirmed===key)?<Button type="button" aria-busy={pending}
       data-testid="tournival-start-round" className="min-h-12 flex-1 gap-2 bg-emerald-700 font-bold text-white hover:bg-emerald-800"
       disabled={pending||!canStart||!ready.length} onClick={()=>begin(unlockAudio)}>
       <Play size={18}/>{pending?'Starting round…':'Start Timer'+(ready.length?' · '+ready.length+' courts':'')}
-    </Button>:null}/>
+    </Button>:null}/>}
  </section>;
 }
