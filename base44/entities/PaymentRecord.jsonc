@@ -91,6 +91,10 @@
       "type": "number",
       "default": 0
     },
+    "external_refund_reconcile_lock_until": {
+      "type": ["string","null"],
+      "format": "date-time"
+    },
     "last_refund_at": {
       "type": "string",
       "format": "date-time"

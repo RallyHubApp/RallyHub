@@ -320,12 +320,12 @@ Deno.serve(async(req)=>{
     const status=verified.status;
     const now=new Date().toISOString();
 
-    // A late failed/cancelled provider notification must never reverse an already
-    // verified paid Tournival registration. Refund is a separate audited workflow.
-    if(payment.purpose_type==='event'&&payment.payment_type==='tournival_registration'&&
-       payment.payment_status==='paid'&&status!=='PAID'){
+    const isTournivalPayment=payment.purpose_type==='event'&&payment.payment_type==='tournival_registration';
+    const protectedRefundStatuses=['refunded','partially_refunded','refund_pending','refund_processing'];
+    // Checkout events don't prove a refund, and stale checkout status cannot undo one.
+    if(isTournivalPayment&&(protectedRefundStatuses.includes(payment.payment_status)||
+       payment.external_refund_reconcile_lock_until||(payment.payment_status==='paid'&&status!=='PAID')))
       return new Response('',{status:204});
-    }
 
     if(status==='PAID'){
       const update:any={
@@ -350,7 +350,13 @@ Deno.serve(async(req)=>{
           return new Response('',{status:409});
         }
       }
-      await base44.asServiceRole.entities.PaymentRecord.update(payment.id,update);
+      if(isTournivalPayment){
+        const wrote=await base44.asServiceRole.entities.PaymentRecord.updateMany({
+          id:payment.id,tenant_id:payment.tenant_id,payment_status:payment.payment_status,
+          external_refund_reconcile_lock_until:null
+        },{$set:update});
+        if(wrote.updated!==1)return new Response('',{status:204});
+      }else await base44.asServiceRole.entities.PaymentRecord.update(payment.id,update);
 
       if(payment.purpose_type==='event'&&payment.payment_type==='event_registration'&&payment.purpose_id){
         if(!Number.isFinite(verified.amount)||Math.round(verified.amount*100)!==Math.round(Number(payment.amount)*100)||verified.currency!==String(payment.currency||'EUR').toUpperCase()){
@@ -483,14 +489,20 @@ Deno.serve(async(req)=>{
 
     if(status==='FAILED'||status==='EXPIRED'){
       const local='failed';
-      await base44.asServiceRole.entities.PaymentRecord.update(payment.id,{payment_status:local,provider_status:status});
+      if(isTournivalPayment){
+        const wrote=await base44.asServiceRole.entities.PaymentRecord.updateMany({
+          id:payment.id,tenant_id:payment.tenant_id,payment_status:payment.payment_status,
+          external_refund_reconcile_lock_until:null
+        },{$set:{payment_status:local,provider_status:status}});
+        if(wrote.updated!==1)return new Response('',{status:204});
+      }else await base44.asServiceRole.entities.PaymentRecord.update(payment.id,{payment_status:local,provider_status:status});
       if(payment.purpose_type==='event'&&payment.payment_type==='tournival_registration'&&payment.purpose_id){
         const registrations=await base44.asServiceRole.entities.TournivalRegistration.filter({
           id:payment.purpose_id,tenant_id:payment.tenant_id,club_id:payment.club_id
         },'-created_date',5);
         const reg=registrations?.[0];
-        if(reg&&reg.payment_status!=='paid'&&reg.payment_record_id===payment.id)
-          await base44.asServiceRole.entities.TournivalRegistration.updateMany({id:reg.id,tenant_id:reg.tenant_id,payment_record_id:payment.id,payment_status:{$ne:'paid'}},{$set:{payment_status:local}});
+        if(reg&&!['paid','refunded'].includes(reg.payment_status)&&reg.payment_record_id===payment.id)
+          await base44.asServiceRole.entities.TournivalRegistration.updateMany({id:reg.id,tenant_id:reg.tenant_id,payment_record_id:payment.id,payment_status:{$nin:['paid','refunded']}},{$set:{payment_status:local}});
       }
       if(payment.purpose_type==='booking'&&payment.purpose_id){
         const bookings=await base44.asServiceRole.entities.GuestSessionBooking.filter({id:payment.purpose_id},'-created_date',5);
