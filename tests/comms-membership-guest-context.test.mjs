@@ -11,8 +11,8 @@ function membership(){
  const p={...base,id:'p',provider:'sumup',person_id:'person',payment_status:'paid',provider_transaction_id:'synthetic-ref',currency:'EUR',amount:50,
   purpose_type:'membership',purpose_id:'member',club_membership_id:'member',payment_type:'membership'};
  const db={MembershipApplication:selector(app),Club:selector({id:'club',tenant_id:'tenant',name:'Club'}),
-  ClubMembership:selector({...base,id:'member',person_id:'person'}),
-  MembershipConfig:selector({...base,id:'cfg',season_label:'2026',currency:'EUR'}),PaymentRecord:selector(p)};
+  ClubMembership:selector({...base,id:'member',person_id:'person',membership_status:'paid_active'}),
+  MembershipApplicationConfig:selector({...base,id:'cfg',season_label:'2026',currency:'EUR'}),PaymentRecord:selector(p)};
  return {intent,app,p,db};
 }
 function guest(){

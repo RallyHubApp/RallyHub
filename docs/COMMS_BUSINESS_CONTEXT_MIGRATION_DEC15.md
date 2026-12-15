@@ -40,11 +40,23 @@ first; rehearse exact deferred queue acceptance and source dedupe. Leave
 manual event follow-ups, renewals/rebook transfers, pending payment links,
 waitlist applications, refunds and historical rows on their existing behavior.
 
+## Prepared (never invoked) follow-on facts
+
+`base44/shared/sessionMembershipCommsFacts.mjs` now models only the paid
+membership welcome and the guest booking confirmation for paid, cash-due,
+cash-paid and zero-fee cases. It uses scoped real entity names and existing
+membership template fields. A guest is not a member, and payment/refund cases
+with partial/refunded history fail closed pending explicit policy review.
+`session_booking_guest` is the current editor/template identifier, not evidence
+that a canonical approved tenant template and required merge schema exist;
+validate and approve that record before activation. These context-only paths
+are not called from any booking, payment or webhook.
+
 ## Subsequent adapters
 
 | Source | Authoritative context | Keep distinct / prove first |
 |---|---|---|
-| Membership application and payment | Tenant/club MembershipApplication, ClubAccessRequest, MembershipConfig, linked ClubMembership and verified membership PaymentRecord; original season, contact, paid/free state, trusted invite or checkout URL | Application-submitted and admin/internal heads-up are separate purposes/recipients. Approval and invitation precede a paid confirmation. Payment failure cannot imply membership confirmed. Preserve joining-venue host policy and separate notifications, blocked/no-send flags, and standalone membership record verification's current no-email behavior. |
+| Membership application and payment | Tenant/club MembershipApplication, ClubAccessRequest, MembershipApplicationConfig, linked ClubMembership and verified membership PaymentRecord; original season, contact, paid/free state, trusted invite or checkout URL | Application-submitted and admin/internal heads-up are separate purposes/recipients. Approval and invitation precede a paid confirmation. Payment failure cannot imply membership confirmed. Preserve joining-venue host policy and separate notifications, blocked/no-send flags, and standalone membership record verification's current no-email behavior. |
 | Guest bookings and payment | Scoped GuestSessionBooking, matching session and host assignment, valid contact, method/amount and exact payment evidence | Keep SumUp, cash-due, free and membership pathways distinct. Approval/confirmation, waitlist, alternate-session reminder, acceptance, and guest/member follow-up are separate purposes. Preserve trusted link and intentional manual send/confirmation controls. Audit legacy guest entries accepting partial/refunded status before migration; no brute replay. Host and admin should not inherit the participant's payment link. |
 | Standard event payment links, follow-ups and refunds | Original scoped registration, exact winning hold/transfer/promotion, checkout belonging to it, confirmed refund ledger and provider proof where applicable | Follow-ups are reviewed, never unconditional. Old standard Events refund operation does not send an email; do not silently add an automatic send on old or new refunds. A new approved business policy can introduce a distinct reviewed refund purpose later. |
 | Other Tournival and competitions | Existing event-specific facts and scope | Preserve approved templates, player/host permissions, court roles, stand-alone trials, current replay holds and uncertain original attempts. No duplicate copy of the canonical communications orchestration. |

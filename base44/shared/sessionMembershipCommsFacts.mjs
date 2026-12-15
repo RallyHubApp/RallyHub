@@ -35,13 +35,13 @@ export async function resolveMembershipPaidCommsFacts(db,intent){
   throw Error('Paid membership approval and original payment required');
  const [club,configuration,membership,payment]=await Promise.all([
   only(db.Club,{tenant_id:scope.tenantId,id:scope.clubId},'Club'),
-  only(db.MembershipConfig,{...filter,id:row.config_id},'Membership settings'),
+  only(db.MembershipApplicationConfig,{...filter,id:row.config_id},'Membership settings'),
   only(db.ClubMembership,{...filter,id:row.club_membership_id},'Club membership'),
   only(db.PaymentRecord,{...filter,id:row.payment_record_id,purpose_type:'membership',purpose_id:row.club_membership_id,
    club_membership_id:row.club_membership_id,payment_type:'membership'},'Membership payment')
  ]);
  const currency=row.currency||configuration.currency||'EUR';
- if(configuration.season_label!==row.membership_season||membership.person_id!==row.person_id||
+ if(configuration.season_label!==row.membership_season||membership.person_id!==row.person_id||membership.membership_status!=='paid_active'||
     payment.person_id!==row.person_id||!paymentBelongs(payment,row.membership_fee,currency))
   throw Error('Paid membership scope, season, person or payment does not match');
  return {source,scope,channel,approvedTemplatePurpose:'membership_paid_welcome',recipient:target,
