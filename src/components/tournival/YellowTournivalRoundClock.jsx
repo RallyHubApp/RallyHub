@@ -1,7 +1,7 @@
 import {yellowFixedWavePlan} from '@/lib/tournivalYellowFixedWave';
 import React,{useEffect,useRef,useState} from 'react';
 import {Play,Check} from 'lucide-react';
-import RoundTimer from '@/components/kotc/RoundTimer';
+import RoundTimer,{YellowTournivalSoundCheck} from '@/components/kotc/RoundTimer';
 import {Button} from '@/components/ui/button';
 import {knockoutRecoveryWindows} from '@/lib/tournivalRecovery';
 import {startTimedWave,timedWave} from '../../../base44/shared/tournivalTimedWave.js';
@@ -30,7 +30,7 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
  const [expandedKey,setExpandedKey]=useState(null);
  const [confirmedStartAt,setConfirmedStartAt]=useState(null);
  const wave=timedWave(state);
- if(!wave)return null;
+ if(!wave)return state?.status==='Completed'?<section hidden={!visible}><YellowTournivalSoundCheck/></section>:null;
  const {key,stage,round,minutes,ready,active,started,canStart}=wave;
  const clockRunning=started||confirmed===key;
  const slim=clockRunning&&expandedKey!==key;

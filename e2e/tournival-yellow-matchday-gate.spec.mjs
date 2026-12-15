@@ -177,13 +177,34 @@ test('Yellow prefers identified female English across locales; normal KOTC defau
  const selected=await page.evaluate(async()=>{
   const {chooseRallyHubVoice}=await import('/src/lib/rallyHubHallAudio.js');
   const localeMale={name:'Male same locale',lang:'en-US',default:true}, otherFemale={name:'Female UK',lang:'en-GB'};
-  const otherLanguage={name:'Female French',lang:'fr-FR'};
+  const otherLanguage={name:'Female French',lang:'fr-FR'}, david={name:'Microsoft David Desktop',lang:'en-US',default:true}, zira={name:'Microsoft Zira Desktop',lang:'en-GB'};
   return [
    chooseRallyHubVoice([localeMale,otherFemale,otherLanguage],'yellow_female_english')?.name,
    chooseRallyHubVoice([localeMale,otherFemale,otherLanguage],'rallyhub_default')?.name,
    chooseRallyHubVoice([localeMale,otherLanguage],'yellow_female_english')?.name,
    chooseRallyHubVoice([otherLanguage],'yellow_female_english'),
+   chooseRallyHubVoice([david,zira],'yellow_female_english')?.name,
+   chooseRallyHubVoice([david,zira],'rallyhub_default')?.name,
   ];
  });
- expect(selected).toEqual(['Female UK','Male same locale','Male same locale',null]);
+ expect(selected).toEqual(['Female UK','Male same locale','Male same locale',null,'Microsoft Zira Desktop','Microsoft David Desktop']);
+});
+
+test('completed Yellow can test the actual start cue with zero writes',async({page})=>{
+ await page.addInitScript(()=>{
+  window.previewVoice=[];
+  const old=AudioContext.prototype.createOscillator;
+  window.previewBeeps=0;
+  AudioContext.prototype.createOscillator=function(){window.previewBeeps++;return old.call(this)};
+  window.speechSynthesis.getVoices=()=>[{name:'Microsoft David Desktop',lang:'en-US',default:true},{name:'Microsoft Zira Desktop',lang:'en-GB'}];
+  window.speechSynthesis.speak=u=>window.previewVoice.push([u.text,u.voice.name]);
+ });
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday&host-prize&medal-prize');
+ const control=page.getByRole('button',{name:'Test speaker and spoken announcement'});
+ await expect(control).toBeVisible();
+ await control.click();
+ await expect.poll(()=>page.evaluate(()=>window.previewVoice)).toEqual([['Start round.','Microsoft Zira Desktop']]);
+ expect(await page.evaluate(()=>[window.previewBeeps,window.hostWaveSaves.length])).toEqual([3,0]);
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=host&timed-wave=qualification&host-prize&medal-prize');
+ await expect(control).toHaveCount(0);
 });

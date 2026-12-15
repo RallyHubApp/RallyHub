@@ -81,6 +81,38 @@ function sayRoundTimer(text, {interrupt=true,voiceMode='rallyhub_default'}={}) {
   speakRallyHub(text, { volume: 1, voiceMode, interrupt });
 }
 
+function playSharedStartAnnouncement(ctx, volume, speak) {
+  playSignal(ctx, 'shared-start', volume);
+  return window.setTimeout(() => speak('Start round.'), 680);
+}
+
+export function YellowTournivalSoundCheck() {
+  const [message,setMessage]=useState('');
+  const pending=useRef(null);
+  useEffect(()=>()=>{if(pending.current!==null)window.clearTimeout(pending.current);},[]);
+  const test=async()=>{
+    if(pending.current!==null)return;
+    const ctx=createAudioContext();
+    try {
+      if(ctx?.state==='suspended')await ctx.resume();
+      if(pending.current!==null)return;
+      setMessage('Playing the start announcement…');
+      pending.current=playSharedStartAnnouncement(ctx,1,text=>{
+        pending.current=null;
+        const mode='yellow_female_english';
+        sayRoundTimer(text,{voiceMode:mode});
+        setMessage(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([],mode))
+          ?'Female English voice selected on this device.'
+          :'No female English voice detected. Using the device’s available English voice.');
+      });
+    } catch {setMessage('Could not play audio. Check this device’s speaker and try again.');}
+  };
+  return <section className="space-y-1">
+    <Button type="button" variant="outline" onClick={test}><Volume2 aria-hidden="true" className="mr-2 h-4 w-4"/>Test speaker and spoken announcement</Button>
+    <p role="status" className="text-sm text-muted-foreground">{message||'Sound only. No rounds or scores will change.'}</p>
+  </section>;
+}
+
 export function KotcSoundCheck({ compact = false }) {
   const [checking, setChecking] = useState(false);
   const testSound = async () => {
@@ -228,8 +260,7 @@ export default function RoundTimer({
     // Fire the audible start cue before any best-effort wake-lock work so the
     // host hears the instruction at the same moment the sporting timer starts.
     if (remaining>0 && sharedStartCue && announceStart) {
-      playSignal(audioRef.current, 'shared-start', volume);
-      startSpeechRef.current = window.setTimeout(() => speak('Start round.'), 680);
+      startSpeechRef.current = playSharedStartAnnouncement(audioRef.current, volume, speak);
     } else if(remaining>0||!recorded)announce(label, 'start');
     setPhase(nextPhase);
     setSeconds(remaining);

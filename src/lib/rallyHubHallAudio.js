@@ -99,7 +99,7 @@ export function getRallyHubDeviceLocale() {
 }
 
 const femaleHint = /female|woman|girl|emily|sonia|libby|hazel|susan|serena|moira|fiona|caitlin|orla|aoife|samantha/i;
-export const isIdentifiedFemaleRallyHubVoice=voice=>!!voice&&femaleHint.test(voice.name);
+export const isIdentifiedFemaleRallyHubVoice=voice=>!!voice&&(femaleHint.test(voice.name)||/\b(?:zira|jenny|aria)\b/i.test(voice.name));
 
 export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
   const available = voices?.length
@@ -123,9 +123,10 @@ export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
   if (mode === 'yellow_female_english') {
     const english=available.filter(v=>normalise(v.lang).split('-')[0]==='en');
     const female=english.filter(isIdentifiedFemaleRallyHubVoice);
+    const preferNeutral = candidates => candidates.find(v => !maleHint.test(v.name) && !/\b(?:david|mark)\b/i.test(v.name)) || candidates[0];
     return female.find(v=>normalise(v.lang)===locale)||female[0]
-      ||preferFemaleThenMale(english.filter(v=>normalise(v.lang)===locale))
-      ||preferFemaleThenMale(english)||null;
+      ||preferNeutral(english.filter(v=>normalise(v.lang)===locale))
+      ||preferNeutral(english)||null;
   }
 
   if (mode === 'rallyhub_default' || mode === 'device_default') {
