@@ -1,10 +1,42 @@
 import {personDisplayName,displayNameMap} from '@/lib/personDisplayName.mjs';
-import React from 'react';
+import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Shuffle, RotateCcw, Check, Lock, Unlock, GripVertical, ArrowDownAZ, ChevronUp, ChevronDown } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { cn } from '@/lib/utils';
+
+function SeedNumberInput({ name, position, max, onMove }) {
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState(false);
+  const commit = () => {
+    if (draft === null) return;
+    if (draft === '') { setError(false); setDraft(null); return; }
+    const next = Number(draft);
+    if (!/^[0-9]+$/.test(draft) || !Number.isInteger(next) || next < 1 || next > max) {
+      setError(true);
+      return;
+    }
+    setDraft(null);
+    setError(false);
+    onMove(next - 1);
+  };
+  return <label className="flex flex-col items-center whitespace-nowrap text-[10px] font-medium">
+    Seed no.
+    <input type="text" inputMode="numeric" autoComplete="off"
+      className="h-9 w-12 rounded border bg-background text-center text-base"
+      aria-label={'Seed number for ' + name} aria-invalid={error}
+      placeholder="—" value={draft ?? position}
+      onFocus={e => e.currentTarget.select()}
+      onChange={e => { setDraft(e.target.value); setError(false); }}
+      onBlur={commit}
+      onKeyDown={e => {
+        if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === 'Escape') { e.preventDefault(); setDraft(null); setError(false); }
+      }}/>
+    {error && <span role="alert" className="text-destructive">Use 1–{max}</span>}
+  </label>;
+}
 
 export default function TournivalSeedOrder({
   orderedPlayers,
@@ -53,7 +85,7 @@ export default function TournivalSeedOrder({
               <Badge variant="outline">Not confirmed</Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground mt-1">Rank all {orderedPlayers.length} players. Drag, use the arrows, or choose a position.</p>
+          <p className="text-xs text-muted-foreground mt-1">Rank all {orderedPlayers.length} players. {manualAssigned ? 'Drag, use the arrows, or type a seed number and tab or tap away. Moving a player shifts the other positions.' : 'Drag, use the arrows, or choose a position.'}</p>
         </div>
 
         {isAdmin && !locked && !confirming && !manualAssigned && (
@@ -100,10 +132,12 @@ export default function TournivalSeedOrder({
                       {isAdmin && !locked && !confirming && <div className="col-start-3 flex items-center justify-end gap-1 shrink-0">
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>
                         <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
+                        {manualAssigned ? <SeedNumberInput name={player.full_name}
+                          position={manualAssigned.has(player.id)?index+1:''}
+                          max={orderedPlayers.length} onMove={to=>movePlayer(index,to)}/> :
                         <select className="h-8 w-12 rounded border bg-background text-xs" aria-label={'Seed position for '+player.full_name} value={manualAssigned&&!manualAssigned.has(player.id)?'':index+1} onChange={e=>movePlayer(index,Number(e.target.value)-1)}>
-                          {manualAssigned&&!manualAssigned.has(player.id)&&<option value="" disabled>—</option>}
                           {orderedPlayers.map((_,i)=><option key={i} value={i+1}>{i+1}</option>)}
-                        </select>
+                        </select>}
                       </div>}
                       <Badge className={cn("hidden sm:inline-flex", player.status === 'Active' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
                         {player.status || 'Active'}
