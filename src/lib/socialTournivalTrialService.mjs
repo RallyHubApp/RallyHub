@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,editSocialQualification,updateSocialTiming,SOCIAL_TIMING_KEYS,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -6,7 +6,7 @@ const USER=/^[a-zA-Z0-9_-]{1,80}$/;
 const SECRET=/^[a-f0-9]{48}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY=86400000;
-const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode','qualificationBasis','qualificationWaves'];
+const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode','qualificationBasis','qualificationWaves',...SOCIAL_TIMING_KEYS.filter(k=>!['minutes','pointWave','medalWave','prep','changeover','start','end'].includes(k))];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const result=(status,body)=>({status,body});
 const missing=()=>result(404,{error:'This Social Tournival is not available to your account.'});
@@ -110,6 +110,8 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
+   }else if(action==='update_timing'){
+    next=updateSocialTiming(state,body.timing);
    }else if(action==='edit_qualification'){
     next=editSocialQualification(state,body.allocations);
    }else if(action==='start'){
