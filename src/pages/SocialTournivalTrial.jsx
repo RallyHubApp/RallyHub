@@ -100,7 +100,7 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
    <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
-    {num('Prep minutes','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
+    {num('Setup, nets and warm-up (minutes)','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
     {form.format==='timed'?<>
      {num('Timed semi-final / quarter-final wave (minutes)','semiMinutes',2,60,form.minutes)}
      {num('Timed final / medal wave (minutes)','finalMinutes',2,60,form.minutes)}
@@ -133,7 +133,7 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run}){
   <h2 className="text-xl font-black">{wave.title}</h2>
   <p>{wave.courts.length*4} on court · {wave.bench?.length??0} sitting out{wave.bench?.length?': '+wave.bench.map(id=>state.guests[id]).join(', '):''}</p>
   {state.settings.format==='timed'?<>
-   <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
+   {!state.current&&<label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>}
    <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(state.current.endAt,now)+' remaining':Number(next)+':00 · ready'}</p>
    {state.current&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
    {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(socialTimedMinutes(state.settings,wave.type))}>Reset next wave</Button></div>}
