@@ -61,8 +61,9 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   }catch(e){setError((e?.response?.data?.error||e.message)+'; reload the audience before retrying.')}
   finally{setBusy(false)}
  };
+ const selectedResends=filteredAudience.filter(a=>selectedKeys.includes(a.deliveryId||a.recipientId)&&a.eligibility==='eligible'&&!['suppressed','queued','sending'].includes(a.deliveryStatus));
  const queueSelected=async()=>{
-  const selected=filteredAudience.filter(a=>selectedKeys.includes(a.deliveryId||a.recipientId)&&a.eligibility==='eligible'&&!['suppressed','queued','sending'].includes(a.deliveryStatus));
+  const selected=selectedResends;
   if(!selected.length)return;
   const reason=window.prompt('Audit reason for resending to the selected Tournival audience (at least 8 characters):','');
   if(!reason||reason.trim().length<8)return;
@@ -176,7 +177,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   {handoff?.url&&<div className="border rounded-lg p-3 text-sm"><b>Prepared WhatsApp for {handoff.name}</b><p className="mt-1">This does not send a message automatically.</p><a className="underline" href={handoff.url} target="_blank" rel="noopener noreferrer">Open approved message in WhatsApp</a></div>}
   {notice&&<p role="status" className="text-sm text-slate-700">{notice}</p>}
   <details className="border rounded p-3"><summary className="cursor-pointer font-semibold">Communication history and delivery controls</summary>
-  <div className="flex flex-wrap items-center gap-2 text-sm"><label>Delivery status <select className="border rounded p-1" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option>{['queued','sent','sending','failed','delivered','cancelled','suppressed'].map(v=><option key={v}>{v}</option>)}</select></label><button type="button" className="rounded border px-3 py-2" disabled={busy||selectedKeys.length===0} onClick={queueSelected}>Queue selected resends ({selectedKeys.length})</button><button type="button" className="rounded border px-3 py-2" disabled={rehearsal||busy||batchSelected.length===0||batchSelected.length>8} onClick={approveSelected}>Approve selected queued emails ({batchSelected.length}/8)</button></div>
+  <div className="flex flex-wrap items-center gap-2 text-sm"><label>Delivery status <select className="border rounded p-1" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All statuses</option>{['queued','sent','sending','failed','delivered','cancelled','suppressed'].map(v=><option key={v}>{v}</option>)}</select></label><button type="button" className="rounded border px-3 py-2" disabled={busy||selectedResends.length===0} onClick={queueSelected}>Queue selected resends ({selectedResends.length})</button><button type="button" className="rounded border px-3 py-2" disabled={rehearsal||busy||batchSelected.length===0||batchSelected.length>8} onClick={approveSelected}>Approve selected queued emails ({batchSelected.length}/8)</button></div>
   {warnings.length>0&&<div role="status" className="border rounded-lg p-3 text-sm">
    <div className="font-bold">Communications requiring attention ({warnings.length})</div>
    <ul className="mt-2 space-y-1">{warnings.map((w,i)=><li key={i}>{w.purpose||w.type}: {w.reason}</li>)}</ul>

@@ -4,6 +4,7 @@
  */
 export function reasonForTournivalDelivery(purpose:string,reg:any,payment:any,hasCheckIns:boolean){
  if(!reg)return 'Registration not found in this event';
+ if(reg.rehearsal)return 'Rehearsal registrations cannot send email';
  if(reg.registration_status==='withdrawn'&&purpose!=='tournival_refund_confirmed')
   return 'Registration withdrawn';
  switch(purpose){
@@ -50,7 +51,7 @@ export async function validateTournivalDeliveryEligibility(base44:any,{
  const t=(await shared('event',()=>base44.asServiceRole.entities.Tournament.filter({
   id:campaign.source_record_id,tenant_id:tenantId,host_club_id:clubId
  },'-created_date',1)))?.[0];
- if(!t||String(t.format).toLowerCase()!=='tournival')
+ if(!t||t.rehearsal||String(t.format).toLowerCase()!=='tournival')
   return {eligible:false,reason:'Tournival not found in the tenant and club'};
  const purpose=String(campaign.purpose||'');
  if(purpose==='tournival_host_invite'){

@@ -117,3 +117,33 @@ priority lane for verified transactional email with fairness to bulk, and
 real sender quota/polling measurements before committing to this throughput.
 Existing separate transactional auto-dispatch has not been migrated or
 capacity-tested by this fixture.
+
+### Follow-up capacity fixes (supersede the FIFO/approval caveat above)
+The approved Tournival queue now reserves one slot per tick for verified
+payment-required, payment-confirmed or refund-confirmed work and one slot
+for general work when both exist. The scheduler tries the urgent one first
+and allows either lane to use both slots if the other is empty. This does
+not migrate any current automated payment workflow or pretend to support
+any payment/refund purpose not already recognised by Tournival eligibility.
+
+Comms Centre can explicitly approve 1–8 reviewed queued rows in a single
+request. The server packs ledger, message, recipient and scoped campaign
+reads; caches same-event checks for the batch; and still checks every
+registration and preference, signs the exact content and sender, and
+conditionally writes only that row. The worker reruns preflight before
+contact. The batch cannot send, alter the audience, or approve any historical
+row that was not selected. Unconfirmed rows must be reloaded and reviewed.
+
+Rerun of the workloads reduced result approval to 48 reads for 16 and
+600 for 200 (24 per eight-row fixture batch, versus 160 and 2,000 previously).
+Peak worker reads rose from 19 to 20/tick for separate lanes. Both 16 and
+200 runs delivered the newly approved urgent items on ticks 2 and 4 rather
+than 10/102; an injected Base44 429 prevented tick 3 from claiming a job.
+Bulk got a slot in the same tick when both lanes had ready work. There were
+no duplicate sends, old queue sweep or cross-club contacts. These are mock SDK
+counts, not per-minute production credit/quota proof. Do not hammer consecutive
+approval batches. One reviewed approval batch plus one worker tick/minute
+would sum to up to 44 observed fixture reads before unrelated app traffic,
+slower-path reads and retries. The two-slot worker still has ~8/100 tick
+no-fault completion projections for 16/200 bulk recipients with no competing
+urgent work; it is not an instantaneous broadcast service.

@@ -47,6 +47,12 @@ Deno.test('synthetic scheduled function: bounded, scoped, one provider submissio
      equal(response.status,202);
      equal((await response.json()).status,'approved_for_delivery');
    }
+   const foreign=(await (await approveOutboundBatch(base,user,tenant_id,club_id,[{id:'other',purpose}])).json()).outcomes;
+   equal(foreign,[{id:'other',status:'not_approved'}]);
+   equal((await approveOutboundBatch(base,user,tenant_id,club_id,Array.from({length:9},(_,i)=>({id:String(i),purpose})))).status,400);
+   equal((await approveOutboundBatch(base,user,tenant_id,club_id,[{id:'sent',purpose},{id:'sent',purpose}])).status,400);
+   equal((await (await approveOutboundBatch(base,user,tenant_id,club_id,[{id:'sent',purpose}])).json()).outcomes,[{id:'sent',status:'approved_for_delivery'}]);
+   equal((await (await approveOutboundBatch(base,user,tenant_id,club_id,[{id:'sent',purpose:'tournival_payment_required'}])).json()).outcomes,[{id:'sent',status:'not_approved'}]);
    equal(sent,[]);
    equal((await tick('wrong')).status,403);
    equal((await (await tick(key,'club-b')).json()).outcomes,[]);
