@@ -1,7 +1,7 @@
-import React,{useState} from 'react';
+import React,{useEffect,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {NATIVE_HALL_VOICE_MODE,playRallyHubSignal,speakRallyHub,unlockRallyHubAudio,getRallyHubAudioContext,stopAllRallyHubAudio} from '@/lib/rallyHubHallAudio';
+import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,playRallyHubSignal,speakRallyHub,unlockRallyHubAudio,getRallyHubAudioContext,stopAllRallyHubAudio} from '@/lib/rallyHubHallAudio';
 import {base44} from '@/api/base44Client';
 const TEMPLATES=[
  {key:'welcome',label:'Welcome',text:'Welcome to the Tournival. Please check in and listen for your court assignments.'},
@@ -16,6 +16,7 @@ const TEMPLATES=[
 export default function TournivalAnnouncements({tournament,state,isAdmin,onSaveState,playerMap={}}){
  const [text,setText]=useState(''),[volume,setVolume]=useState(0.8),[muted,setMuted]=useState(false);
  const [audioReady,setAudioReady]=useState(false),[failure,setFailure]=useState(''),[saving,setSaving]=useState(false);
+ useEffect(()=>warmRallyHubVoiceInventory(),[]);
  const announcements=state?.announcements||[];
  const speak=async source=>{
   const phrase=String(source||'').trim();if(!phrase||muted)return;

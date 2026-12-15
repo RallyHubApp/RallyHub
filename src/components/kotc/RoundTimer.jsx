@@ -127,16 +127,29 @@ export function YellowTournivalSoundCheck() {
 }
 
 export function KotcSoundCheck({ compact = false }) {
-  const [checking, setChecking] = useState(false);
-  const testSound = async () => {
-    setChecking(true);
+  const [checking,setChecking]=useState(false);
+  const pending=useRef(null);
+  useEffect(()=>{
+    const unwatch=warmRallyHubVoiceInventory();
+    return()=>{unwatch();pending.current?.abort();};
+  },[]);
+  const testSound=async()=>{
+    if(pending.current)return;
+    const check=new AbortController();
+    pending.current=check;setChecking(true);
     try {
-      const ctx = createAudioContext();
-      if (ctx?.state === 'suspended') await ctx.resume();
-      playSignal(ctx, 'start', 1);
-      window.setTimeout(() => speak('5, 4, 3, 2, 1. Hand in your scores.'), 500);
-      if ('vibrate' in navigator) navigator.vibrate(120);
-    } finally { window.setTimeout(() => setChecking(false), 1200); }
+      const ctx=createAudioContext();
+      if(ctx?.state==='suspended')await ctx.resume();
+      if(check.signal.aborted)return;
+      const inventory=waitRallyHubFemaleVoices(1250,check.signal);
+      playSignal(ctx,'start',1);
+      if('vibrate' in navigator)navigator.vibrate(120);
+      const [voices]=await Promise.all([inventory,new Promise(resolve=>window.setTimeout(resolve,500))]);
+      if(!check.signal.aborted)speakRallyHub('5, 4, 3, 2, 1. Hand in your scores.',{volume:1,voiceMode:NATIVE_HALL_VOICE_MODE,voices});
+    } finally {
+      if(pending.current===check)pending.current=null;
+      if(!check.signal.aborted)setChecking(false);
+    }
   };
   return <div data-testid="kotc-sound-check" className={cn('rounded-xl border border-primary/25 bg-primary/5', compact ? 'p-2' : 'p-3')}>
     <div className="flex flex-col sm:flex-row sm:items-center gap-2">

@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, Check, CheckCircle2, ChevronDown, Clock, Download, GripVertical, ImagePlus, ListChecks, Megaphone, Mic, MicOff, Minus, Play, Plus, RefreshCw, Search, ShieldCheck, Trash2, Trophy, Upload, UserPlus, Users, Volume2, VolumeX } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { cn } from '@/lib/utils';
-import { NATIVE_HALL_VOICE_MODE, getRallyHubPaLevel, listRallyHubMicrophones, playRallyHubSignal, primeRallyHubHallSpeech, setRallyHubPaGain, speakRallyHubHall, startRallyHubPA, stopAllRallyHubAudio, stopRallyHubPA, unlockRallyHubAudio } from '@/lib/rallyHubHallAudio.js';
+import { NATIVE_HALL_VOICE_MODE, warmRallyHubVoiceInventory, waitRallyHubFemaleVoices, getRallyHubPaLevel, listRallyHubMicrophones, playRallyHubSignal, primeRallyHubHallSpeech, setRallyHubPaGain, speakRallyHubHall, startRallyHubPA, stopAllRallyHubAudio, stopRallyHubPA, unlockRallyHubAudio } from '@/lib/rallyHubHallAudio.js';
 import { INTERCLUB_EVENT_LABEL, INTERCLUB_INTERNAL_FORMAT, INTERCLUB_MODULE_NAME, interclubPublicUrl } from '@/lib/interclubBranding';
 import { prepareEventLogoDraft, prepareEventLogoDraftFromUrl, renderPositionedEventLogo } from '@/lib/eventLogoEditor';
 import InterclubSpondImportModal from '@/components/clubchallenge/InterclubSpondImportModal';
@@ -529,7 +529,6 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
   const [pendingScores, setPendingScores] = useState(() => { try { return JSON.parse(localStorage.getItem(`cc-pending-${tournament.id}`) || '[]'); } catch { return []; } });
   const [timerNow, setTimerNow] = useState(Date.now());
   const [voiceMode, setVoiceMode] = useState(() => localStorage.getItem('cc-voice-mode') === 'off' ? 'off' : 'rallyhub_default');
-  const [voices, setVoices] = useState([]);
   const [hallVolume, setHallVolume] = useState(() => { const v = Number(localStorage.getItem('cc-hall-volume')); return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1; });
   const [audioMuted, setAudioMuted] = useState(() => localStorage.getItem('cc-audio-muted') === 'true');
   const [audioReady, setAudioReady] = useState(false);
@@ -866,13 +865,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
     document.addEventListener('visibilitychange', resyncVisibleTimer);
     return () => document.removeEventListener('visibilitychange', resyncVisibleTimer);
   }, [refetchEvent, refetchMatches]);
-  React.useEffect(() => {
-    if (!('speechSynthesis' in window)) return;
-    const loadVoices = () => setVoices(window.speechSynthesis.getVoices());
-    loadVoices();
-    window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
-    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', loadVoices);
-  }, []);
+  useEffect(()=>warmRallyHubVoiceInventory(),[]);
   React.useEffect(() => { localStorage.setItem('cc-voice-mode', voiceMode); }, [voiceMode]);
   React.useEffect(() => { localStorage.setItem('cc-hall-volume', String(hallVolume)); }, [hallVolume]);
   React.useEffect(() => { localStorage.setItem('cc-audio-muted', String(audioMuted)); }, [audioMuted]);
@@ -1404,6 +1397,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
       setAudioReady(!!ctx && ctx.state === 'running');
       if (test) {
         const testPhrase = 'Sound check. RallyHub Interclub ready.';
+        const readyNativeVoices=hallVoiceSource==='browser'&&voiceMode!=='off' ? waitRallyHubFemaleVoices(1250) : undefined;
         // Start generating the hall-grade voice immediately while the cue plays.
         // If the provider is unavailable, speakRallyHubHall automatically falls
         // back to the device/browser voice so Test Sound still works.
@@ -1417,7 +1411,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
             volume:hallVolume,
             eventId:event?.id || '',
             voiceMode:voiceMode==='off'?'off':NATIVE_HALL_VOICE_MODE,
-            voices,
+            voices:await readyNativeVoices,
             engineMode:hallVoiceSource,
             onEngine:setHallVoiceEngine,
           });
@@ -1526,7 +1520,6 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
       volume:hallVolume,
       eventId:event?.id || '',
       voiceMode:voiceMode==='off'?'off':NATIVE_HALL_VOICE_MODE,
-      voices,
       engineMode:hallVoiceSource,
       onEngine:setHallVoiceEngine,
     }).then(spoken => {
@@ -1576,8 +1569,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
         volume:hallVolume,
         eventId:event?.id || '',
         voiceMode:NATIVE_HALL_VOICE_MODE,
-        voices,
-        engineMode:hallVoiceSource,
+          engineMode:hallVoiceSource,
         onEngine:setHallVoiceEngine,
         onStart:() => {
           started = true;
@@ -1741,7 +1733,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
       timerSpeechArmedRef.current = false;
       wakeLockRef.current?.release?.();
     }
-  }, [timerRemaining, timerState?.running, timerState?.phase, currentRound, hallVolume, voiceMode, voices, audioMuted, event?.include_break, event?.break_after_round, event?.break_minutes]);
+  }, [timerRemaining, timerState?.running, timerState?.phase, currentRound, hallVolume, voiceMode, audioMuted, event?.include_break, event?.break_after_round, event?.break_minutes]);
   const runCompressedTimerAudioTest = async () => {
     if (compressedTimer.running) return;
     const r1=roundLabel(1), r2=roundLabel(2), r3=roundLabel(3), breakMinutes=Number(event?.break_minutes || 20);
