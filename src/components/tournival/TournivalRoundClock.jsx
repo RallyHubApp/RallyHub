@@ -2,7 +2,6 @@ import React,{useRef,useState} from 'react';
 import {Play,Check} from 'lucide-react';
 import RoundTimer from '@/components/kotc/RoundTimer';
 import {Button} from '@/components/ui/button';
-import {unlockRallyHubAudio} from '@/lib/rallyHubHallAudio';
 import {knockoutRecoveryWindows} from '@/lib/tournivalRecovery';
 import {startTimedWave,timedWave} from '../../../base44/shared/tournivalTimedWave.js';
 
@@ -13,7 +12,7 @@ export default function TournivalRoundClock({state,visible=true,onSaveState,allo
  if(!wave)return null;
  const {key,stage,round,minutes,ready,active,started,canStart}=wave;
  const heading=stage==='QF'?'Quarter-finals':stage==='SF'?'Semi-finals':stage==='Final'?'Finals & playoffs':'Qualification · Round '+round;
- const begin=async()=>{
+ const begin=async unlockAudio=>{
   if(busy.current||confirmed===key)return;
   if(stage){
    const rest=knockoutRecoveryWindows(state,state.knockoutState.bracket);
@@ -22,25 +21,29 @@ export default function TournivalRoundClock({state,visible=true,onSaveState,allo
   }
   busy.current=true;setPending(true);setError('');
   // Unlock from this device's tap, but don't sound until the match start is saved.
-  void unlockRallyHubAudio().catch(()=>null);
+  void unlockAudio().catch(()=>null);
   try{
    await onSaveState(startTimedWave(state));
    setConfirmed(key);
-  }catch(e){setError(e.message||'Round start was not confirmed. Check the courts before retrying.');}
+  }catch(e){
+   const status=e?.response?.status??e?.status;
+   setError(status===409?'The round changed on another screen. Check the court status before trying again.':'Could not confirm the round start. Check your connection and try again.');
+  }
   finally{busy.current=false;setPending(false);}
  };
  return <section hidden={!visible} aria-label="Tournival round timer">
   <p className="text-sm font-bold">{heading} · Round timer</p>
   <p className="mb-1 text-xs text-muted-foreground">Start the round on the device connected to the hall speaker. The horn asks for scores; save them on the court cards.</p>
-  {allowStart&&onSaveState&&<div className="mb-2">
-   <Button type="button" aria-busy={pending} data-testid="tournival-start-round"
-     className={'min-h-12 w-full gap-2 font-bold '+((started||confirmed===key)?'bg-emerald-100 text-emerald-950 disabled:opacity-100':'')}
-     disabled={pending||!canStart||!ready.length||started||confirmed===key} onClick={begin}>
-    {started||confirmed===key?<><Check size={18}/> Round started{active?' · '+active+' courts in play':''}</>:<><Play size={18}/>{pending?'Starting round…':'Start Round'+(ready.length?' · '+ready.length+' courts':'')}</>}
-   </Button>
-   {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
-  </div>}
-  <RoundTimer key={key} localClock adjustable playMinutes={minutes} restMinutes={0}
-    autoStart={confirmed===key} autoStartKey={confirmed===key?key:null}/>
+  {(started||confirmed===key)&&<p role="status" className="mb-2 rounded-lg bg-emerald-100 p-2 text-sm font-bold text-emerald-950">
+    <Check size={18} className="mr-1 inline"/> Round started{active?' · '+active+' courts in play':''}
+  </p>}
+  {error&&<p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
+  <RoundTimer key={key} localClock adjustable sharedStartCue playMinutes={minutes} restMinutes={0}
+    autoStart={confirmed===key} autoStartKey={confirmed===key?key:null}
+    renderFreshStart={unlockAudio=>allowStart&&onSaveState&&!(started||confirmed===key)?<Button type="button" aria-busy={pending}
+      data-testid="tournival-start-round" className="min-h-12 flex-1 gap-2 bg-emerald-700 font-bold text-white hover:bg-emerald-800"
+      disabled={pending||!canStart||!ready.length} onClick={()=>begin(unlockAudio)}>
+      <Play size={18}/>{pending?'Starting round…':'Start Timer'+(ready.length?' · '+ready.length+' courts':'')}
+    </Button>:null}/>
  </section>;
 }

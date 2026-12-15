@@ -788,7 +788,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const hostJourney=isAdmin&&<TournivalHostJourney current={journey.current} viewing={viewingJourneyStep} finished={journey.finished} onVisit={visitJourney}>
     <div className="flex flex-wrap items-center gap-2" aria-label="Next host action" role="group">
      <p className="min-w-0 text-sm text-muted-foreground">{nextAction.detail}</p>
-     <Button type="button" className="min-h-11" disabled={journeyBusy||nextAction.disabled} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
+     <Button type="button" className="min-h-11" disabled={journeyBusy||nextAction.disabled} onClick={nextAction.run}>{journeyBusy?(preparedOnly?'Starting competition…':'Saving…'):nextAction.label}</Button>
      {preparedOnly&&<div className="flex flex-wrap gap-1">
         {canReopenDraw&&<Button type="button" size="sm" variant="outline" onClick={reopenDraw} disabled={journeyBusy}>Reopen draw for edits</Button>}
         <Button type="button" size="sm" variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button>
@@ -858,6 +858,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {utility==='safety'&&isAdmin&&!rehearsal&&<section className="rounded-xl border p-3 space-y-2"><h3 className="font-semibold">Confidential incident reports</h3><Button onClick={async()=>{setIncidentSelected(null);setIncidentReports([]);setIncidentError('');try{const r=await base44.functions.invoke('clubSafety',{source:'tournival',tournamentId:tournament.id,action:'event_reports'});if(!r.data?.success)throw Error('Reports unavailable');setIncidentReports(r.data.rows);if(!r.data.rows.length)setIncidentError('No submitted reports.')}catch(e){setIncidentError(e.message)}}}>Load submitted reports</Button>{incidentError&&<p role="status">{incidentError}</p>}{incidentReports.map(r=><Button key={r.id} variant="outline" onClick={()=>setIncidentSelected(r)}>{r.type} · {new Date(r.incident_at).toLocaleString()}</Button>)}{incidentSelected&&<><div id="safety-print-report"><SafetyPrintableReport record={incidentSelected}/></div><style>{'@media print {body * {visibility:hidden} #safety-print-report, #safety-print-report * {visibility:visible} #safety-print-report {position:absolute;left:0;top:0;width:100%}}'}</style><Button onClick={()=>window.print()}>Print / save confidential PDF</Button></>}</section>}
       {/* Tab content */}
       {!journeyInFixtures&&!journeyInScoring&&hostJourney}
+      {journeyInScoring&&isAdmin&&!!state?.actualStartedAt&&!timedWave(state)?.started&&<p role="status" className="rounded-lg bg-emerald-100 p-3 font-semibold text-emerald-950">Competition is live. The round timer has not started yet.</p>}
       {hasFixtures&&isAdmin&&<TournivalRoundClock state={state} onSaveState={saveState} visible={['scores','knockout','timing'].includes(activeTab)}/>}
       {isAdmin&&activeTab==='hosts'&&<TournivalHostManagement tournament={tournament} candidates={allPlayers||players}/>} 
       {!rehearsal && activeTab === 'players' && (
