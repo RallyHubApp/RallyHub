@@ -10,10 +10,14 @@ const receipt={transaction_data:{transaction_id:'tx',merchant_code:'merchant',cu
 const proof={receiptNumber:'RF123',providerRefundEventId:'12345',completedAt:date};
 test('full external refund must verify exact merchant, event, receipt and amount twice',()=>{
  assert.equal(matchingFullSumUpRefund(tx,pay,'merchant'),event);
- for(const variant of [{merchant_code:'other'},{id:'other'},{status:'SUCCESSFUL'},{events:[{...event,amount:20}]},{events:[{...event,status:'PENDING'}]},{events:[event,{...event,id:321}]}]){
+ for(const variant of [{merchant_code:'other'},{id:'other'},{status:'PENDING'},{status:'SUCCESSFUL',events:[]},{status:'SUCCESSFUL',events:[{...event,status:'PENDING'}]},{status:'SUCCESSFUL',events:[{...event,amount:20}]},{events:[{...event,amount:20}]},{events:[{...event,status:'PENDING'}]},{events:[event,{...event,id:321}]}]){
   assert.equal(matchingFullSumUpRefund({...tx,...variant},pay,'merchant'),null);
  }
- assert.deepEqual(confirmSumUpRefundReceipt(receipt,event,pay,'merchant'),proof);
+ const merchantObservedSale={...tx,status:'SUCCESSFUL'};
+ const exactRefund=matchingFullSumUpRefund(merchantObservedSale,pay,'merchant');
+ assert.equal(exactRefund,event);
+ assert.deepEqual(confirmSumUpRefundReceipt(receipt,exactRefund,pay,'merchant'),proof);
+ assert.equal(confirmSumUpRefundReceipt({transaction_data:{...receipt.transaction_data,events:[]}},exactRefund,pay,'merchant'),null);
  for(const variant of [{transaction_id:'other'},{merchant_code:'other'},{events:[{...event,receipt_no:''}]},{events:[{...event,id:4,receipt_no:'RF123'}]}]){
   assert.equal(confirmSumUpRefundReceipt({transaction_data:{...receipt.transaction_data,...variant}},event,pay,'merchant'),null);
  }

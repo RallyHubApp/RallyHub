@@ -7,8 +7,10 @@ export function inspectFullSumUpRefund(tx,payment,merchantCode){
   if(tx.merchant_code!==merchantCode)return block('merchant_mismatch');
   if(tx.currency!==payment.currency)return block('currency_mismatch');
   if(Number(tx.amount)!==Number(payment.amount))return block('original_amount_mismatch');
-  if(tx.status!=='REFUNDED')return block(tx.status==='SUCCESSFUL'?
-    'original_status_successful_not_refunded':'original_status_not_refunded');
+  // The original sale and its nested refund event have separate statuses.
+  // SUCCESSFUL alone is not refund proof; the specific final refund event
+  // and a second receipt request must still match the full payment.
+  if(!['REFUNDED','SUCCESSFUL'].includes(tx.status))return block('original_status_not_refunded');
   if(!Array.isArray(tx.events))return block(Array.isArray(tx.transaction_events)?
     'only_detailed_transaction_events_present':'transaction_events_unavailable');
   if(tx.events.some(e=>!e?.type))return block('compact_event_type_unavailable');

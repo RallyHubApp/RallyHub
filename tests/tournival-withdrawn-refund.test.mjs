@@ -5,7 +5,7 @@ const tx={id:'id',merchant_code:'merchant',amount:21,currency:'EUR',status:'SUCC
 const payment={provider_transaction_id:'id',amount:21,currency:'EUR'};
 test('only an exact unrefunded SumUp transaction with readable event history qualifies',()=>{
  assert.equal(isUnrefundedSumUpTransaction(tx,payment,'merchant'),true);
- for(const variant of [{status:'REFUNDED'},{events:[{type:'REFUND',status:'PENDING'}]},{events:[{type:'REFUND',status:'REFUNDED'}]},{events:[{type:'CHARGE_BACK'}]},{events:undefined},{amount:20},{merchant_code:'other'},{id:'other'}]){
+ for(const variant of [{status:'REFUNDED'},{events:[{type:'REFUND',status:'PENDING'}]},{events:[{type:'REFUND',status:'REFUNDED'}]},{events:[{type:'CHARGE_BACK'}]},{events:undefined},{transaction_events:[{event_type:'REFUND',status:'REFUNDED'}]},{transaction_events:[{event_type:'CHARGE_BACK'}]},{amount:20},{merchant_code:'other'},{id:'other'}]){
   assert.equal(isUnrefundedSumUpTransaction({...tx,...variant},payment,'merchant'),false);
  }
 });

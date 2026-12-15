@@ -4,7 +4,9 @@ export function isUnrefundedSumUpTransaction(transaction,payment,merchantCode){
     transaction.currency===payment.currency && Number(transaction.amount)===Number(payment.amount) &&
     transaction.status==='SUCCESSFUL' &&
     Array.isArray(transaction.events) &&
-    !transaction.events.some(e=>!e?.type||['REFUND','CHARGE_BACK'].includes(e.type));
+    !transaction.events.some(e=>!e?.type||['REFUND','CHARGE_BACK'].includes(e.type)) &&
+    (transaction.transaction_events===undefined || (Array.isArray(transaction.transaction_events) &&
+      !transaction.transaction_events.some(e=>!e?.event_type||['REFUND','CHARGE_BACK'].includes(e.event_type))));
 }
 
 export async function applyTournivalRefundToRegistration(entities,registration,tournament,completedAt){
