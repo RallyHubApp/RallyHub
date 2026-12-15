@@ -1,13 +1,31 @@
 const finalStatus=new Set(['REFUNDED','SUCCESSFUL']);
 const amountMatches=(amount,expected)=>amount!==null&&amount!==''&&Number.isFinite(Number(amount))&&Math.abs(Number(amount))===Number(expected);
-export function matchingFullSumUpRefund(tx,payment,merchantCode){
-  if(tx?.id!==payment.provider_transaction_id||tx.merchant_code!==merchantCode||tx.currency!==payment.currency||
-     Number(tx.amount)!==Number(payment.amount)||tx.status!=='REFUNDED'||!Array.isArray(tx.events))return null;
-  if(tx.events.some(e=>!e?.type||e.type==='CHARGE_BACK'))return null;
+export function inspectFullSumUpRefund(tx,payment,merchantCode){
+  const block=reason=>({event:null,reason});
+  if(!tx||typeof tx!=='object')return block('transaction_response_unavailable');
+  if(tx.id!==payment.provider_transaction_id)return block('transaction_id_mismatch');
+  if(tx.merchant_code!==merchantCode)return block('merchant_mismatch');
+  if(tx.currency!==payment.currency)return block('currency_mismatch');
+  if(Number(tx.amount)!==Number(payment.amount))return block('original_amount_mismatch');
+  if(tx.status!=='REFUNDED')return block(tx.status==='SUCCESSFUL'?
+    'original_status_successful_not_refunded':'original_status_not_refunded');
+  if(!Array.isArray(tx.events))return block(Array.isArray(tx.transaction_events)?
+    'only_detailed_transaction_events_present':'transaction_events_unavailable');
+  if(tx.events.some(e=>!e?.type))return block('compact_event_type_unavailable');
+  if(tx.events.some(e=>e.type==='CHARGE_BACK'))return block('chargeback_event_present');
   const refunds=tx.events.filter(e=>e.type==='REFUND'&&e.status!=='FAILED');
-  if(refunds.length!==1)return null;
+  if(refunds.length!==1)return block(refunds.length===0?
+    (Array.isArray(tx.transaction_events)&&tx.transaction_events.some(e=>e?.event_type==='REFUND')?'refund_in_detailed_events_only':'no_active_compact_refund_event'):
+    'multiple_active_refund_events');
   const event=refunds[0];
-  return finalStatus.has(event.status)&&event.transaction_id===tx.id&&Number.isSafeInteger(event.id)&&event.id>0&&amountMatches(event.amount,payment.amount)?event:null;
+  if(!finalStatus.has(event.status))return block('refund_event_not_final');
+  if(event.transaction_id!==tx.id)return block(event.transaction_id?'refund_event_transaction_id_mismatch':'refund_event_transaction_id_unavailable');
+  if(!Number.isSafeInteger(event.id)||event.id<=0)return block(typeof event.id==='string'?'refund_event_id_string':'refund_event_id_unavailable');
+  if(!amountMatches(event.amount,payment.amount))return block(event.amount==null?'refund_event_amount_unavailable':'refund_event_amount_mismatch');
+  return {event,reason:null};
+}
+export function matchingFullSumUpRefund(tx,payment,merchantCode){
+  return inspectFullSumUpRefund(tx,payment,merchantCode).event;
 }
 export function confirmSumUpRefundReceipt(receipt,event,payment,merchantCode){
   const tx=receipt?.transaction_data;
