@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {yellowFixedWavePlan} from '../src/lib/tournivalYellowFixedWave.js';
+import {applyMatchCommand} from '../src/lib/tournivalMatchCommand.js';
+const p=n=>'p'+n;
+const fixture=(round,order,status='waiting')=>({id:round+'-'+order,round,order,status,court:status==='playing'?order+1:null,calledAt:status==='playing'?1:null,actualMatchStartedAt:round===1?1:null,result:null,revision:0,teamA:[p(order*4),p(order*4+1)],teamB:[p(order*4+2),p(order*4+3)]});
+const state=(other={})=>({rehearsal:true,numCourts:4,numRounds:2,currentRound:1,rounds:[{},{}],matchFormat:'timed_10',actualStartedAt:1,matches:[...Array.from({length:4},(_,i)=>fixture(1,i,'playing')),...Array.from({length:4},(_,i)=>fixture(2,i))],...other});
+const score=(s,n)=>applyMatchCommand(s,{matchId:'1-'+n,matchRevision:0,operationId:'score'+n,kind:'score',scoreA:9,scoreB:6});
+test('Yellow rolling calls are suppressed; last league score assigns whole next timed wave in same state',()=>{
+ let s=state();
+ for(let n=0;n<3;n++){s=score(s,n);assert.equal(s.matches.filter(m=>m.round===2&&m.status==='playing').length,0);}
+ s=score(s,3);
+ assert.equal(s.currentRound,2);
+ assert.equal(s.matches.filter(m=>m.round===1&&m.result).length,4);
+ assert.equal(s.matches.filter(m=>m.round===2&&m.status==='playing').length,4);
+ assert.equal(s.matches.filter(m=>m.round===2&&m.actualMatchStartedAt!=null).length,0);
+ assert.equal(yellowFixedWavePlan(s).canStart,true);
+});
+test('Explicit recovery holds every remaining court until ready, not one by one',()=>{
+ let s=state({restMinutes:2});
+ for(let n=0;n<4;n++)s=score(s,n);
+ assert.equal(s.matches.filter(m=>m.round===2&&m.status==='playing').length,0);
+ assert.equal(yellowFixedWavePlan(s).block,'player recovery');
+ const after=Math.max(...Object.values(s.restUntil))+1;
+ const plan=yellowFixedWavePlan(s,after);
+ assert.equal(plan.assignments.length,4);
+ assert.equal(yellowFixedWavePlan({...s,matches:plan.matches},after).canStart,true);
+});
+test('Existing partial round waits, then recovered allocation fills only the missing eligible courts',()=>{
+ const s=state({currentRound:2,matches:[fixture(2,0,'playing'),fixture(2,1),fixture(2,2),fixture(2,3)]});
+ assert.equal(yellowFixedWavePlan({...s,unavailablePlayerIds:['p4']}).block,'player unavailable');
+ const plan=yellowFixedWavePlan(s);
+ assert.equal(plan.canStart,false);assert.equal(plan.assignments.length,3);
+ assert.equal(yellowFixedWavePlan({...s,matches:plan.matches}).canStart,true);
+});
+test('A scheduled three-court wave on a four-court venue does not require an unscheduled fourth and Red is untouched',()=>{
+ const s=state({currentRound:2,matches:[fixture(2,0),fixture(2,1),fixture(2,2)]});
+ assert.equal(yellowFixedWavePlan(s).assignments.length,3);
+ assert.equal(yellowFixedWavePlan({...s,rehearsal:false}),null);
+ const red=score(state({rehearsal:false,restMinutes:0}),0);
+ assert.equal(red.matches.filter(m=>m.round===2&&m.status==='playing').length,1);
+});
