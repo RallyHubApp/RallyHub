@@ -209,3 +209,37 @@ test('completed Yellow can test the actual start cue with zero writes',async({pa
  await page.goto('/e2e/tournivalPublicHarness.html?kind=host&timed-wave=qualification&host-prize&medal-prize');
  await expect(control).toHaveCount(0);
 });
+
+test('completed Yellow waits briefly for a named female voice, remembers her, and reports a named fallback',async({page})=>{
+ await page.addInitScript(()=>{
+  window.previewVoice=[];
+  window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+  window.speechSynthesis.getVoices=()=>window.availableVoices||[];
+  window.speechSynthesis.speak=u=>{
+   window.previewVoice.push([u.text,u.voice?.name||null]);
+   u.onstart?.();
+  };
+ });
+ const route='/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday&host-prize&medal-prize';
+ await page.goto(route);
+ const control=page.getByRole('button',{name:'Test speaker and spoken announcement'});
+ const male={name:'Microsoft David Desktop',lang:'en-US',voiceURI:'voice-david',default:true};
+ const female={name:'Microsoft Zira Desktop',lang:'en-GB',voiceURI:'voice-zira'};
+ await control.click();
+ await page.evaluate(({female,male})=>{
+   setTimeout(()=>{window.availableVoices=[male];speechSynthesis.dispatchEvent(new Event('voiceschanged'));},350);
+   setTimeout(()=>{window.availableVoices=[male,female];speechSynthesis.dispatchEvent(new Event('voiceschanged'));},850);
+ },{female,male});
+ await expect.poll(()=>page.evaluate(()=>window.previewVoice)).toEqual([['Start round.',female.name]]);
+ await expect(page.getByText('Female English voice selected: '+female.name+'.',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>localStorage.getItem('rallyhub-confirmed-native-hall-voice'))).toBe(female.voiceURI);
+ await page.reload();
+ await page.evaluate(({female,male})=>{window.availableVoices=[male,{name:'Microsoft Jenny',lang:'en-US',voiceURI:'voice-jenny'},female];},{female,male});
+ await control.click();
+ await expect.poll(()=>page.evaluate(()=>window.previewVoice)).toEqual([['Start round.',female.name]]);
+ await page.evaluate(m=>{window.availableVoices=[m];},male);
+ await control.click();
+ await expect.poll(()=>page.evaluate(()=>window.previewVoice)).toEqual([['Start round.',female.name],['Start round.',male.name]]);
+ await expect(page.getByText('No female English voice detected. Using '+male.name+'.',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>[localStorage.getItem('rallyhub-confirmed-native-hall-voice'),window.hostWaveSaves.length])).toEqual([female.voiceURI,0]);
+});
