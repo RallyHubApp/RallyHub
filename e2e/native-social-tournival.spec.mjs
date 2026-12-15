@@ -128,3 +128,31 @@ test('the starting host schedules three beeps, Start round, then the countdown a
  await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.','5','4','3','2','1','beep','beep','beep','End games.']);
  expect(net).toEqual([]);
 });
+
+test('fair wave choice and per-wave waiting are visible before Create on mobile',async({page,context})=>{
+ const f=makeSocialTrialFixture(), net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByLabel('Plan qualification by').selectOption('waves');
+ const waves=page.getByLabel('Qualification waves',{exact:true});
+ await expect(waves.locator('option[value="4"]')).toHaveCount(0);
+ await waves.selectOption('3');
+ await expect(page.getByText('Courts used per wave: 2, 2, 1')).toBeVisible();
+ await expect(page.getByText('Players sitting out per wave: 2, 2, 6')).toBeVisible();
+ await expect(page.getByText('10 players · 2 games each · 2 courts booked',{exact:true})).toBeVisible();
+ await page.getByLabel('Player names, one per line').fill(Array.from({length:12},(_,i)=>'Sample '+(i+1)).join('\n'));
+ await page.getByLabel('Booked courts').fill('3');
+ await waves.selectOption('4');
+ await expect(page.getByText('12 players · 4 games each · 3 courts booked',{exact:true})).toBeVisible();
+ await expect(page.getByText('Courts used per wave: 3, 3, 3, 3')).toBeVisible();
+ await expect(page.getByLabel('Knockout',{exact:true}).locator('option[value="8"]')).toBeDisabled();
+ await page.getByLabel('Scoring',{exact:true}).selectOption('first_15_by2');
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Qualification 4',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Qualification 5',exact:true})).toHaveCount(0);
+ expect(net).toEqual([]);
+});
+
