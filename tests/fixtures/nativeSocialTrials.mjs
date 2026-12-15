@@ -16,7 +16,7 @@ export function makeSocialTrialFixture(){
    if(!current||current.revision!==row.revision||current.expiration_ms<=requestTime||current.revoked)return false;
    rows.set(row.event_slug,{...current,...structuredClone(patch)});return true;
   },
-  findOneAccount:email=>email===allowed.email?allowed:null,
+  findOneAccount:email=>email===allowed.email?allowed:email===stranger.email?stranger:null,
  });
  return {rows,handle,findCount:()=>lookup,advance:ms=>{time+=ms;}};
 }

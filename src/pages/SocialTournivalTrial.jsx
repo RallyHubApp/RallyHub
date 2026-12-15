@@ -222,7 +222,7 @@ function HostTrial({event,navigate,invoke}){
     <Button disabled={saving||!email.trim()||!!guestLink} onClick={()=>{if(snapshot.guestHandoff?.status==='pending'||window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>{snapshot.guestHandoff?.status==='pending'?'Check existing handoff':'Create event-only host link'}</Button>
     {guestLink&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>copy(guestLink)}>Copy host link</Button><Button asChild variant="outline"><a href={guestLink}>Open guest event as Super Admin</a></Button></div>}
    </section>}
-   {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. Generating again replaces the previous link.</p>
+   {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. You can replace an active link explicitly.</p>
     {snapshot.playerLinkActive
       ?<><p role="status">A player link is active. {share?'Copy it here without replacing it.':'The original link was not saved on this screen. Links already shared still work until they expire or are replaced.'}</p>
          {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
