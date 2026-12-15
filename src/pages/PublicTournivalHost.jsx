@@ -18,6 +18,7 @@ import TournivalTimingMonitor from '@/components/tournival/TournivalTimingMonito
 import TournivalAnnouncements from '@/components/tournival/TournivalAnnouncements';
 import TournivalRoundClock from '@/components/tournival/TournivalRoundClock';
 import YellowTournivalRoundClock from '@/components/tournival/YellowTournivalRoundClock';
+import {isYellowMatchday} from '@/lib/tournivalYellowMatchday';
 import {canRetryTournivalKnockoutResult} from '@/lib/tournivalKnockoutResultRetry';
 import {timedWave} from '../../base44/shared/tournivalTimedWave.js';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
@@ -95,7 +96,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    const operationId=crypto.randomUUID();
    const receipt=await reliableTournivalSave(payload=>invoke(payload),{action:'save',expectedRevision:current.revision||0,operationId,
     stateJson:JSON.stringify(next),correctionReason});
-   if(!rehearsalId||current?.rehearsal!==true){await refresh();return;}
+   if(!isYellowMatchday(rehearsalId,current)){await refresh();return;}
    if(receipt?.duplicate){await refresh();return;}
    if(!receipt?.success||!Number.isInteger(receipt.revision))throw Error('Host save not confirmed; check the latest state before retrying.');
    if(!receipt.duplicate&&receipt.revision===Number(current.revision||0)+1){
@@ -109,9 +110,9 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    throw e;
   }finally{busyRef.current=false;setBusy(false);}
  };
- const matchCommand=async command=>{await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});if(rehearsalId&&snapshotRef.current?.state?.rehearsal===true)void refresh().catch(()=>{});else await refresh();};
+ const matchCommand=async command=>{await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});if(isYellowMatchday(rehearsalId,snapshotRef.current?.state))void refresh().catch(()=>{});else await refresh();};
  const state=snapshot?.state,playerMap=snapshot?.playerMap||{},event=snapshot?.event||{};
- const MatchdayClock=rehearsalId&&state?.rehearsal===true?YellowTournivalRoundClock:TournivalRoundClock;
+ const MatchdayClock=isYellowMatchday(rehearsalId,state)?YellowTournivalRoundClock:TournivalRoundClock;
  // Follow the current scoring phase by default, including when a fresh poll brings
  // the organiser's locked draw. Keep a tab the host intentionally opened.
  const hasKnockout=Boolean(state?.knockoutState?.bracket?.length);
@@ -145,9 +146,9 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
      const match=targetMatch(latest?.state);
      if(latest?.state?.lastOperationId===operationId||latest?.state?.refereeOperations?.includes(operationId))return match;
      const refereeRetry=!!match&&status===409&&['claim','release','point','minus','undo','confirm'].includes(kind)&&!match.result&&(match.refereeScore?.revision||0)===details.matchRevision;
-     const otherCourtSaved=rehearsalId&&current?.rehearsal===true&&kind==='result'&&canRetryTournivalKnockoutResult(current,latest?.state,matchId,status);
+     const otherCourtSaved=isYellowMatchday(rehearsalId,current)&&kind==='result'&&canRetryTournivalKnockoutResult(current,latest?.state,matchId,status);
      if(attempt===4||(!refereeRetry&&!otherCourtSaved)){
-      if(rehearsalId&&current?.rehearsal===true&&kind==='result'&&Number(status)===409&&match?.result)e.message='This court already has a confirmed score. Check the recorded result.';
+      if(isYellowMatchday(rehearsalId,current)&&kind==='result'&&Number(status)===409&&match?.result)e.message='This court already has a confirmed score. Check the recorded result.';
       if(match)e.authoritativeMatch=match;
       throw e;
      }

@@ -53,6 +53,7 @@ import TournivalDuprReview from './TournivalDuprReview';
 import TournivalAnnouncements from './TournivalAnnouncements';
 import TournivalRoundClock from './TournivalRoundClock';
 import YellowTournivalRoundClock from './YellowTournivalRoundClock';
+import {isYellowMatchday} from '@/lib/tournivalYellowMatchday';
 import {timedWave} from '../../../base44/shared/tournivalTimedWave.js';
 import TournivalTimingMonitor from './TournivalTimingMonitor';
 import TournivalHostJourney from './TournivalHostJourney';
@@ -390,7 +391,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
   const activeQualificationCount=(state?.playerIds||[]).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
   const canPreviewKnockout=activeQualificationCount>=16&&Number(state?.knockoutPairs||8)===8;
-  const yellowMatchday=!!(rehearsal&&tournament.rehearsalEventId&&state?.rehearsal===true);
+  const yellowMatchday=isYellowMatchday(rehearsal?tournament.rehearsalEventId:null,state);
   const MatchdayClock=yellowMatchday?YellowTournivalRoundClock:TournivalRoundClock;
   const autoKnockoutDraft=!!(yellowMatchday&&isAdmin&&state?.actualStartedAt&&!hasKnockout&&groupStageComplete&&canPreviewKnockout&&state.status!=='Cancelled');
 
