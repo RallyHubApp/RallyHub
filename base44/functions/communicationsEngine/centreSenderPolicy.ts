@@ -13,7 +13,9 @@ export type SenderIdentityProof={
 export type VerifiedCentreSender=SenderRoute&{state:'configured'};
 // The existing Directory sender purpose is 'directory', independent of
 // the approved template-purpose key. This mapping is Centre-owned.
-export const centreSenderPurpose=(source:Source)=>source.module==='directory'?'directory':source.module==='member'&&source.purpose==='membership_paid_welcome'?'club_comms':source.purpose;
+export const centreSenderPurpose=(source:Source)=>source.module==='directory'?'directory':
+ (source.module==='member'&&source.purpose==='membership_paid_welcome')||
+ (source.module==='booking'&&source.purpose==='guest_session_followup')?'club_comms':source.purpose;
 const identifier=(val:unknown)=>typeof val==='string'&&/^[a-zA-Z0-9._:@-]{1,240}$/.test(val);
 const email=(value:unknown)=>typeof value==='string'&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
 const normalized=(value:string)=>value.toLowerCase();
