@@ -105,3 +105,110 @@ test('early close uses saved scores and exact per-game rates, keeps unplayed peo
  const published=publishSocialKnockout(pending,players);
  assert.equal(published.waves[2].title,'Semi-finals');
 });
+
+test('Social roster order cannot enable blend; saved manual seeds are scoped, independent and used',async()=>{
+ const {effectiveSocialSeedMode,socialSeedsConfirmed,socialTable}=await import('../src/lib/socialTournivalExperience.mjs');
+ const {proposeSeedStandingBlendPairs}=await import('../src/lib/tournivalKnockoutCourtEditor.js');
+ const f=makeSocialTrialFixture(), ask=(body,user=owner)=>f.handle({user,body});
+ let {body:snap}=await ask({action:'create_rehearsal'});const event=snap.event;
+ const call=async(action,extras={},user=owner)=>{const r=await ask({action,event,revision:snap.revision,...extras},user);if(r.status===200)snap=r.body;return r;};
+ assert.equal((await call('setup',{settings:{...DEFAULT_SOCIAL,seedMode:'blend',originalSeedOrder:['fake']}})).status,200);
+ const before=snap.state;assert.equal(effectiveSocialSeedMode(before),'standings');
+ assert.equal((await call('set_seed_mode',{mode:'blend'})).status,422);
+ const order=[...before.ids].reverse();
+ assert.equal((await call('confirm_seed_order',{order,reviewed:order.slice(1),confirmed:true})).status,422);
+ assert.equal((await call('confirm_seed_order',{order:order.map(()=>order[0]),reviewed:order,confirmed:true})).status,422);
+ assert.equal((await call('confirm_seed_order',{order,reviewed:order,confirmed:true},stranger)).status,404);
+ assert.equal((await call('confirm_seed_order',{order,reviewed:order,confirmed:true},null)).status,401);
+ const old=snap.revision;
+ assert.equal((await call('confirm_seed_order',{order,reviewed:order,confirmed:true})).status,200);
+ assert.equal((await ask({action:'set_seed_mode',event,revision:old,mode:'blend'})).status,409);
+ assert.equal((await call('set_seed_mode',{mode:'blend'})).status,200);
+ assert.equal(socialSeedsConfirmed(snap.state),true);
+ assert.deepEqual((await call('load')).body.state.originalSeedOrder,order);
+ assert.deepEqual(snap.state.waves,before.waves);
+ assert.deepEqual(snap.state.ids,before.ids);
+ assert.deepEqual(snap.state.results,before.results);
+ assert.deepEqual(snap.state.guests,before.guests);
+ const player=(await ask({action:'player_preview',event})).body.board;
+ assert.equal(JSON.stringify(player).includes('originalSeedOrder'),false);
+ for(let i=0;i<5;i++){
+  const w=snap.state.waves[i];
+  assert.equal((await call('start',{minutes:10})).status,200);
+  assert.equal((await call('confirm_seed_order',{order,reviewed:order,confirmed:true})).status,422);
+  assert.equal((await call('finish',{scores:Object.fromEntries(w.courts.map(m=>[m.id,{a:11,b:6}]))})).status,200);
+ }
+ assert.equal(snap.state.pendingKnockout.seedMode,'blend');
+ const actual=snap.state.pendingKnockout.draft.flatMap(m=>[m.pair1,m.pair2]).map(p=>[p.player1.id,p.player2.id].sort().join('|')).sort();
+ const expected=proposeSeedStandingBlendPairs(socialTable(snap.state).slice(0,8),order).map(p=>[p.player1.id,p.player2.id].sort().join('|')).sort();
+ assert.deepEqual(actual,expected);
+});
+
+test('legacy implicit blend is never silently used and a confirmed roster change invalidates seeds',async()=>{
+ const {makeSocialSetup,confirmSocialSeeds,changeSocialSeedMode,socialSeedsConfirmed,startSocialWave,finishSocialWave,
+  needsSocialKnockoutRebuild,rebuildSocialKnockoutFromStandings,publishSocialKnockout}=await import('../src/lib/socialTournivalExperience.mjs');
+ const start=makeSocialSetup(DEFAULT_SOCIAL), order=start.ids;
+ const confirmed=confirmSocialSeeds(start,order,order,true);
+ assert.equal(socialSeedsConfirmed({...confirmed,guests:{...confirmed.guests,[order[0]]:'New player'}}),false);
+ assert.equal(socialSeedsConfirmed(makeSocialSetup({...DEFAULT_SOCIAL,names:DEFAULT_SOCIAL.names.replace('Alex','New player')})),false);
+ assert.equal(changeSocialSeedMode(confirmed,'blend').settings.seedMode,'blend');
+ let legacy={...start,settings:{...start.settings,seedMode:'blend'}};
+ for(let i=0;i<5;i++){
+  legacy=startSocialWave(legacy,10,0);
+  legacy=finishSocialWave(legacy,Object.fromEntries(legacy.current.matches.map(m=>[m.id,{a:11,b:6}])));
+ }
+ assert.equal(legacy.pendingKnockout.seedMode,'standings');
+ delete legacy.pendingKnockout.seedMode;
+ assert.equal(needsSocialKnockoutRebuild(legacy),true);
+ assert.throws(()=>publishSocialKnockout(legacy,[]),/Rebuild/);
+ const rebuilt=rebuildSocialKnockoutFromStandings(legacy,true);
+ assert.deepEqual(rebuilt.results,legacy.results);
+ assert.deepEqual(rebuilt.waves,legacy.waves);
+ assert.equal(rebuilt.pendingKnockout.seedMode,'standings');
+});
+
+async function completedForHandoff(f){
+ const ask=(user,body)=>f.handle({user,body});
+ const snap=(await ask(owner,{action:'create_rehearsal'})).body;
+ const event=snap.event;
+ const setup=await ask(owner,{action:'setup',event,revision:0,settings:DEFAULT_SOCIAL});
+ const row=f.rows.get(event);
+ f.rows.set(event,{...row,state_json:JSON.stringify({...setup.body.state,done:true})});
+ return {ask,event};
+}
+
+test('one committed guest per completed rehearsal, same account retries recover and different account is rejected',async()=>{
+ const f=makeSocialTrialFixture(),{ask,event}=await completedForHandoff(f);
+ const request={action:'create_guest_event',event,revision:1,email:allowed.email};
+ const race=await Promise.all([ask(owner,request),ask(owner,request)]);
+ assert.equal(race.filter(x=>x.status===201).length,1);
+ assert.ok(race.every(x=>[200,201,202].includes(x.status)));
+ assert.equal(f.rows.size,2);
+ const recovery=await ask(owner,request);assert.equal(recovery.status,200);
+ assert.equal(recovery.body.event,race.find(x=>x.status===201).body.event);
+ assert.equal((await ask(owner,{...request,email:stranger.email})).status,409);
+ assert.equal((await ask(allowed,request)).status,404);
+ assert.equal((await ask(owner,{action:'load',event})).body.guestHandoff.event,recovery.body.event);
+ const guest=recovery.body.event;
+ await ask(allowed,{action:'setup',event:guest,revision:0,settings:DEFAULT_SOCIAL});
+ const issued=await ask(allowed,{action:'issue_player',event:guest,revision:1});
+ assert.equal(issued.status,200); const old=issued.body.playerToken;
+ const refreshed=await ask(allowed,{action:'load',event:guest});
+ assert.equal(refreshed.body.playerLinkActive,true);
+ assert.equal(refreshed.body.playerToken,undefined);
+ assert.equal((await ask(allowed,{action:'issue_player',event:guest,revision:2})).status,409);
+ assert.equal((await ask(null,{action:'player_public',token:old})).status,200);
+ const newLink=await ask(allowed,{action:'issue_player',event:guest,revision:2,confirmedReplace:true});
+ assert.equal(newLink.status,200);
+ assert.equal((await ask(null,{action:'player_public',token:old})).status,404);
+ assert.equal((await ask(null,{action:'player_public',token:newLink.body.playerToken})).status,200);
+});
+
+test('ambiguous guest creation fails closed without a second insert',async()=>{
+ const f=makeSocialTrialFixture({dropGuestInsert:true}),{ask,event}=await completedForHandoff(f);
+ const request={action:'create_guest_event',event,revision:1,email:allowed.email};
+ assert.equal((await ask(owner,request)).status,202);
+ assert.equal((await ask(owner,request)).status,202);
+ assert.equal((await ask(owner,{action:'load',event})).body.guestHandoff.status,'pending');
+ assert.equal(f.rows.size,1);
+});

@@ -34,7 +34,7 @@ export function makeSocialSetup(form,eventId='practice-event'){
  })),bench:r.bench}));
  const slots=pairs===8?[{type:'quarter',matches:4},{type:'semi',matches:2},{type:'medals',matches:2}]:
   pairs===4?[{type:'semi',matches:2},{type:'medals',matches:2}]:[{type:'medals',matches:1}];
- return {id:eventId,settings:{...form,seedMode:form.seedMode==='blend'?'blend':'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
+ return {id:eventId,settings:{...form,seedMode:'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
   changeover:Number(form.changeover),prep:Number(form.prep),pointWave:Number(form.pointWave),medalWave:Number(form.medalWave)},
   effectiveCourts,guests,ids,rounds,waves,slots,index:0,current:null,results:{},bracket:[],done:false};
 }
@@ -79,6 +79,23 @@ const stageWaves=(state,bracket,type)=>{
   }))});
  return waves;
 };
+// Save each court authoritatively; publish standings/knockout only on Next.
+export function assertSocialCourtWave(state,waveIndex,startedAt,stamp){
+ if(!state?.current||state.done||state.index!==waveIndex||state.current.startedAt!==startedAt)throw Error('This wave is no longer active. Reload to review its saved results.');
+ if(state.settings.format==='timed'&&(state.current.pausedRemainingMs!=null||!Number.isFinite(state.current.endAt)||state.current.endAt>stamp))throw Error('Wait for the whistle or end the timer before saving scores.');
+}
+export function saveSocialCourt(state,matchId,score){
+ const match=state.waves[state.index]?.courts.find(m=>m.id===matchId);
+ if(!match||[...match.teamA,...match.teamB].some(id=>!Object.hasOwn(state.guests,id)))throw Error('Fixture is not in this wave.');
+ const result=socialScore(state.settings.format,score?.a,score?.b,score?.serving);
+ return {...state,current:{...state.current,savedScores:{...state.current.savedScores,[matchId]:result}}};
+}
+export function advanceSocialScoredWave(state){
+ const courts=state.waves[state.index]?.courts||[],saved=state.current?.savedScores||{};
+ if(!courts.length||!courts.every(m=>Object.hasOwn(saved,m.id)))throw Error('Save every court before moving on.');
+ return finishSocialWave(state,Object.fromEntries(courts.map(m=>[m.id,{a:saved[m.id].scoreA,b:saved[m.id].scoreB,serving:saved[m.id].servingSideAtHorn}])));
+}
+
 export function finishSocialWave(state,inputs){
  if(!state.current||state.done)throw Error('Start the wave before saving scores.');
  const wave=state.waves[state.index];
@@ -158,19 +175,34 @@ export function editSocialQualification(state,allocations){
 
 export function adjustSocialClock(state,delta,now){
  const current=state?.current;
- if(state?.settings.format!=='timed'||state.done||!current||![-1,1].includes(delta)||current.endAt-now<=5000)throw Error('The active timer can only be adjusted before its final five seconds.');
+ if(state?.settings.format!=='timed'||state.done||!current||![-1,1].includes(delta)||(current.pausedRemainingMs!=null||current.endedEarlyAt!=null||current.endAt-now<=5000))throw Error('The active timer can only be adjusted before its final five seconds.');
  const minutes=current.minutes+delta, endAt=current.endAt+delta*60000;
  if(minutes<2||minutes>60||endAt-now<=5000)throw Error('Choose a duration from 2 to 60 minutes that leaves more than five seconds.');
  return {...state,current:{...current,minutes,endAt,matches:current.matches.map(m=>({...m,endAt}))}};
+}
+
+export function socialClockControl(state,action,now,{waveStartedAt,confirmed}={}){
+ const c=state?.current;
+ if(state?.settings.format!=='timed'||state.done||!c||c.startedAt!==waveStartedAt||
+    !Number.isSafeInteger(now)||now<c.startedAt||!Number.isSafeInteger(c.endAt))throw Error('Open the current timed wave first.');
+ const paused=c.pausedRemainingMs!=null, left=paused?c.pausedRemainingMs:c.endAt-now;
+ if(c.endedEarlyAt!=null||left<=0)throw Error('The timer has already ended. Save the scores.');
+ let updated;
+ if(action==='pause_clock'&&!paused&&left>5000)updated={...c,pausedRemainingMs:left};
+ else if(action==='resume_clock'&&paused)updated={...c,pausedRemainingMs:null,endAt:now+left};
+ else if(action==='end_clock_early'&&confirmed===true)updated={...c,pausedRemainingMs:null,endAt:now,endedEarlyAt:now};
+ else throw Error('This timer action is not available.');
+ return {...state,current:{...updated,matches:c.matches.map(m=>({...m,endAt:updated.endAt}))}};
 }
 
 function prepareSocialKnockout(state){
  const size=state.settings.knockoutPairs*2, eligible=socialTable(state).filter(p=>p.played>0);
  if(eligible.length<size)throw Error('Only '+eligible.length+' players have scores. Play another qualification wave before this knockout.');
  const ranks=eligible.slice(0,size);
- const pairs=state.settings.seedMode==='blend'?proposeSeedStandingBlendPairs(ranks,state.ids):createKnockoutPairs(ranks,state.ids);
+ const seedMode=effectiveSocialSeedMode(state);
+ const pairs=seedMode==='blend'?proposeSeedStandingBlendPairs(ranks,state.originalSeedOrder):createKnockoutPairs(ranks,[]);
  const draft=buildKnockoutState(pairs).bracket;
- return {...state,pendingKnockout:{draft,qualifiers:ranks.map(p=>p.id)}};
+ return {...state,pendingKnockout:{draft,qualifiers:ranks.map(p=>p.id),seedMode}};
 }
 
 export function earlySocialQualification(state,confirmed){
@@ -180,6 +212,7 @@ export function earlySocialQualification(state,confirmed){
 }
 export function publishSocialKnockout(state,players){
  if(!state?.pendingKnockout||state.current||state.done)throw Error('There is no knockout draft to publish.');
+ if(needsSocialKnockoutRebuild(state))throw Error('Rebuild this unconfirmed legacy draft from standings before publishing.');
  const {draft,qualifiers}=state.pendingKnockout;
  if(!Array.isArray(players)||players.length!==draft.length||players.some(p=>!Array.isArray(p)||p.length!==4))throw Error('The knockout needs four players on each court.');
  const all=players.flat();
@@ -189,4 +222,36 @@ export function publishSocialKnockout(state,players){
   return {...m,pair1:pair(m.pair1,0),pair2:pair(m.pair2,2)};
  });
  return {...state,pendingKnockout:null,bracket,waves:[...state.waves,...stageWaves(state,bracket,state.slots[0].type)]};
+}
+
+const socialSeedRoster=state=>JSON.stringify(state.ids.map(id=>[id,state.guests[id]]));
+function exactSocialRoster(state,order){
+ return Array.isArray(order)&&order.length===state.ids.length&&new Set(order).size===order.length&&order.every(id=>typeof id==='string'&&state.ids.includes(id));
+}
+export function socialSeedsConfirmed(state){
+ return !!state&&state.confirmedSeedRoster===socialSeedRoster(state)&&exactSocialRoster(state,state.originalSeedOrder);
+}
+export function effectiveSocialSeedMode(state){
+ return state?.settings.seedMode==='blend'&&socialSeedsConfirmed(state)?'blend':'standings';
+}
+function socialSeedsEditable(state){
+ return !!state&&!state.current&&!state.done&&!state.pendingKnockout&&state.index===0;
+}
+export function confirmSocialSeeds(state,ranked,reviewed,confirmed){
+ if(!socialSeedsEditable(state))throw Error('Confirm original seeds before starting qualification.');
+ if(confirmed!==true||!exactSocialRoster(state,ranked)||!exactSocialRoster(state,reviewed))throw Error('Confirm a distinct, reviewed seed for every event player.');
+ return {...state,originalSeedOrder:[...ranked],confirmedSeedRoster:socialSeedRoster(state)};
+}
+export function changeSocialSeedMode(state,mode){
+ if(!socialSeedsEditable(state)||!['standings','blend'].includes(mode))throw Error('Choose a knockout seeding rule before starting qualification.');
+ if(mode==='blend'&&!socialSeedsConfirmed(state))throw Error('Confirm the manual seed order before enabling the 75/25 blend.');
+ return {...state,settings:{...state.settings,seedMode:mode}};
+}
+export function needsSocialKnockoutRebuild(state){
+ return !!state?.pendingKnockout&&((state.pendingKnockout.seedMode==='blend'&&!socialSeedsConfirmed(state))||
+  (!state.pendingKnockout.seedMode&&state.settings.seedMode==='blend'&&!socialSeedsConfirmed(state)));
+}
+export function rebuildSocialKnockoutFromStandings(state,confirmed){
+ if(confirmed!==true||!needsSocialKnockoutRebuild(state)||state.current||state.done)throw Error('Only an unconfirmed, unpublished knockout draft can be rebuilt.');
+ return prepareSocialKnockout({...state,settings:{...state.settings,seedMode:'standings'}});
 }

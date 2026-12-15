@@ -1,3 +1,4 @@
+import DelegatedHostHelp from '@/components/tournival/DelegatedHostHelp';
 import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
@@ -7,22 +8,28 @@ import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
+import TournivalScoreField from '@/components/tournival/TournivalScoreField';
+import TournivalHostJourney from '@/components/tournival/TournivalHostJourney';
+import {socialHostJourney,socialJourneySteps} from '@/lib/socialHostJourney.mjs';
+import {socialSeedsConfirmed} from '@/lib/socialTournivalExperience.mjs';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
+import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
-import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsSocialKnockoutRebuild} from '@/lib/socialTournivalExperience.mjs';
 
 const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
 const base='/social-tournival';
+const SOCIAL_MEDAL_SHEET='https://media.base44.com/images/public/6a01dc00702b7dd2a2978c28/fe83d863947db537fba793d6f89d9055_rallyhub-social-pickleball-medals.png';
 const hostHref=id=>base+'/host/'+id;
 const playerHref=id=>base+'/player/'+id;
 const windows=new Intl.Collator('en-IE',{sensitivity:'base'});
 const defaults={...DEFAULT_SOCIAL,name:'Christmas Social Tournival'};
-const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
+const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'seeds',label:'Seed Order'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
 const box='rounded-2xl border bg-card p-4 space-y-3';
 const errText=e=>e?.response?.data?.error||e?.message||'Cannot open the rehearsal.';
 const isConflict=e=>e?.status===409||e?.response?.status===409;
@@ -70,10 +77,7 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
     <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
    </div>
-   <label className="grid gap-1">Knockout seeding<select className="h-10 rounded border bg-background px-2" value={form.seedMode} onChange={e=>set('seedMode',e.target.value)}>
-     <option value="standings">Standings only</option><option value="blend">Original seeds 75% · qualification standings 25%</option>
-   </select></label>
-   {form.seedMode==='blend'&&<p className="text-sm">Enter players in manual seed order below: strongest first. Standings still determine who qualifies.</p>}
+   <p className="text-sm">Knockout pairing uses standings by default. After creating the draw, open Seed Order to enter original seeds for the optional 75/25 blend.</p>
    <label className="grid gap-1">Player names, one per line<Textarea rows={6} value={form.names} maxLength={800} onChange={e=>set('names',e.target.value)}/></label>
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
@@ -85,36 +89,54 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
  </section>;
 }
-function CurrentWave({state,now,next,setNext,inputs,enter,run}){
+function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
+ const [editing,setEditing]=useState(null);
  if(state.done)return <section className={box}><h2 className="font-bold">Event complete</h2><p>All scores are confirmed.</p></section>;
- const wave=state.waves[state.index];
+ const wave=state.waves[state.index],c=state.current;
+ const paused=c?.pausedRemainingMs!=null, timed=state.settings.format==='timed';
+ const timing=timed&&c&&(paused||c.endAt>now);
+ const timerAction=(action,confirmed)=>run(action,{waveStartedAt:c.startedAt,confirmed});
+ const bench=wave.bench??state.ids.filter(id=>!wave.courts.some(m=>m.teamA.includes(id)||m.teamB.includes(id)));
  return <section className={box} aria-label="Live scoring">
   <h2 className="text-xl font-black">{wave.title}</h2>
-  <p>{wave.courts.length*4} on court · {wave.bench?.length??0} sitting out{wave.bench?.length?': '+wave.bench.map(id=>state.guests[id]).join(', '):''}</p>
+  <p>{wave.courts.length*4} on court · {bench.length} sitting out{bench.length?': '+bench.map(id=>state.guests[id]).join(', '):''}</p>
   {state.settings.format==='timed'?<>
    <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
-   <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(state.current.endAt,now)+' remaining':Number(next)+':00 · ready'}</p>
-   {state.current&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
+   <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(paused?now+c.pausedRemainingMs:c.endAt,now)+(paused?' remaining · paused':' remaining'):Number(next)+':00 · ready'}</p>
+   {timing&&<div className="flex flex-wrap gap-2">
+    {paused?<Button variant="outline" className="min-h-12" disabled={busy} onClick={()=>timerAction('resume_clock')}>Resume timer</Button>
+      :<Button variant="outline" className="min-h-12" disabled={busy||c.endAt-now<=5000} onClick={()=>timerAction('pause_clock')}>Pause timer</Button>}
+    <Button variant="outline" className="min-h-12" disabled={busy} onClick={()=>{if(window.confirm('End this timed wave on all courts? Enter and save the scores next. Existing results will not change.'))timerAction('end_clock_early',true);}}>End wave early → Scores</Button>
+   </div>}
+   {state.current&&!paused&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
    {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(state.settings.minutes)}>Reset next wave</Button></div>}
    <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
   </>:<p>{FORMATS[state.settings.format]}</p>}
   {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
-  {state.current&&<p role="status" className="font-semibold">{state.settings.format==='timed'&&now>=state.current.endAt?'Time is up. Enter and save the scores.':'Wave started on all listed courts.'}</p>}
+  {state.current&&<p role="status" className="font-semibold">{timed&&paused?'Timer paused on all courts.':timed&&now>=c.endAt?((c.endedEarlyAt!=null?'Wave ended early. ':'Time is up. ')+'Enter and save the scores.'):'Wave started on all listed courts.'}</p>}
   <TournivalCourtGrid numCourts={state.effectiveCourts}>{wave.courts.map(m=>{
-   const values=inputs[m.id]||{};
+   const saved=c?.savedScores?.[m.id], edit=editing?.id===m.id&&editing.wave===c?.startedAt;
+   const values=inputs[m.id]||{}, maySave=!!c&&!timing;
    const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
    return <article key={m.id} className="rounded-2xl border overflow-hidden" data-testid={'trial-court-'+m.court}>
     <h3 className="bg-[#07184c] px-3 py-2 font-bold text-white">Court {m.court}{m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
     <div className="space-y-2 p-3">
     {['A','B'].map((side,i)=><label key={side} className="grid grid-cols-[minmax(0,1fr)_65px] items-center gap-2">
-      <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{state.current&&<Input aria-label={'Court '+m.court+' Team '+side+' score'} type="number" inputMode="numeric" min="0" max="99"
-       value={values[side.toLowerCase()]??''} onChange={e=>enter(m.id,side.toLowerCase(),e.target.value)}/>}</label>)}
-    {state.current&&tied&&<label className="grid gap-1">Serving at the whistle<select className="rounded border bg-background p-2" value={values.serving||''} onChange={e=>enter(m.id,'serving',e.target.value)}>
+      <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{c&&(!saved||edit)&&<TournivalScoreField aria-label={'Court '+m.court+' Team '+side+' score'}
+       value={values[side.toLowerCase()]??''} onScoreChange={value=>enter(m.id,side.toLowerCase(),value)}/>}</label>)}
+    {c&&(!saved||edit)&&tied&&<label className="grid gap-1">Serving at the whistle<select className="rounded border bg-background p-2" value={values.serving||''} onChange={e=>enter(m.id,'serving',e.target.value)}>
      <option value="">Choose team</option><option value="A">Team A</option><option value="B">Team B</option></select></label>}
+    {saved&&!edit&&<div className="space-y-2"><p role="status" className="font-semibold text-green-700">Court {m.court} saved: {saved.scoreA}–{saved.scoreB}{saved.servingSideAtHorn?' · '+saved.servingSideAtHorn+' served':''}</p>
+     <Button variant="outline" aria-label={'Correct score for Court '+m.court} disabled={busy||!maySave} onClick={()=>{enter(m.id,'a',saved.scoreA);enter(m.id,'b',saved.scoreB);enter(m.id,'serving',saved.servingSideAtHorn||'');setEditing({id:m.id,wave:c.startedAt,expected:saved});}}>Correct score</Button></div>}
+    {c&&(!saved||edit)&&<Button disabled={busy||!maySave||String(values.a??'')===''||String(values.b??'')===''||(tied&&!values.serving)}
+     aria-label={(edit?'Save correction for Court ':'Save score for Court ')+m.court}
+     onClick={async()=>{if(await run(edit?'correct_court':'save_court',{waveIndex:state.index,startedAt:c.startedAt,matchId:m.id,expected:edit?editing.expected:null,score:values})){if(edit)setEditing(null);}}}>{edit?'Save correction':'Save score'}</Button>}
+    {edit&&<Button type="button" variant="ghost" onClick={()=>setEditing(null)}>Cancel correction</Button>}
     </div>
    </article>;
   })}</TournivalCourtGrid>
-  {state.current&&<Button onClick={()=>run('finish',{scores:inputs})}>Save wave scores</Button>}
+  {c&&<Button disabled={busy||timing||editing?.wave===c.startedAt||!wave.courts.every(m=>c.savedScores?.[m.id])}
+   onClick={()=>run('advance_scored_wave',{waveIndex:state.index,startedAt:c.startedAt})}>Next: confirm wave</Button>}
  </section>;
 }
 function HostTrial({event,navigate,invoke}){
@@ -126,20 +148,24 @@ function HostTrial({event,navigate,invoke}){
  useEffect(()=>()=>{clearTimeout(audio.current?.startSpeech);audio.current=null;},[event]);
  useEffect(()=>{
   const cue=audio.current;
-  if(!cue||cue.endAt!==state?.current?.endAt||cue.ended)return;
+  const c=state?.current;
+  if(!cue||cue.startedAt!==c?.startedAt||cue.ended||c.pausedRemainingMs!=null||saving)return;
+  if(c.endAt!==cue.endAt){cue.endAt=c.endAt;cue.last=6;}
   const left=Math.ceil((cue.endAt-now)/1000);
-  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('End games.',{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
+  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('Hand in your scores.',{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
   else if(left<=5&&left<cue.last){cue.last=left;speakRallyHub(String(left),{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
- },[state?.current?.endAt,now]);
+ },[state?.current,now,saving]);
  useEffect(()=>{
   let active=true;
   saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
   invoke({action:'load',event}).then(row=>{
    if(!active)return;
    saveSnapshot(row);
+   if(row.guestHandoff?.status==='ready')G(getURL(hostHref(row.guestHandoff.event)));
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
    M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
-   if(row.state&&!row.state.current&&row.state.index===0)select('draw');
+   if(row.state?.done)select('podium');
+   else if(row.state&&!row.state.current&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
   return ()=>{active=false;};
  },[event,invoke,reload]);
@@ -151,13 +177,34 @@ function HostTrial({event,navigate,invoke}){
   const hostCue=action==='start'&&state?.settings.format==='timed';
   const unlocked=hostCue?unlockRallyHubAudio().catch(()=>null):null;
   try{
-   const row=await invoke({action,event,revision:snapshot.revision,...extras});
-   if(action==='create_guest_event'){G(getURL(hostHref(row.event)));return;}
+   let row;
+   try{row=await invoke({action,event,revision:snapshot.revision,...extras});}
+   catch(e){
+    if(!['save_court','correct_court','advance_scored_wave'].includes(action)||!isConflict(e))throw e;
+    const latest=await invoke({action:'load',event});
+    saveSnapshot(latest);
+    const latestState=latest.state, active=latestState?.current;
+    const expected=action==='correct_court'?extras.expected:null;
+    const untouched=JSON.stringify(active?.savedScores?.[extras.matchId]||null)===JSON.stringify(expected);
+    if(action==='advance_scored_wave'||!active||latestState.index!==extras.waveIndex||active.startedAt!==extras.startedAt||!untouched){
+     setError('The event changed. The latest scores are shown; your other entries are kept.');return false;
+    }
+    try{row=await invoke({action,event,revision:latest.revision,...extras});}
+    catch(retry){if(!isConflict(retry))throw retry;saveSnapshot(await invoke({action:'load',event}));setError('The court changed again. Review the saved results and recheck your entries.');return false;}
+   }
+   if(action==='create_guest_event'){
+    const handoff=row.pending?{status:'pending'}:{status:'ready',event:row.event};
+    saveSnapshot(old=>({...old,revision:row.sourceRevision??old.revision,guestHandoff:handoff}));
+    if(row.pending)N('Still verifying the same handoff. No new event will be created on retry.');
+    else G(getURL(hostHref(row.event)));
+    return;
+   }
    saveSnapshot(row);
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
-   if(['setup','reset_rehearsal','finish'].includes(action))I({});
+   if(['setup','reset_rehearsal','finish','advance_scored_wave'].includes(action))I({});
    if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
-   if(row.state?.pendingKnockout)select('run');
+   if(row.state?.done)select('podium');
+   else if(row.state?.pendingKnockout)select('run');
    if(action==='publish_knockout')select('run');
    if(action==='setup'){M(row.state.settings.minutes);select('draw');}
    if(action==='start'){
@@ -165,7 +212,7 @@ function HostTrial({event,navigate,invoke}){
     const endAt=row.state?.current?.endAt;
     if(hostCue&&Number.isFinite(endAt)&&endAt>Date.now()){
      clearTimeout(audio.current?.startSpeech);
-     const cue={ctx:null,endAt,last:6,ended:false,startSpeech:null};
+     const cue={ctx:null,startedAt:row.state.current.startedAt,endAt,last:6,ended:false,startSpeech:null};
      audio.current=cue;
      void unlocked.then(ctx=>{
       if(audio.current!==cue||cue.ended)return;
@@ -182,27 +229,41 @@ function HostTrial({event,navigate,invoke}){
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
  const name=state?.settings.name||snapshot?.title||'Social Tournival';
  const editSetup=!state||(!state.current&&state.index===0);
- return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={hostTabs} activeTab={tab} onTab={select}>
+ const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
+ const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
+ return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={state?hostTabs:hostTabs.filter(x=>x.key!=='seeds')} activeTab={tab} onTab={select}>
   {snapshot?.mode==='rehearsal'&&<p className="mb-3 rounded-lg border p-3 text-sm">Private rehearsal · RallyHub only. Scores are not shared.</p>}
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
   {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
+  {snapshot&&<TournivalHostJourney labels={socialJourneySteps} current={journey.current} viewing={journey.viewing}
+   finished={journey.finished} canVisit={journey.canVisit} isComplete={journey.complete} isSkipped={journey.skipped} onVisit={visit}>
+   <p className="text-sm font-medium">{journey.next}</p>
+   {journey.current===3&&<Button type="button" size="sm" variant="outline" className="mt-2 min-h-11" onClick={()=>visit(4)}>Open Live Scoring</Button>}
+  </TournivalHostJourney>}
+  {snapshot&&state&&<DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:state.settings.format==='timed',servingTie:state.settings.format==='timed',pause:state.settings.format==='timed',endEarly:state.settings.format==='timed',scorePerCourt:true,podium:true,playerLink:true}}/>}
   {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
   {snapshot&&<fieldset disabled={saving||stale} className="space-y-4">
    <nav aria-label="Event links" className="flex flex-wrap gap-2">
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
-   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}}/>}
+   {state?.done&&tab==='podium'&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2} medalArtwork={SOCIAL_MEDAL_SHEET}/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
-   {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
+   {state&&tab==='setup'&&!editSetup&&<section className={box}><h2 className="font-bold">Saved event setup</h2><p>{name} · {state.effectiveCourts} courts · {FORMATS[state.settings.format]}</p><p>Event setup is locked after play starts.</p></section>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
-   {state&&tab==='run'&&state.pendingKnockout&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
+   {state&&<div hidden={tab!=='seeds'}><SocialSeedSetup key={JSON.stringify([event,state.ids.map(id=>[id,state.guests[id]])])} state={state} saving={saving} act={call}/></div>}
+   {state&&tab==='run'&&state.pendingKnockout&&needsSocialKnockoutRebuild(state)&&<section className={box}>
+    <h2 className="text-xl font-black">Review knockout draft</h2>
+    <p>This unpublished draft used an unconfirmed seed order. Rebuild it from standings to preserve results and use verified qualification only.</p>
+    <Button onClick={()=>call('rebuild_legacy_knockout',{confirmed:true})}>Rebuild draft from standings</Button>
+   </section>}
+   {state&&tab==='run'&&state.pendingKnockout&&!needsSocialKnockoutRebuild(state)&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
    {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
     <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
    </div>}
-   {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave state={state} now={now} next={next} setNext={M} inputs={inputs}
+   {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
     enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
    {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won{state.earlyQualification?(x.played?' · Wins '+x.wins+'/'+x.played+' · Points difference '+x.diff+'/'+x.played:' · Unranked (no games played)'):''}</li>)}</ol></section>}
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
@@ -211,12 +272,16 @@ function HostTrial({event,navigate,invoke}){
    {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
     <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
     <label className="grid gap-1">Guest’s RallyHub email<Input type="email" autoComplete="off" value={email} onChange={e=>E(e.target.value)}/></label>
-    <Button disabled={!email.trim()||!!guestLink} onClick={()=>{if(window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>Create event-only host link</Button>
+    {snapshot.guestHandoff?.status==='pending'&&<p role="status">A handoff is pending. Enter the same account to check it. This will not create another event.</p>}
+    <Button disabled={saving||!email.trim()||!!guestLink} onClick={()=>{if(snapshot.guestHandoff?.status==='pending'||window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>{snapshot.guestHandoff?.status==='pending'?'Check existing handoff':'Create event-only host link'}</Button>
     {guestLink&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>copy(guestLink)}>Copy host link</Button><Button asChild variant="outline"><a href={guestLink}>Open guest event as Super Admin</a></Button></div>}
    </section>}
-   {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. Generating again replaces the previous link.</p>
-    <Button onClick={()=>call('issue_player')}>Generate player link</Button>
-    {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
+   {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. You can replace an active link explicitly.</p>
+    {snapshot.playerLinkActive
+      ?<><p role="status">A player link is active. {share?'Copy it here without replacing it.':'The original link was not saved on this screen. Links already shared still work until they expire or are replaced.'}</p>
+         {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
+         <Button variant="outline" disabled={saving} onClick={()=>{if(window.confirm('Replace the player link? Anyone with the old link will lose access.'))void call('issue_player',{confirmedReplace:true});}}>Replace player link</Button></>
+      :<Button disabled={saving} onClick={()=>call('issue_player')}>Generate player link</Button>}
    </section>}
    {snapshot.mode==='single_event'&&snapshot.manager&&snapshot.hasHost&&<Button variant="outline" onClick={()=>{if(window.confirm('End this guest’s host access and revoke their player link?'))void call('revoke_host');}}>Revoke guest access</Button>}
    {snapshot.mode==='rehearsal'&&snapshot.manager&&state&&<Button variant="outline" onClick={()=>{if(window.confirm('Reset only this private rehearsal and remove its practice scores?'))void call('reset_rehearsal',{confirmed:true});}}>Reset private rehearsal</Button>}
@@ -235,7 +300,10 @@ function dataForPlayer(board,pid,stage){
  }));
  const qualifiers=all.filter(m=>!m.stage),bracket=all.filter(m=>m.stage).map(m=>({...m,pair1:pairs(m,0),pair2:pairs(m,1)}));
  const mine=m=>m.players.includes(pid);
- return {event:{name:board.title},stage,finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
+ return {event:{name:board.title},stage,
+  medalArtwork:SOCIAL_MEDAL_SHEET,
+  straightFinal:board.medals.length===2&&bracket.length===1&&bracket[0].stage==='Final',
+  qualificationStageLabel:({QF:'quarter-finals',SF:'semi-finals',Final:'final'})[bracket[0]?.stage],finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
   allMatches:qualifiers,matches:qualifiers.filter(mine),bracket,knockout:bracket.filter(mine)};
 }
 function PlayerTrial({event,token,invoke}){
@@ -263,6 +331,8 @@ function PlayerTrial({event,token,invoke}){
   {board&&<>
    <label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
      {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+   {board.timedWave?.pausedRemainingMs!=null&&<p role="status">The host has paused the wave.</p>}
+   {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. Waiting for court scores.</p>}
    {board.waves.length>0&&<details className={box} open={tab==='fixtures'||undefined}><summary className="font-bold">All waves and court assignments</summary>
      {board.waves.map((w,j)=>{const waiting=w.bench||[];return <section key={w.title}><h3 className="font-semibold">{w.title}{j===board.currentIndex?' · Playing now':j===board.nextIndex?' · Up next':''}</h3>
       <p>{w.courts.length*4} on court · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>

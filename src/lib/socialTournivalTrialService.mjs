@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -18,26 +18,27 @@ const eventTitle=(x)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=9
 const bytes=(n)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 export const hashSocialPlayer=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
 const parse=row=>row.state_json?JSON.parse(row.state_json):null;
-const snapshot=(row,user,state=parse(row))=>({
+const snapshot=(row,user,state=parse(row),now=Date.now())=>({
  event:row.event_slug,title:row.title,revision:row.revision,
  mode:row.rehearsal?'rehearsal':'single_event',manager:owner(row,user),
- hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,defaults:row.setup_json?JSON.parse(row.setup_json):null,state,
+ hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,playerLinkActive:!!row.player_hash&&row.player_expiration_ms>now,defaults:row.setup_json?JSON.parse(row.setup_json):null,state,
 });
 export function socialPlayerProjection(state,title){
  const empty={title,currentIndex:null,players:[],waves:[],standings:[],medals:[]};
  if(!state)return empty;
  const aliases=new Map(state.ids.map((id,i)=>[id,'p'+(i+1)]));
  return {
+  timedWave:state.settings.format==='timed'&&state.current?{endAt:state.current.endAt,pausedRemainingMs:state.current.pausedRemainingMs??null,endedEarlyAt:state.current.endedEarlyAt??null}:null,
   title:state.settings.name,earlyQualification:!!state.earlyQualification,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
   plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]),
   players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
-  waves:state.waves.map(({title:waveTitle,courts,bench})=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(m=>({
+  waves:state.waves.map(({title:waveTitle,courts,bench},index)=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(original=>{const partial=index===state.index?state.current?.savedScores?.[original.id]:null;const m=partial?{...original,result:partial}:original;return ({
    id:m.id,court:m.court,stage:m.stage,
    players:[...m.teamA,...m.teamB].map(id=>aliases.get(id)),
    teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id])),
    ...(m.result?{result:{scoreA:m.result.scoreA,scoreB:m.result.scoreB,winner:m.result.winner,
     method:m.result.method}}:{})
-  }))})),
+  });})})),
   standings:socialTable(state).map(x=>({id:aliases.get(x.id),name:x.name,wins:x.wins,played:x.played,diff:x.diff,ranked:x.played>0})),
   medals:state.done?socialPodium(state):[],
  };
@@ -91,25 +92,59 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   const row=await findEvent(body.event);
   if(!active(row,stamp)||row.event_slug!==body.event||!canHost(row,user,stamp))return missing();
   const state=parse(row);
-  if(action==='load')return result(200,snapshot(row,user,state));
+  const handoffTarget=async reservation=>{
+   if(!reservation||!EVENT.test(reservation.event))return null;
+   try{const target=await findEvent(reservation.event);
+    return active(target,stamp)&&target.event_slug===reservation.event&&target.rehearsal===false&&
+     target.owner_user_id===row.owner_user_id&&target.host_user_id===reservation.accountId?target:null;
+   }catch{return null;}
+  };
+  if(action==='load'){
+   const reservation=owner(row,user)&&row.rehearsal&&state?.guestHandoff;
+   const target=reservation?await handoffTarget(reservation):null;
+   return result(200,{...snapshot(row,user,state,stamp),...(reservation?{guestHandoff:target?{status:'ready',event:target.event_slug}:{status:'pending'}}:{})});
+  }
   if(action==='player_preview')return result(200,{board:socialPlayerProjection(state,row.title)});
-  if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
   if(action==='create_guest_event'){
    if(!owner(row,user)||row.rehearsal!==true||!state?.done)return result(409,{error:'Finish and review your private rehearsal first.'});
    const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
    if(email.length>254||!EMAIL.test(email))return result(422,{error:'Enter the guest’s existing RallyHub sign-in email.'});
    const account=await findOneAccount(email);
    if(!account?.id||account.id===user.id||account.role==='admin')return result(422,{error:'Use the guest’s own existing, non-admin RallyHub account.'});
+   const sameHandoff=async(reservation,sourceRevision)=>{
+    if(!reservation||reservation.accountId!==account.id)return conflict();
+    const target=await handoffTarget(reservation);
+    return target?result(200,{...snapshot(target,user,parse(target),stamp),sourceRevision})
+      :result(202,{pending:true,sourceRevision});
+   };
+   if(state.guestHandoff)return sameHandoff(state.guestHandoff,row.revision);
+   if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
    const clean=makeRow({user,title:row.title.replace(/\s*—\s*private rehearsal$/i,''),stamp,rehearsal:false,host:account.id});
-   const defaults=Object.fromEntries(props.filter(k=>k!=='names'&&k!=='name').map(k=>[k,state.settings[k]]));
-   const guest=await insert({...clean,setup_json:JSON.stringify(defaults)});
-   return result(201,snapshot(guest,user));
+   const defaults=Object.fromEntries(props.filter(k=>k!=='names'&&k!=='name'&&k!=='seedMode').map(k=>[k,state.settings[k]]));
+   const reservation={event:clean.event_slug,accountId:account.id};
+   const sourceRevision=row.revision+1;
+   if(!await saveIfCurrent(row,{state_json:JSON.stringify({...state,guestHandoff:reservation}),revision:sourceRevision},stamp)){
+    const latest=await findEvent(row.event_slug);
+    if(!active(latest,stamp)||latest.owner_user_id!==row.owner_user_id)return conflict();
+    return sameHandoff(parse(latest)?.guestHandoff,latest.revision);
+   }
+   // Only the reservation winner may insert. An ambiguous timeout never retries insert.
+   try{const guest=await insert({...clean,setup_json:JSON.stringify(defaults)});
+    return result(201,{...snapshot(guest,user,parse(guest),stamp),sourceRevision});
+   }catch{return sameHandoff(reservation,sourceRevision);}
   }
+  if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
   let patch,next=state,token;
   try{
    if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
+   }else if(action==='confirm_seed_order'){
+    next=confirmSocialSeeds(state,body.order,body.reviewed,body.confirmed);
+   }else if(action==='set_seed_mode'){
+    next=changeSocialSeedMode(state,body.mode);
+   }else if(action==='rebuild_legacy_knockout'){
+    next=rebuildSocialKnockoutFromStandings(state,body.confirmed);
    }else if(action==='edit_qualification'){
     next=editSocialQualification(state,body.allocations);
    }else if(action==='start'){
@@ -121,11 +156,28 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
     next=publishSocialKnockout(state,body.players);
    }else if(action==='adjust_clock'){
     next=adjustSocialClock(state,body.delta,stamp);
+   }else if(['pause_clock','resume_clock','end_clock_early'].includes(action)){
+    next=socialClockControl(state,action,stamp,{waveStartedAt:body.waveStartedAt,confirmed:body.confirmed});
+   }else if(['save_court','correct_court','advance_scored_wave'].includes(action)){
+    assertSocialCourtWave(state,body.waveIndex,body.startedAt,stamp);
+    if(action==='advance_scored_wave')next=advanceSocialScoredWave(state);
+    else {
+     const previous=typeof body.matchId==='string'&&Object.hasOwn(state.current.savedScores||{},body.matchId)?state.current.savedScores[body.matchId]:null;
+     if(action==='correct_court'&&(!previous||!object(body.expected)||JSON.stringify(previous)!==JSON.stringify(body.expected)))
+      return result(409,{error:'That court changed. Review the latest score before correcting it.'});
+     if(action==='save_court'&&previous)return result(409,{error:'That court already has a saved score. Use Correct score to change it.'});
+     const {a,b,serving}=object(body.score)?body.score:{};
+     if(!['string','number'].includes(typeof a)||!['string','number'].includes(typeof b)||![undefined,'','A','B'].includes(serving))return result(422,{error:'Check the score values.'});
+     next=saveSocialCourt(state,body.matchId,body.score);
+    }
    }else if(action==='finish'){
-    if(!state)return conflict();
+    if(!state||Object.keys(state.current?.savedScores||{}).length)return conflict();
+    if(row.rehearsal!==true)assertSocialCourtWave(state,state.index,state.current?.startedAt,stamp);
+    if(state.settings.format==='timed'&&state.current?.pausedRemainingMs!=null)return result(422,{error:'Resume or end the timer before saving scores.'});
     next=finishSocialWave(state,waveScores(state,body.scores));
    }else if(action==='issue_player'){
     if(!state||row.rehearsal)return result(409,{error:'Use Player preview in your private rehearsal.'});
+    if(row.player_hash&&row.player_expiration_ms>stamp&&body.confirmedReplace!==true)return result(409,{error:'A player link is already active. Confirm Replace to invalidate it.'});
     token=bytes(24);
     patch={player_hash:await hashSocialPlayer(token),player_expiration_ms:Math.min(row.expiration_ms,stamp+DAY)};
    }else if(action==='revoke_host'){
@@ -138,6 +190,6 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   }catch(e){return result(422,{error:String(e?.message||'Check the event input.').slice(0,200)});}
   patch={...patch,...(patch?{}:{state_json:next?JSON.stringify(next):''}),revision:row.revision+1};
   if(!await saveIfCurrent(row,patch,stamp))return conflict();
-  return result(200,{...snapshot({...row,...patch},user,next),...(token?{playerToken:token}:{})});
+  return result(200,{...snapshot({...row,...patch},user,next,stamp),...(token?{playerToken:token}:{})});
  };
 }
