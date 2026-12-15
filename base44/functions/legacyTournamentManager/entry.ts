@@ -1120,8 +1120,8 @@ Deno.serve(async (req) => {
       const transaction=await retrieveSumUpTransaction(payment.provider_transaction_id,account);
       const {event,reason}=inspectFullSumUpRefund(transaction,payment,account.merchantAccountId);
       if(!event)return fail('SumUp does not show one successful full refund for this exact payment. Check: '+reason);
-      const receipt=await retrieveSumUpRefundReceipt(payment.provider_transaction_id,event.id,account);
-      const {proof,reason:receiptReason}=inspectSumUpRefundReceipt(receipt,event,payment,account.merchantAccountId);
+      const {receipt,requestScope}=await retrieveSumUpRefundReceipt(payment.provider_transaction_id,event.id,account);
+      const {proof,reason:receiptReason}=inspectSumUpRefundReceipt(receipt,event,payment,account.merchantAccountId,requestScope);
       if(!proof)return fail('The SumUp receipt could not confirm the event, payment, and full amount. Check: '+receiptReason);
       if(preview)return Response.json({success:true,amount:Number(payment.amount),currency:payment.currency,...proof});
       if(body.confirmReconciliation!==true||body.expectedReceiptNumber!==proof.receiptNumber||body.expectedRefundEventId!==String(event.id))

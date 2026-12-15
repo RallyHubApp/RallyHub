@@ -29,13 +29,23 @@ export function inspectFullSumUpRefund(tx,payment,merchantCode){
 export function matchingFullSumUpRefund(tx,payment,merchantCode){
   return inspectFullSumUpRefund(tx,payment,merchantCode).event;
 }
-export function inspectSumUpRefundReceipt(receipt,event,payment,merchantCode){
+export function inspectSumUpRefundReceipt(receipt,event,payment,merchantCode,requestScope){
   const block=reason=>({proof:null,reason});
   const tx=receipt?.transaction_data;
   if(!tx||typeof tx!=='object')return block('receipt_transaction_data_missing');
   if(tx.transaction_id!==payment.provider_transaction_id)
     return block(tx.transaction_id?'receipt_original_id_mismatch':'receipt_original_id_missing');
-  if(tx.merchant_code!==merchantCode)return block(tx.merchant_code?'receipt_merchant_mismatch':'receipt_merchant_missing');
+  // Both are documented receipt fields. A returned contradiction is never
+  // ignored, even when the other field matches the original merchant.
+  const merchantFields=[tx.merchant_code,receipt?.merchant_data?.merchant_profile?.merchant_code]
+    .filter(code=>code!==undefined&&code!==null&&code!=='');
+  if(merchantFields.some(code=>code!==merchantCode))return block('receipt_merchant_mismatch');
+  // SumUp contract: GET /v1.1/receipts/{transaction_id} returns the receipt
+  // belonging to the merchant in mid. Only use that scope when explicitly
+  // proven by the successful authenticated server transport. It is not body input.
+  if(merchantFields.length===0&&!(requestScope?.merchantCode===merchantCode&&
+     requestScope.transactionId===payment.provider_transaction_id&&requestScope.eventId===event.id))
+    return block('receipt_merchant_missing');
   if(tx.currency!==payment.currency)return block(tx.currency?'receipt_currency_mismatch':'receipt_currency_missing');
   if(Number(tx.amount)!==Number(payment.amount))return block(tx.amount==null?'receipt_original_amount_missing':'receipt_original_amount_mismatch');
   if(!Array.isArray(tx.events))return block('receipt_events_missing');

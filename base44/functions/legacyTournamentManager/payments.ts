@@ -186,5 +186,7 @@ export async function retrieveSumUpRefundReceipt(id:string,eventId:number,accoun
   url.searchParams.set('tx_event_id',String(eventId));
   const response=await fetch(url,{headers:{Authorization:`Bearer ${apiKey}`}});
   if(!response.ok)throw Error('SumUp refund receipt could not be verified. No changes were made.');
-  return await response.json();
+  // SumUp documents the receipt as belonging to merchant mid. Keep the
+  // successful server-side request scope separate from the provider JSON.
+  return {receipt:await response.json(),requestScope:{merchantCode:merchantAccountId,transactionId:id,eventId}};
 }

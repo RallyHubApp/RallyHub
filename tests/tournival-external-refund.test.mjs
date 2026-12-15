@@ -53,3 +53,16 @@ test('receipt failure returns only an allowlisted reason and never includes prov
  const missing=inspectSumUpRefundReceipt({transaction_data:{...receipt.transaction_data,events:[]}},event,pay,'merchant');
  assert.deepEqual(missing,{proof:null,reason:'receipt_event_id_missing'});
 });
+
+test('omitted receipt merchant can rely on exact returned merchant profile or exact authenticated GET mid scope only',()=>{
+ const naked={transaction_data:{...receipt.transaction_data,merchant_code:undefined}};
+ const scope={merchantCode:'merchant',transactionId:'tx',eventId:event.id};
+ assert.deepEqual(inspectSumUpRefundReceipt(naked,event,pay,'merchant').reason,'receipt_merchant_missing');
+ assert.deepEqual(inspectSumUpRefundReceipt({...naked,merchant_data:{merchant_profile:{merchant_code:'merchant'}}},event,pay,'merchant').proof,proof);
+ assert.deepEqual(inspectSumUpRefundReceipt(naked,event,pay,'merchant',scope).proof,proof);
+ assert.equal(inspectSumUpRefundReceipt(naked,event,pay,'merchant',{...scope,eventId:555}).proof,null);
+ assert.equal(inspectSumUpRefundReceipt({...naked,merchant_data:{merchant_profile:{merchant_code:'other'}}},event,pay,'merchant',scope).proof,null);
+ assert.equal(inspectSumUpRefundReceipt({...receipt,merchant_data:{merchant_profile:{merchant_code:'other'}}},event,pay,'merchant',scope).proof,null);
+ assert.equal(inspectSumUpRefundReceipt({transaction_data:{...naked.transaction_data,transaction_id:undefined}},event,pay,'merchant',scope).proof,null);
+ assert.equal(inspectSumUpRefundReceipt({transaction_data:{...naked.transaction_data,events:[]}},event,pay,'merchant',scope).proof,null);
+});
