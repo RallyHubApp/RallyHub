@@ -406,6 +406,12 @@ test('18-player mobile host journey: setup → controls → rounds → podium', 
   await installMockBackend(page, model);
   page.on('dialog', dialog => dialog.accept());
 
+  await page.addInitScript(()=>{
+    window.kotcSpeech=[];
+    window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+    speechSynthesis.getVoices=()=>window.kotcVoices||[];
+    speechSynthesis.speak=u=>window.kotcSpeech.push([u.text,u.voice?.name||null]);
+  });
   await page.goto('/e2e/kotcHarness.html');
   await expect(page.getByTestId('kotc-setup')).toBeVisible();
   await expect(page.getByTestId('kotc-setup')).toContainText('18 players');
@@ -421,6 +427,12 @@ test('18-player mobile host journey: setup → controls → rounds → podium', 
   metric(report, 'create_ack_ms', Date.now() - createAt, 250);
   await expect(page.getByTestId('kotc-round-editor')).toBeVisible({ timeout: 2000 });
   metric(report, 'create_to_editor_ms', Date.now() - createAt, 1500);
+  await page.getByRole('button',{name:'Test Full Announcement'}).click();
+  await page.evaluate(()=>setTimeout(()=>{
+    window.kotcVoices=[{name:'Microsoft David Desktop',lang:'en-US',default:true},{name:'Microsoft Zira Desktop',lang:'en-GB'}];
+    speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+  },800));
+  await expect.poll(()=>page.evaluate(()=>window.kotcSpeech)).toEqual([['5, 4, 3, 2, 1. Hand in your scores.','Microsoft Zira Desktop']]);
   await expect(page.getByTestId('kotc-bench')).toContainText('Player 17');
   await expect(page.getByTestId('kotc-bench')).toContainText('Player 18');
 

@@ -865,7 +865,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
     document.addEventListener('visibilitychange', resyncVisibleTimer);
     return () => document.removeEventListener('visibilitychange', resyncVisibleTimer);
   }, [refetchEvent, refetchMatches]);
-  useEffect(()=>warmRallyHubVoiceInventory(),[]);
+  React.useEffect(()=>warmRallyHubVoiceInventory(),[]);
   React.useEffect(() => { localStorage.setItem('cc-voice-mode', voiceMode); }, [voiceMode]);
   React.useEffect(() => { localStorage.setItem('cc-hall-volume', String(hallVolume)); }, [hallVolume]);
   React.useEffect(() => { localStorage.setItem('cc-audio-muted', String(audioMuted)); }, [audioMuted]);
@@ -1569,7 +1569,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
         volume:hallVolume,
         eventId:event?.id || '',
         voiceMode:NATIVE_HALL_VOICE_MODE,
-          engineMode:hallVoiceSource,
+        engineMode:hallVoiceSource,
         onEngine:setHallVoiceEngine,
         onStart:() => {
           started = true;
