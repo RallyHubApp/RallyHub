@@ -311,7 +311,19 @@ test('Social seed order starts blank, requires each position, then survives relo
  await expect(confirm).toBeDisabled();
  const names=['Sam','Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley'];
  await page.getByRole('button',{name:'Move Sam up',exact:true}).click();
- for(let i=0;i<names.length;i++)await page.getByRole('combobox',{name:'Seed position for '+names[i],exact:true}).selectOption(String(i+1));
+ const seed=(name)=>page.getByRole('textbox',{name:'Seed number for '+name,exact:true});
+ await expect(seed('Sam')).toHaveAttribute('inputmode','numeric');
+ await seed('Sam').fill('11');
+ await seed('Sam').press('Enter');
+ await expect(seed('Sam')).toHaveAttribute('aria-invalid','true');
+ await expect(page.getByText('Use 1–10',{exact:true})).toBeVisible();
+ for(let i=0;i<names.length;i++){
+  const input=seed(names[i]);
+  await input.fill(String(i+1));
+  await input.press(i===0?'Tab':'Enter');
+  await expect(input).toHaveValue(String(i+1));
+ }
+ await expect(page.getByText('Use 1–10',{exact:true})).toHaveCount(0);
  await expect(confirm).toBeEnabled();
  await confirm.click();
  await expect(blend).toBeEnabled();
@@ -324,7 +336,8 @@ test('Social seed order starts blank, requires each position, then survives relo
  await page.reload();
  await page.getByRole('button',{name:'Seed Order',exact:true}).click();
  await expect(blend).toHaveAttribute('aria-pressed','true');
- await expect(page.getByRole('combobox',{name:'Seed position for Sam',exact:true})).toHaveValue('1');
+ await expect(seed('Sam')).toHaveValue('1');
+ await expect(seed('Riley')).toHaveValue('10');
  expect(net).toEqual([]);
 });
 
