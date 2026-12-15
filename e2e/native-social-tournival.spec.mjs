@@ -201,6 +201,18 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  const rehearsalWaveOne=preview.getByRole('region',{name:'Qualification 1',exact:true});
  await preview.getByRole('button',{name:'Fixtures',exact:true}).click();
  await expect(rehearsalWaveOne.getByRole('article',{name:'Court 1 · Round 1',exact:true})).toContainText('Confirmed');
+ const standings=screen=>screen.getByRole('region',{name:'Qualification standings',exact:true});
+ for(const screen of [page,preview,publicPlayer]){
+  await screen.getByRole('button',{name:'Standings',exact:true}).click();
+  await expect(standings(screen).getByRole('row')).toHaveCount(11);
+  await expect(standings(screen).getByRole('columnheader',{name:'Played',exact:true})).toBeVisible();
+  expect(await standings(screen).evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await standings(screen).evaluate(el=>el.clientWidth));
+ }
+ expect(await standings(page).getByRole('table').innerText()).toBe(await standings(preview).getByRole('table').innerText());
+ await expect(standings(publicPlayer).getByText('Waiting for the first confirmed scores.')).toBeVisible();
+ await preview.getByRole('button',{name:'Results',exact:true}).click();
+ await publicPlayer.getByRole('button',{name:'Fixtures',exact:true}).click();
+
  await expect(publicPlayer.getByRole('combobox',{name:'Choose your name'})).toHaveCount(0);
  await expect(publicPlayer.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
  await expect(publicPlayer.getByRole('link',{name:/sign in|log in/i})).toHaveCount(0);

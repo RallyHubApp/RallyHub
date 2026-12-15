@@ -16,6 +16,7 @@ import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
+import {QualificationStandingsTable} from '@/components/tournival/TournivalLeaderboard';
 import {socialPlayerProjection} from '@/lib/socialTournivalTrialService.mjs';
 import PlayerSport,{TournivalMatchCard} from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
@@ -351,7 +352,7 @@ function HostTrial({event,navigate,invoke}){
    </div>}
    {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
     enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
-   {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won{state.earlyQualification?(x.played?' · Wins '+x.wins+'/'+x.played+' · Points difference '+x.diff+'/'+x.played:' · Unranked (no games played)'):''}</li>)}</ol></section>}
+   {state&&tab==='standings'&&<QualificationStandingsTable leaderboard={socialTable(state)} earlyQualification={state.earlyQualification} accentColor={brand.navy}/>}
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
@@ -436,7 +437,7 @@ function PlayerTrial({event,token,invoke}){
  const scoresReady=board?.currentIndex!=null&&board.waves[board.currentIndex]?.courts.every(m=>m.result);
  const stage=board?.medals.length?'results':board?.waves.some(w=>w.courts.some(m=>m.stage))?'knockout':'live';
  useEffect(()=>{if(stage!=='live')T(stage);},[stage]);
- return <BrandedPlayerFrame brand={brand} title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults}>
+ return <BrandedPlayerFrame brand={brand} title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults} standings={!!board?.players.length}>
   <ErrorLine value={err}/>
   {!board&&!err&&<p role="status">Opening fixtures…</p>}
   {board&&<>
@@ -458,10 +459,10 @@ function PlayerTrial({event,token,invoke}){
         current={current} next={next} paused={current&&board.timedWave?.pausedRemainingMs!=null} endedEarly={current&&board.timedWave?.endedEarlyAt!=null}/>
       </section>;
      })}</div>
-     {board.earlyQualification&&<ul>{board.standings.map(p=><li key={p.id}>{p.name}: {p.played?('Wins '+p.wins+'/'+p.played+' · Points difference '+p.diff+'/'+p.played):'Unranked (no games played)'}</li>)}</ul>}
+
      {board.plannedKnockouts?.length>0&&<p>Next stages: {board.plannedKnockouts.join(' → ')}. Pairings to be decided by results.</p>}
     </details>}
-   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:(board.rollingCourts||(shared&&tab==='fixtures'))?null:tab==='results'?
+   {tab==='standings'?<QualificationStandingsTable leaderboard={board.standings} earlyQualification={board.earlyQualification} accentColor={brand.navy}/>:!board.waves.length?<p>Waiting for the host to create the draw.</p>:(board.rollingCourts||(shared&&tab==='fixtures'))?null:tab==='results'?
      <SocialResults board={board} pid={shared?'spectator':chosen||'spectator'} allMatchesOnly={shared}/>:['fixtures','live','knockout'].includes(tab)?
      <PlayerSport data={dataForPlayer(board,shared?'spectator':chosen||'spectator',stage)} tab={tab} allMatchesOnly={shared} accentColor={brand.navy}/>:
      <p>Social Tournival on RallyHub. Follow the published fixtures and scores.</p>}
