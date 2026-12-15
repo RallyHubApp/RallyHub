@@ -39,11 +39,14 @@ const modeLabel=(minute,now)=>{const s=Math.max(0,Math.ceil((minute-now)/1000));
 function Setup({form,set,busy,preview,onSubmit,onError}){
  const num=(title,key,min,max)=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]} onChange={e=>set(key,e.target.value)}/></label>;
  const info=preview&&forecastSocial(preview), players=form.names.split(/\n/).filter(n=>n.trim()).length;
+ let nextStageIndex=info?.qualificationWaves??0;
+ const stageMinutes=(first,count)=>info.lengths.slice(first,first+count).reduce((sum,m)=>sum+m,0);
  const plannedStages=preview?.slots.map(({type,matches})=>{
-  const n=Math.ceil(matches/preview.effectiveCourts);
-  const title={quarter:'quarter-final',semi:'semi-final',medals:matches===1?'final':'gold/bronze'}[type];
-  return n+' '+title+' '+(n===1?'wave':'waves');
- }).join(' + ');
+  const n=Math.ceil(matches/preview.effectiveCourts), minutes=stageMinutes(nextStageIndex,n);
+  nextStageIndex+=n;
+  const title={quarter:'quarter-final',semi:'semi-final',medals:matches===1?'final':'gold final + bronze'}[type];
+  return minutes+' min '+title+' ('+n+' '+(n===1?'wave':'waves')+')';
+ }).join(' · ');
  const options=socialQualificationOptions(players,form.courts), byWaves=form.qualificationBasis==='waves';
  const waveValid=options.some(o=>o.waves===Number(form.qualificationWaves));
  const format=Number(form.knockoutPairs);
@@ -100,12 +103,13 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
     {num('Prep minutes','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
     {form.format!=='timed'&&<>{num('Typical wave, minutes','pointWave',2,60)}{num('Medal wave, minutes','medalWave',2,60)}</>}
    </div></details>
-   {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{preview.settings.games} qualifying games per player · {info.qualificationWaves} qualifying waves + {info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'}</strong><p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
+   {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.total} minutes total · finish around {info.finish}</strong>
+    <p>{stageMinutes(0,info.qualificationWaves)} min qualifying ({info.qualificationWaves} waves) · {plannedStages}</p>
+    <p>{info.prep} min setup + {info.breaks} min changeovers and score entry · estimate only</p>
+    <p>{preview.settings.games} qualifying games per player · {info.qualificationWaves} qualifying waves + {info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'}</p>
+    <p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
     <p>Courts used per wave: {preview.waves.map(w=>w.courts.length).join(', ')}</p>
     <p>Players sitting out per wave: {preview.waves.map(w=>w.bench.length).join(', ')}</p>
-    <p>{info.total} minutes estimated · finish around {info.finish}.</p>
-    <p>{plannedStages}</p>
-    <p>{info.play} min play · {info.prep} min setup · {info.breaks} min changeovers and score entry</p>
     {info.headroom!==null&&<p>{info.headroom<0?'Estimated to run '+Math.abs(info.headroom)+' min over the booking. Try fewer qualifying waves, a shorter timer or a shorter knockout.':'Estimated to fit the booking, with '+info.headroom+' min spare.'}</p>}</div>}
    <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
  </section>;
