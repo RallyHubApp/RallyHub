@@ -116,6 +116,7 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
     <p>{form.format==='timed'?form.minutes+' min per timed qualifying wave · '+socialTimedMinutes(form,'semi')+' min per timed early knockout wave · '+socialTimedMinutes(form,'medals')+' min per timed final/medal wave':form.pointWave+' min per qualifying wave · '+(form.earlyWave||form.pointWave)+' min per early knockout wave · '+form.medalWave+' min per medal wave'} · estimate only</p>
     <p>{preview.settings.games} qualifying games per player · {info.qualificationWaves} qualifying waves + {info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'}</p>
     <p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
+    {Number(form.courts)>preview.effectiveCourts&&<p>Up to {preview.effectiveCourts} of {form.courts} booked courts can be used: doubles needs four players per court.</p>}
     <p>Courts used per wave: {preview.waves.map(w=>w.courts.length).join(', ')}</p>
     <p>Players sitting out per wave: {preview.waves.map(w=>w.bench.length).join(', ')}</p>
     {info.headroom!==null&&<p>{info.headroom<0?'Estimated to run '+Math.abs(info.headroom)+' min over the booking. Try fewer qualifying waves, a shorter timer or a shorter knockout.':'Estimated to fit the booking, with '+info.headroom+' min spare.'}</p>}</div>}
