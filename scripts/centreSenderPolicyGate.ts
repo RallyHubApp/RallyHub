@@ -30,7 +30,7 @@ Deno.test('RallyHub platform Directory requires exact verified route, sender ide
  await central.enqueue(intent,principal,{mode:'reviewed',explicitApproval:true,reviewDigest:reviewed.reviewDigest});
  assert(!!saved);
  const attempt={id:'dir-attempt',scope:platform,status:'approved' as const,snapshot:saved!,senderRouteId:'hub-route',senderRouteVersion:'hub-v1',senderAccountId:'hub-account'};
- const route={id:'hub-route',version:'hub-v1',accountId:'hub-account',purpose:intent.source.purpose,scope:platform,state:'configured',
+ const route={id:'hub-route',version:'hub-v1',accountId:'hub-account',purpose:'directory',scope:platform,state:'configured',
   channel:'email',senderEmail:'rallyhub@example.invalid',senderClass:'rallyhub_platform',credentialMode:'platform_shared_gmail'};
  const proof={scope:platform,status:'verified',routeId:'hub-route',routeVersion:'hub-v1',actualAccountId:'hub-account',
   actualSenderEmail:'rallyhub@example.invalid',credentialMode:'platform_shared_gmail'};
@@ -55,6 +55,6 @@ Deno.test('RallyHub platform Directory requires exact verified route, sender ide
  resolution={route,identity:proof};
  assert(await dispatchCentreAttempt(deps,request)==='accepted');
  assert(claims===1&&sends===1);
- assert(verifyCentreSender({scope:tenant,purpose:intent.source.purpose,expectedRouteId:'hub-route',expectedVersion:'hub-v1',
+ assert(verifyCentreSender({scope:tenant,purpose:'directory',expectedRouteId:'hub-route',expectedVersion:'hub-v1',
    expectedAccountId:'hub-account',route:{...route,scope:tenant},identity:{...proof,scope:tenant}})===null);
 });

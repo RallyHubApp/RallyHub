@@ -1,5 +1,5 @@
 import {isStrictCommsScope,sameCommsScope,type Scope,type Snapshot} from './communicationsContract.ts';
-import {verifyCentreSender,type VerifiedCentreSender} from './centreSenderPolicy.ts';
+import {centreSenderPurpose,verifyCentreSender,type VerifiedCentreSender} from './centreSenderPolicy.ts';
 
 type AuthorizedAttempt={id:string;scope:Scope;status:'approved';snapshot:Snapshot;senderRouteId:string;senderRouteVersion:string;senderAccountId:string};
 type Receipt={state:'accepted';correlationId:string;providerReceiptId:string}|{state:'unverified'};
@@ -27,7 +27,7 @@ export async function dispatchCentreAttempt(deps:DispatchDeps,request:{attemptId
   !await deps.verifyCurrentApprovalAndEligibility(a))return 'held';
  let resolution;
  try{resolution=await deps.resolveVerifiedSender(a);}catch{return 'held';}
- const sender=verifyCentreSender({scope:a.scope,purpose:a.snapshot.source.purpose,expectedRouteId:a.senderRouteId,expectedVersion:a.senderRouteVersion,
+ const sender=verifyCentreSender({scope:a.scope,purpose:centreSenderPurpose(a.snapshot.source),expectedRouteId:a.senderRouteId,expectedVersion:a.senderRouteVersion,
   expectedAccountId:a.senderAccountId,route:resolution?.route,identity:resolution?.identity});
  if(!sender)return 'held';
  if(!await deps.claimApprovedAttempt(a))return 'already_claimed';

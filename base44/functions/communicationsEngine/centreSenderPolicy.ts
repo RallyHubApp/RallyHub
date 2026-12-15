@@ -1,4 +1,4 @@
-import {sameCommsScope,type Scope} from './communicationsContract.ts';
+import {sameCommsScope,type Scope,type Source} from './communicationsContract.ts';
 
 type PlatformRoute={scope:{kind:'platform'};senderClass:'rallyhub_platform';credentialMode:'platform_shared_gmail'};
 type TenantRoute={scope:Extract<Scope,{kind:'tenant'}>;senderClass:'tenant_dedicated';credentialMode:'tenant_gateway'|'tenant_byo_gmail'};
@@ -11,6 +11,9 @@ export type SenderIdentityProof={
  actualAccountId:string;actualSenderEmail:string;
 };
 export type VerifiedCentreSender=SenderRoute&{state:'configured'};
+// The existing Directory sender purpose is 'directory', independent of
+// the approved template-purpose key. This mapping is Centre-owned.
+export const centreSenderPurpose=(source:Source)=>source.module==='directory'?'directory':source.purpose;
 const identifier=(val:unknown)=>typeof val==='string'&&/^[a-zA-Z0-9._:@-]{1,240}$/.test(val);
 const email=(value:unknown)=>typeof value==='string'&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
 const normalized=(value:string)=>value.toLowerCase();
