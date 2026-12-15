@@ -762,3 +762,73 @@ test('points rolling keeps other courts active and the player board shows real c
  await expect(page.getByTestId('tournival-podium')).toBeVisible();
  await expect(player.getByTestId('tournival-podium')).toBeVisible({timeout:18000});
 });
+
+test('Social only offers Compass for four courts and sixteen players, and matches court cards to the available players',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ const names=n=>Array.from({length:n},(_,i)=>'Player '+(i+1)).join('\n');
+ const open=async(players,courts)=>{
+  await page.goto('/social-tournival');
+  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+  await page.getByLabel('Player names, one per line').fill(names(players));
+  await page.getByLabel('Booked courts').fill(String(courts));
+  await page.getByLabel('Qualifying games per player').fill('2');
+  return page.getByRole('combobox',{name:'Knockout',exact:true}).locator('option[value="compass"]');
+ };
+ for(const [players,courts,inUse] of [[10,2,2],[12,3,3],[16,3,3]]){
+  await expect(await open(players,courts)).toBeDisabled();
+  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+  await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Live scoring'}).locator('[data-testid^="trial-court-"]')).toHaveCount(inUse);
+  const local=await context.newPage(),path=await page.getByRole('link',{name:'Open player preview',exact:true}).getAttribute('href');
+  await local.goto(path);
+  await local.getByRole('button',{name:'Fixtures',exact:true}).click();
+  const first=local.getByRole('region',{name:'Qualification 1',exact:true});
+  await expect(first.getByRole('article')).toHaveCount(inUse);
+  await expect(first).toContainText((players-4*inUse)+' sitting out');
+  await local.close();
+ }
+ await expect(await open(16,4)).toBeEnabled();
+ await page.getByRole('combobox',{name:'Knockout',exact:true}).selectOption('compass');
+ await expect(page.getByText('68 minutes total · finish around 15:08',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ const local=await context.newPage(),path=await page.getByRole('link',{name:'Open player preview',exact:true}).getAttribute('href');
+ await local.goto(path);
+ await local.getByRole('button',{name:'Fixtures',exact:true}).click();
+ await expect(local.getByRole('region',{name:'Qualification 1',exact:true}).getByRole('article')).toHaveCount(4);
+ const round=async()=>{
+  await expect(page.getByRole('region',{name:'Live scoring'}).locator('[data-testid^="trial-court-"]')).toHaveCount(4);
+  await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+  f.advance(10*60*1000);
+  for(let court=1;court<=4;court++){
+   await page.getByRole('textbox',{name:'Court '+court+' Team A score',exact:true}).fill('11');
+   await page.getByRole('textbox',{name:'Court '+court+' Team B score',exact:true}).fill(String(5+court));
+   await page.getByRole('button',{name:'Save score for Court '+court,exact:true}).click();
+   await expect(page.getByText(new RegExp('^Court '+court+' saved:'))).toBeVisible();
+  }
+  await page.getByRole('button',{name:'Next: confirm wave'}).click();
+ };
+ await round();
+ await round();
+ await expect(page.getByRole('heading',{name:'Review knockout draft',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Save & publish knockouts',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Compass quarter-finals',exact:true})).toBeVisible();
+ await round();
+ await expect(page.getByTestId('trial-court-3')).toContainText('Plate semi-final 1');
+ await expect(page.getByTestId('trial-court-1')).toContainText('Cup semi-final 1');
+ await round();
+ await expect(page.getByTestId('trial-court-3')).toContainText('5th/6th playoff');
+ await expect(page.getByTestId('trial-court-4')).toContainText('7th/8th playoff');
+ await round();
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
+ await expect(local.getByTestId('tournival-podium')).toBeVisible({timeout:18000});
+ await local.getByRole('button',{name:'Fixtures',exact:true}).click();
+ const placements=local.getByRole('region',{name:'Compass placement finals',exact:true});
+ await expect(placements.getByRole('article')).toHaveCount(4);
+ await expect(placements.getByRole('article',{name:'Court 4 · 7th/8th playoff',exact:true})).toContainText('Confirmed');
+ await expect(placements).toContainText('0 sitting out');
+ expect(net).toEqual([]);
+});
+
