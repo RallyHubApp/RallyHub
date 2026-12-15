@@ -86,9 +86,10 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
 function CurrentWave({state,now,next,setNext,inputs,enter,run}){
  if(state.done)return <section className={box}><h2 className="font-bold">Event complete</h2><p>All scores are confirmed.</p></section>;
  const wave=state.waves[state.index];
+ const bench=wave.bench??state.ids.filter(id=>!wave.courts.some(m=>m.teamA.includes(id)||m.teamB.includes(id)));
  return <section className={box} aria-label="Live scoring">
   <h2 className="text-xl font-black">{wave.title}</h2>
-  <p>{wave.courts.length*4} on court · {wave.bench?.length??0} sitting out{wave.bench?.length?': '+wave.bench.map(id=>state.guests[id]).join(', '):''}</p>
+  <p>{wave.courts.length*4} on court · {bench.length} sitting out{bench.length?': '+bench.map(id=>state.guests[id]).join(', '):''}</p>
   {state.settings.format==='timed'?<>
    <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
    <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(state.current.endAt,now)+' remaining':Number(next)+':00 · ready'}</p>
@@ -191,7 +192,7 @@ function HostTrial({event,navigate,invoke}){
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
-   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}}/>}
+   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2}/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
    {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
@@ -239,7 +240,9 @@ function dataForPlayer(board,pid,stage){
  }));
  const qualifiers=all.filter(m=>!m.stage),bracket=all.filter(m=>m.stage).map(m=>({...m,pair1:pairs(m,0),pair2:pairs(m,1)}));
  const mine=m=>m.players.includes(pid);
- return {event:{name:board.title},stage,finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
+ return {event:{name:board.title},stage,
+  straightFinal:board.medals.length===2&&bracket.length===1&&bracket[0].stage==='Final',
+  qualificationStageLabel:({QF:'quarter-finals',SF:'semi-finals',Final:'final'})[bracket[0]?.stage],finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
   allMatches:qualifiers,matches:qualifiers.filter(mine),bracket,knockout:bracket.filter(mine)};
 }
 function PlayerTrial({event,token,invoke}){
