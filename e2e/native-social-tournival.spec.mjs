@@ -128,3 +128,66 @@ test('the starting host schedules three beeps, Start round, then the countdown a
  await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.','5','4','3','2','1','beep','beep','beep','End games.']);
  expect(net).toEqual([]);
 });
+
+test('Social draw highlights newly repeated partners and opponents across waves but still saves and continues',async({page,context})=>{
+ const f=makeSocialTrialFixture();
+ await prepare(context,'owner',f,[]);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ const panel=page.getByRole('region',{name:'Qualification draw',exact:true});
+ await expect(panel).toBeVisible();
+ const initial=JSON.parse([...f.rows.values()][0].state_json);
+ const {checkFairness,qualificationSlotIssues}=await page.evaluate(async()=>{
+  const results=await Promise.all([import('/src/lib/tournivalEngine.js'),import('/src/lib/tournivalQualificationSlotIssues.js')]);
+  window.sharedCheck=results[0].checkFairness;window.sharedSlotCheck=results[1].qualificationSlotIssues;
+  return {checkFairness:typeof window.sharedCheck,qualificationSlotIssues:typeof window.sharedSlotCheck};
+ });
+ expect([checkFairness,qualificationSlotIssues]).toEqual(['function','function']);
+ const proposal=await page.evaluate(waves=>{
+  const rounds=waves.map((w,j)=>({...w,roundNumber:j+1}));
+  const marks=items=>window.sharedSlotCheck(items,window.sharedCheck(items));
+  const baseline=marks(rounds).get(1)??new Map();
+  const labels=['Repeated partner','Repeated opponent'];
+  for(let a=0;a<8;a++)for(let b=a+1;b<8;b++){
+   const edited=structuredClone(rounds);
+   const get=(i)=>[edited[0].courts[Math.floor(i/4)][i%4<2?'teamA':'teamB'],i%2];
+   const [first,ia]=get(a),[second,ib]=get(b),p=first[ia];first[ia]=second[ib];second[ib]=p;
+   const after=marks(edited).get(1)??new Map();
+   const added=labels.map(label=>[...after].find(([id,issue])=>issue.labels.includes(label)&&!baseline.get(id)?.labels.includes(label))?.[0]);
+   if(added.every(Boolean))return {a,b,added};
+  }
+  return null;
+ },initial.waves.filter(w=>w.type==='qualification'));
+ expect(proposal).not.toBeNull();
+ const bySeat=n=>panel.getByTestId('social-draw-slot-'+Math.floor(n/4)+':'+n%4);
+ const slot=id=>{const [court,side,seat]=id.split(':');return bySeat(Number(court)*4+(side==='B'?2:0)+Number(seat));};
+ const swap=async()=>{await bySeat(proposal.a).click();await bySeat(proposal.b).click();};
+ const labels=['Repeated partner','Repeated opponent'];
+ const alerts=panel.locator('details[aria-label="Qualification draw advisories"]');
+ const save=panel.getByRole('button',{name:'Save draw changes',exact:true});
+ await swap();
+ for(const [j,id] of proposal.added.entries()){
+  await expect(slot(id)).toHaveAttribute('data-draw-issue','advisory');
+  await expect(slot(id)).toContainText(labels[j]);
+ }
+ await alerts.locator('summary').click();
+ await expect(alerts.getByText('Qualification 1',{exact:true})).toBeVisible();
+ for(const id of proposal.added)await expect(alerts.locator('li').first()).toContainText('Court '+(Number(id.split(':')[0])+1));
+ await panel.getByRole('button',{name:'Qualification 2',exact:true}).click();
+ await expect(alerts.getByText('Qualification 1',{exact:true})).toBeVisible();
+ await panel.getByRole('button',{name:/^Qualification 1 · Up next$/}).click();
+ for(const [j,id] of proposal.added.entries())await expect(slot(id)).toContainText(labels[j]);
+ await swap();
+ for(const [j,id] of proposal.added.entries())await expect(slot(id)).not.toContainText(labels[j]);
+ await swap();
+ await expect(save).toBeEnabled();
+ await save.click();
+ await expect(save).toHaveCount(0);
+ const updated=JSON.parse([...f.rows.values()][0].state_json);
+ expect(updated.waves[0].courts).not.toEqual(initial.waves[0].courts);
+ for(const [j,id] of proposal.added.entries())await expect(slot(id)).toContainText(labels[j]);
+ await panel.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Qualification 1',exact:true})).toBeVisible();
+});
