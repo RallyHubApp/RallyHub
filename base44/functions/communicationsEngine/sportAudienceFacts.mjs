@@ -25,7 +25,7 @@ export function resolveSportAudienceFacts({source,scope,verifiedGrant,snapshot})
  const prior=new Set(legacySent.filter(r=>key(r,tenantId,ref,recordId)&&r.club_id===clubId&&r.purpose===purpose&&r.status==='sent').map(r=>emailOf(r.email)));
  const played=new Set(matches.filter(m=>key(m,tenantId,ref,recordId)&&!m.is_showcase&&terminal.has(m.status)).flatMap(participantIds));
  const sharedPath=kotc&&key(share,tenantId,ref,recordId)&&share.club_id===clubId&&share.status==='active'&&token(share.token)?'/kotc-live/'+share.token:
-   !kotc&&!results&&key(display,tenantId,ref,recordId)&&display.active===true&&token(display.token)?'/interclub-live/'+display.token:null;
+   !kotc&&!results&&key(display,tenantId,ref,recordId)&&display.active===true&&token(display.token)?'/club-challenge/display/'+display.token:null;
  const byAddress=new Map(), skip={wrongScope:0,ineligible:0,missingEmail:0,missingLink:0,alreadySent:0,ambiguousAddress:0};
  for(const p of participants){
    if(!key(p,tenantId,ref,recordId)){skip.wrongScope++;continue;}
@@ -42,7 +42,7 @@ export function resolveSportAudienceFacts({source,scope,verifiedGrant,snapshot})
    if(!path){skip.missingLink++;continue;}
    const displayName=String(p.display_name||player.full_name||'').trim();
    const list=byAddress.get(email)||[];
-   list.push({recipientId:p.id,email,fields:{FIRST_NAME:displayName.split(/\s+/)[0]||'',EVENT_NAME:event.name||''},ctaFacts:{path}});
+   list.push({recipientId:p.id,email,fields:{FIRST_NAME:displayName.split(/\s+/)[0]||'',EVENT_NAME:event.name||[event.club_a_name,event.club_b_name].filter(Boolean).join(' v ')},ctaFacts:{path}});
    byAddress.set(email,list);
  }
  const recipients=[];
