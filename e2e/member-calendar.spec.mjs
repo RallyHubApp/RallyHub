@@ -1,0 +1,37 @@
+import {test,expect} from '@playwright/test';
+test.use({viewport:{width:360,height:780}});
+test('member calendar default, privacy, filters, and Directory updates without re-entry',async({page})=>{
+  const club={name:'Clare Pickleball',slug:'clare-pickleball'};
+  const privateRows=[{id:'club-only',title:'Members-only Clare fixture',source:'club_event',start:'2027-02-13T10:00:00'}];
+  const open={id:'open',name:'Munster Open fixture',event_slug:'munster-open',start_date:'2027-02-13',end_date:'2027-02-14',host:{id:'munster',name:'Munster organisers'}};
+  const other={id:'other',name:'Galway public fixture',event_slug:'galway',start_date:'2027-02-14',host:{id:'galway',name:'Galway Pickleball'}};
+  let directory=[open,other], reads=0;
+  await page.route(/\/functions\/(memberPortal|publicEvents)(\?|$)/,route=>{
+    const publicRead=new URL(route.request().url()).pathname.endsWith('/publicEvents');
+    if(publicRead)++reads;
+    return route.fulfill({json:publicRead?{events:directory}:{play:{club,items:privateRows,spond:{status:'not_configured'}}}});
+  });
+  await page.goto('/e2e/memberCalendarHarness.html');
+  await expect(page.getByRole('heading',{name:'Calendar'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'My Club'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('heading',{name:privateRows[0].title})).toBeVisible();
+  expect(reads).toBe(0);
+  await page.getByRole('button',{name:'Directory Events'}).click();
+  await expect(page.getByRole('heading',{name:open.name})).toBeVisible();
+  await expect(page.getByRole('heading',{name:privateRows[0].title})).toHaveCount(0);
+  await page.getByLabel('Club / organiser').selectOption('munster');
+  await page.getByLabel('Event date').fill('2027-02-14');
+  await expect(page.getByRole('heading',{name:open.name})).toBeVisible();
+  await expect(page.getByRole('heading',{name:other.name})).toHaveCount(0);
+  await expect(page.getByRole('link',{name:'View public event'})).toHaveAttribute('href','/events/munster-open');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  directory=[{...open,name:'Munster Open revised'},other];
+  await page.getByRole('button',{name:'My Club'}).click();
+  await expect(page.getByRole('heading',{name:privateRows[0].title})).toBeVisible();
+  await page.getByRole('button',{name:'Directory Events'}).click();
+  await expect(page.getByRole('heading',{name:'Munster Open revised'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:open.name})).toHaveCount(0);
+  directory=[other];
+  await page.getByRole('button',{name:'Directory Events'}).click();
+  await expect(page.getByText('No published events match these filters.')).toBeVisible();
+});
