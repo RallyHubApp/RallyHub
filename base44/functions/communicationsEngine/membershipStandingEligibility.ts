@@ -21,7 +21,7 @@ type CurrentMembership={
  legacyState:'clear_new'|'unreviewed'|'uncertain'|'already_accounted_for';
 };
 type Binding={
- scope:TenantScope;workflowId:string;purpose:typeof purpose;status:'active'|'disabled';approvedBy:string;approvedAt:string;enabledAt:string;
+ scope:TenantScope;workflowId:string;purpose:typeof purpose;status:'active'|'disabled';ownerApprovalVerified:true;approvedBy:string;approvedAt:string;enabledAt:string;
  origins:readonly PaidOrigin[];templateId:string;templateVersion:string;brandKitId:string;brandKitVersion:string;
  senderPurpose:'club_comms';senderRouteId:string;senderRouteVersion:string;senderAccountId:string
 };
@@ -51,7 +51,7 @@ export function assessMembershipPaidStanding(input:{
     principal.kind!=='workflow'||!sameCommsScope(intent.scope,principal.scope))return block('invalid_scope_or_purpose');
  if(!a||!c||!e||!p||!sameCommsScope(intent.scope,a.scope)||!sameCommsScope(intent.scope,e.scope)||!sameCommsScope(intent.scope,c.scope))
    return block('scoped_standing_proof_required');
- if(a.status!=='active'||a.purpose!==purpose||a.workflowId!==principal.workflowId||!key(a.approvedBy)||
+ if(a.status!=='active'||a.ownerApprovalVerified!==true||a.purpose!==purpose||a.workflowId!==principal.workflowId||!key(a.approvedBy)||
    !allowed.has(e.origin)||!a.origins.includes(e.origin)||e.verifiedByServer!==true||
    !/^[a-zA-Z0-9_-]{20,128}$/.test(e.nonce)||e.nonce!==principal.verifiedEventId)
    return block('workflow_or_nonce_not_approved');

@@ -14,7 +14,7 @@ function fixture(origin:'verified_sumup_webhook'|'verified_membership_mobile_sum
  return {
   intent:{scope,source:{module:'member',purpose,recordId:'qa_application',occurrenceId:'payment:qa_payment'},channel:'email'},
   principal:{kind:'workflow',workflowId:'qa_welcome_workflow',verifiedEventId:nonce,scope},
-  approval:{scope,workflowId:'qa_welcome_workflow',purpose,approvedBy:'qa_owner',status:'active',approvedAt:'2026-12-15T12:00:00Z',
+  approval:{scope,workflowId:'qa_welcome_workflow',purpose,approvedBy:'qa_owner',ownerApprovalVerified:true,status:'active',approvedAt:'2026-12-15T12:00:00Z',
    enabledAt:'2026-12-15T13:00:00Z',origins:['verified_sumup_webhook','verified_membership_mobile_sumup'],...presentation},
   event:{nonce,scope,applicationId:'qa_application',membershipId:'qa_member',personId:'qa_person',paymentId:'qa_payment',
    previousPaymentStatus:'pending',newPaymentStatus:'paid',paidAt,issuedAt:'2026-12-15T13:03:04Z',origin,verifiedByServer:true,
@@ -44,6 +44,7 @@ Deno.test('historical, replay, mobile return URL, verifier mismatch and fresh bu
   [f=>f.event.paidAt='2026-12-15T13:02:50Z','historical_or_stale_payment'],
   [f=>f.event.origin='public_return_link','workflow_or_nonce_not_approved'],
   [f=>f.event.verifiedByServer=false,'workflow_or_nonce_not_approved'],
+  [f=>f.approval.ownerApprovalVerified=false,'workflow_or_nonce_not_approved'],
   [f=>f.principal.verifiedEventId='qa_other_verified_nonce_valid','workflow_or_nonce_not_approved'],
   [f=>f.event.previousPaymentStatus='paid','payment_did_not_just_become_paid'],
   [f=>f.event.cutoverDecision='legacy_only','legacy_or_uncertain_occurrence_held'],

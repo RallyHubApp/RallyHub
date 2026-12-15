@@ -8,7 +8,7 @@ const scope={kind:'tenant',tenantId:'tenant',clubId:'club'} as const;
 const principal={kind:'operator',actorId:'staff',scope} as const;
 const standing={kind:'workflow',workflowId:'payment',verifiedEventId:'event',scope} as const;
 const sourceScope={tenant_id:'tenant',club_id:'club'};
-const selector=(...rows:Record<string,unknown>[])=>({filter:async q=>rows.filter(r=>Object.entries(q).every(([k,v])=>r[k]===v))});
+const selector=(...rows:Record<string,unknown>[])=>({filter:async (q:Record<string,unknown>)=>rows.filter(r=>Object.entries(q).every(([k,v])=>r[k]===v))});
 const guest:Intent={scope,channel:'email',source:{module:'booking',purpose:'guest_session_followup',recordId:'g',occurrenceId:'guest_session_followup:tenant:s:g'}};
 const member:Intent={scope,channel:'email',source:{module:'member',purpose:'membership_paid_welcome',recordId:'a',occurrenceId:'payment:p'}};
 
