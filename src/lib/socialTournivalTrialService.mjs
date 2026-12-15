@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,editSocialQualification,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -6,7 +6,7 @@ const USER=/^[a-zA-Z0-9_-]{1,80}$/;
 const SECRET=/^[a-f0-9]{48}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY=86400000;
-const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave'];
+const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode'];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const result=(status,body)=>({status,body});
 const missing=()=>result(404,{error:'This Social Tournival is not available to your account.'});
@@ -28,7 +28,7 @@ export function socialPlayerProjection(state,title){
  if(!state)return empty;
  const aliases=new Map(state.ids.map((id,i)=>[id,'p'+(i+1)]));
  return {
-  title:state.settings.name,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
+  title:state.settings.name,earlyQualification:!!state.earlyQualification,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
   plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]),
   players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
   waves:state.waves.map(({title:waveTitle,courts,bench})=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(m=>({
@@ -38,7 +38,7 @@ export function socialPlayerProjection(state,title){
    ...(m.result?{result:{scoreA:m.result.scoreA,scoreB:m.result.scoreB,winner:m.result.winner,
     method:m.result.method}}:{})
   }))})),
-  standings:socialTable(state).map(x=>({id:aliases.get(x.id),name:x.name,wins:x.wins,played:x.played})),
+  standings:socialTable(state).map(x=>({id:aliases.get(x.id),name:x.name,wins:x.wins,played:x.played,diff:x.diff,ranked:x.played>0})),
   medals:state.done?socialPodium(state):[],
  };
 }
@@ -115,6 +115,10 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    }else if(action==='start'){
     if(!state)return conflict();
     next=startSocialWave(state,body.minutes,stamp);
+   }else if(action==='end_qualification'){
+    next=earlySocialQualification(state,body.confirmed);
+   }else if(action==='publish_knockout'){
+    next=publishSocialKnockout(state,body.players);
    }else if(action==='adjust_clock'){
     next=adjustSocialClock(state,body.delta,stamp);
    }else if(action==='finish'){

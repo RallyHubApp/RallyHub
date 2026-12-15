@@ -4,15 +4,7 @@ import {buildKnockoutState,knockoutDraftErrors,safeKnockoutFallback} from './tou
 // full sixteen-player knockout. The host can edit without changing qualifying ranks.
 export function proposeFourQuarterFinals(qualifiers,seeds){
  if(qualifiers.length!==16||seeds.length<16)return {pairs:safeKnockoutFallback(qualifiers,seeds),placement:null,locks:[]};
- const index=new Map(seeds.map((id,i)=>[id,i]));
- const position=new Map(qualifiers.map((p,i)=>[p.id,i]));
- if(qualifiers.some(p=>!index.has(p.id)))throw Error('Complete original seed order required');
- const rating=p=>.75*(1-index.get(p.id)/(seeds.length-1))+.25*(1-position.get(p.id)/15);
- const ordered=[...qualifiers].sort((a,b)=>rating(b)-rating(a)||position.get(a.id)-position.get(b.id));
- const matches=Array.from({length:8},(_,i)=>({player1:ordered[i],player2:ordered[15-i]}))
-  .sort((a,b)=>(rating(b.player1)+rating(b.player2))-(rating(a.player1)+rating(a.player2))
-    ||Math.min(position.get(a.player1.id),position.get(a.player2.id))-Math.min(position.get(b.player1.id),position.get(b.player2.id)))
-  .map((p,i)=>({...p,seed:i+1}));
+ const matches=proposeSeedStandingBlendPairs(qualifiers,seeds);
  const pairs=seeds.length===24||knockoutDraftErrors(matches,qualifiers,seeds).length?safeKnockoutFallback(qualifiers,seeds):matches;
  return {pairs,placement:buildKnockoutState(pairs).bracket.map(m=>[m.pair1.seed,m.pair2.seed]),locks:[]};
 }
@@ -72,4 +64,18 @@ export function proposeSeedOnlyQuarterFinals(qualifiers,seeds){
   .sort((a,b)=>cost(a)-cost(b))[0];
  const one=matches.find(row=>row.some(p=>p.seed===1)),two=matches.find(row=>row.some(p=>p.seed===2));
  return {pairs,placement:[one,...matches.filter(row=>row!==one&&row!==two),two].map(row=>row.map(p=>p.seed)),locks:[]};
+}
+
+// The club and Social use the same seed/standings formula at their respective field sizes.
+export function proposeSeedStandingBlendPairs(qualifiers,seeds){
+ const index=new Map(seeds.map((id,i)=>[id,i]));
+ const position=new Map(qualifiers.map((p,i)=>[p.id,i]));
+ if(qualifiers.some(p=>!index.has(p.id)))throw Error('Complete original seed order required');
+ const last=Math.max(1,qualifiers.length-1);
+ const rating=p=>.75*(1-index.get(p.id)/(seeds.length-1))+.25*(1-position.get(p.id)/15);
+ const ordered=[...qualifiers].sort((a,b)=>rating(b)-rating(a)||position.get(a.id)-position.get(b.id));
+ return Array.from({length:qualifiers.length/2},(_,i)=>({player1:ordered[i],player2:ordered[last-i]}))
+  .sort((a,b)=>(rating(b.player1)+rating(b.player2))-(rating(a.player1)+rating(a.player2))
+    ||Math.min(position.get(a.player1.id),position.get(a.player2.id))-Math.min(position.get(b.player1.id),position.get(b.player2.id)))
+  .map((p,i)=>({...p,seed:i+1}));
 }
