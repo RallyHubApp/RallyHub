@@ -29,7 +29,18 @@ Deno.serve(async(request)=>{
    const rows=await table().filter({trial_kind:SOCIAL_TRIAL_KIND,...query},undefined,2);
    return Array.isArray(rows)&&rows.length===1?rows[0]:null;
   };
+  const approvals=()=>api.asServiceRole.entities.RallyHubSocialHostApproval;
   const handle=makeSocialTrialService({
+   findApproval:async(account_id:string)=>{
+    const rows=await approvals().filter({account_id},'-created_date',2);
+    if(!Array.isArray(rows))throw Error('Approval unavailable');
+    if(rows.length>1&&rows[0].created_date===rows[1].created_date&&rows[0].decision!==rows[1].decision)return 'revoked';
+    const decision=rows[0]?.decision;
+    return rows.length?(decision==='approved'?'approved':'revoked'):null;
+   },
+   writeApproval:(account_id:string,decision:string,decided_by:string)=>approvals().create({account_id,decision,decided_by}),
+   listHosted:(host_user_id:string,stamp:number)=>table().filter({trial_kind:SOCIAL_TRIAL_KIND,host_user_id,rehearsal:false,revoked:false,expiration_ms:{$gt:stamp}},'-created_date',100),
+
    findEvent:(slug:string)=>exact({event_slug:slug,revoked:false}),
    findPlayerEvent:(hash:string)=>exact({player_hash:hash,revoked:false,rehearsal:false}),
    insert:(row:Record<string,unknown>)=>table().create(row),

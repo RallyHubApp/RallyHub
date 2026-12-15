@@ -1,4 +1,5 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {startSocialRollingQualification,scoreSocialRollingQualification} from './socialRollingQualificationState.mjs';
+import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -6,21 +7,42 @@ const USER=/^[a-zA-Z0-9_-]{1,80}$/;
 const SECRET=/^[a-f0-9]{48}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY=86400000;
-const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode'];
+const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode','qualificationBasis','qualificationWaves',...SOCIAL_TIMING_KEYS.filter(k=>!['minutes','pointWave','medalWave','prep','changeover','start','end'].includes(k))];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const result=(status,body)=>({status,body});
 const missing=()=>result(404,{error:'This Social Tournival is not available to your account.'});
 const conflict=()=>result(409,{error:'The event changed. Reload and try again.'});
 const active=(row,now)=>row?.trial_kind===SOCIAL_TRIAL_KIND&&row.revoked===false&&Number.isSafeInteger(row.expiration_ms)&&row.expiration_ms>now;
 const owner=(row,user)=>user.role==='admin'&&row?.owner_user_id===user.id;
-const canHost=(row,user,now)=>owner(row,user)||(row?.host_user_id===user.id&&Number.isSafeInteger(row.host_expiration_ms)&&row.host_expiration_ms>now);
+const canHost=(row,user,now,approval)=>owner(row,user)||(row?.host_user_id===user.id&&approval!=='revoked'&&(approval==='approved'||(row.owner_user_id!==user.id&&Number.isSafeInteger(row.host_expiration_ms)&&row.host_expiration_ms>now)));
 const eventTitle=(x)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=90?x.trim():'Christmas Social Tournival';
 const bytes=(n)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 export const hashSocialPlayer=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
 const parse=row=>row.state_json?JSON.parse(row.state_json):null;
+const courtGrants=row=>row.court_grants_json?JSON.parse(row.court_grants_json):[];
+function rollingCourt(state,court){
+ return state?.rollingQualification?.matches.find(m=>m.status==='playing'&&m.court===court);
+}
+function scorerView(row,state,court,stamp){
+ if(state?.rollingQualification){
+  const m=rollingCourt(state,court);
+  return {title:row.title,court,revision:row.revision,wave:m?'Qualification round '+m.round:null,
+   match:m?{id:m.id,revision:m.revision,teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id]))}:null,
+   score:null,timed:false,canScore:!!m,waveIndex:m?m.round-1:null,startedAt:m?.startedAt??null};
+ }
+ const wave=state?.current&&state.waves[state.index], match=wave?.courts.find(m=>m.court===court);
+ const score=match?state.current.savedScores?.[match.id]:null;
+ const timed=state?.settings.format==='timed';
+ return {title:row.title,court,revision:row.revision,wave:wave?.title??null,
+  match:match?{id:match.id,teams:[match.teamA,match.teamB].map(ids=>ids.map(id=>state.guests[id]))}:null,
+  score:score?{a:score.scoreA,b:score.scoreB}:null, timed,
+  canScore:!!match&&(!timed||(state.current.pausedRemainingMs==null&&stamp>=state.current.endAt)),
+  waveIndex:state?.index??null,startedAt:state?.current?.startedAt??null};
+}
 const snapshot=(row,user,state=parse(row),now=Date.now())=>({
  event:row.event_slug,title:row.title,revision:row.revision,
  mode:row.rehearsal?'rehearsal':'single_event',manager:owner(row,user),
+ courtScorers:courtGrants(row).filter(g=>g.expirationMs>now).map(({court,email,expirationMs})=>({court,email,expirationMs})),
  hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,playerLinkActive:!!row.player_hash&&row.player_expiration_ms>now,defaults:row.setup_json?JSON.parse(row.setup_json):null,state,
 });
 export function socialPlayerProjection(state,title){
@@ -28,11 +50,14 @@ export function socialPlayerProjection(state,title){
  if(!state)return empty;
  const aliases=new Map(state.ids.map((id,i)=>[id,'p'+(i+1)]));
  return {
+  rollingCourts:state.rollingQualification?.matches.filter(m=>m.status==='playing').map(m=>({id:m.id,court:m.court,round:m.round,
+   teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id]))}))??null,
   timedWave:state.settings.format==='timed'&&state.current?{endAt:state.current.endAt,pausedRemainingMs:state.current.pausedRemainingMs??null,endedEarlyAt:state.current.endedEarlyAt??null}:null,
   title:state.settings.name,earlyQualification:!!state.earlyQualification,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
   plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]),
   players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
-  waves:state.waves.map(({title:waveTitle,courts,bench},index)=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(original=>{const partial=index===state.index?state.current?.savedScores?.[original.id]:null;const m=partial?{...original,result:partial}:original;return ({
+  waves:state.waves.map(({title:waveTitle,courts,bench},index)=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(original=>{const partial=index===state.index?state.current?.savedScores?.[original.id]:null;const rolling=state.rollingQualification?.matches.find(m=>m.id===original.id);
+   const m=rolling?.result?{...original,court:rolling.completedCourt,result:rolling.result}:partial?{...original,result:partial}:original;return ({
    id:m.id,court:m.court,stage:m.stage,
    players:[...m.teamA,...m.teamB].map(id=>aliases.get(id)),
    teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id])),
@@ -72,7 +97,7 @@ function waveScores(state,raw){
 
 // All trial access is from the verified account or a read-only player proof.
 // It does not consult club memberships, create Club/Player records or use payments/comms.
-export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,clock=Date.now}){
+export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,findApproval=async()=>null,writeApproval,listHosted,clock=Date.now}){
  return async function handle({body,user}){
   if(!object(body)||typeof body.action!=='string')return result(400,{error:'Invalid Social Tournival action.'});
   const action=body.action,stamp=clock();
@@ -83,6 +108,42 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    return result(200,{board:socialPlayerProjection(parse(row),row.title)});
   }
   if(!user?.id||!USER.test(user.id))return result(401,{error:'Sign in to RallyHub.'});
+  if(action==='host_approval'){
+   if(user.role!=='admin')return missing();
+   const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
+   if(email.length>254||!EMAIL.test(email))return result(422,{error:'Enter an existing RallyHub sign-in email.'});
+   const account=await findOneAccount(email);
+   if(!account?.id||!USER.test(account.id)||account.role==='admin')return result(422,{error:'Use an existing non-admin RallyHub account.'});
+   if(!['approved','revoked','status'].includes(body.decision))return result(400,{error:'Choose an approval action.'});
+   if(body.decision!=='status')await writeApproval(account.id,body.decision,user.id);
+   return result(200,{email,decision:await findApproval(account.id)||'not_approved'});
+  }
+  if(action==='my_tournaments'){
+   if(user.role==='admin')return result(200,{admin:true,approved:false,events:[]});
+   if(await findApproval(user.id)!=='approved')return result(200,{approved:false,events:[]});
+   const rows=await listHosted(user.id,stamp);
+   return result(200,{approved:true,events:rows.filter(row=>active(row,stamp)&&!row.rehearsal&&row.host_user_id===user.id).map(row=>{
+    const state=parse(row);
+    return {event:row.event_slug,title:state?.settings?.name||row.title,done:state?.done===true};
+   })});
+  }
+  if(action==='new_tournament'){
+   if(user.role==='admin'||await findApproval(user.id)!=='approved')return missing();
+   let defaults={};
+   if(body.fromEvent){
+    if(typeof body.fromEvent!=='string'||!EVENT.test(body.fromEvent))return missing();
+    const source=await findEvent(body.fromEvent);
+    if(!active(source,stamp)||source.rehearsal!==false||source.host_user_id!==user.id)return missing();
+    const state=parse(source);
+    const settings=state?.settings||(source.setup_json?JSON.parse(source.setup_json):{});
+    defaults=Object.fromEntries(props.filter(k=>!['names','name','seedMode'].includes(k)&&Object.hasOwn(settings,k)).map(k=>[k,settings[k]]));
+    if(body.copyPlayers===true)defaults.names=state?.ids?.map(id=>state.guests[id]).join('\n')||settings.names||'';
+   }
+   if(typeof body.title!=='string'||!body.title.trim()||body.title.trim().length>90)return result(422,{error:'Enter an event name of 1–90 characters.'});
+   if(await findApproval(user.id)!=='approved')return missing();
+   const row=await insert({...makeRow({user,title:eventTitle(body.title),stamp,rehearsal:false,host:user.id}),host_expiration_ms:0,expiration_ms:253402300799000,setup_json:JSON.stringify(defaults)});
+   return result(201,snapshot(row,user,null,stamp));
+  }
   if(action==='create_rehearsal'){
    if(user.role!=='admin')return missing();
    const row=await insert(makeRow({user,title:eventTitle(body.title),stamp,rehearsal:true}));
@@ -90,7 +151,32 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   }
   if(!EVENT.test(typeof body.event==='string'?body.event:''))return missing();
   const row=await findEvent(body.event);
-  if(!active(row,stamp)||row.event_slug!==body.event||!canHost(row,user,stamp))return missing();
+  if(!active(row,stamp)||row.event_slug!==body.event)return missing();
+  if(action==='scorer_load'||action==='scorer_save'){
+   // An account grant is evaluated again on every call; no bearer access is granted by an event URL.
+   if(row.rehearsal!==false)return missing();
+   const approval=findApproval&&row.host_user_id ? await findApproval(row.host_user_id) : null;
+   if(approval==='revoked'||(row.owner_user_id===row.host_user_id&&approval!=='approved'))return missing();
+   const grant=courtGrants(row).find(x=>x.accountId===user.id&&x.expirationMs>stamp);
+   if(!grant)return missing();
+   const state=parse(row), view=scorerView(row,state,grant.court,stamp);
+   if(action==='scorer_load')return result(200,{courtScore:view});
+   if(!view.match||body.matchId!==view.match.id||body.revision!==row.revision)return conflict();
+   if(view.score)return result(409,{error:'This score is already saved. Ask your host if it needs correcting.'});
+   try{
+    if(!state.rollingQualification)assertSocialCourtWave(state,body.waveIndex,body.startedAt,stamp);
+    const {a,b,serving}=object(body.score)?body.score:{};
+    if(!['string','number'].includes(typeof a)||!['string','number'].includes(typeof b)||![undefined,'','A','B'].includes(serving))return result(422,{error:'Check the score values.'});
+    const next=state.rollingQualification?
+     scoreSocialRollingQualification(state,{matchId:body.matchId,court:grant.court,revision:body.matchRevision},{a,b,serving},stamp):
+     saveSocialCourt(state,view.match.id,{a,b,serving});
+    const patch={state_json:JSON.stringify(next),revision:row.revision+1};
+    if(!await saveIfCurrent(row,patch,stamp))return conflict();
+    return result(200,{courtScore:scorerView({...row,...patch},next,grant.court,stamp)});
+   }catch(e){return result(422,{error:String(e?.message||'Check the score.').slice(0,200)});}
+  }
+  const approval=owner(row,user)?null:row.host_user_id===user.id?await findApproval(user.id):null;
+  if(!canHost(row,user,stamp,approval))return missing();
   const state=parse(row);
   const handoffTarget=async reservation=>{
    if(!reservation||!EVENT.test(reservation.event))return null;
@@ -102,7 +188,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   if(action==='load'){
    const reservation=owner(row,user)&&row.rehearsal&&state?.guestHandoff;
    const target=reservation?await handoffTarget(reservation):null;
-   return result(200,{...snapshot(row,user,state,stamp),...(reservation?{guestHandoff:target?{status:'ready',event:target.event_slug}:{status:'pending'}}:{})});
+   return result(200,{...snapshot(row,user,state,stamp),repeatHosting:approval==='approved',...(reservation?{guestHandoff:target?{status:'ready',event:target.event_slug}:{status:'pending'}}:{})});
   }
   if(action==='player_preview')return result(200,{board:socialPlayerProjection(state,row.title)});
   if(action==='create_guest_event'){
@@ -134,11 +220,28 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    }catch{return sameHandoff(reservation,sourceRevision);}
   }
   if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
+  if(state?.rollingQualification&&['setup','confirm_seed_order','set_seed_mode','edit_qualification','start','end_qualification','finish','save_court','correct_court','advance_scored_wave'].includes(action))return conflict();
   let patch,next=state,token;
   try{
-   if(action==='setup'){
+   if(action==='appoint_scorer'||action==='remove_scorer'){
+    if(row.rehearsal||!state||(state.done&&action==='appoint_scorer'))return missing();
+    const court=body.court;
+    if(!Number.isInteger(court)||court<1||court>state.settings.courts)return result(422,{error:'Choose a court in this event.'});
+    const grants=courtGrants(row).filter(g=>g.expirationMs>stamp&&g.court!==court);
+    if(action==='appoint_scorer'){
+     const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
+     if(email.length>254||!EMAIL.test(email))return result(422,{error:'Enter the helper’s RallyHub sign-in email.'});
+     const account=await findOneAccount(email);
+     if(!account?.id||account.role==='admin'||account.id===row.owner_user_id||account.id===row.host_user_id||grants.some(g=>g.accountId===account.id))
+      return result(422,{error:'Use a separate RallyHub account not already appointed in this event.'});
+     grants.push({court,accountId:account.id,email,expirationMs:Math.min(row.expiration_ms,row.host_expiration_ms>0?row.host_expiration_ms:row.expiration_ms,stamp+DAY)});
+    }
+    patch={court_grants_json:JSON.stringify(grants)};
+   }else if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
+   }else if(action==='update_timing'){
+    next=updateSocialTiming(state,body.timing);
    }else if(action==='confirm_seed_order'){
     next=confirmSocialSeeds(state,body.order,body.reviewed,body.confirmed);
    }else if(action==='set_seed_mode'){
@@ -147,6 +250,12 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
     next=rebuildSocialKnockoutFromStandings(state,body.confirmed);
    }else if(action==='edit_qualification'){
     next=editSocialQualification(state,body.allocations);
+   }else if(action==='start_rolling'){
+    if(!state)return conflict();
+    next=startSocialRollingQualification(state,stamp);
+   }else if(action==='save_rolling_court'){
+    if(!state?.rollingQualification)return conflict();
+    next=scoreSocialRollingQualification(state,{matchId:body.matchId,court:body.court,revision:body.matchRevision},body.score,stamp);
    }else if(action==='start'){
     if(!state)return conflict();
     next=startSocialWave(state,body.minutes,stamp);
@@ -182,14 +291,15 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
     patch={player_hash:await hashSocialPlayer(token),player_expiration_ms:Math.min(row.expiration_ms,stamp+DAY)};
    }else if(action==='revoke_host'){
     if(!owner(row,user)||row.rehearsal)return missing();
-    patch={host_user_id:'',host_expiration_ms:0,player_hash:'',player_expiration_ms:0};
+    patch={host_user_id:'',host_expiration_ms:0,court_grants_json:'',player_hash:'',player_expiration_ms:0};
    }else if(action==='reset_rehearsal'){
     if(!owner(row,user)||row.rehearsal!==true||body.confirmed!==true)return missing();
     next=null;
    }else return result(400,{error:'Unknown Social Tournival action.'});
   }catch(e){return result(422,{error:String(e?.message||'Check the event input.').slice(0,200)});}
   patch={...patch,...(patch?{}:{state_json:next?JSON.stringify(next):''}),revision:row.revision+1};
+  if(!owner(row,user)&&!canHost(row,user,clock(),await findApproval(user.id)))return missing();
   if(!await saveIfCurrent(row,patch,stamp))return conflict();
-  return result(200,{...snapshot({...row,...patch},user,next,stamp),...(token?{playerToken:token}:{})});
+  return result(200,{...snapshot({...row,...patch},user,next,stamp),repeatHosting:approval==='approved',...(token?{playerToken:token}:{})});
  };
 }
