@@ -46,7 +46,7 @@ export function gatewaySafeMessage(message:{subject:string;textBody:string;htmlB
  const html=String(message.htmlBody||'').replace(/[\u{10000}-\u{10FFFF}]/gu,c=>'&#'+c.codePointAt(0)+';');
  return {subject:plain(message.subject),textBody:plain(message.textBody),htmlBody:html};
 }
-export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailScope,message:{to:string;subject:string;textBody:string;htmlBody?:string|null;senderName?:string|null},options?:{signal?:AbortSignal;expectedProvider?:string;expectedSender?:string;correlationId?:string}){
+export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailScope,message:{to:string;subject:string;textBody:string;htmlBody?:string|null;senderName?:string|null},options?:{signal?:AbortSignal;expectedProvider?:string;expectedSender?:string;correlationId?:string;onRequest?:()=>void}){
  const c=await requireConfiguredEmailTransport(base44,scope);
  if(options&&(options.expectedProvider!==c.provider||options.expectedSender!==c.sender_email))throw Error('Authorised tenant sender changed before dispatch');
  const senderName=String(message.senderName||c.sender_name||'RallyHub').trim();
@@ -58,8 +58,9 @@ export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailSco
  if(c.provider==='google_apps_script'){
   const url=String(c.gateway_url||'').trim(), env=String(c.secret_env_var||'').trim(), secret=env?Deno.env.get(env):'';
   if(!url||!/^https:\/\//i.test(url))throw new Error('The tenant mail gateway URL is not configured.'); if(!secret)throw new Error('The tenant mail gateway secret is not configured.');
+  options?.onRequest?.();
   const response=await fetch(url,{method:'POST',signal:options?.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({secret,to:message.to,...gatewaySafeMessage(message),correlationId:options?.correlationId,senderName,replyTo:c.reply_to||c.sender_email})});
-  const payload=await response.json().catch(()=>({})); if(!response.ok||payload?.ok===false)throw new Error(payload?.error||`Tenant mail gateway failed (${response.status})`); return {provider:c.provider,senderEmail:c.sender_email,payload};
+  const payload=await response.json().catch(()=>({})); if(!response.ok||payload?.ok===false)throw Object.assign(new Error(payload?.error||`Tenant mail gateway failed (${response.status})`),{status:response.ok?Number(payload?.statusCode)||0:response.status}); return {provider:c.provider,senderEmail:c.sender_email,payload};
  }
  if(c.provider==='base44_core'){await base44.asServiceRole.integrations.Core.SendEmail({to:message.to,from_name:senderName,subject:message.subject,body:message.textBody});return {provider:c.provider,senderEmail:c.sender_email};}
  throw new Error(`Email provider ${c.provider} is configured but its secure transport endpoint is not connected yet.`);

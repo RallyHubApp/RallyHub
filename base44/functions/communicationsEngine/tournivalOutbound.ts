@@ -1,7 +1,7 @@
 import { resolveEmailTransport, sendWithConfiguredEmailTransport } from './emailRouter.ts';
 import {validateTournivalDeliveryEligibility} from './tournivalEligibility.ts';
 import {assessTournivalConsent} from './tournivalConsent.ts';
-import {APPROVED, approvalProof, signedSnapshot, deliverOne} from './outboundWorker.mjs';
+import {APPROVED, approvalProof, signedSnapshot, deliverOne, traceOutbound, transportFailure} from './outboundWorker.mjs';
 
 export const workerKey=()=>Deno.env.get('TOURNIVAL_OUTBOUND_WORKER_KEY')||'';
 const lookup=(db:any,id:string,tenantId:string)=>db.CommunicationDeliveryAttempt.filter({id,tenant_id:tenantId},'-created_date',1);
@@ -81,6 +81,7 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
   return {campaign,recipient,message,transport};
 }
 export async function approveOutbound(base44:any,user:any,tenantId:string,clubId:string,attemptId:string,purpose:string){
+  const startedAt=Date.now();
   const key=workerKey();
   if(key.length<32)return json('Scheduled sending is not configured; no email was approved or sent',503);
   const db=base44.asServiceRole.entities;
@@ -99,6 +100,7 @@ export async function approveOutbound(base44:any,user:any,tenantId:string,clubId
   const saved=await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',updated_date:attempt.updated_date,error_code:{$ne:APPROVED}},
     {$set:{error_code:APPROVED,metadata:{...attempt.metadata,outbound_approval:{...approval,proof}}}});
   if(saved.updated!==1)return json('Approval changed elsewhere; refresh before retrying',409);
+  traceOutbound(attempt.id,'approved_queued',startedAt);
   return Response.json({success:true,status:'approved_for_delivery',deliveryAttemptId:attempt.id},{status:202});
 }
 
@@ -123,6 +125,9 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
   const candidates=await db.CommunicationDeliveryAttempt.filter({tenant_id:tenantId,campaign_id:{$in:campaigns},channel:'email',status:'queued',error_code:APPROVED},'updated_date',2);
   const outcomes=[];
   for(const attempt of candidates||[]){
+    const startedAt=Date.now();
+    const trace=(phase:string,reason?:string)=>traceOutbound(attempt.id,phase,startedAt,reason);
+    trace('worker_selected');
     const a=attempt.metadata?.outbound_approval;
     if(!a||a.club!==clubId||!a.actor||!a.proof){
       await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',error_code:APPROVED},{$set:{status:'failed',error_code:'outbound_approval_missing'}});
@@ -147,12 +152,12 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
       }
       const scope={scopeType:'tenant' as const,tenantId,clubId,purpose:data.campaign.purpose};
       const status=await deliverOne({
-        correlationId:attempt.id,
+        correlationId:attempt.id,trace,
         claim:async()=> (await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED,updated_date:attempt.updated_date},
           {$set:{status:'sending',error_code:'unverified_provider_outcome'}})).updated===1,
         send:async()=>sendWithConfiguredEmailTransport(base44,scope,{
           to:data.recipient.email,subject:data.message.subject,textBody:data.message.plain_text_body,htmlBody:data.message.html_body
-        },{signal:AbortSignal.timeout(9000),expectedProvider:data.transport.provider,expectedSender:data.transport.sender_email,correlationId:attempt.id}),
+        },{signal:AbortSignal.timeout(9000),expectedProvider:data.transport.provider,expectedSender:data.transport.sender_email,correlationId:attempt.id,onRequest:()=>trace('gateway_request_started')}),
         finalize:async(fields:any)=>{
           const changed=await db.CommunicationDeliveryAttempt.updateMany({...where,status:'sending',error_code:'unverified_provider_outcome'},{$set:fields});
           if(changed.updated!==1)throw Error('Ledger requires reconciliation');
@@ -162,7 +167,7 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
         try{await db.CommunicationEvent.create({campaign_id:attempt.campaign_id,message_id:attempt.message_id,recipient_id:attempt.recipient_id,delivery_attempt_id:attempt.id,tenant_id:tenantId,event_type:'sent',occurred_at:new Date().toISOString(),actor_user_id:a.actor,metadata:{approval_at:a.at}});}catch{/* authoritative receipt already recorded; never resend */}
       }
       outcomes.push({id:attempt.id,status});
-    }catch(e:any){outcomes.push({id:attempt.id,status:'check_ledger'});if(Number(e?.status||e?.response?.status)===429)break;}
+    }catch(e:any){const reason=transportFailure(e);trace('base44_work_unverified',reason);outcomes.push({id:attempt.id,status:'check_ledger'});if(reason==='rate_limited_429')break;}
   }
   return Response.json({success:true,outcomes});
 }
