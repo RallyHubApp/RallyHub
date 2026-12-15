@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Maximize2, Minimize2, Move, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { base44 } from '@/api/base44Client';
-import { chooseRallyHubVoice, isIdentifiedFemaleRallyHubVoice, speakRallyHub } from '@/lib/rallyHubHallAudio.js';
+import { NATIVE_HALL_VOICE_MODE, chooseRallyHubVoice, isIdentifiedFemaleRallyHubVoice, speakRallyHub } from '@/lib/rallyHubHallAudio.js';
 
 const DEFAULT_PLAY_MINUTES = 8;
 const DEFAULT_REST_MINUTES = 2;
@@ -76,7 +76,7 @@ function playSignal(ctx, type, volume) {
   beep(ctx, 330, now + 0.56, 0.35, volume);
 }
 
-function sayRoundTimer(text, {interrupt=true,voiceMode='rallyhub_default'}={}) {
+function sayRoundTimer(text, {interrupt=true,voiceMode=NATIVE_HALL_VOICE_MODE}={}) {
   // Use the same shared RallyHub announcer profile as Interclub and future formats.
   speakRallyHub(text, { volume: 1, voiceMode, interrupt });
 }
@@ -99,7 +99,7 @@ export function YellowTournivalSoundCheck() {
       setMessage('Playing the start announcement…');
       pending.current=playSharedStartAnnouncement(ctx,1,text=>{
         pending.current=null;
-        const mode='yellow_female_english';
+        const mode=NATIVE_HALL_VOICE_MODE;
         sayRoundTimer(text,{voiceMode:mode});
         setMessage(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([],mode))
           ?'Female English voice selected on this device.'
@@ -175,11 +175,11 @@ export default function RoundTimer({
   const [hydrated, setHydrated] = useState(false);
   const [announcementByKey, setAnnouncementByKey] = useState({});
   const [femaleVoiceAvailable,setFemaleVoiceAvailable]=useState(null);
-  const speak=(text, options)=>sayRoundTimer(text,{...options,voiceMode:preferFemaleEnglish?'yellow_female_english':'rallyhub_default'});
+  const speak=(text, options)=>sayRoundTimer(text,{...options,voiceMode:NATIVE_HALL_VOICE_MODE});
   useEffect(()=>{
     if(!preferFemaleEnglish)return;
     const speech=window.speechSynthesis;
-    const detect=()=>setFemaleVoiceAvailable(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([], 'yellow_female_english')));
+    const detect=()=>setFemaleVoiceAvailable(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([], NATIVE_HALL_VOICE_MODE)));
     detect();
     speech?.addEventListener?.('voiceschanged',detect);
     return ()=>speech?.removeEventListener?.('voiceschanged',detect);
