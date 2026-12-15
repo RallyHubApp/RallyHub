@@ -70,6 +70,25 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
    await queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
   }catch(e){setError(e.message||'Action failed');}finally{checkInBusy.current=false;setWorking(null);}
  };
+ const [externalRefund,setExternalRefund]=useState(null);
+ const reviewExternal=async(row,review)=>{
+  if(tournament.rehearsalEventId||!isAdmin||!row.canRefund||working||checkInBusy.current||pendingCheckIn.current.size)return;
+  checkInBusy.current=true;setWorking(row.id);setError('');setBulkStatus('');
+  try{
+   if(!review){
+    const data=await invoke({action:'preview_tournival_external_refund',registrationId:row.id});
+    if(!data.success||!data.receiptNumber||!data.providerRefundEventId)throw Error('SumUp receipt unverified. No changes were made.');
+    setExternalRefund({...data,id:row.id});
+   }else{
+    const data=await invoke({action:'reconcile_tournival_external_refund',registrationId:row.id,
+     confirmReconciliation:true,expectedReceiptNumber:review.receiptNumber,expectedRefundEventId:review.providerRefundEventId});
+    if(!data.success||!data.refundId)throw Error('Receipt recording was not verified. Check the same SumUp receipt before retrying.');
+    setExternalRefund(null);await refresh();
+    toast.success('SumUp refund recorded. No payment or email was sent.');
+   }
+  }catch(e){setExternalRefund(null);setError(e?.response?.data?.error||e.message);}
+  finally{checkInBusy.current=false;setWorking(null);}
+ };
  const [invite,setInvite]=useState('');
  const prepareInvite=async()=>{
   try{
@@ -191,7 +210,13 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
         ?window.confirm('Simulate payment for this rehearsal player? No charge or message will occur.')&&act(r,'tournival_simulate_payment')
         :requestPayment(r)}>{tournament.rehearsalEventId?'Simulate payment':'Request Payment via WhatsApp'}</Button>}
        {r.id===nextWaitlisted?.id&&['Draft','Registration Open'].includes(tournament.status)&&rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length<(capacity??tournament.max_players??32)&&<Button disabled={!!working} size="sm" onClick={()=>promote(r)}>Offer Place & Request Payment</Button>}
+       {r.canRefund&&!tournament.rehearsalEventId&&externalRefund?.id!==r.id&&<Button disabled={!!working||bulkSaving||pendingRows.length>0} variant="outline" size="sm" onClick={()=>reviewExternal(r,null)}>Record existing SumUp refund</Button>}
        {r.status!=='withdrawn'&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>withdraw(r)}>Withdraw</Button>}
+      </div>}
+      {isAdmin&&r.canRefund&&externalRefund?.id===r.id&&!tournament.rehearsalEventId&&<div className="space-y-2 border rounded-lg p-3" role="group" aria-label="Review existing SumUp refund">
+       <strong>Record existing €{externalRefund.amount.toFixed(2)} refund?</strong>
+       <p>SumUp refund receipt {externalRefund.receiptNumber}. This updates the payment record only. No money or email will be sent.</p>
+       <Button disabled={!!working} onClick={()=>reviewExternal(r,externalRefund)}>{working?'Recording receipt…':'Record refund'}</Button> <Button variant="outline" disabled={!!working} onClick={()=>setExternalRefund(null)}>Cancel</Button>
       </div>}
       {isAdmin&&reminder?.id===r.id&&r.status==='pending_payment'&&['pending','failed','expired'].includes(r.paymentStatus)&&<div className="border rounded-lg p-3 space-y-2">
        <strong>Payment reminder for {personDisplayName(reminder.name)}</strong>
