@@ -36,7 +36,9 @@ assert.notEqual(proof,await sign(rows,{...data,recipient:{email:'changed@example
 assert.notEqual(proof,await sign(rows,{...data,message:{...data.message,html_body:'altered'}},approval));
 const handler=readFileSync('base44/functions/communicationsEngine/tournivalOutbound.ts','utf8');
 assert.match(handler,/tenant_id:tenantId,club_id:clubId,source_module:'Tournival'/);
-assert.match(handler,/tenant_id:tenantId,campaign_id:\{\$in:campaigns\},channel:'email',status:'queued',error_code:APPROVED/);
+assert.match(handler,/tenant_id:tenantId,campaign_id:\{\$in:campaigns\},channel:'email',status:'queued'/);
+assert.match(handler,/\.\.\.filter,error_code:APPROVED/);
+assert.match(handler,/\.\.\.filter,error_code:PRIORITY/);
 assert.match(handler,/transport.provider!=='google_apps_script'/);
 console.log('PASS: concurrent claim, bounded mixed batch, 524/429, lost receipt, malformed/mismatched receipt, quota, older queued exclusion and tenant/club/content binding.');
 

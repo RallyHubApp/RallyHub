@@ -1,4 +1,4 @@
-import {approveOutbound,runApprovedOutbound} from '../base44/functions/communicationsEngine/tournivalOutbound.ts';
+import {approveOutbound,approveOutboundBatch,runApprovedOutbound} from '../base44/functions/communicationsEngine/tournivalOutbound.ts';
 const equal=(a:unknown,b:unknown)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error('assertion failed: '+JSON.stringify([a,b]));};
 Deno.test('synthetic scheduled function: bounded, scoped, one provider submission even when response is lost', async()=>{
  const key='synthetic-key-123456789012345678901234567890';
@@ -18,7 +18,7 @@ Deno.test('synthetic scheduled function: bounded, scoped, one provider submissio
    CommunicationPreference:[],CommunicationSuppression:[],CommunicationEvent:[],
    EmailTransportConfig:[{id:'transport',scope_type:'tenant',tenant_id,club_id,purpose,provider:'google_apps_script',sender_email:'fixture@example.invalid',status:'configured',gateway_url:'https://mail.example.invalid',secret_env_var:'FIXTURE_GATEWAY_KEY'}]
  };
- const match=(r:any,f:any)=>Object.entries(f).every(([k,v]:[string,any])=>v?.$in?v.$in.includes(r[k]):v?.$ne?r[k]!==v.$ne:r[k]===v);
+ const match=(r:any,f:any)=>Object.entries(f).every(([k,v]:[string,any])=>v?.$in?v.$in.includes(r[k]):v?.$nin?!v.$nin.includes(r[k]):v?.$ne?r[k]!==v.$ne:r[k]===v);
  const counters:Record<string,number>={};
  const db=Object.fromEntries(Object.entries(internal).map(([name,value])=>{
    const all=value as any[];

@@ -1,4 +1,4 @@
-import {approveOutbound,runApprovedOutbound} from '../base44/functions/communicationsEngine/tournivalOutbound.ts';
+import {approveOutbound,approveOutboundBatch,runApprovedOutbound} from '../base44/functions/communicationsEngine/tournivalOutbound.ts';
 const equal=(a:unknown,b:unknown)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error('assertion failed: '+JSON.stringify([a,b]));};
 for(const count of [16,200])Deno.test(`${count}-recipient workload resumes safely and measures urgent queue delay`, async()=>{
  const key='synthetic-key-123456789012345678901234567890';
@@ -24,7 +24,7 @@ for(const count of [16,200])Deno.test(`${count}-recipient workload resumes safel
    CommunicationPreference:[],CommunicationSuppression:[],CommunicationEvent:[],
    EmailTransportConfig:[purpose,...Object.values(purposes)].map(purpose=>({id:'transport-'+purpose,scope_type:'tenant',tenant_id,club_id,purpose,provider:'google_apps_script',sender_email:'fixture@example.invalid',status:'configured',gateway_url:'https://mail.example.invalid',secret_env_var:'FIXTURE_GATEWAY_KEY'}))
  };
- const match=(r:any,f:any)=>Object.entries(f).every(([k,v]:[string,any])=>v?.$in?v.$in.includes(r[k]):v?.$ne?r[k]!==v.$ne:r[k]===v);
+ const match=(r:any,f:any)=>Object.entries(f).every(([k,v]:[string,any])=>v?.$in?v.$in.includes(r[k]):v?.$nin?!v.$nin.includes(r[k]):v?.$ne?r[k]!==v.$ne:r[k]===v);
  const counters:Record<string,number>={};
  let cutAtRead=false;
  const db=Object.fromEntries(Object.entries(internal).map(([name,value])=>{
@@ -55,12 +55,19 @@ for(const count of [16,200])Deno.test(`${count}-recipient workload resumes safel
  const reset=()=>{for(const k of Object.keys(counters))delete counters[k];};
  const reads=()=>Object.values(counters).reduce((a,b)=>a+b,0);
  const start=performance.now();
+ let overallApprovalReads=0;
  try{
-   for(const id of ids){
-     const response=await approveOutbound(base,user,tenant_id,club_id,id,purpose);
+   let maxApprovalReads=0;
+   for(let i=0;i<ids.length;i+=8){
+     reset();
+     const page=ids.slice(i,i+8);
+     const response=await approveOutboundBatch(base,user,tenant_id,club_id,page.map(id=>({id,purpose})));
      equal(response.status,202);
+     equal((await response.json()).outcomes.map((x:any)=>x.status),page.map(()=> 'approved_for_delivery'));
+     maxApprovalReads=Math.max(maxApprovalReads,reads());
+     overallApprovalReads+=reads();
    }
-   const approvalReads=reads();
+   const approvalReads=overallApprovalReads;
    equal(sent,[]);
    reset();
    equal((await (await tick(key,'club-b')).json()).outcomes,[]);
@@ -104,12 +111,14 @@ for(const count of [16,200])Deno.test(`${count}-recipient workload resumes safel
    equal(internal.CommunicationDeliveryAttempt.find((r:any)=>r.id==='other').status,'queued');
    equal(internal.CommunicationDeliveryAttempt.find((r:any)=>r.id===ids[14]).status,'suppressed');
    equal(Boolean(seen[ids[14]]),false);
+   equal(seen.refund,2);
+   equal(seen.payment,4);
    equal(sent.length,count+1);
    equal(internal.CommunicationDeliveryAttempt.filter((r:any)=>r.status==='sent').length,count-2);
    equal(attemptsWithOutcomes,count+3);
    equal(restartProbe,count/2+3); // added urgent pair and one pre-claim 429, then empty tick
    const maxPerTick=Math.max(...byTick);
-   console.log(JSON.stringify({fixture:count,approvalReads,providerAttempts:sent.length,confirmed:count-2,uncertain:2,quotaRejected:1,suppressed:1,workerReads:byTick.reduce((a,b)=>a+b,0),maxPerTick,refundTick:seen.refund,paymentTick:seen.payment,emptyTick:restartProbe,elapsedMs:Math.round(performance.now()-start)}));
+   console.log(JSON.stringify({fixture:count,approvalReads,maxApprovalReads,providerAttempts:sent.length,confirmed:count-2,uncertain:2,quotaRejected:1,suppressed:1,workerReads:byTick.reduce((a,b)=>a+b,0),maxPerTick,refundTick:seen.refund,paymentTick:seen.payment,emptyTick:restartProbe,elapsedMs:Math.round(performance.now()-start)}));
  }finally{
    console.info=savedInfo;
    globalThis.fetch=previous;

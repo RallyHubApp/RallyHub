@@ -211,7 +211,7 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
           {$set:{status:'sending',error_code:'unverified_provider_outcome'}})).updated===1,
         send:async()=>sendWithConfiguredEmailTransport(base44,scope,{
           to:data.recipient.email,subject:data.message.subject,textBody:data.message.plain_text_body,htmlBody:data.message.html_body
-        },{signal:AbortSignal.timeout(9000),expectedProvider:data.transport.provider,expectedSender:data.transport.sender_email,correlationId:attempt.id,onRequest:()=>trace('gateway_request_started')}),
+        },{signal:AbortSignal.timeout(9000),expectedProvider:data.transport.provider,expectedSender:data.transport.sender_email,expectedGateway:data.transport.gateway_url,expectedReplyTo:data.transport.reply_to,correlationId:attempt.id,onRequest:()=>trace('gateway_request_started')}),
         finalize:async(fields:any)=>{
           const changed=await db.CommunicationDeliveryAttempt.updateMany({...where,status:'sending',error_code:'unverified_provider_outcome'},{$set:fields});
           if(changed.updated!==1)throw Error('Ledger requires reconciliation');

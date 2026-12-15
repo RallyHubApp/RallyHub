@@ -46,9 +46,9 @@ export function gatewaySafeMessage(message:{subject:string;textBody:string;htmlB
  const html=String(message.htmlBody||'').replace(/[\u{10000}-\u{10FFFF}]/gu,c=>'&#'+c.codePointAt(0)+';');
  return {subject:plain(message.subject),textBody:plain(message.textBody),htmlBody:html};
 }
-export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailScope,message:{to:string;subject:string;textBody:string;htmlBody?:string|null;senderName?:string|null},options?:{signal?:AbortSignal;expectedProvider?:string;expectedSender?:string;correlationId?:string;onRequest?:()=>void}){
+export async function sendWithConfiguredEmailTransport(base44:any,scope:EmailScope,message:{to:string;subject:string;textBody:string;htmlBody?:string|null;senderName?:string|null},options?:{signal?:AbortSignal;expectedProvider?:string;expectedSender?:string;expectedGateway?:string;expectedReplyTo?:string;correlationId?:string;onRequest?:()=>void}){
  const c=await requireConfiguredEmailTransport(base44,scope);
- if(options&&(options.expectedProvider!==c.provider||options.expectedSender!==c.sender_email))throw Error('Authorised tenant sender changed before dispatch');
+ if(options&&(options.expectedProvider!==c.provider||options.expectedSender!==c.sender_email||options.expectedGateway!==c.gateway_url||options.expectedReplyTo!==c.reply_to))throw Error('Authorised tenant sender changed before dispatch');
  const senderName=String(message.senderName||c.sender_name||'RallyHub').trim();
  if(c.provider==='gmail_connector'){
   const {accessToken}=await base44.asServiceRole.connectors.getConnection('gmail'); if(!accessToken)throw new Error('The Gmail connector is not authorised.');
