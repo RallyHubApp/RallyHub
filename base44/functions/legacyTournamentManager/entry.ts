@@ -461,6 +461,12 @@ Deno.serve(async (req) => {
       },'-created_at',5);
       if(sessions?.length>1)return Response.json({error:'Multiple Tournival sessions detected; administrator reconciliation required'},{status:409});
       const session=sessions?.[0];
+      if(body.sportingOnly===true){
+        if(!session?.state_json||session.rehearsal)return Response.json({success:true,unchanged:true});
+        const revision=Number(session.state_revision||0);
+        if(Number(body.clientRevision)===revision)return Response.json({success:true,unchanged:true,revision});
+        return Response.json({success:true,revision,state:await decodeSportState(session.state_json)});
+      }
       const playerIds=Array.isArray(tournament.player_ids)?tournament.player_ids:[];
       const players=playerIds.length?await base44.asServiceRole.entities.Player.filter({
         tenant_id:tournament.tenant_id
