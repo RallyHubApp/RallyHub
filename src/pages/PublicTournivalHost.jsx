@@ -207,7 +207,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
   }
   setRefereeId('');setTab('knockout');
  };
- const helpMode=format=>String(format||'').startsWith('timed')?'timed':format==='first_to_11'?'points':undefined;
+ const helpMode=format=>String(format||'').startsWith('timed')?'timed':format==='first_11_by1'?'points':undefined;
  if(effectiveRefereeId&&refereeMatch)return <>{!accessIssue&&<DelegatedHostHelp mode={helpMode(state.knockoutMatchFormat||state.matchFormat)} rehearsal={!!rehearsalId} controls={{scorer:true}}/>}<TournivalRefereeScorer key={refereeMatch.id} match={refereeMatch} busy={busy} error={error} onExit={returnFromReferee} defaultFormat={state.knockoutMatchFormat||state.matchFormat} onAction={(kind,side,matchFormat,matchRevision)=>knockout(kind,effectiveRefereeId,{side:kind==='confirm'?undefined:side,servingSideAtHorn:kind==='confirm'?side:undefined,matchFormat,matchRevision})}/></>;
  const views=[
   ['match-history','Match History'],
@@ -217,7 +217,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
  return <BrandedHostFrame tenantId="6a9b7790bc4a8d299938bda9" clubName="Clare Pickleball" title="Christmas Tournival 🎄" subtitle={event.name||"Tournival"} hostName={snapshot?.hostName} activeTab={tab} onTab={setTab} hostTabs={views.map(([key,label])=>({key,label}))}>
   <div className="space-y-4">{rehearsalId&&<p className="bg-amber-100 text-amber-950 p-2 font-bold">REHEARSAL ONLY — sporting controls</p>}
    {previewOnly&&<p role="status" className="rounded-lg border p-3 font-semibold">Host Link Preview · Read-only. No event changes can be made here.</p>}
-   {snapshot&&!accessIssue&&!previewOnly&&<DelegatedHostHelp mode={helpMode(state?.matchFormat)} rehearsal={!!rehearsalId} controls={{sharedTimer:!!timedWave(state||{}),servingTie:helpMode(state?.matchFormat)==='timed',referee:hasKnockout&&(state?.knockoutMatchFormat||state?.matchFormat)==='first_to_11',playerLink:!!(rehearsalId||event.id),refreshLabel:'Refresh authoritative scores'}}/>}
+   {snapshot&&!accessIssue&&!previewOnly&&<DelegatedHostHelp mode={helpMode(state?.matchFormat)} rehearsal={!!rehearsalId} controls={{sharedTimer:!!timedWave(state||{}),servingTie:helpMode(state?.matchFormat)==='timed',referee:hasKnockout&&(state?.knockoutMatchFormat||state?.matchFormat)==='first_11_by1',playerLink:!!(rehearsalId||event.id),refreshLabel:'Refresh authoritative scores'}}/>}
    {!prizePresentation&&<PrizeNotice draw={prizes} playerMap={playerMap}/>}
    <div className="glass rounded-xl p-4">
     <h1 className="font-bold text-lg">{event.name||'Tournival — delegated host'}</h1>

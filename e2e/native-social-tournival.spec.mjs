@@ -46,7 +46,16 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
 
  await expect(page.getByRole('heading',{name:'Qualification 1',exact:true})).toBeVisible();
  const privateHost=page.url();
+ const help=page.locator('summary').filter({hasText:'Host help'});
+ await expect(help).toBeVisible();
+ await help.click();
+ await expect(page.getByText('Yellow rehearsal.',{exact:true})).toBeVisible();
+ await expect(page.getByText(/If it was tied at the whistle/)).toBeVisible();
+ await expect(page.getByText(/If using referee scoring/)).toHaveCount(0);
+ await expect(page.getByText(/If play must stop/)).toHaveCount(0);
+ await help.click();
  const preview=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Open player preview',exact:true}).click()]).then(a=>a[0]);
+ await expect(preview.locator('summary').filter({hasText:'Host help'})).toHaveCount(0);
  await expect(preview.getByAltText('RallyHub logo',{exact:true})).toBeVisible();
  await expect(preview.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
  await expect(preview.getByRole('combobox',{name:'Choose your name'})).toBeVisible();

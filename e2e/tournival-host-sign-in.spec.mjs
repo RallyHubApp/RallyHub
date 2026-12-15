@@ -9,6 +9,7 @@ test('signed-out account link gives sign-in and returns to the same referee link
  await expect(link).toHaveAttribute('href','/login?returnTo=%2Ftournival%2Fhost%2Fevent_test%3Freferee%3DFinal_0');
  await expect(page.getByText('Loading secure host control…')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Start Match',exact:true})).toHaveCount(0);
+ await expect(page.locator('summary').filter({hasText:'Host help'})).toHaveCount(0);
 });
 
 test('403 tells a signed-in host to use the account appointed for this event',async({page})=>{
@@ -16,4 +17,5 @@ test('403 tells a signed-in host to use the account appointed for this event',as
  await expect(page.getByRole('alert')).toHaveText('This RallyHub account is not appointed for this event');
  await expect(page.getByRole('link',{name:'Sign in with the appointed account'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Start Match',exact:true})).toHaveCount(0);
+ await expect(page.locator('summary').filter({hasText:'Host help'})).toHaveCount(0);
 });
