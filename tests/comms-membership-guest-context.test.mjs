@@ -43,3 +43,31 @@ test('guest notices distinguish cash due, paid and free, excluding refunds and s
  assert.equal((await r()).mergeFields.PAYMENT_LABEL,'No payment required');
  f.row.participant_type='member';await assert.rejects(r());
 });
+
+test('membership acknowledgement, admin alert and reminder use separate scoped contexts; checkout is unresolved',async()=>{
+ const {resolveMembershipApplicationCommsFacts}=await import('../base44/shared/sessionMembershipCommsFacts.mjs');
+ const f=membership();
+ f.app.status='pending_payment';f.app.payment_status='pending';f.app.submitted_at='2026-12-15T12:00Z';f.app.mobile='private mobile';
+ f.db.MembershipApplicationConfig=selector({...base,id:'cfg',season_label:'2026',notification_email:'admin@example.invalid'});
+ const run=(purpose,mode)=>resolveMembershipApplicationCommsFacts(f.db,{...f.intent,source:{...f.intent.source,purpose},mode,paymentUrl:'https://invalid.invalid'});
+ const applicant=await run('membership_received');
+ assert.equal(applicant.recipient.email,'member@example.invalid');assert.equal(applicant.mergeFields.APPLICANT_MOBILE,undefined);
+ assert.equal(applicant.ctaFacts.materialized,false);
+ const admin=await run('membership_admin_received');
+ assert.equal(admin.recipient.email,'admin@example.invalid');assert.equal(admin.ctaFacts,null);
+ await assert.rejects(run('membership_payment_reminder','automatic'));
+ assert.equal((await run('membership_payment_reminder','manual_review')).requireManualApproval,true);
+ f.app.payment_status='paid';await assert.rejects(run('membership_payment_reminder','manual_review'));
+});
+test('guest approval facts require exact approved linked session but never expose private token or allow draft send',async()=>{
+ const {resolveGuestApprovalCommsFacts}=await import('../base44/shared/sessionMembershipCommsFacts.mjs');
+ const req={...base,id:'r',full_name:'Fiona Guest',email:'guest@example.invalid',status:'approved',
+  approved_session_link_id:'s',approved_at:'2026-12-15T12:00Z'};
+ const session={...base,id:'s',active:true,session_date:'2026-12-16',venue_name:'Hall',venue_key:'shannon',token:'not-a-fact'};
+ const db={GuestBookingRequest:selector(req),GuestSessionLink:selector(session)};
+ const intent={scope,source:{module:'Guest Bookings',purpose:'guest_request_approved',recordId:'r'},channel:'email'};
+ const facts=await resolveGuestApprovalCommsFacts(db,intent);
+ assert.deepEqual(facts.templateCandidates,['guest_request_approved_shannon','guest_request_approved']);
+ assert.equal(facts.ctaFacts.materialized,false);assert.equal(JSON.stringify(facts).includes('not-a-fact'),false);
+ session.active=false;await assert.rejects(resolveGuestApprovalCommsFacts(db,intent));
+});

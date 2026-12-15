@@ -83,3 +83,57 @@ export async function resolveGuestSessionCommsFacts(db,intent){
     VENUE_NAME:String(session.venue_name||''),VENUE_ADDRESS:String(session.venue_address||''),VENUE_EIRCODE:String(session.venue_eircode||''),
     BOOKING_REFERENCE:row.confirmation_code,PAYMENT_STATUS:row.payment_status,PAYMENT_LABEL:label}};
 }
+
+/** Approved membership notices before payment; link materialization remains a separate trusted operation. */
+export async function resolveMembershipApplicationCommsFacts(db,intent){
+ const purpose=intent?.source?.purpose;
+ if(!['membership_received','membership_admin_received','membership_payment_reminder'].includes(purpose))
+   throw Error('This membership notice needs a separate purpose-specific adapter');
+ const {source,scope,channel,filter}=validate(intent,'Membership',purpose);
+ const row=await only(db.MembershipApplication,{...filter,id:source.recordId},'Membership application');
+ const applicant=recipient(row);
+ if(!['submitted','pending_payment','payment_failed','approved'].includes(row.status)||
+    !Number.isFinite(Date.parse(row.submitted_at))||!row.config_id||!row.confirmation_code||!row.membership_season||
+    !Number.isFinite(Number(row.membership_fee))||Number(row.membership_fee)<0)
+   throw Error('Submitted application and approved scope required');
+ const config=await only(db.MembershipApplicationConfig,{...filter,id:row.config_id},'Membership settings');
+ if(config.season_label!==row.membership_season)throw Error('Application season differs from settings');
+ const currency=row.currency||config.currency||'EUR';
+ const isAdmin=purpose==='membership_admin_received';
+ const isReminder=purpose==='membership_payment_reminder';
+ const payable=['pending','failed'].includes(row.payment_status)&&Number(row.membership_fee)>0;
+ if(isReminder&&(!payable||intent.mode!=='manual_review'))throw Error('Review an unpaid membership application before reminding');
+ const email=emailOf(config.notification_email);
+ if(isAdmin&&!validEmail(email))throw Error('Configured club administrator email unavailable');
+ const mergeFields={FIRST_NAME:firstName(applicant.displayName,'Member'),FULL_NAME:applicant.displayName,
+  APPLICATION_TYPE:row.application_type==='renewal'?'renewal':'application',MEMBERSHIP_SEASON:row.membership_season,
+  MEMBERSHIP_FEE:money(row.membership_fee,currency),APPLICATION_REFERENCE:row.confirmation_code,PAYMENT_STATUS:row.payment_status};
+ if(isAdmin)Object.assign(mergeFields,{APPLICATION_TYPE:row.application_type==='renewal'?'renewal':'new application',
+    APPLICANT_EMAIL:applicant.email,APPLICANT_MOBILE:String(row.mobile||'')});
+ // A reference is not a link or authority. Future Centre renderer must invoke
+ // the trusted source's exact current checkout generator/check before preview.
+ const ctaFacts=!isAdmin&&payable?{required:true,kind:'membership_checkout',applicationId:row.id,
+   originalPaymentRecordId:row.payment_record_id||null,materialized:false}:null;
+ return {source,scope,channel,approvedTemplatePurpose:purpose,
+   recipient:isAdmin?{email,displayName:'Club administrator',recordId:row.id}:applicant,
+   mergeFields,ctaFacts,businessVersion:'application:'+row.id,requireManualApproval:isReminder};
+}
+
+export async function resolveGuestApprovalCommsFacts(db,intent){
+ const {source,scope,channel,filter}=validate(intent,'Guest Bookings','guest_request_approved');
+ const row=await only(db.GuestBookingRequest,{...filter,id:source.recordId},'Guest request');
+ const target=recipient(row);
+ if(row.status!=='approved'||!row.approved_session_link_id||!Number.isFinite(Date.parse(row.approved_at)))
+   throw Error('Approved guest request and exact offered session required');
+ const session=await only(db.GuestSessionLink,{...filter,id:row.approved_session_link_id},'Approved session');
+ if(!session.active||session.archived_at||!session.session_date||!session.venue_name)throw Error('Approved session is inactive');
+ return {source,scope,channel,eventId:session.id,recipient:target,
+  // This is a set of candidate purposes, not approval of any draft.
+  templateCandidates:[...(session.venue_key&&/^[a-z0-9_]+$/.test(session.venue_key)?
+    ['guest_request_approved_'+session.venue_key]:[]),'guest_request_approved'],
+  businessVersion:'guest-request:'+row.id+':approved:'+row.approved_at,
+  mergeFields:{guest_name:firstName(target.displayName,'Guest'),guest_full_name:target.displayName,
+    session_date:session.session_date,session_time:session.start_time||'',venue_name:session.venue_name,
+    venue_address:session.venue_address||''},
+  ctaFacts:{required:true,kind:'approved_guest_booking',requestId:row.id,sessionId:session.id,materialized:false}};
+}
