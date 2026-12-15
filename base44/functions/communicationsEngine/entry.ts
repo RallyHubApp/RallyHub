@@ -1,3 +1,4 @@
+import {approveOutbound,runApprovedOutbound} from './tournivalOutbound.ts';
 import {safeUpdateHtml} from './tournivalHtml.ts';
 import {renderUpdateBody} from './tournivalRichText.ts';
 import {renderBasicBrandedEmail} from './clareBrandedRenderer.ts';
@@ -12,10 +13,12 @@ import {assessTournivalConsent} from './tournivalConsent.ts';
 const clean=(v:any,max=5000)=>String(v??'').trim().slice(0,max);
 Deno.serve(async(req)=>{
  try{
-  const base44=createClientFromRequest(req); const user=await base44.auth.me();
+  const base44=createClientFromRequest(req);
+  const body=await req.json().catch(()=>({})); const action=clean(body.action,60);
+  if(action==='run_approved_tournival_outbound')return await runApprovedOutbound(base44,req,body);
+  const user=await base44.auth.me();
   if(!user) return Response.json({error:'Authentication required'},{status:401});
   if(user.role!=='admin') return Response.json({error:'Communications admin access required'},{status:403});
-  const body=await req.json().catch(()=>({})); const action=clean(body.action,60);
   const ownerScope=body.ownerScope==='platform'?'platform':'tenant';
   const purpose=clean(body.purpose,120); if(!purpose)return Response.json({error:'purpose required'},{status:400});
   const tenantId=clean(body.tenantId||user.active_tenant_id,180); const clubId=clean(body.clubId,180)||null;
@@ -292,111 +295,9 @@ Deno.serve(async(req)=>{
   // atomically before provider contact. Ambiguous sends stay 'sending' and
   // require investigation rather than unsafe automatic retries.
   if(action==='dispatch_tournival'){
-    if(ownerScope!=='tenant'||!clubId||body.confirmDispatch!==true)
-      return Response.json({error:'Explicit tenant and operator send confirmation required'},{status:400});
-    const attemptId=clean(body.attemptId,120);
-    const attempts=await base44.asServiceRole.entities.CommunicationDeliveryAttempt.filter({
-      id:attemptId,tenant_id:tenantId
-    },'-created_date',1);
-    const attempt=attempts?.[0];
-    if(!attempt||attempt.status!=='queued')
-      return Response.json({error:'Delivery not queued or already claimed'},{status:409});
-    if(attempt.channel!=='email')
-      return Response.json({error:'WhatsApp provider is not connected for automatic delivery'},{status:409});
-    const [messages,recipients,campaigns]=await Promise.all([
-      base44.asServiceRole.entities.CommunicationMessage.filter({
-        id:attempt.message_id,tenant_id:tenantId
-      },'-created_date',1),
-      base44.asServiceRole.entities.CommunicationRecipient.filter({
-        id:attempt.recipient_id,tenant_id:tenantId
-      },'-created_date',1),
-      base44.asServiceRole.entities.CommunicationCampaign.filter({
-        id:attempt.campaign_id,tenant_id:tenantId,club_id:clubId
-      },'-created_date',1)
-    ]);
-    const [message,recipient,campaign]=[messages?.[0],recipients?.[0],campaigns?.[0]];
-    if(!message||!recipient||!campaign||campaign.source_module!=='Tournival'||
-       recipient.eligibility_status!=='eligible'||!recipient.email)
-      return Response.json({error:'Recipient or campaign is not authorised for delivery'},{status:409});
-    const currentState=await validateTournivalDeliveryEligibility(base44,{
-      tenantId,clubId,campaign,recipient
-    });
-    if(!currentState.eligible)return Response.json({
-      error:'Tournival delivery is no longer eligible: '+currentState.reason
-    },{status:409});
-    let transport:any;
-    try{
-      transport=await resolveEmailTransport(base44,{
-        scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose
-      });
-    }catch{
-      return Response.json({error:'No tenant sender configured for this communication purpose; message remains queued'},{status:409});
-    }
-    if(transport.status!=='configured')
-      return Response.json({error:'Tenant sender is not configured; message remains queued'},{status:409});
-    if(transport.provider==='base44_core')
-      return Response.json({error:'This tenant sender cannot deliver the approved branded HTML email; message remains queued'},{status:409});
-    // Honour tenant channel suppressions and explicit withdrawn preferences
-    // immediately before any provider call, including operator resends.
-    const people=await base44.asServiceRole.entities.Person.filter({
-      tenant_id:tenantId,primary_email:recipient.email
-    },'-updated_date',2);
-    const personId=recipient.person_id||people?.[0]?.id||'';
-    const digest=await crypto.subtle.digest('SHA-256',
-      new TextEncoder().encode(recipient.email.trim().toLowerCase()));
-    const endpointHash=Array.from(new Uint8Array(digest),
-      b=>b.toString(16).padStart(2,'0')).join('');
-    const [suppressions,preferences]=await Promise.all([
-      base44.asServiceRole.entities.CommunicationSuppression.filter({
-        owner_scope:'tenant',tenant_id:tenantId,channel:'email',active:true
-      },'-created_date',500),
-      personId?base44.asServiceRole.entities.CommunicationPreference.filter({
-        owner_scope:'tenant',tenant_id:tenantId,person_id:personId,channel:'email'
-      },'-updated_date',100):Promise.resolve([])
-    ]);
-    const consent=assessTournivalConsent({channel:'email',purpose:campaign.purpose,
-      personId,endpointHash,suppressions:suppressions||[],preferences:preferences||[]});
-    if(!consent.allowed){
-      await base44.asServiceRole.entities.CommunicationDeliveryAttempt.updateMany({
-        id:attempt.id,tenant_id:tenantId,status:'queued'
-      },{$set:{status:'suppressed',error_code:'recipient_suppressed'}});
-      await base44.asServiceRole.entities.CommunicationEvent.create({
-        campaign_id:campaign.id,message_id:message.id,recipient_id:recipient.id,
-        delivery_attempt_id:attempt.id,tenant_id:tenantId,
-        event_type:'suppressed',occurred_at:new Date().toISOString(),
-        actor_user_id:user.id,metadata:{reason:'centre_channel_suppression'}
-      });
-      return Response.json({error:'Recipient suppressed by tenant communications preferences; no message sent'},{status:409});
-    }
-    const claimed=await base44.asServiceRole.entities.CommunicationDeliveryAttempt.updateMany({
-      id:attempt.id,tenant_id:tenantId,status:'queued'
-    },{$set:{status:'sending'}});
-    if(claimed.updated!==1)return Response.json({error:'Another sender claimed this attempt'},{status:409});
-    let providerAccepted=false;
-    try{
-      const sent=await sendWithConfiguredEmailTransport(base44,{
-        scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose
-      },{to:recipient.email,subject:message.subject,textBody:message.plain_text_body,htmlBody:message.html_body});
-      providerAccepted=true;
-      await base44.asServiceRole.entities.CommunicationDeliveryAttempt.update(attempt.id,{
-        status:'sent',provider:sent.provider,sent_at:new Date().toISOString()
-      });
-      await base44.asServiceRole.entities.CommunicationEvent.create({
-        campaign_id:campaign.id,message_id:message.id,recipient_id:recipient.id,
-        delivery_attempt_id:attempt.id,tenant_id:tenantId,event_type:'sent',
-        occurred_at:new Date().toISOString(),actor_user_id:user.id
-      });
-      return Response.json({success:true,deliveryAttemptId:attempt.id,status:'sent'});
-    }catch(e:any){
-      if(providerAccepted)return Response.json({error:'Provider accepted; ledger requires reconciliation'},{status:502});
-      const quotaRejected=String(e?.message||e)==='Service invoked too many times for one day: email.';
-      await base44.asServiceRole.entities.CommunicationDeliveryAttempt.update(attempt.id,{
-        status:quotaRejected?'failed':'sending',error_code:quotaRejected?'email_daily_quota_exceeded':'unverified_provider_outcome',
-        error_message:clean(e?.message||'Unverified provider outcome',500)
-      });
-      return Response.json({error:quotaRejected?'Daily email quota exhausted; safe to retry after reset':'Provider outcome unverified; investigate before resend',
-        deliveryAttemptId:attempt.id},{status:502});
-    }
+    if(ownerScope!=='tenant'||!clubId||body.confirmDispatch!==true)return Response.json({error:'Explicit tenant and operator send confirmation required'},{status:400});
+    if(tenantId!==user.active_tenant_id||clubId!==user.active_club_id)return Response.json({error:'Select the active tenant and club'},{status:403});
+    return await approveOutbound(base44,user,tenantId,clubId,clean(body.attemptId,120),purpose);
   }
   if(action==='transport_health'){
     const config=await resolveEmailTransport(base44,scope);

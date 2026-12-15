@@ -1,0 +1,158 @@
+import { resolveEmailTransport, sendWithConfiguredEmailTransport } from './emailRouter.ts';
+import {validateTournivalDeliveryEligibility} from './tournivalEligibility.ts';
+import {assessTournivalConsent} from './tournivalConsent.ts';
+import {APPROVED, approvalProof, signedSnapshot, deliverOne} from './outboundWorker.mjs';
+
+export const workerKey=()=>Deno.env.get('TOURNIVAL_OUTBOUND_WORKER_KEY')||'';
+const lookup=(db:any,id:string,tenantId:string)=>db.CommunicationDeliveryAttempt.filter({id,tenant_id:tenantId},'-created_date',1);
+const json=(error:string,status:number)=>Response.json({error},{status});
+
+async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,worker:boolean){
+    const [messages,recipients,campaigns]=await Promise.all([
+      base44.asServiceRole.entities.CommunicationMessage.filter({
+        id:attempt.message_id,tenant_id:tenantId
+      },'-created_date',1),
+      base44.asServiceRole.entities.CommunicationRecipient.filter({
+        id:attempt.recipient_id,tenant_id:tenantId
+      },'-created_date',1),
+      base44.asServiceRole.entities.CommunicationCampaign.filter({
+        id:attempt.campaign_id,tenant_id:tenantId,club_id:clubId
+      },'-created_date',1)
+    ]);
+    const [message,recipient,campaign]=[messages?.[0],recipients?.[0],campaigns?.[0]];
+    if(!message||!recipient||!campaign||campaign.source_module!=='Tournival'||
+       recipient.eligibility_status!=='eligible'||!recipient.email)
+      return Response.json({error:'Recipient or campaign is not authorised for delivery'},{status:409});
+    const currentState=await validateTournivalDeliveryEligibility(base44,{
+      tenantId,clubId,campaign,recipient
+    });
+    if(!currentState.eligible)return Response.json({
+      error:'Tournival delivery is no longer eligible: '+currentState.reason
+    },{status:409});
+    let transport:any;
+    try{
+      transport=await resolveEmailTransport(base44,{
+        scopeType:'tenant',tenantId,clubId,purpose:campaign.purpose
+      });
+    }catch{
+      return Response.json({error:'No tenant sender configured for this communication purpose; message remains queued'},{status:409});
+    }
+    if(transport.status!=='configured')
+      return Response.json({error:'Tenant sender is not configured; message remains queued'},{status:409});
+    if(transport.provider==='base44_core')
+      return Response.json({error:'This tenant sender cannot deliver the approved branded HTML email; message remains queued'},{status:409});
+    // Honour tenant channel suppressions and explicit withdrawn preferences
+    // immediately before any provider call, including operator resends.
+    const people=await base44.asServiceRole.entities.Person.filter({
+      tenant_id:tenantId,primary_email:recipient.email
+    },'-updated_date',2);
+    const personId=recipient.person_id||people?.[0]?.id||'';
+    const digest=await crypto.subtle.digest('SHA-256',
+      new TextEncoder().encode(recipient.email.trim().toLowerCase()));
+    const endpointHash=Array.from(new Uint8Array(digest),
+      b=>b.toString(16).padStart(2,'0')).join('');
+    const [suppressions,preferences]=await Promise.all([
+      base44.asServiceRole.entities.CommunicationSuppression.filter({
+        owner_scope:'tenant',tenant_id:tenantId,channel:'email',active:true
+      },'-created_date',500),
+      personId?base44.asServiceRole.entities.CommunicationPreference.filter({
+        owner_scope:'tenant',tenant_id:tenantId,person_id:personId,channel:'email'
+      },'-updated_date',100):Promise.resolve([])
+    ]);
+    const consent=assessTournivalConsent({channel:'email',purpose:campaign.purpose,
+      personId,endpointHash,suppressions:suppressions||[],preferences:preferences||[]});
+    if(!consent.allowed){
+      if(!worker)return Response.json({error:'Recipient suppressed by tenant communications preferences; no message sent'},{status:409});
+      await base44.asServiceRole.entities.CommunicationDeliveryAttempt.updateMany({
+        id:attempt.id,tenant_id:tenantId,status:'queued',error_code:APPROVED
+      },{$set:{status:'suppressed',error_code:'recipient_suppressed'}});
+      await base44.asServiceRole.entities.CommunicationEvent.create({
+        campaign_id:campaign.id,message_id:message.id,recipient_id:recipient.id,
+        delivery_attempt_id:attempt.id,tenant_id:tenantId,
+        event_type:'suppressed',occurred_at:new Date().toISOString(),
+        actor_user_id:attempt.metadata?.outbound_approval?.actor,metadata:{reason:'centre_channel_suppression'}
+      });
+      return Response.json({error:'Recipient suppressed by tenant communications preferences; no message sent'},{status:409});
+    }
+
+  return {campaign,recipient,message,transport};
+}
+export async function approveOutbound(base44:any,user:any,tenantId:string,clubId:string,attemptId:string,purpose:string){
+  const key=workerKey();
+  if(key.length<32)return json('Scheduled sending is not configured; no email was approved or sent',503);
+  const db=base44.asServiceRole.entities;
+  const [attempt]=await lookup(db,attemptId,tenantId);
+  if(!attempt||attempt.channel!=='email'||attempt.status!=='queued')return json('Email not queued or already claimed',409);
+  const prepared=await prepare(base44,attempt,tenantId,clubId,false);
+  if(prepared instanceof Response)return prepared;
+  if(prepared.campaign.purpose!==purpose)return json('Approval purpose does not match the queued message',409);
+  if(attempt.error_code===APPROVED){
+    if(attempt.metadata?.outbound_approval?.club!==clubId)return json('Approval does not match this club',409);
+    return Response.json({success:true,status:'approved_for_delivery',deliveryAttemptId:attempt.id}, {status:202});
+  }
+  if(attempt.error_code)return json('Attempt requires review before approval',409);
+  const approval={actor:user.id,club:clubId,at:new Date().toISOString()};
+  const proof=await approvalProof(key,signedSnapshot(attempt,prepared,approval));
+  const saved=await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',updated_date:attempt.updated_date,error_code:{$ne:APPROVED}},
+    {$set:{error_code:APPROVED,metadata:{...attempt.metadata,outbound_approval:{...approval,proof}}}});
+  if(saved.updated!==1)return json('Approval changed elsewhere; refresh before retrying',409);
+  return Response.json({success:true,status:'approved_for_delivery',deliveryAttemptId:attempt.id},{status:202});
+}
+
+export async function runApprovedOutbound(base44:any,req:Request,body:any){
+  const key=workerKey();
+  const supplied=req.headers.get('x-tournival-worker-key')||'';
+  if(key.length<32||supplied.length!==key.length||!await sameKey(key,supplied))return json('Worker access denied',403);
+  const tenantId=String(body.tenantId||'').trim(),clubId=String(body.clubId||'').trim();
+  if(!tenantId||!clubId)return json('Explicit tenant and club scope required',400);
+  const db=base44.asServiceRole.entities;
+  const [club]=await db.Club.filter({id:clubId,tenant_id:tenantId},'-created_date',1);
+  if(!club)return json('Club unavailable',404);
+  const campaigns=(await db.CommunicationCampaign.filter({tenant_id:tenantId,club_id:clubId,source_module:'Tournival'},'-created_date',500)).map((c:any)=>c.id);
+  if(!campaigns.length)return Response.json({success:true,outcomes:[]});
+  const candidates=await db.CommunicationDeliveryAttempt.filter({tenant_id:tenantId,campaign_id:{$in:campaigns},channel:'email',status:'queued',error_code:APPROVED},'updated_date',2);
+  const outcomes=[];
+  for(const attempt of candidates||[]){
+    const a=attempt.metadata?.outbound_approval;
+    if(!a||a.club!==clubId||!a.actor||!a.proof)continue;
+    const where={id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,channel:'email'};
+    try{
+      const data=await prepare(base44,attempt,tenantId,clubId,true);
+      if(data instanceof Response){
+        // No provider contact. Stop poison rows from starving the queue.
+        await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED},
+          {$set:{status:'failed',error_code:'outbound_preflight_rejected'}});
+        outcomes.push({id:attempt.id,status:'preflight_rejected'});
+        continue;
+      }
+      const proof=await approvalProof(key,signedSnapshot(attempt,data,a));
+      if(a.proof!==proof){
+        await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED},
+          {$set:{status:'failed',error_code:'outbound_approval_changed'}});
+        outcomes.push({id:attempt.id,status:'approval_changed'});
+        continue;
+      }
+      const scope={scopeType:'tenant' as const,tenantId,clubId,purpose:data.campaign.purpose};
+      const status=await deliverOne({
+        claim:async()=> (await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED,updated_date:attempt.updated_date},
+          {$set:{status:'sending',error_code:'unverified_provider_outcome'}})).updated===1,
+        send:async()=>sendWithConfiguredEmailTransport(base44,scope,{
+          to:data.recipient.email,subject:data.message.subject,textBody:data.message.plain_text_body,htmlBody:data.message.html_body
+        },{signal:AbortSignal.timeout(9000),expectedProvider:data.transport.provider,expectedSender:data.transport.sender_email}),
+        finalize:async(fields:any)=>{
+          const changed=await db.CommunicationDeliveryAttempt.updateMany({...where,status:'sending',error_code:'unverified_provider_outcome'},{$set:fields});
+          if(changed.updated!==1)throw Error('Ledger requires reconciliation');
+        }
+      });
+      if(status==='sent'){
+        try{await db.CommunicationEvent.create({campaign_id:attempt.campaign_id,message_id:attempt.message_id,recipient_id:attempt.recipient_id,delivery_attempt_id:attempt.id,tenant_id:tenantId,event_type:'sent',occurred_at:new Date().toISOString(),actor_user_id:a.actor,metadata:{approval_at:a.at}});}catch{/* authoritative receipt already recorded; never resend */}
+      }
+      outcomes.push({id:attempt.id,status});
+    }catch{outcomes.push({id:attempt.id,status:'check_ledger'});}
+  }
+  return Response.json({success:true,outcomes});
+}
+async function sameKey(a:string,b:string){
+ const buf=await Promise.all([a,b].map(x=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(x))));
+ return new Uint8Array(buf[0]).reduce((acc,v,i)=>acc|(v^new Uint8Array(buf[1])[i]),0)===0;
+}
