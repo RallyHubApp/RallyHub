@@ -16,7 +16,7 @@ import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
-import MedalPodium from '@/components/tournival/MedalPodium';
+import {socialPlayerProjection} from '@/lib/socialTournivalTrialService.mjs';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
@@ -313,9 +313,11 @@ function HostTrial({event,navigate,invoke}){
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
  const name=state?.settings.name||snapshot?.title||'Social Tournival';
  const editSetup=!state||(!state.current&&!state.rollingQualification&&state.index===0);
+ const resultsBoard=useMemo(()=>state?.done?socialPlayerProjection(state,name):null,[state,name]);
+ const tabs=resultsBoard?[...hostTabs,{key:'podium',label:'Results'}]:state?hostTabs:hostTabs.filter(x=>x.key!=='seeds');
  const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
  const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
- return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={state?hostTabs:hostTabs.filter(x=>x.key!=='seeds')} activeTab={tab} onTab={select}>
+ return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={tabs} activeTab={tab} onTab={select}>
   {snapshot?.mode==='rehearsal'&&<p className="mb-3 rounded-lg border p-3 text-sm">Private rehearsal · RallyHub only. Scores are not shared.</p>}
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
@@ -332,7 +334,7 @@ function HostTrial({event,navigate,invoke}){
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
-   {state?.done&&tab==='podium'&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2} medalArtwork={SOCIAL_MEDAL_SHEET}/>}
+   {resultsBoard&&tab==='podium'&&<SocialResults board={resultsBoard} allMatchesOnly/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})} onSaveTiming={state?()=>call('update_timing',{timing:Object.fromEntries(SOCIAL_TIMING_KEYS.filter(k=>Object.hasOwn(form,k)).map(k=>[k,form[k]]))}):undefined}/>}
    {state&&tab==='setup'&&!editSetup&&<section className={box}><h2 className="font-bold">Saved event setup</h2><p>{name} · {state.effectiveCourts} courts · {FORMATS[state.settings.format]}</p><p>Event setup is locked after play starts.</p></section>}
@@ -392,6 +394,10 @@ function dataForPlayer(board,pid,stage){
   qualificationStageLabel:({QF:'quarter-finals',SF:'semi-finals',Final:'final'})[bracket[0]?.stage],finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
   allMatches:qualifiers,matches:qualifiers.filter(mine),bracket,knockout:bracket.filter(mine)};
 }
+function SocialResults({board,pid='spectator',allMatchesOnly=false}){
+ return <PlayerSport data={dataForPlayer(board,pid,'results')} tab="results" allMatchesOnly={allMatchesOnly} accentColor={brand.navy}/>;
+}
+
 function PlayerTrial({event,token,invoke}){
  const shared=event==='shared';
  const [board,B]=useState(null),[err,E]=useState(''),[chosen,C]=useState(''),[tab,T]=useState(shared?'fixtures':'live');
@@ -431,7 +437,8 @@ function PlayerTrial({event,token,invoke}){
      {board.earlyQualification&&<ul>{board.standings.map(p=><li key={p.id}>{p.name}: {p.played?('Wins '+p.wins+'/'+p.played+' · Points difference '+p.diff+'/'+p.played):'Unranked (no games played)'}</li>)}</ul>}
      {board.plannedKnockouts?.length>0&&<p>Next stages: {board.plannedKnockouts.join(' → ')}. Pairings to be decided by results.</p>}
     </details>}
-   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:(board.rollingCourts||(shared&&tab==='fixtures'))?null:['fixtures','live','knockout','results'].includes(tab)?
+   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:(board.rollingCourts||(shared&&tab==='fixtures'))?null:tab==='results'?
+     <SocialResults board={board} pid={shared?'spectator':chosen||'spectator'} allMatchesOnly={shared}/>:['fixtures','live','knockout'].includes(tab)?
      <PlayerSport data={dataForPlayer(board,shared?'spectator':chosen||'spectator',stage)} tab={tab} allMatchesOnly={shared} accentColor={brand.navy}/>:
      <p>Social Tournival on RallyHub. Follow the published fixtures and scores.</p>}
   </>}
