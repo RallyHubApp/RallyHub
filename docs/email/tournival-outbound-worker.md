@@ -84,3 +84,36 @@ receipt points at the post-contact path; it is not permission to resend.
 Older attempts without these correlation markers cannot be retroactively
 classified safely. The companion's diagnostics are only available once it
 is separately released to the approved Apps Script deployment.
+
+## 16- and 200-recipient capacity gate (synthetic)
+Run:
+
+    deno test --cached-only --allow-env=TOURNIVAL_OUTBOUND_WORKER_KEY,FIXTURE_GATEWAY_KEY scripts/tournivalOutboundWorkloadGate.ts
+
+The gate calls the real approval and scheduled worker handlers with an
+in-memory entity adapter and fake gateway. It adds one verified synthetic
+refund and one pending checkout after the first tick. It injects a Base44
+429 before a claim (the next tick resumes), a gateway 524, a provider 429,
+a definitive template-compatible daily quota error, and a withdrawal after
+approval. It checks every attempt ID for duplicate contact, leaves old and
+different-club rows untouched, and checks that withdrawn mail never reaches
+the fake sender.
+
+| Results | Separate urgent emails | Approval reads (results only) | Worker reads incl. empty and restart ticks | Peak reads/tick | Urgent sent on tick |
+| --- | --- | --- | --- | --- | --- |
+| 16 | 2 | 160 | 170 | 19 | 10 |
+| 200 | 2 | 2,000 | 1,826 | 19 | 102 |
+
+These are SDK entity-call counts, neither a production measurement nor a
+claim that the daily Gmail account quota can handle 200. Two sends per
+minute means 8 ticks for 16 or 100 ticks for 200 even with no faults; the
+tested paused/resumed queue took longer. Current candidate selection is FIFO
+and does not prioritise payments or refunds. The manual per-row approval
+path is not safe for a clickburst: it can exceed a 140-read one-minute
+budget before the worker starts. Do not approve a 200-recipient batch in a
+tight loop, and do not route live payment or refund mail behind a results
+blast in this version. Finish a paced/batched approval endpoint, a bounded
+priority lane for verified transactional email with fairness to bulk, and
+real sender quota/polling measurements before committing to this throughput.
+Existing separate transactional auto-dispatch has not been migrated or
+capacity-tested by this fixture.
