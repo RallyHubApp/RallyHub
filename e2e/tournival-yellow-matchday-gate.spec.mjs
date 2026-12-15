@@ -121,7 +121,7 @@ test('three independent Yellow seats share qualification scores after a simulate
   const initial=await Promise.all([readClock(a),readClock(b)]);
   const readOwner=async()=>{const text=await owner.getByTestId('kotc-timer-value').textContent();return text.split(':').reduce((n,v)=>60*n+Number(v),0);};
   await expect.poll(async()=>{const times=await Promise.all([readOwner(),readClock(a),readClock(b)]);return Math.max(...times)-Math.min(...times);}).toBeLessThanOrEqual(1);
-  expect(await owner.evaluate(()=>window.followerSpeech)).toEqual(['Start round.']);
+  await expect.poll(()=>owner.evaluate(()=>window.followerSpeech)).toEqual(['Start round.']);
 
   await expect.poll(()=>readClock(a)).toBeLessThan(initial[0]);
   await expect.poll(()=>readClock(b)).toBeLessThan(initial[1]);
