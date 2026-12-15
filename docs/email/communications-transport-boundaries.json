@@ -1,0 +1,467 @@
+{
+  "base44/functions/communicationsEngine/centreDispatcher.ts": {
+    "lines": [
+      "f281b4539e6806409a5f459ec942d544e91098ea3682ab371ad91520a3268cbc"
+    ],
+    "mode": "Centre compatibility or dispatcher (not source-callable)"
+  },
+  "base44/functions/communicationsEngine/emailRouter.ts": {
+    "lines": [
+      "03c52aab7f62f1068f143cfabe6d1f28645579123dca420ed833d8d8751a17fb",
+      "4ac5b940469630ddc196a64d19de983fce3b16de6804f033cc8d60f5688c1758",
+      "990c8d0e1a06b9bef08121bcb58fde69a67111a3ecd15313c57c30445cc4e8ec"
+    ],
+    "mode": "Centre compatibility or dispatcher (not source-callable)"
+  },
+  "base44/functions/communicationsEngine/entry.ts": {
+    "lines": [
+      "10e252ce0c27627d24136c7722a5404618134aef67d47892ce656344ac1356ea",
+      "3b0837e61d41962c592f3ef677491283f95ad272222c8e640a8d73ea6efbd18a",
+      "3b20a8f234c72a4639134ea42b0c520278d04a96d221cbf6a1a653166d9106ce",
+      "61b1fa2c4b16f913d05e5d735f257abedfc89d2e31d5dbbdf8306ce9cbeeb2e5",
+      "bd16eff6bad00104d7775ed842de9a383108b8156a263c8839d573a682dea53e"
+    ],
+    "mode": "Centre compatibility or dispatcher (not source-callable)"
+  },
+  "base44/functions/communicationsEngine/tournivalAutoDispatch.ts": {
+    "lines": [
+      "22083bac6a062dc9cdaacef12d2cb45f1d57b7c4499d125428bc927e028de7ce",
+      "65efee977cacd8cda387730d84f322d5ba03a8ea74c57e1b63f19fc6f1c0c82d"
+    ],
+    "mode": "Centre compatibility or dispatcher (not source-callable)"
+  },
+  "base44/functions/communicationsEngine/tournivalNoticeBridge.ts": {
+    "lines": [
+      "83a9ea16742fd786b75aa93e9cdbab6f903fe51fa003f4d4249aa3c70a2c978e"
+    ],
+    "mode": "Centre compatibility or dispatcher (not source-callable)"
+  },
+  "base44/functions/communicationsEngine/tournivalOutbound.ts": {
+    "lines": [
+      "3b20a8f234c72a4639134ea42b0c520278d04a96d221cbf6a1a653166d9106ce",
+      "ebe20c46d9cde088290c9e0325954d5fdb9e9cfa99b69bcc3d4ec786448d6be1"
+    ],
+    "mode": "Centre compatibility or dispatcher (not source-callable)"
+  },
+  "base44/functions/directoryClaim/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/directoryClaim/entry.ts": {
+    "lines": [
+      "11e57e9bfc2b2cc8b6d040917691168dba58f21b0f72d527c7bf644abdccb849",
+      "2534ab30ef983036e143d3f65095f7379b0b5b5a54a40d19138463584a651f28",
+      "2534ab30ef983036e143d3f65095f7379b0b5b5a54a40d19138463584a651f28",
+      "2534ab30ef983036e143d3f65095f7379b0b5b5a54a40d19138463584a651f28",
+      "2534ab30ef983036e143d3f65095f7379b0b5b5a54a40d19138463584a651f28",
+      "2534ab30ef983036e143d3f65095f7379b0b5b5a54a40d19138463584a651f28",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "f2d33dc96d3748578776f84e26e09f6593d43d26a2bf0b31ae75c2004590d576"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/directoryContactAction/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/directoryContactAction/entry.ts": {
+    "lines": [
+      "405079d793678716a47eaa0c378bdc4f2eb80027bf1b32dc7d89c15feaeee098",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "e2ba8b9d8d59e7802f2632b308aa7e877073490a56727bf288666336f966e765"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/directoryGovernance/entry.ts": {
+    "lines": [
+      "007ad19667156396c104f46c6c87ca86802db68bdf0115d682d3dba8c5824680"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/directoryGovernance/shared/directoryCampaignEmailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/directoryListingProfile/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/directoryListingProfile/entry.ts": {
+    "lines": [
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "ded0b0bd6dbfb6c485f2e9797f36d4818b8937cf908690b55a40b888bafad291"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/eventInterest/entry.ts": {
+    "lines": [
+      "82a0cb10b8504f3fe0d74bb9d53a9a8489276dcbf1bcbbda5ff97dd39d3e3bbf"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/eventRegistration/delivery.ts": {
+    "lines": [
+      "0b95895e39337456a8740b7f3eb395c39679c4cc117039108d7079f1211f24ed",
+      "82c8dc671c1e8b2469862bbcd334a4c9d038f2af09c8bc91b7029f1ed381b544",
+      "fb6b5af66916c90f4372a1f8754a2b93059d697dca7c438dbc6ee30950723b3e"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/eventRegistration/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/eventRegistration/entry.ts": {
+    "lines": [
+      "0218072a2646db112ef23ffa0d0f8f36e6a1949258a863301a0e9833b6114f36",
+      "0b95895e39337456a8740b7f3eb395c39679c4cc117039108d7079f1211f24ed"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/eventSubscriptions/entry.ts": {
+    "lines": [
+      "4cc33ea663ea831833635b369d4330336c23cdf1615c695b3f314cb216b769c5"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/guestAccessJourney/emailRouter.ts": {
+    "lines": [
+      "28b776299e47ce6ff12c7fc485dbc216584f20ee5a8b77716de8ffb6d09aad6a",
+      "4fc2c0e66162b20c106f97f8c88ff5958e09459b1c3e5c8eade9fd0387ff5724",
+      "b29f7be23e936d8f49345a73dddbb882db2754d907ae350ba266b220e9694a7c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/guestAccessJourney/entry.ts": {
+    "lines": [
+      "48351d641a2f9d4c64c09198ca594cdf5d4e8eee4d4f715df500fceb37a4c3a8",
+      "a70af51436487ba1764848250deea5c68887c21d655d0d25955ca33b3df74e0f",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "cf03935c796464424891a752a5fcf95ac0d4cab7337667cc6f431ffd5199c336"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/guestSessionBooking/base44/functions/guestSessionBooking/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/guestSessionBooking/base44/functions/guestSessionBooking/entry.ts": {
+    "lines": [
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "9e332ca41f000c74b1c149637e943fb33b115c0e5565e012468e27859434d83b",
+      "9f16417793f533b57cf089a8763a95b80a83acf1c9235462635ef64c0125fc16",
+      "b413967d2c63253194c635e704bd4c8119e184ac8776927ce84f57e37d15f948",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "ef3137dbe2b72b66960c4c157c6844686a69190e85b0c938c5d4689540fd6bc7"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/guestSessionBooking/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/guestSessionBooking/entry.ts": {
+    "lines": [
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "8b069fcfcd09846ecd8081656a05939096af2d02adf2234146e1c72252e3cf60",
+      "9e332ca41f000c74b1c149637e943fb33b115c0e5565e012468e27859434d83b",
+      "9f16417793f533b57cf089a8763a95b80a83acf1c9235462635ef64c0125fc16",
+      "b413967d2c63253194c635e704bd4c8119e184ac8776927ce84f57e37d15f948",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "ef3137dbe2b72b66960c4c157c6844686a69190e85b0c938c5d4689540fd6bc7"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/interclubResultsEmail/emailRouter.ts": {
+    "lines": [
+      "4922b19d57f99fde2bb2f7aaf1c34ce57b76a131ed579f42ba24d82810dab87e",
+      "7d62806c3cdc3732c87b53592298c08738ec8a0dd353045fa6baa1ef39a68f8c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/interclubResultsEmail/entry.ts": {
+    "lines": [
+      "46483d7d5c0f556c1e389daf8dfc5b1c38a05dc027afaa130cfca6bfb7c0a34f"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/interclubTournamentUpdate/emailRouter.ts": {
+    "lines": [
+      "4922b19d57f99fde2bb2f7aaf1c34ce57b76a131ed579f42ba24d82810dab87e",
+      "7d62806c3cdc3732c87b53592298c08738ec8a0dd353045fa6baa1ef39a68f8c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/interclubTournamentUpdate/entry.ts": {
+    "lines": [
+      "46483d7d5c0f556c1e389daf8dfc5b1c38a05dc027afaa130cfca6bfb7c0a34f"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/kotcPlayerIdentity/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/kotcPlayerIdentity/entry.ts": {
+    "lines": [
+      "99f115a57aadeaab4b099dba6d815b23ae05100c5769e70ab158008e86cc0eda",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/kotcResultsShare/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/kotcResultsShare/entry.ts": {
+    "lines": [
+      "0fdc8abef28b304267fb7628c6f8e55e9934248e10cb8c6b819e00d8f08af1f1",
+      "1874acd8a9a37eb5ea6a110133f8fadf296a46021db69fd92498d7e1f200750d",
+      "7d320b4b1ba4206cdde2c76c983ac6a87f4af317732d44582c02525a8dd376fc",
+      "d2d56b1b867c21b47ca3d41d3a7a125549e8d85762a70bd18c00315ce2b73869"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/kotcSessionBroadcast/emailRouter.ts": {
+    "lines": [
+      "4922b19d57f99fde2bb2f7aaf1c34ce57b76a131ed579f42ba24d82810dab87e",
+      "7d62806c3cdc3732c87b53592298c08738ec8a0dd353045fa6baa1ef39a68f8c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/kotcSessionBroadcast/entry.ts": {
+    "lines": [
+      "46483d7d5c0f556c1e389daf8dfc5b1c38a05dc027afaa130cfca6bfb7c0a34f"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/legacyTournamentManager/emailRouter.ts": {
+    "lines": [
+      "02fcd2e6e3c31449516568371c8ea927241fc8a6cd0fe25ca11e8bfd5e383ab6",
+      "4ac5b940469630ddc196a64d19de983fce3b16de6804f033cc8d60f5688c1758",
+      "db2b46bdf36c2d0d7375f185e1e4949f1c7dbd0e84ed5a439257f0960cea80a6"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/legacyTournamentManager/tournivalAutoDispatch.ts": {
+    "lines": [
+      "1fcb1ada758750004cb710abcf21b4f0d4593c9e5236818be38ebe4c0d51c5af",
+      "b5db4f340a34c44503411288f1f300933b0f55c8b08f067a3a3d2053ae7ad89f"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/legacyTournamentManager/tournivalNoticeBridge.ts": {
+    "lines": [
+      "83a9ea16742fd786b75aa93e9cdbab6f903fe51fa003f4d4249aa3c70a2c978e"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/legacyTournamentManager/tournivalResultsBulk.ts": {
+    "lines": [
+      "0a757b29863a6a2280fea1116e10223ea7683d64d6df295013b3242d016c74ad",
+      "83a9ea16742fd786b75aa93e9cdbab6f903fe51fa003f4d4249aa3c70a2c978e"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/memberMessaging/entry.ts": {
+    "lines": [
+      "e035a2eb2bc71cd1e194cca5cb0e6bb8f388de0497120a2d592de9a9addefd0c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/membershipApplication/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/membershipApplication/entry.ts": {
+    "lines": [
+      "7932224d5d06e1fe8b5f824647263b54403ef1b06bccb976414901b9f5c8cd3c",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "d6bc8431fb3a7a417e46fedab895eb2c330f4ea6f4196c691e40707b4ffb88e1",
+      "d6bc8431fb3a7a417e46fedab895eb2c330f4ea6f4196c691e40707b4ffb88e1",
+      "d8bdb6ba248c7c5d0b82dd1cf0afd46a59883c0497328e7fca1ede45271b0c76",
+      "e93e177f7d1b06d5da9d84634b0cffe1580962e32c05b1697ec3be6c66571747",
+      "f7d13c63a5ecf18816b05c503ebef8331a2245f09557126ce03bd22085e91ce4",
+      "f7d13c63a5ecf18816b05c503ebef8331a2245f09557126ce03bd22085e91ce4"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/membershipApplication/venueHostNotifications.ts": {
+    "lines": [
+      "77e3dc48828f5fd6da6e71aea478f8d20f11af84e67875b5556db4a94586e32c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/notifyAdminsOnSignup/entry.ts": {
+    "lines": [
+      "bc3d702a26db33d8aacfa164558c329bfd20a4d84eb3dedde550f8849a85fec0",
+      "ce549518c3f66f0694dcc135d540d04b95d6dcf948dff4abc529255f81683fa1"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/paymentGatewayWebhook/emailRouter.ts": {
+    "lines": [
+      "02fcd2e6e3c31449516568371c8ea927241fc8a6cd0fe25ca11e8bfd5e383ab6",
+      "244368796665ab28a9ccfd6a3611832ec6be61bea1f4906bc4ebcebbe81e90e0",
+      "4ac5b940469630ddc196a64d19de983fce3b16de6804f033cc8d60f5688c1758"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/paymentGatewayWebhook/entry.ts": {
+    "lines": [
+      "4cfc54982a1eb2ebc2f95cd86f07944eb77cc43476733e8280b8864278d0d14d",
+      "72f220fc87ff8d2c846500ede6bebc24040b4d0a6c801a326301a3e8d1aa70f1",
+      "b39b7339d5c9e321a8e9d378be047e67aeb0e784c8b71ae776e45a5facce3b75",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865",
+      "bdd723a618642759011097b3d83d678498c684991c70646411f08f1857da6d3d",
+      "f25a2507a8c503668f483dd7eb92ded69c739ace9478125640b82aa8a35a235c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/paymentGatewayWebhook/eventDelivery.ts": {
+    "lines": [
+      "0b95895e39337456a8740b7f3eb395c39679c4cc117039108d7079f1211f24ed",
+      "3f5887d20ae63b96d83f9194a1168362e00927f99c69ab8e1276a9393276b8ec"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/paymentGatewayWebhook/tournivalAutoDispatch.ts": {
+    "lines": [
+      "22083bac6a062dc9cdaacef12d2cb45f1d57b7c4499d125428bc927e028de7ce",
+      "65efee977cacd8cda387730d84f322d5ba03a8ea74c57e1b63f19fc6f1c0c82d"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/paymentGatewayWebhook/tournivalNoticeBridge.ts": {
+    "lines": [
+      "83a9ea16742fd786b75aa93e9cdbab6f903fe51fa003f4d4249aa3c70a2c978e"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/paymentGatewayWebhook/venueHostNotifications.ts": {
+    "lines": [
+      "77e3dc48828f5fd6da6e71aea478f8d20f11af84e67875b5556db4a94586e32c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/tasterInvitationAutoBatch/entry.ts": {
+    "lines": [
+      "02fcd2e6e3c31449516568371c8ea927241fc8a6cd0fe25ca11e8bfd5e383ab6",
+      "4ac5b940469630ddc196a64d19de983fce3b16de6804f033cc8d60f5688c1758",
+      "58c20a0a16e20496678202ec4e1fec3e23ede441ba12aa638a4e071751b80105",
+      "c2a4ed1be3ba727c7c8bb9df76ca1aa9129d6e44e5d3b52185b46a3bc0d38bec"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/tournivalQuotaRecovery/emailRouter.ts": {
+    "lines": [
+      "02fcd2e6e3c31449516568371c8ea927241fc8a6cd0fe25ca11e8bfd5e383ab6",
+      "244368796665ab28a9ccfd6a3611832ec6be61bea1f4906bc4ebcebbe81e90e0",
+      "4ac5b940469630ddc196a64d19de983fce3b16de6804f033cc8d60f5688c1758"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/tournivalQuotaRecovery/entry.ts": {
+    "lines": [
+      "83a9ea16742fd786b75aa93e9cdbab6f903fe51fa003f4d4249aa3c70a2c978e"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/tournivalQuotaRecovery/tournivalAutoDispatch.ts": {
+    "lines": [
+      "22083bac6a062dc9cdaacef12d2cb45f1d57b7c4499d125428bc927e028de7ce",
+      "65efee977cacd8cda387730d84f322d5ba03a8ea74c57e1b63f19fc6f1c0c82d"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/tournivalRegistration/emailRouter.ts": {
+    "lines": [
+      "02fcd2e6e3c31449516568371c8ea927241fc8a6cd0fe25ca11e8bfd5e383ab6",
+      "244368796665ab28a9ccfd6a3611832ec6be61bea1f4906bc4ebcebbe81e90e0",
+      "4ac5b940469630ddc196a64d19de983fce3b16de6804f033cc8d60f5688c1758"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/tournivalRegistration/tournivalAutoDispatch.ts": {
+    "lines": [
+      "22083bac6a062dc9cdaacef12d2cb45f1d57b7c4499d125428bc927e028de7ce",
+      "65efee977cacd8cda387730d84f322d5ba03a8ea74c57e1b63f19fc6f1c0c82d"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/tournivalRegistration/tournivalNoticeBridge.ts": {
+    "lines": [
+      "83a9ea16742fd786b75aa93e9cdbab6f903fe51fa003f4d4249aa3c70a2c978e"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/trialJourney/entry.ts": {
+    "lines": [
+      "2802b238d24dbec008e53c585a7320f77e89076716dbc08fac8f2e5d15551950"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/waitingList/emailRouter.ts": {
+    "lines": [
+      "16bd3e8ceb071d26dcf1de3da91ef25fcf403952c38e50d319cfc61291f2881f",
+      "69f7cc5db14722af11abb9116bf538b502f4e362af3a8725c7e3b57286e84c6c",
+      "d22a7f48414053237a7a18ed8df194eea83da4ccefed06f439336732dbddc75c"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  },
+  "base44/functions/waitingList/entry.ts": {
+    "lines": [
+      "518174490debff7fd2371590c3baa4b5940284493b9593e28a83938aba6bb62f",
+      "9a48d2cf7ee0cb37f7c1218bd6d916464d5876eb9964c27bbc22e316b2810494",
+      "b77bc9fccac390f485702c141f46d93a08025b1b813ee874c4d3899160908865"
+    ],
+    "mode": "Existing route held for explicit migration; do not extend/replay"
+  }
+}
