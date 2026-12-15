@@ -166,3 +166,49 @@ test('legacy implicit blend is never silently used and a confirmed roster change
  assert.deepEqual(rebuilt.waves,legacy.waves);
  assert.equal(rebuilt.pendingKnockout.seedMode,'standings');
 });
+
+async function completedForHandoff(f){
+ const ask=(user,body)=>f.handle({user,body});
+ const snap=(await ask(owner,{action:'create_rehearsal'})).body;
+ const event=snap.event;
+ const setup=await ask(owner,{action:'setup',event,revision:0,settings:DEFAULT_SOCIAL});
+ const row=f.rows.get(event);
+ f.rows.set(event,{...row,state_json:JSON.stringify({...setup.body.state,done:true})});
+ return {ask,event};
+}
+
+test('one committed guest per completed rehearsal, same account retries recover and different account is rejected',async()=>{
+ const f=makeSocialTrialFixture(),{ask,event}=await completedForHandoff(f);
+ const request={action:'create_guest_event',event,revision:1,email:allowed.email};
+ const race=await Promise.all([ask(owner,request),ask(owner,request)]);
+ assert.equal(race.filter(x=>x.status===201).length,1);
+ assert.ok(race.every(x=>[200,201,202].includes(x.status)));
+ assert.equal(f.rows.size,2);
+ const recovery=await ask(owner,request);assert.equal(recovery.status,200);
+ assert.equal(recovery.body.event,race.find(x=>x.status===201).body.event);
+ assert.equal((await ask(owner,{...request,email:stranger.email})).status,409);
+ assert.equal((await ask(allowed,request)).status,404);
+ assert.equal((await ask(owner,{action:'load',event})).body.guestHandoff.event,recovery.body.event);
+ const guest=recovery.body.event;
+ await ask(allowed,{action:'setup',event:guest,revision:0,settings:DEFAULT_SOCIAL});
+ const issued=await ask(allowed,{action:'issue_player',event:guest,revision:1});
+ assert.equal(issued.status,200); const old=issued.body.playerToken;
+ const refreshed=await ask(allowed,{action:'load',event:guest});
+ assert.equal(refreshed.body.playerLinkActive,true);
+ assert.equal(refreshed.body.playerToken,undefined);
+ assert.equal((await ask(allowed,{action:'issue_player',event:guest,revision:2})).status,409);
+ assert.equal((await ask(null,{action:'player_public',token:old})).status,200);
+ const newLink=await ask(allowed,{action:'issue_player',event:guest,revision:2,confirmedReplace:true});
+ assert.equal(newLink.status,200);
+ assert.equal((await ask(null,{action:'player_public',token:old})).status,404);
+ assert.equal((await ask(null,{action:'player_public',token:newLink.body.playerToken})).status,200);
+});
+
+test('ambiguous guest creation fails closed without a second insert',async()=>{
+ const f=makeSocialTrialFixture({dropGuestInsert:true}),{ask,event}=await completedForHandoff(f);
+ const request={action:'create_guest_event',event,revision:1,email:allowed.email};
+ assert.equal((await ask(owner,request)).status,202);
+ assert.equal((await ask(owner,request)).status,202);
+ assert.equal((await ask(owner,{action:'load',event})).body.guestHandoff.status,'pending');
+ assert.equal(f.rows.size,1);
+});

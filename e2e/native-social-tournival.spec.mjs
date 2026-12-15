@@ -1,10 +1,14 @@
 import {test,expect} from '@playwright/test';
 import {makeSocialTrialFixture,owner,allowed,stranger} from '../tests/fixtures/nativeSocialTrials.mjs';
 const origin='http://127.0.0.1:5189';
-const prepare=async (context,role,fixture,net)=>{
+const prepare=async (context,role,fixture,net,artwork=true)=>{
  await context.addInitScript(role=>window.localStorage.setItem('test-trial-account',role),role);
  await context.route(/^https?:\/\//,async route=>{
   const url=new URL(route.request().url());
+  if(url.pathname.endsWith('_rallyhub-social-pickleball-medals.png')){
+   if(!artwork)return route.abort();
+   return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="#cca155"/></svg>'});
+  }
   if(url.origin!==origin){
    if(url.host==='fonts.googleapis.com')return route.fulfill({contentType:'text/css',body:''});
    net.push(url.origin);return route.abort();
@@ -51,7 +55,10 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await expect(preview.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
  await expect(preview.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
  for(let i=0;i<7;i++){
-  if(i===5)await expect(page.getByRole('heading',{name:'Semi-finals',exact:true})).toBeVisible();
+  if(i===5){
+   await expect(page.getByRole('heading',{name:'Semi-finals',exact:true})).toBeVisible();
+   await expect(page.getByRole('region',{name:'Live scoring'}).getByText(/^8 on court · 2 sitting out:/)).toBeVisible();
+  }
   if(i===6)await expect(page.getByRole('heading',{name:'Gold final and bronze playoff',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Start this wave',exact:true}).click();
   f.advance(10*60*1000);
@@ -78,6 +85,18 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  }
  await expect(page.getByTestId('tournival-podium')).toBeVisible();
  await expect(preview.getByTestId('tournival-podium')).toBeVisible({timeout:18000});
+ for(const screen of [page,preview]){
+  const medals=screen.getByTestId('tournival-podium');
+  await expect(medals.locator('img')).toHaveCount(0);
+  for(const rank of [1,2,3]){
+   const art=medals.locator('[data-medal-art-rank="'+rank+'"]');
+   await expect(art).toHaveCount(2);
+   await expect(art.first()).toHaveCSS('background-position-x',([0,50,100][rank-1])+'%');
+   await expect(art.first()).toHaveCSS('background-size','300% 100%');
+   await expect(art.first()).toHaveCSS('background-image',/_rallyhub-social-pickleball-medals\.png/);
+  }
+  await expect(medals).not.toContainText('Clare Pickleball');
+ }
  page.on('dialog',dialog=>dialog.accept());
  await page.getByRole('textbox',{name:'Guest’s RallyHub email',exact:true}).fill('host@example.invalid');
  await page.getByRole('button',{name:'Create event-only host link',exact:true}).click();
@@ -102,8 +121,18 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  const replace=guest.getByRole('button',{name:'Replace player link',exact:true});
  guest.once('dialog',d=>d.dismiss());await replace.click();
  await expect(guest.getByRole('button',{name:'Copy player link',exact:true})).toHaveCount(0);
+ const issuedReplacement=guest.waitForResponse(r=>r.url().endsWith('/__social_native_fixture')&&r.request().postDataJSON().action==='issue_player');
  guest.once('dialog',d=>d.accept());await replace.click();
  await expect(guest.getByRole('button',{name:'Copy player link',exact:true})).toBeVisible();
+ const {playerToken}=await (await issuedReplacement).json();
+ const publicContext=await browser.newContext();
+ await prepare(publicContext,'none',f,net);
+ const publicPlayer=await publicContext.newPage();
+ await publicPlayer.goto(origin+'/social-tournival/player/shared#'+playerToken);
+ await expect(publicPlayer.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
+ await expect(publicPlayer.getByRole('option',{name:'Guest 1',exact:true})).toHaveCount(1);
+ await expect(publicPlayer.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
+ await publicContext.close();
  await guest.goto(privateHost);
  await expect(guest.getByRole('alert')).toContainText('not available');
  const outsider=await browser.newContext();await prepare(outsider,'stranger',f,net);
@@ -179,6 +208,8 @@ test('mobile Social timer pause, reload, resume and early end preserve draft sco
  page.once('dialog',d=>d.accept()); await end.click();
  await expect(page.getByText('Wave ended early. Enter and save the scores.',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Court 1 Team A score')).toHaveValue('7');
+ await expect(page.getByRole('button',{name:'Save score for Court 1',exact:true})).toBeDisabled();
+ await page.getByLabel('Court 1 Team B score').fill('4');
  await expect(page.getByRole('button',{name:'Save score for Court 1',exact:true})).toBeEnabled();
  await expect(page.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>window.testRoundAudio.filter(x=>x==='Hand in your scores.'))).toHaveLength(1);
@@ -249,6 +280,7 @@ test('Social scorecards share two-digit typing, paste and clear behaviour withou
  await page.getByRole('textbox',{name:'Court 1 Team B score',exact:true}).fill('0');
  await page.getByRole('textbox',{name:'Court 2 Team A score',exact:true}).fill('10');
  await page.getByRole('textbox',{name:'Court 2 Team B score',exact:true}).fill('7');
+ f.advance(10*60*1000);
  await page.getByRole('button',{name:'Save score for Court 1',exact:true}).click();
  await page.getByRole('button',{name:'Save score for Court 2',exact:true}).click();
  await page.getByRole('button',{name:'Next: confirm wave',exact:true}).click();
@@ -349,7 +381,9 @@ test('two authorised accounts save different courts, preserve partial results, a
  await page.reload();await guest.reload();
  await expect(page.getByText('Court 1 saved: 11–7',{exact:true})).toBeVisible();
  await expect(guest.getByText('Court 2 saved: 10–6',{exact:true})).toBeVisible();
- await expect(observer.getByText('Qualification 1',{exact:true}).first()).toBeVisible();
+ await expect(observer.getByText(/Round 1 · Court 1/)).toBeVisible();
+ await expect(observer.getByText('11–7',{exact:true})).toBeVisible();
+ await expect(observer.getByText('10–6',{exact:true})).toBeVisible();
  await expect(observer.getByRole('button',{name:/save score|correct score/i})).toHaveCount(0);
  await page.getByRole('button',{name:'Correct score for Court 1'}).click();
  await guest.getByRole('button',{name:'Correct score for Court 1'}).click();
@@ -363,4 +397,44 @@ test('two authorised accounts save different courts, preserve partial results, a
  await page.getByRole('button',{name:'Next: confirm wave'}).click();
  await expect(page.getByRole('heading',{name:'Qualification 2',exact:true})).toBeVisible();
  await guestContext.close();
+});
+
+test('straight final shows neutral gold and silver only in the same host and player podiums',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net,false);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('combobox',{name:'Knockout',exact:true}).selectOption('2');
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ const preview=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Open player preview',exact:true}).click()]).then(a=>a[0]);
+ const score=async()=>{
+  await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+  const scores=page.getByRole('textbox',{name:/Court \d Team [AB] score/});
+  await expect(scores.first()).toBeVisible();
+  const inputs=await scores.all();
+  for(let i=0;i<inputs.length;i++)await inputs[i].fill(i%2?'6':'11');
+  f.advance(10*60*1000);
+  for(let court=1;court<=inputs.length/2;court++){
+   await page.getByRole('button',{name:'Save score for Court '+court,exact:true}).click();
+   await expect(page.getByText(new RegExp('^Court '+court+' saved:'))).toBeVisible();
+  }
+  await page.getByRole('button',{name:'Next: confirm wave',exact:true}).click();
+ };
+ await score();
+ page.on('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'End qualification & review knockouts'}).click();
+ await page.getByRole('button',{name:'Save & publish knockouts'}).click();
+ await expect(page.getByRole('heading',{name:'Final',exact:true})).toBeVisible();
+ await expect(page.getByText(/^4 on court · 6 sitting out:/)).toBeVisible();
+ await score();
+ for(const screen of [page,preview]){
+  const medals=screen.getByTestId('tournival-podium');
+  await expect(medals).toBeVisible({timeout:18000});
+  expect((await medals.locator('svg text').allTextContents()).sort()).toEqual(['1','1','2','2']);
+  await expect(medals.getByRole('heading',{name:'Bronze',exact:true})).toHaveCount(0);
+  await expect(medals.locator('img')).toHaveCount(0);
+ }
+ expect(net).toEqual([]);
 });

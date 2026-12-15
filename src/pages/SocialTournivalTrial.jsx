@@ -20,6 +20,7 @@ import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsS
 
 const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
 const base='/social-tournival';
+const SOCIAL_MEDAL_SHEET='https://media.base44.com/images/public/6a01dc00702b7dd2a2978c28/fe83d863947db537fba793d6f89d9055_rallyhub-social-pickleball-medals.png';
 const hostHref=id=>base+'/host/'+id;
 const playerHref=id=>base+'/player/'+id;
 const windows=new Intl.Collator('en-IE',{sensitivity:'base'});
@@ -91,9 +92,10 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
  const paused=c?.pausedRemainingMs!=null, timed=state.settings.format==='timed';
  const timing=timed&&c&&(paused||c.endAt>now);
  const timerAction=(action,confirmed)=>run(action,{waveStartedAt:c.startedAt,confirmed});
+ const bench=wave.bench??state.ids.filter(id=>!wave.courts.some(m=>m.teamA.includes(id)||m.teamB.includes(id)));
  return <section className={box} aria-label="Live scoring">
   <h2 className="text-xl font-black">{wave.title}</h2>
-  <p>{wave.courts.length*4} on court · {wave.bench?.length??0} sitting out{wave.bench?.length?': '+wave.bench.map(id=>state.guests[id]).join(', '):''}</p>
+  <p>{wave.courts.length*4} on court · {bench.length} sitting out{bench.length?': '+bench.map(id=>state.guests[id]).join(', '):''}</p>
   {state.settings.format==='timed'?<>
    <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
    <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(paused?now+c.pausedRemainingMs:c.endAt,now)+(paused?' remaining · paused':' remaining'):Number(next)+':00 · ready'}</p>
@@ -155,6 +157,7 @@ function HostTrial({event,navigate,invoke}){
   invoke({action:'load',event}).then(row=>{
    if(!active)return;
    saveSnapshot(row);
+   if(row.guestHandoff?.status==='ready')G(getURL(hostHref(row.guestHandoff.event)));
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
    M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
    if(row.state&&!row.state.current&&row.state.index===0)select('draw');
@@ -184,7 +187,13 @@ function HostTrial({event,navigate,invoke}){
     try{row=await invoke({action,event,revision:latest.revision,...extras});}
     catch(retry){if(!isConflict(retry))throw retry;saveSnapshot(await invoke({action:'load',event}));setError('The court changed again. Review the saved results and recheck your entries.');return false;}
    }
-   if(action==='create_guest_event'){G(getURL(hostHref(row.event)));return;}
+   if(action==='create_guest_event'){
+    const handoff=row.pending?{status:'pending'}:{status:'ready',event:row.event};
+    saveSnapshot(old=>({...old,revision:row.sourceRevision??old.revision,guestHandoff:handoff}));
+    if(row.pending)N('Still verifying the same handoff. No new event will be created on retry.');
+    else G(getURL(hostHref(row.event)));
+    return;
+   }
    saveSnapshot(row);
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
    if(['setup','reset_rehearsal','finish','advance_scored_wave'].includes(action))I({});
@@ -225,7 +234,7 @@ function HostTrial({event,navigate,invoke}){
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
-   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}}/>}
+   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2} medalArtwork={SOCIAL_MEDAL_SHEET}/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
    {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
@@ -249,12 +258,16 @@ function HostTrial({event,navigate,invoke}){
    {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
     <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
     <label className="grid gap-1">Guest’s RallyHub email<Input type="email" autoComplete="off" value={email} onChange={e=>E(e.target.value)}/></label>
-    <Button disabled={!email.trim()||!!guestLink} onClick={()=>{if(window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>Create event-only host link</Button>
+    {snapshot.guestHandoff?.status==='pending'&&<p role="status">A handoff is pending. Enter the same account to check it. This will not create another event.</p>}
+    <Button disabled={saving||!email.trim()||!!guestLink} onClick={()=>{if(snapshot.guestHandoff?.status==='pending'||window.confirm('Create a separate clean event for this RallyHub account? No email will be sent.'))void call('create_guest_event',{email});}}>{snapshot.guestHandoff?.status==='pending'?'Check existing handoff':'Create event-only host link'}</Button>
     {guestLink&&<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={()=>copy(guestLink)}>Copy host link</Button><Button asChild variant="outline"><a href={guestLink}>Open guest event as Super Admin</a></Button></div>}
    </section>}
-   {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. Generating again replaces the previous link.</p>
-    <Button onClick={()=>call('issue_player')}>Generate player link</Button>
-    {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
+   {snapshot.mode==='single_event'&&state&&<section className={box}><h2 className="font-bold">Player link</h2><p>Read-only scores and fixtures. You can replace an active link explicitly.</p>
+    {snapshot.playerLinkActive
+      ?<><p role="status">A player link is active. {share?'Copy it here without replacing it.':'The original link was not saved on this screen. Links already shared still work until they expire or are replaced.'}</p>
+         {share&&<Button variant="outline" onClick={()=>copy(share)}>Copy player link</Button>}
+         <Button variant="outline" disabled={saving} onClick={()=>{if(window.confirm('Replace the player link? Anyone with the old link will lose access.'))void call('issue_player',{confirmedReplace:true});}}>Replace player link</Button></>
+      :<Button disabled={saving} onClick={()=>call('issue_player')}>Generate player link</Button>}
    </section>}
    {snapshot.mode==='single_event'&&snapshot.manager&&snapshot.hasHost&&<Button variant="outline" onClick={()=>{if(window.confirm('End this guest’s host access and revoke their player link?'))void call('revoke_host');}}>Revoke guest access</Button>}
    {snapshot.mode==='rehearsal'&&snapshot.manager&&state&&<Button variant="outline" onClick={()=>{if(window.confirm('Reset only this private rehearsal and remove its practice scores?'))void call('reset_rehearsal',{confirmed:true});}}>Reset private rehearsal</Button>}
@@ -273,7 +286,10 @@ function dataForPlayer(board,pid,stage){
  }));
  const qualifiers=all.filter(m=>!m.stage),bracket=all.filter(m=>m.stage).map(m=>({...m,pair1:pairs(m,0),pair2:pairs(m,1)}));
  const mine=m=>m.players.includes(pid);
- return {event:{name:board.title},stage,finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
+ return {event:{name:board.title},stage,
+  medalArtwork:SOCIAL_MEDAL_SHEET,
+  straightFinal:board.medals.length===2&&bracket.length===1&&bracket[0].stage==='Final',
+  qualificationStageLabel:({QF:'quarter-finals',SF:'semi-finals',Final:'final'})[bracket[0]?.stage],finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
   allMatches:qualifiers,matches:qualifiers.filter(mine),bracket,knockout:bracket.filter(mine)};
 }
 function PlayerTrial({event,token,invoke}){
