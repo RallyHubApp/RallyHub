@@ -31,3 +31,26 @@ test('only an assigned signed-in account may submit the matching final score aft
  assert.equal((await call(helper,'scorer_load')).status,404);
  assert.equal((await call(helper,'scorer_save',request)).status,404);
 });
+
+test('rolling helper can only save their match, changes the live projection, and leaves other courts playing',async()=>{
+ const time=Date.now();
+ const s=makeSocialSetup({...DEFAULT_SOCIAL,format:'first_11_by1',courts:4,games:4,knockoutPairs:8,names:Array.from({length:16},(_,i)=>'Sample '+(i+1)).join('\n')},slug);
+ let row={id:'row',trial_kind:SOCIAL_TRIAL_KIND,event_slug:slug,owner_user_id:'admin',host_user_id:host.id,rehearsal:false,revoked:false,expiration_ms:time+86400000,host_expiration_ms:time+86400000,title:'Rolling fixture',state_json:JSON.stringify(s),revision:0};
+ const handle=makeSocialTrialService({findEvent:async()=>structuredClone(row),findApproval:async()=>'approved',findOneAccount:async()=>helper,saveIfCurrent:async(r,p)=>{if(row.revision!==r.revision)return false;row={...row,...p};return true;},clock:()=>time});
+ const call=(user,action,params={})=>handle({user,body:{event:slug,action,revision:row.revision,...params}});
+ assert.equal((await call(host,'appoint_scorer',{court:1,email:'helper@example.test'})).status,200);
+ assert.equal((await call(host,'start_rolling')).status,200);
+ const snapshot=(await call(host,'player_preview')).body.board;
+ assert.equal(snapshot.rollingCourts.length,4);
+ const read=(await call(helper,'scorer_load')).body.courtScore;
+ assert.equal(read.court,1);assert.equal(read.canScore,true);
+ const request={matchId:read.match.id,matchRevision:read.match.revision,score:{a:11,b:6}};
+ assert.equal((await call(helper,'scorer_save',{...request,matchId:snapshot.rollingCourts.find(m=>m.court===2).id})).status,409);
+ assert.equal((await call(helper,'scorer_save',request)).status,200);
+ assert.equal((await call(helper,'scorer_save',request)).status,409);
+ assert.equal((await call(helper,'save_rolling_court',{...request,court:1})).status,404);
+ const updated=(await call(host,'player_preview')).body.board;
+ assert.deepEqual(updated.rollingCourts.filter(m=>m.court!==1),snapshot.rollingCourts.filter(m=>m.court!==1));
+ assert.equal(updated.waves.flatMap(w=>w.courts).find(m=>m.id===read.match.id).result.scoreA,11);
+ assert.equal((await call(host,'advance_scored_wave')).status,409);
+});

@@ -643,3 +643,25 @@ test('approved host returns to copy an event; assigned scorer can score without 
  await expect(h.getByText('This Social Tournival is not available to your account.')).toBeVisible();
  await admin.close();await host.close();await scorer.close();
 });
+
+test('points rolling keeps other courts active and the player board shows real court assignments',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ const make=await f.handle({user:owner,body:{action:'create_rehearsal',title:'Rolling browser test'}});
+ const event=make.body.event;
+ const settings={name:'Rolling browser test',names:Array.from({length:16},(_,i)=>'Test '+(i+1)).join('\n'),courts:4,games:4,knockoutPairs:8,format:'first_11_by1',minutes:10};
+ const setup=await f.handle({user:owner,body:{action:'setup',event,revision:0,settings}});
+ expect(setup.status).toBe(200);
+ await page.goto('/social-tournival/host/'+event);
+ await page.getByRole('button',{name:'Start rolling qualification'}).click();
+ const active=page.getByRole('region',{name:'Live scoring'});
+ await expect(active.getByRole('heading',{name:'Court 4 · Round 1'})).toBeVisible();
+ await active.getByRole('textbox',{name:'Court 1 Team A score'}).fill('11');
+ await active.getByRole('textbox',{name:'Court 1 Team B score'}).fill('7');
+ await active.getByRole('button',{name:'Save score for Court 1'}).click();
+ await expect(active.getByText('1 of 16 matches finished.',{exact:false})).toBeVisible();
+ await expect(active.getByRole('heading',{name:'Court 4 · Round 1'})).toBeVisible();
+ const player=await context.newPage();await player.goto('/social-tournival/player/'+event);
+ await expect(player.getByRole('heading',{name:'Playing now'})).toBeVisible();
+ await expect(player.getByText(/^Court 4:.*Round 1$/)).toBeVisible();
+});
