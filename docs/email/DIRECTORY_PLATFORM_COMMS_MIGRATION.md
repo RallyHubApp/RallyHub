@@ -17,3 +17,25 @@ Use true server-authorised platform scope, not a string or dummy tenant named pl
 /directory link values must be server-generated or server-resolved for the selected listing and recipient. Compare to the authoritative destination, not just the origin. Do not put invitation or preferences tokens in logs or in the stable delivery key. Use the existing durable workflow occurrence and canonical recipient when migrating old attempt keys; the specimen key includes intended occurrence (not template version or fresh invite token), so edits/retries do not become new recipient attempts. Exact supervised resend must create a separately authorised occurrence only after reconciling prior provider acceptance. Version/brand in previews must be pinned for the chosen audience and revalidated against live opt-in/suppression immediately before dispatch. Store provider acceptance separately from confirmed inbox delivery.
 
 The new pure checks do not prove deployed audience resolvers, permissions, CTA HTML placement, queue atomicity, unsubscribe delivery or Gmail routing. Before activating, use approved synthetic fixtures across the common worker and confirm Ready/blocked reasons in Comms Centre; compare source and destination for each CTA variant incl. quarterly preferences, exact real published rollout configuration, recipient dedup with concurrent claims, platform grant verification and failure after acceptance. No production mail in a rehearsal.
+
+## Registered Directory welcome dry run
+
+The first Directory scope is access-approved generic welcome only, explicitly
+operator-reviewed. A trusted synthetic access occurrence supplies one eligible
+recipient and the authoritative manage-listing URL. Approved dotted merge
+keys and the required manage-listing link are rendered with the shared
+RallyHub shell. The Centre distinguishes template purpose directory_welcome
+from the existing platform transport purpose directory. The private fixture
+requires independent exact effective Gmail identity and pins account, route,
+revision and template/Brand Kit in approval; changing the sender invalidates
+review. Only placeholder-free platform scope is accepted. No tenant sender,
+unverified identity, draft, guessed recipient or legacy fallback is used by
+the new route. Old/unknown delivery lineage returns duplicate/held rather than
+replay, and concurrent calls reserve one synthetic original snapshot.
+
+No Directory entry point or connector changed. Production remains legacy-only,
+without shadow write/parallel dispatch. The fixture uses an in-memory
+repository, synthetic .invalid email addresses and no provider contact; real
+Directory dataset, source approval, recipient resolution and account identity
+still require isolated verification before cutover. Coaching and quarterly
+purposes are inventoried, not enabled by this welcome slice.
