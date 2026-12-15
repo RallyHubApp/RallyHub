@@ -14,11 +14,27 @@ export function clockOut(minutes){
  const rounded=Math.round(minutes),day=Math.floor(rounded/1440),m=((rounded%1440)+1440)%1440;
  return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')+(day>0?' (+1 day)':'');
 }
+export function socialQualificationOptions(players,bookedCourts){
+ if(!integer(players,8,16)||!integer(bookedCourts,2,4))return [];
+ const courts=Math.min(Number(bookedCourts),Math.floor(players/4)), plans=new Map();
+ for(let games=2;games<=6;games++){
+  if(players*games%4)continue;
+  const waves=Math.ceil(players*games/(4*courts));
+  // If two equal-game plans use the same waves, offer more court time.
+  plans.set(waves,{waves,games});
+ }
+ return [...plans.values()];
+}
 export function makeSocialSetup(form,eventId='practice-event'){
  const names=form.names.split(/\n/).map(x=>x.trim()).filter(Boolean);
  if(names.length<8||names.length>16||new Set(names.map(x=>x.toLowerCase())).size!==names.length||names.some(x=>x.length>40))
   throw Error('Enter 8 to 16 different guest names, one per line.');
- if(!integer(form.courts,2,4)||!integer(form.games,2,6)||names.length*Number(form.games)%4)
+ const basis=form.qualificationBasis==='waves'?'waves':'games';
+ const options=socialQualificationOptions(names.length,form.courts);
+ const chosen=basis==='waves'?options.find(o=>o.waves===Number(form.qualificationWaves)):null;
+ if(basis==='waves'&&!chosen)throw Error('Choose a supported wave count that gives everyone the same number of games.');
+ const games=chosen?.games??Number(form.games);
+ if(!integer(form.courts,2,4)||!integer(games,2,6)||names.length*games%4)
   throw Error('Choose a court and game count that gives everyone the same number of doubles matches.');
  const pairs=Number(form.knockoutPairs);
  if(![2,4,8].includes(pairs)||pairs*2>names.length)throw Error('Not enough guests for that knockout format.');
@@ -28,13 +44,14 @@ export function makeSocialSetup(form,eventId='practice-event'){
  if(!form.start||clockIn(form.start)==null||(form.end&&clockIn(form.end)==null))throw Error('Enter a start time and an optional finish time.');
  const guests=Object.fromEntries(names.map((name,i)=>[eventId+':guest-'+(i+1),name]));
  const ids=Object.keys(guests),effectiveCourts=Math.min(Number(form.courts),Math.floor(ids.length/4));
- const rounds=generateQualificationFixtures(ids,effectiveCourts,Number(form.games));
+ const rounds=generateQualificationFixtures(ids,effectiveCourts,games);
+ if(chosen&&rounds.length!==chosen.waves)throw Error('The draw could not produce the chosen number of fair waves.');
  const waves=rounds.map(r=>({title:'Qualification '+r.roundNumber,type:'qualification',round:r.roundNumber,courts:r.courts.map(m=>({
   id:'qualification:'+r.roundNumber+':'+m.courtNumber,court:m.courtNumber,teamA:m.teamA,teamB:m.teamB
  })),bench:r.bench}));
  const slots=pairs===8?[{type:'quarter',matches:4},{type:'semi',matches:2},{type:'medals',matches:2}]:
   pairs===4?[{type:'semi',matches:2},{type:'medals',matches:2}]:[{type:'medals',matches:1}];
- return {id:eventId,settings:{...form,seedMode:form.seedMode==='blend'?'blend':'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
+ return {id:eventId,settings:{...form,games,qualificationBasis:basis,qualificationWaves:rounds.length,seedMode:form.seedMode==='blend'?'blend':'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
   changeover:Number(form.changeover),prep:Number(form.prep),pointWave:Number(form.pointWave),medalWave:Number(form.medalWave)},
   effectiveCourts,guests,ids,rounds,waves,slots,index:0,current:null,results:{},bracket:[],done:false};
 }
