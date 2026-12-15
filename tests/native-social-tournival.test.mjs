@@ -261,4 +261,3 @@ test('only authorised timing edits save without recreating a named existing draw
  assert.equal(started.body.state.current.minutes,6);
  assert.equal((await ask({...timing,revision:started.body.revision})).status,422);
 });
-
