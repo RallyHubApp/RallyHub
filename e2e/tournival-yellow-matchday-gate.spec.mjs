@@ -34,7 +34,11 @@ test('three independent Yellow seats share qualification scores after a simulate
  const boot=async role=>{
   const ctx=await browser.newContext({viewport:{width:384,height:824}});
   seats.push(ctx);
-  await ctx.addInitScript(()=>Object.defineProperty(document,'hidden',{get:()=>false}));
+  await ctx.addInitScript(()=>{
+   Object.defineProperty(document,'hidden',{get:()=>false});
+   window.followerSpeech=[];
+   window.speechSynthesis.speak=utterance=>window.followerSpeech.push(utterance.text);
+  });
   await ctx.exposeBinding('yellowBridge',async(_source,body,initial)=>{
    if(!state)state={...initial,rehearsal:true};
    log.push({role,action:body.action,revision:state.revision});
@@ -81,6 +85,20 @@ test('three independent Yellow seats share qualification scores after a simulate
   await start.click();
   await expect.poll(()=>state?.matches.filter(m=>m.actualMatchStartedAt).length).toBe(4);
   const [a,b]=await Promise.all([boot('host-a'),boot('host-b')]);
+  const readClock=async page=>{
+   const text=await page.getByTestId('tournival-follower-timer').textContent({timeout:8000});
+   return text.split(':').reduce((n,v)=>60*n+Number(v),0);
+  };
+  const initial=await Promise.all([readClock(a),readClock(b)]);
+  await expect.poll(()=>readClock(a)).toBeLessThan(initial[0]);
+  await expect.poll(()=>readClock(b)).toBeLessThan(initial[1]);
+  expect(await a.evaluate(()=>window.followerSpeech)).toEqual([]);
+  expect(await b.evaluate(()=>window.followerSpeech)).toEqual([]);
+  const before=await readClock(b);
+  await b.reload();
+  await expect.poll(()=>readClock(b)).toBeLessThanOrEqual(before);
+  expect(await b.evaluate(()=>window.followerSpeech)).toEqual([]);
+
   const card=(page,n)=>page.locator('article').filter({has:page.getByRole('heading',{name:'Court '+n,exact:true})});
   const save=c=>c.getByRole('button',{name:'Save Score & End Match',exact:true});
   for(const [c,x,y] of [[card(a,1),'9','6'],[card(b,2),'10','7']]){
