@@ -1,7 +1,7 @@
 import {test, expect} from '@playwright/test';
 
 test('five isolated browser seats share timed start and concurrent score attempts', async ({browser}) => {
- test.setTimeout(25000);
+ test.setTimeout(40000);
  const seats={}; let state; const audit=[]; let dropB=true;
  const ids=Array.from({length:16},(_,i)=>'player'+(i+1));
  const names=Object.fromEntries(ids.map((id,i)=>[id,'Simulated Player '+(i+1)]));
@@ -9,9 +9,10 @@ test('five isolated browser seats share timed start and concurrent score attempt
  const boot=async(role)=>{
    const context=await browser.newContext({viewport:{width:384,height:824},colorScheme:'dark'});
    seats[role]=context;
+   await context.addInitScript(()=>Object.defineProperty(document,'hidden',{get:()=>false}));
    await context.exposeBinding('matchdayShared',async(_source,name,body,initial)=>{
      if(!state)state=initial;
-     audit.push({role,name,action:body.action,revision:body.expectedRevision});
+     audit.push({role,name,action:body.action,revision:body.expectedRevision,observed:state.revision});
      if(name==='legacyTournamentManager'&&body.action==='get_state'){
        if(body.sportingOnly)return {data:{success:true,revision:state.revision,...(body.clientRevision===state.revision?{unchanged:true}:{state})}};
        return {data:{success:true,tournament:{...event,tournival_state:JSON.stringify(state)},players:ids.map(id=>({id,full_name:names[id]}))}};
@@ -75,7 +76,11 @@ test('five isolated browser seats share timed start and concurrent score attempt
    await expect.poll(()=>state.matches.filter(m=>m.result).map(m=>[m.result.scoreA,m.result.scoreB]).sort()).toEqual([[10,7],[9,6]]);
    expect(audit.some(entry=>entry.role==='host-b'&&entry.outcome==='dropped')).toBe(true);
    expect(audit.some(entry=>entry.role==='host-b'&&entry.outcome==='conflict')).toBe(true);
-   await expect(hall.getByText('Recent results',{exact:true})).toBeVisible();
+   await Promise.all([
+     expect(hall.getByText('9 – 6',{exact:true}).first()).toBeVisible({timeout:18000}),
+     expect(hall.getByText('10 – 7',{exact:true}).first()).toBeVisible({timeout:18000}),
+     expect.poll(()=>audit.some(entry=>entry.role==='player'&&entry.observed===4),{timeout:22000}).toBe(true)
+   ]);
    for(const role of Object.keys(seats))expect(audit.some(entry=>entry.role===role)).toBe(true);
  }finally{
    console.log('fixture calls:',JSON.stringify(audit));
