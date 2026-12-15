@@ -22,8 +22,8 @@ test('five isolated browser seats share timed start and concurrent score attempt
      const writing=(name==='legacyTournamentManager'&&body.action==='update_tournival')||(name==='tournivalHostAccess'&&body.action==='save');
      if(!writing)throw Error('Unhandled fixture operation '+name+'/'+body.action);
      await new Promise(resolve=>setTimeout(resolve,role==='host-b'?560:380));
-     if(role==='host-b'&&dropB){dropB=false;return {error:'Connection interrupted',status:503};}
-     if(body.expectedRevision!==state.revision)return {error:'Stale version, refresh state',status:409};
+     if(role==='host-b'&&dropB){dropB=false;audit.push({role,outcome:'dropped'});return {error:'Connection interrupted',status:503};}
+     if(body.expectedRevision!==state.revision){audit.push({role,outcome:'conflict'});return {error:'Stale version, refresh state',status:409};}
      state={...JSON.parse(body.stateJson??body.tournival_state),revision:state.revision+1};
      return {data:{success:true,revision:state.revision},state};
    });
@@ -72,14 +72,13 @@ test('five isolated browser seats share timed start and concurrent score attempt
    }
    const save=court=>court.getByRole('button',{name:'Save Score & End Match',exact:true});
    await Promise.all([save(ac).click(),save(bc).click()]);
-   await expect.poll(()=>state.matches.filter(match=>match.result).length).toBe(1);
-   await expect(bc.getByLabel(/A score/)).toHaveValue('10');
-   await save(bc).click();
-   await expect.poll(()=>state.matches.filter(match=>match.result).length).toBe(2);
+   await expect.poll(()=>state.matches.filter(m=>m.result).map(m=>[m.result.scoreA,m.result.scoreB]).sort()).toEqual([[10,7],[9,6]]);
+   expect(audit.some(entry=>entry.role==='host-b'&&entry.outcome==='dropped')).toBe(true);
+   expect(audit.some(entry=>entry.role==='host-b'&&entry.outcome==='conflict')).toBe(true);
    await expect(hall.getByText('Recent results',{exact:true})).toBeVisible();
    for(const role of Object.keys(seats))expect(audit.some(entry=>entry.role===role)).toBe(true);
  }finally{
    console.log('fixture calls:',JSON.stringify(audit));
-   await Promise.all(Object.values(seats).map(context=>context.close()));
+   await Promise.allSettled(Object.values(seats).map(context=>context.close()));
  }
 });
