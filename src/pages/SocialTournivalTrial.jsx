@@ -8,8 +8,11 @@ import {Textarea} from '@/components/ui/textarea';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
+import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
+import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
+import {unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
 import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
 
@@ -19,7 +22,7 @@ const hostHref=id=>base+'/host/'+id;
 const playerHref=id=>base+'/player/'+id;
 const windows=new Intl.Collator('en-IE',{sensitivity:'base'});
 const defaults={...DEFAULT_SOCIAL,name:'Christmas Social Tournival'};
-const hostTabs=[{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
+const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
 const box='rounded-2xl border bg-card p-4 space-y-3';
 const errText=e=>e?.response?.data?.error||e?.message||'Cannot open the rehearsal.';
 const isConflict=e=>e?.status===409||e?.response?.status===409;
@@ -67,6 +70,10 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
     <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
    </div>
+   <label className="grid gap-1">Knockout seeding<select className="h-10 rounded border bg-background px-2" value={form.seedMode} onChange={e=>set('seedMode',e.target.value)}>
+     <option value="standings">Standings only</option><option value="blend">Original seeds 75% · qualification standings 25%</option>
+   </select></label>
+   {form.seedMode==='blend'&&<p className="text-sm">Enter players in manual seed order below: strongest first. Standings still determine who qualifies.</p>}
    <label className="grid gap-1">Player names, one per line<Textarea rows={6} value={form.names} maxLength={800} onChange={e=>set('names',e.target.value)}/></label>
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
@@ -83,12 +90,16 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run}){
  const wave=state.waves[state.index];
  return <section className={box} aria-label="Live scoring">
   <h2 className="text-xl font-black">{wave.title}</h2>
+  <p>{wave.courts.length*4} on court · {wave.bench?.length??0} sitting out{wave.bench?.length?': '+wave.bench.map(id=>state.guests[id]).join(', '):''}</p>
   {state.settings.format==='timed'?<>
    <label className="grid max-w-xs gap-1">Next unstarted wave (minutes)<Input type="number" min="2" max="60" value={next} onChange={e=>setNext(e.target.value)}/></label>
-   {state.current&&<p role="timer" aria-label="Seconds remaining">{state.current.minutes} minutes on the courts · {modeLabel(state.current.endAt,now)} remaining</p>}
+   <p role="timer" aria-label="Seconds remaining" className="text-3xl font-bold tabular-nums">{state.current?state.current.minutes+' minutes on the courts · '+modeLabel(state.current.endAt,now)+' remaining':Number(next)+':00 · ready'}</p>
+   {state.current&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
+   {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(state.settings.minutes)}>Reset next wave</Button></div>}
    <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
   </>:<p>{FORMATS[state.settings.format]}</p>}
-  {!state.current&&<Button onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
+  {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
+  {state.current&&<p role="status" className="font-semibold">{state.settings.format==='timed'&&now>=state.current.endAt?'Time is up. Enter and save the scores.':'Wave started on all listed courts.'}</p>}
   <TournivalCourtGrid numCourts={state.effectiveCourts}>{wave.courts.map(m=>{
    const values=inputs[m.id]||{};
    const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
@@ -110,7 +121,15 @@ function HostTrial({event,navigate,invoke}){
  const [snapshot,saveSnapshot]=useState(null),[form,setForm]=useState(defaults),[tab,select]=useState('run'),[error,setError]=useState(''),[notice,N]=useState('');
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
- const lock=useRef(false),state=snapshot?.state;
+ const lock=useRef(false),audio=useRef(null),state=snapshot?.state;
+ useEffect(()=>()=>{clearTimeout(audio.current?.startSpeech);audio.current=null;},[event]);
+ useEffect(()=>{
+  const cue=audio.current;
+  if(!cue||cue.endAt!==state?.current?.endAt||cue.ended)return;
+  const left=Math.ceil((cue.endAt-now)/1000);
+  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('End games.',{interrupt:false});}
+  else if(left<=5&&left<cue.last){cue.last=left;speakRallyHub(String(left),{interrupt:false});}
+ },[state?.current?.endAt,now]);
  useEffect(()=>{
   let active=true;
   saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
@@ -119,6 +138,7 @@ function HostTrial({event,navigate,invoke}){
    saveSnapshot(row);
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
    M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
+   if(row.state&&!row.state.current&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
   return ()=>{active=false;};
  },[event,invoke,reload]);
@@ -127,15 +147,34 @@ function HostTrial({event,navigate,invoke}){
  const call=async(action,extras={})=>{
   if(lock.current||!snapshot||stale)return;
   lock.current=true;S(true);setError('');N('');
+  const hostCue=action==='start'&&state?.settings.format==='timed';
+  const unlocked=hostCue?unlockRallyHubAudio().catch(()=>null):null;
   try{
    const row=await invoke({action,event,revision:snapshot.revision,...extras});
    if(action==='create_guest_event'){G(getURL(hostHref(row.event)));return;}
    saveSnapshot(row);
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
    if(['setup','reset_rehearsal','finish'].includes(action))I({});
-   if(action==='setup'){M(row.state.settings.minutes);select('run');}
-   if(action==='start')T(Date.now());
+   if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
+   if(row.state?.pendingKnockout)select('run');
+   if(action==='publish_knockout')select('run');
+   if(action==='setup'){M(row.state.settings.minutes);select('draw');}
+   if(action==='start'){
+    T(Date.now());
+    const endAt=row.state?.current?.endAt;
+    if(hostCue&&Number.isFinite(endAt)&&endAt>Date.now()){
+     clearTimeout(audio.current?.startSpeech);
+     const cue={ctx:null,endAt,last:6,ended:false,startSpeech:null};
+     audio.current=cue;
+     void unlocked.then(ctx=>{
+      if(audio.current!==cue||cue.ended)return;
+      cue.ctx=ctx;playRallyHubSignal(ctx,'round_start_three');
+      cue.startSpeech=setTimeout(()=>{if(audio.current===cue&&!cue.ended)speakRallyHub('Start round.');},620);
+     });
+    }
+   }
    if(action==='revoke_host')P('');
+   return true;
   }catch(e){setError(errText(e));if(isConflict(e))Z(true);}
   finally{lock.current=false;S(false);}
  };
@@ -157,9 +196,14 @@ function HostTrial({event,navigate,invoke}){
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
    {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
-   {state&&tab==='run'&&<CurrentWave state={state} now={now} next={next} setNext={M} inputs={inputs}
+   {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
+   {state&&tab==='run'&&state.pendingKnockout&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
+   {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
+    <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
+   </div>}
+   {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave state={state} now={now} next={next} setNext={M} inputs={inputs}
     enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
-   {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won</li>)}</ol></section>}
+   {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won{state.earlyQualification?(x.played?' · Wins '+x.wins+'/'+x.played+' · Points difference '+x.diff+'/'+x.played:' · Unranked (no games played)'):''}</li>)}</ol></section>}
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
@@ -218,6 +262,13 @@ function PlayerTrial({event,token,invoke}){
   {board&&<>
    <label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
      {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+   {board.waves.length>0&&<details className={box} open={tab==='fixtures'||undefined}><summary className="font-bold">All waves and court assignments</summary>
+     {board.waves.map((w,j)=>{const waiting=w.bench||[];return <section key={w.title}><h3 className="font-semibold">{w.title}{j===board.currentIndex?' · Playing now':j===board.nextIndex?' · Up next':''}</h3>
+      <p>{w.courts.length*4} on court · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>
+      {w.courts.map(m=><p key={m.id}>Court {m.court}: {m.teams[0].join(' & ')} vs {m.teams[1].join(' & ')}</p>)}</section>;})}
+     {board.earlyQualification&&<ul>{board.standings.map(p=><li key={p.id}>{p.name}: {p.played?('Wins '+p.wins+'/'+p.played+' · Points difference '+p.diff+'/'+p.played):'Unranked (no games played)'}</li>)}</ul>}
+     {board.plannedKnockouts?.length>0&&<p>Next stages: {board.plannedKnockouts.join(' → ')}. Pairings to be decided by results.</p>}
+    </details>}
    {!board.waves.length?<p>Waiting for the host to create the draw.</p>:['fixtures','live','knockout','results'].includes(tab)?
      <PlayerSport data={dataForPlayer(board,chosen||'spectator',stage)} tab={tab}/>:
      <p>Social Tournival on RallyHub. Follow the published fixtures and scores.</p>}
