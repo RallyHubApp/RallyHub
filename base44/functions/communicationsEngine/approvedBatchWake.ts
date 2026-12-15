@@ -6,7 +6,7 @@ type VerifiedWake={scope:TenantScope;batchId:string;wakeNonce:string;
 type ApprovedJob={id:string;scope:TenantScope;approvalBatchId:string;status:'queued';approvalMarker:'outbound_approved_v1'|'outbound_approved_priority_v1'};
 type Deps={
  // Backed by trusted server proof; never supply a resolver that echoes HTTP input.
- resolveCommittedApprovalGrant:(batchId:string,wakeNonce:string)=>Promise<VerifiedWake|null>;
+ resolveCommittedApprovalGrant:(batchId:string,wakeNonce:string,signal:AbortSignal)=>Promise<VerifiedWake|null>;
  // Return only approved attempts for requested scope/IDs. The actual sender
  // worker still rechecks scope, eligibility, sender, CAS and receipt.
  loadApprovedJobs:(scope:TenantScope,ids:readonly string[],signal:AbortSignal)=>Promise<readonly ApprovedJob[]>;
@@ -35,14 +35,11 @@ export function createApprovedBatchWake(deps:Deps){
     !isStrictCommsScope(request.scope)||request.scope.kind!=='tenant'||!id(request.batchId)||!nonce(request.wakeNonce))
     return {state:'held' as const,count:0};
   const key=canonical(request.scope);
-  if(held.has(key))return {state:'coalesced' as const,count:0};
-  // This is synchronous before any await: a second wake for the same scope
-  // cannot acquire another lease. A timeout does not release running work.
-  held.add(key);
+  let ownsLease=false;
   const controller=new AbortController();
   const watchdog=setTimeout(()=>controller.abort(),workBudgetMs);
   try{
-   const grant=await deps.resolveCommittedApprovalGrant(request.batchId,request.wakeNonce);
+   const grant=await deps.resolveCommittedApprovalGrant(request.batchId,request.wakeNonce,controller.signal);
    if(controller.signal.aborted)return {state:'deadline_held' as const,count:0};
    const t=now(),issued=Date.parse(grant?.issuedAt||''),expires=Date.parse(grant?.expiresAt||'');
    if(!grant||grant.origin!=='committed_centre_approval_batch'||grant.wakeNonce!==request.wakeNonce||grant.batchId!==request.batchId||
@@ -50,8 +47,14 @@ export function createApprovedBatchWake(deps:Deps){
      !Array.isArray(grant.approvedAttemptIds)||grant.approvedAttemptIds.length<1||grant.approvedAttemptIds.length>maxBatch||
      grant.approvedAttemptIds.some(x=>!id(x))||new Set(grant.approvedAttemptIds).size!==grant.approvedAttemptIds.length)
      return {state:'held' as const,count:0};
+   // No unverified request can hold the scope. Acquisition is synchronous
+   // after proof and before the next await, so only one scoped worker enters.
+   if(held.has(key))return {state:'coalesced' as const,count:0};
+   held.add(key);
+   ownsLease=true;
    const rows=await deps.loadApprovedJobs(grant.scope,grant.approvedAttemptIds,controller.signal);
    if(controller.signal.aborted)return {state:'deadline_held' as const,count:0};
+   if(now()>=expires)return {state:'held' as const,count:0};
    if(!Array.isArray(rows)||rows.length>maxBatch||new Set(rows.map(r=>r.id)).size!==rows.length||
     rows.some(r=>!sameCommsScope(r.scope,grant.scope)||r.approvalBatchId!==grant.batchId||!grant.approvedAttemptIds.includes(r.id)||r.status!=='queued'||!approved(r.approvalMarker)))
      return {state:'held' as const,count:0};
@@ -70,7 +73,7 @@ export function createApprovedBatchWake(deps:Deps){
    return {state:'handoff_unverified' as const,count:0};
   }finally{
    clearTimeout(watchdog);
-   held.delete(key);
+   if(ownsLease)held.delete(key);
   }
  };
 }
