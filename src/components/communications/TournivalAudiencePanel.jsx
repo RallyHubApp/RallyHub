@@ -65,6 +65,21 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   }catch(e){setError('Stopped after '+queued+' queued: '+(e?.response?.data?.error||e.message)+'; reload audience before retrying.')}
   finally{setBusy(false)}
  };
+ const [holdReview,setHoldReview]=useState(null);
+ const reviewHeldAttempt=async()=>{
+  if(rehearsal||busy||!holdReview?.attemptId||!holdReview.evidence.length)return;
+  if(!window.confirm('Record this investigation and keep the original email on hold? No retry or email will be sent.'))return;
+  setBusy(true);setError('');setNotice('');
+  try{
+   const r=await invoke({action:'record_uncertain_tournival_review',ownerScope:'tenant',tenantId:user.active_tenant_id,
+    clubId,eventId,purpose:'tournival_results',attemptId:holdReview.attemptId,evidence:holdReview.evidence,
+    confirmKeepHeld:true,reviewId:holdReview.reviewId});
+   if(!r.data?.success||r.data.retryEligible!==false)throw Error('Investigation review not confirmed');
+   setHoldReview(null);await refresh();
+   setNotice('Investigation recorded. Delivery is still unverified; the original email remains on hold. Nothing sent.');
+  }catch(e){setError(e?.response?.data?.error||e.message);}
+  finally{setBusy(false);}
+ };
  const reconcile=async(row)=>{
   if(row.action!=='quarantine'||row.state!=='incomplete'||!row.attemptId)return;
   const reason=window.prompt('Reason for quarantining this incomplete, unsent attempt (minimum 8 characters):','');
@@ -169,8 +184,20 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
    <p className="text-xs text-muted-foreground mt-2">Recovery never automatically resends or frees duplicate-protection keys. Sending/unknown provider outcomes require manual investigation.</p>
    <div className="mt-2 space-y-2">{(queueAudit.rows||[]).filter(x=>x.action!=='none').map(row=><div className="flex gap-2 items-center justify-between border-t py-2" key={row.key}>
     <span>{row.state} · {row.action} · {row.status||'no attempt'}</span>
+    {!rehearsal&&row.state==='sending'&&row.errorCode==='unverified_provider_outcome'&&row.attemptId&&
+     <button type="button" disabled={busy} onClick={()=>setHoldReview({attemptId:row.attemptId,evidence:[],reviewId:crypto.randomUUID()})} className="border rounded px-2 py-1">Review and keep on hold</button>}
     {row.action==='quarantine'&&<button type="button" disabled={busy} onClick={()=>reconcile(row)} className="border rounded px-2 py-1">Quarantine unsent attempt</button>}
    </div>)}</div>
+   {holdReview&&<div className="border rounded-lg p-3 mt-2 space-y-2" role="group" aria-label="Review uncertain delivery">
+     <strong>Evidence reviewed</strong>
+     <p>These observations do not prove a specific email was never accepted. Record the review without changing the original attempt.</p>
+     {[[ 'provider_execution_uncorrelated','Provider cancellation or error without a matching delivery ID'],
+       [ 'sent_search_no_match','No exact copy found in the sender’s Sent mail'],
+       [ 'provider_or_mailbox_incomplete','Provider or mailbox evidence incomplete']].map(([value,label])=><label key={value} className="flex items-center gap-2">
+       <input type="checkbox" checked={holdReview.evidence.includes(value)} onChange={event=>setHoldReview({...holdReview,evidence:event.target.checked?[...holdReview.evidence,value]:holdReview.evidence.filter(x=>x!==value)})}/>{label}</label>)}
+     <button type="button" disabled={busy||!holdReview.evidence.length} className="border rounded px-2 py-1" onClick={reviewHeldAttempt}>Record review and keep held</button>
+     <button type="button" disabled={busy} className="underline px-2" onClick={()=>setHoldReview(null)}>Cancel</button>
+   </div>}
   </details>}
   {composeItem&&<section className="border rounded-lg p-3 space-y-2" aria-label="Shared Communications Centre composer">
    <div className="flex justify-between gap-2"><h4 className="font-semibold">Review approved Tournival communication</h4><button className="underline" type="button" onClick={()=>setComposeItem(null)}>Close</button></div>
