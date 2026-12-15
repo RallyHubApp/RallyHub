@@ -27,12 +27,12 @@ export default function SocialTournivalCourtScore({manage=false,invoke=null}){
    if((e?.response?.status||e?.status)===409)await refresh();throw e;
  }});
  const save=()=>run(async()=>{
-   const payload={revision:data.revision,matchId:data.match.id,waveIndex:data.waveIndex,startedAt:data.startedAt,score:scores};
-   try{setData((await request('scorer_save',payload)).courtScore);}
+   const payload={revision:data.revision,matchId:data.match.id,matchRevision:data.match.revision,waveIndex:data.waveIndex,startedAt:data.startedAt,score:scores};
+   try{setData((await request('scorer_save',payload)).courtScore);if(data.match.revision!=null)setScores({a:'',b:'',serving:''});}
    catch(e){if((e?.response?.status||e?.status)!==409)throw e;
     const latest=(await request('scorer_load')).courtScore;setData(latest);
     if(latest.score||latest.match?.id!==payload.matchId||latest.startedAt!==payload.startedAt||!latest.canScore)throw e;
-    setData((await request('scorer_save',{...payload,revision:latest.revision})).courtScore);
+    setData((await request('scorer_save',{...payload,revision:latest.revision})).courtScore);if(data.match.revision!=null)setScores({a:'',b:'',serving:''});
    }
  });
  const scorePath='/social-tournival/score/'+event;

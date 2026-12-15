@@ -135,6 +135,43 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
 function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
  const [editing,setEditing]=useState(null);
  if(state.done)return <section className={box}><h2 className="font-bold">Event complete</h2><p>All scores are confirmed.</p></section>;
+ const rolling=state.rollingQualification;
+ if(rolling){
+  const active=rolling.matches.filter(m=>m.status==='playing').sort((a,b)=>a.court-b.court);
+  const completed=rolling.matches.filter(m=>m.status==='completed');
+  return <section className={box} aria-label="Live scoring">
+   <h2 className="text-xl font-black">Rolling qualification</h2>
+   <p>{completed.length} of {rolling.matches.length} matches finished. A free court loads its next match when all four players are available.</p>
+   <div className="flex flex-wrap gap-2">{rolling.closing?<><Button variant="outline" onClick={()=>run('resume_rolling',{})}>Resume calling matches</Button>
+    <Button disabled={busy||active.length>0} onClick={()=>{if(window.confirm('End qualification on saved scores and leave uncalled matches unplayed?'))run('finish_rolling_early',{confirmed:true});}}>End qualification &amp; review knockouts</Button></>:
+    <Button variant="outline" onClick={()=>{if(window.confirm('Stop calling new matches? Courts already playing should finish and save their scores.'))run('pause_rolling',{confirmed:true});}}>Stop calling new matches</Button>}</div>
+   {rolling.closing&&<p role="status">No new matches will be called. Save the scores on courts already playing.</p>}
+   <TournivalCourtGrid numCourts={state.effectiveCourts}>{Array.from({length:state.effectiveCourts},(_,i)=>{
+    const court=i+1,m=active.find(item=>item.court===court), values=m?(inputs[m.id]||{}):{};
+    return <article className="rounded-2xl border p-3" key={m?.id||'waiting-'+court}>
+     <h3 className="font-bold">Court {court}{m?' · Round '+m.round:''}</h3>
+     {!m?<p>{rolling.closing?'No match being called':'Waiting for available players'}</p>:<>
+      {['A','B'].map((side,j)=><label key={side} className="grid grid-cols-[minmax(0,1fr)_65px] gap-2">
+       <span>{labelFor(state,j?m.teamB:m.teamA)}</span>
+       <TournivalScoreField aria-label={'Court '+court+' Team '+side+' score'} value={values[side.toLowerCase()]??''} onScoreChange={value=>enter(m.id,side.toLowerCase(),value)}/>
+      </label>)}
+      <Button disabled={busy||String(values.a??'')===''||String(values.b??'')===''} aria-label={'Save score for Court '+court}
+       onClick={()=>run('save_rolling_court',{court,matchId:m.id,matchRevision:m.revision,score:values})}>Save score</Button>
+     </>}
+    </article>;
+   })}</TournivalCourtGrid>
+   {completed.length>0&&<details><summary>Saved qualifying scores</summary>{completed.map(m=>{
+    const editingHere=editing?.id===m.id&&editing?.rolling;
+    return <article className="border-b py-2" key={m.id}>
+     <p>Round {m.round} · {labelFor(state,m.teamA)} {m.result.scoreA}–{m.result.scoreB} {labelFor(state,m.teamB)}</p>
+     {editingHere?<div className="flex flex-wrap items-end gap-2">{['a','b'].map(side=><label key={side}>Correct team {side.toUpperCase()}<TournivalScoreField value={inputs[m.id]?.[side]??''} onScoreChange={v=>enter(m.id,side,v)}/></label>)}
+      <Button disabled={busy} onClick={async()=>{if(await run('correct_rolling_court',{matchId:m.id,matchRevision:editing.revision,score:inputs[m.id]}))setEditing(null);}}>Save correction</Button>
+      <Button variant="ghost" onClick={()=>setEditing(null)}>Cancel correction</Button></div>:
+      <Button variant="ghost" onClick={()=>{enter(m.id,'a',String(m.result.scoreA));enter(m.id,'b',String(m.result.scoreB));setEditing({rolling:true,id:m.id,revision:m.revision});}}>Correct score</Button>}
+    </article>;
+   })}</details>}
+  </section>;
+ }
  const wave=state.waves[state.index],c=state.current;
  const paused=c?.pausedRemainingMs!=null, timed=state.settings.format==='timed';
  const timing=timed&&c&&(paused||c.endAt>now);
@@ -155,7 +192,8 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
    {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(socialTimedMinutes(state.settings,wave.type))}>Reset next wave</Button></div>}
    <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
   </>:<p>{FORMATS[state.settings.format]}</p>}
-  {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
+  {!state.current&&!timed&&wave.type==='qualification'&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start_rolling',{})}>Start rolling qualification</Button>}
+  {!state.current&&(timed||wave.type!=='qualification')&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
   {state.current&&<p role="status" className="font-semibold">{timed&&paused?'Timer paused on all courts.':timed&&now>=c.endAt?((c.endedEarlyAt!=null?'Wave ended early. ':'Time is up. ')+'Enter and save the scores.'):'Wave started on all listed courts.'}</p>}
   <TournivalCourtGrid numCourts={state.effectiveCourts}>{wave.courts.map(m=>{
    const saved=c?.savedScores?.[m.id], edit=editing?.id===m.id&&editing.wave===c?.startedAt;
@@ -274,7 +312,7 @@ function HostTrial({event,navigate,invoke}){
  };
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
  const name=state?.settings.name||snapshot?.title||'Social Tournival';
- const editSetup=!state||(!state.current&&state.index===0);
+ const editSetup=!state||(!state.current&&!state.rollingQualification&&state.index===0);
  const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
  const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
  return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={state?hostTabs:hostTabs.filter(x=>x.key!=='seeds')} activeTab={tab} onTab={select}>
@@ -306,7 +344,7 @@ function HostTrial({event,navigate,invoke}){
     <Button onClick={()=>call('rebuild_legacy_knockout',{confirmed:true})}>Rebuild draft from standings</Button>
    </section>}
    {state&&tab==='run'&&state.pendingKnockout&&!needsSocialKnockoutRebuild(state)&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
-   {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
+   {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&!state.rollingQualification&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
     <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
    </div>}
    {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
@@ -382,14 +420,18 @@ function PlayerTrial({event,token,invoke}){
      {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
    {board.timedWave?.pausedRemainingMs!=null&&<p role="status">The host has paused the wave.</p>}
    {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. Waiting for court scores.</p>}
+   {board.rollingCourts&&<section className={box}><h2 className="font-bold">Playing now</h2>
+     {!board.rollingCourts.length&&<p>No courts in play.</p>}
+     {[...board.rollingCourts].sort((a,b)=>a.court-b.court).map(m=><p key={m.id}>Court {m.court}: {m.teams[0].join(' & ')} vs {m.teams[1].join(' & ')} · Round {m.round}</p>)}
+   </section>}
    {board.waves.length>0&&<details className={box} open={tab==='fixtures'||undefined}><summary className="font-bold">All waves and court assignments</summary>
      {board.waves.map((w,j)=>{const waiting=w.bench||[];return <section key={w.title}><h3 className="font-semibold">{w.title}{j===board.currentIndex?' · Playing now':j===board.nextIndex?' · Up next':''}</h3>
       <p>{w.courts.length*4} on court · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>
-      {w.courts.map(m=><p key={m.id}>Court {m.court}: {m.teams[0].join(' & ')} vs {m.teams[1].join(' & ')}</p>)}</section>;})}
+      {w.courts.map(m=><p key={m.id}>{board.rollingCourts&&!m.result?'Waiting or in play':'Court '+m.court}: {m.teams[0].join(' & ')} vs {m.teams[1].join(' & ')}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</section>;})}
      {board.earlyQualification&&<ul>{board.standings.map(p=><li key={p.id}>{p.name}: {p.played?('Wins '+p.wins+'/'+p.played+' · Points difference '+p.diff+'/'+p.played):'Unranked (no games played)'}</li>)}</ul>}
      {board.plannedKnockouts?.length>0&&<p>Next stages: {board.plannedKnockouts.join(' → ')}. Pairings to be decided by results.</p>}
     </details>}
-   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:shared&&tab==='fixtures'?null:['fixtures','live','knockout','results'].includes(tab)?
+   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:(board.rollingCourts||(shared&&tab==='fixtures'))?null:['fixtures','live','knockout','results'].includes(tab)?
      <PlayerSport data={dataForPlayer(board,shared?'spectator':chosen||'spectator',stage)} tab={tab} allMatchesOnly={shared} accentColor={brand.navy}/>:
      <p>Social Tournival on RallyHub. Follow the published fixtures and scores.</p>}
   </>}
