@@ -246,7 +246,7 @@ function HostTrial({event,navigate,invoke}){
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
    M(row.state?socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type):row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
    if(row.state?.done)select('podium');
-   else if(row.state&&!row.state.current&&row.state.index===0)select('draw');
+   else if(row.state&&!row.state.current&&!row.state.rollingQualification&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
   return ()=>{active=false;};
  },[event,invoke,reload]);

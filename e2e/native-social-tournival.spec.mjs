@@ -653,6 +653,7 @@ test('points rolling keeps other courts active and the player board shows real c
  const setup=await f.handle({user:owner,body:{action:'setup',event,revision:0,settings}});
  expect(setup.status).toBe(200);
  await page.goto('/social-tournival/host/'+event);
+ await page.getByRole('button',{name:'Open Live Scoring',exact:true}).first().click();
  await page.getByRole('button',{name:'Start rolling qualification'}).click();
  const active=page.getByRole('region',{name:'Live scoring'});
  await expect(active.getByRole('heading',{name:'Court 4 · Round 1'})).toBeVisible();
