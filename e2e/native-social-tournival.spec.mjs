@@ -57,7 +57,7 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  for(let i=0;i<7;i++){
   if(i===5){
    await expect(page.getByRole('heading',{name:'Semi-finals',exact:true})).toBeVisible();
-   await expect(page.getByText(/^8 on court · 2 sitting out:/)).toBeVisible();
+   await expect(page.getByRole('region',{name:'Live scoring'}).getByText(/^8 on court · 2 sitting out:/)).toBeVisible();
   }
   if(i===6)await expect(page.getByRole('heading',{name:'Gold final and bronze playoff',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Start this wave',exact:true}).click();
@@ -207,7 +207,9 @@ test('straight final shows neutral gold and silver only in the same host and pla
  const preview=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Open player preview',exact:true}).click()]).then(a=>a[0]);
  const score=async()=>{
   await page.getByRole('button',{name:'Start this wave',exact:true}).click();
-  const inputs=await page.getByRole('spinbutton',{name:/Court \d Team [AB] score/}).all();
+  const scores=page.getByRole('spinbutton',{name:/Court \d Team [AB] score/});
+  await expect(scores.first()).toBeVisible();
+  const inputs=await scores.all();
   for(let i=0;i<inputs.length;i++)await inputs[i].fill(i%2?'6':'11');
   await page.getByRole('button',{name:'Save wave scores',exact:true}).click();
  };
