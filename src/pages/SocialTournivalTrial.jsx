@@ -14,7 +14,7 @@ import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
-import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,socialQualificationOptions,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
 
 const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
 const base='/social-tournival';
@@ -38,7 +38,15 @@ const modeLabel=(minute,now)=>{const s=Math.max(0,Math.ceil((minute-now)/1000));
 
 function Setup({form,set,busy,preview,onSubmit,onError}){
  const num=(title,key,min,max)=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]} onChange={e=>set(key,e.target.value)}/></label>;
- const info=preview&&forecastSocial(preview);
+ const info=preview&&forecastSocial(preview), players=form.names.split(/\n/).filter(n=>n.trim()).length;
+ const options=socialQualificationOptions(players,form.courts), byWaves=form.qualificationBasis==='waves';
+ const waveValid=options.some(o=>o.waves===Number(form.qualificationWaves));
+ const format=Number(form.knockoutPairs);
+ const shownKnockout=format*2>players;
+ const chooseBasis=value=>{
+  set('qualificationBasis',value);
+  if(value==='waves')set('qualificationWaves',preview?.rounds.length??'');
+ };
  const spreadsheet=async file=>{
   if(!file)return;
   try{
@@ -61,10 +69,16 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <div className="grid gap-3 sm:grid-cols-2">
     <label className="grid gap-1">Event name<Input value={form.name} maxLength={90} onChange={e=>set('name',e.target.value)}/></label>
     {num('Booked courts','courts',2,4)}
-    {num('Qualifying games per player','games',2,6)}
-    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={form.knockoutPairs} onChange={e=>set('knockoutPairs',e.target.value)}>
-     <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8">Quarter-finals, semi-finals, gold and bronze</option>
+    <label className="grid gap-1">Plan qualification by<select className="h-10 rounded border bg-background px-2" value={byWaves?'waves':'games'} onChange={e=>chooseBasis(e.target.value)}>
+     <option value="games">Games per player</option><option value="waves">Qualification waves</option>
     </select></label>
+    {byWaves?<><label className="grid gap-1">Qualification waves<select className="h-10 rounded border bg-background px-2" value={waveValid?form.qualificationWaves:''} onChange={e=>set('qualificationWaves',e.target.value)}>
+     <option value="">Choose fair waves</option>{options.map(o=><option key={o.waves} value={o.waves}>{o.waves} waves · {o.games} games each{preview?' · '+forecastSocial({...preview,rounds:Array(o.waves).fill(null),waves:[]}).total+' min est.':''}</option>)}
+    </select></label><p className="text-sm">Only counts that give every player equal games are shown. Change courts or player count for other options.</p></>:num('Qualifying games per player','games',2,6)}
+    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={form.knockoutPairs} onChange={e=>set('knockoutPairs',e.target.value)}>
+     <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8" disabled={players<16}>Quarter-finals, semi-finals, gold and bronze (16 players)</option>
+    </select></label>
+    {shownKnockout&&<p className="text-sm">Choose a knockout with enough players. Semi-finals need 8; quarter-finals need 16.</p>}
     <label className="grid gap-1">Scoring<select className="h-10 rounded border bg-background px-2" value={form.format} onChange={e=>set('format',e.target.value)}>{Object.entries(FORMATS).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
     {form.format==='timed'&&num('Minutes per timed wave','minutes',2,60)}
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
@@ -78,10 +92,15 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
    <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
-    {num('Prep minutes','prep',0,45)}{num('Changeover minutes','changeover',0,15)}
+    {num('Prep minutes','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
     {form.format!=='timed'&&<>{num('Typical wave, minutes','pointWave',2,60)}{num('Medal wave, minutes','medalWave',2,60)}</>}
    </div></details>
-   {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.qualificationWaves} qualifying waves on {preview.effectiveCourts} courts</strong><p>{info.total} minutes estimated · finish around {info.finish}. Estimate only.</p></div>}
+   {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.qualificationWaves} qualifying waves on {preview.effectiveCourts} courts</strong><p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
+    <p>Courts used per wave: {preview.waves.map(w=>w.courts.length).join(', ')}</p>
+    <p>Players sitting out per wave: {preview.waves.map(w=>w.bench.length).join(', ')}</p>
+    <p>{info.total} minutes estimated · finish around {info.finish}.</p>
+    <p>{info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'} included · {info.play} min play · {info.prep} min setup · {info.breaks} min changeovers and score entry</p>
+    {info.headroom!==null&&<p>{info.headroom<0?'Estimated to run '+Math.abs(info.headroom)+' min over the booking. Try fewer qualifying waves, a shorter timer or a shorter knockout.':'Estimated to fit the booking, with '+info.headroom+' min spare.'}</p>}</div>}
    <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
  </section>;
 }

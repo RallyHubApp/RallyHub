@@ -105,3 +105,27 @@ test('early close uses saved scores and exact per-game rates, keeps unplayed peo
  const published=publishSocialKnockout(pending,players);
  assert.equal(published.waves[2].title,'Semi-finals');
 });
+
+test('fair wave options match the engine across all supported field and court counts',async()=>{
+ const {makeSocialSetup,socialQualificationOptions}=await import('../src/lib/socialTournivalExperience.mjs');
+ for(let n=8;n<=16;n++)for(const courts of [2,3,4]){
+  const names=Array.from({length:n},(_,i)=>'Sample '+(i+1)).join('\n');
+  for(const plan of socialQualificationOptions(n,courts)){
+   const state=makeSocialSetup({...DEFAULT_SOCIAL,names,courts,qualificationBasis:'waves',qualificationWaves:plan.waves});
+   assert.equal(state.waves.length,plan.waves);
+   assert.equal(state.settings.games,plan.games);
+   for(const w of state.waves)assert.equal(w.courts.length*4+w.bench.length,n);
+   for(const id of state.ids)assert.equal(state.waves.filter(w=>!w.bench.includes(id)).length,plan.games);
+  }
+ }
+ assert.equal(socialQualificationOptions(10,2).some(p=>p.waves===4),false);
+ assert.throws(()=>makeSocialSetup({...DEFAULT_SOCIAL,qualificationBasis:'waves',qualificationWaves:4}),/supported wave count/);
+ const fixture=makeSocialTrialFixture(), ask=body=>fixture.handle({user:owner,body});
+ const {body:{event,revision}}=await ask({action:'create_rehearsal'});
+ const result=await ask({action:'setup',event,revision,settings:{...DEFAULT_SOCIAL,qualificationBasis:'waves',qualificationWaves:3,games:6}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.state.settings.games,2);
+ assert.deepEqual(result.body.state.waves.map(w=>w.courts.length),[2,2,1]);
+ assert.deepEqual(result.body.state.waves.map(w=>w.bench.length),[2,2,6]);
+});
+
