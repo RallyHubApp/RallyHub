@@ -1,3 +1,4 @@
+import DelegatedHostHelp from '@/components/tournival/DelegatedHostHelp';
 import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Link,useLocation,useNavigate,useParams} from 'react-router-dom';
@@ -187,6 +188,7 @@ function HostTrial({event,navigate,invoke}){
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
   {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
+  {snapshot&&!stale&&<DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:state?.settings.format==='timed',servingTie:state?.settings.format==='timed',scorePerCourt:false,podium:!!state,playerLink:!!state}}/>}
   {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
   {snapshot&&<fieldset disabled={saving||stale} className="space-y-4">
    <nav aria-label="Event links" className="flex flex-wrap gap-2">
