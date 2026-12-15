@@ -61,3 +61,10 @@ test('Server rejects partial or split-time Yellow start; Red validation stays ou
  assert.equal(yellowQualificationStartIsComplete(before,partial),false);
  assert.equal(yellowQualificationStartIsComplete({...before,rehearsal:false},partial),true);
 });
+
+test('Yellow first-to-11 still refills one free court with an eligible match before the other courts finish',()=>{
+ const points=state({matchFormat:'first_11_by1',restMinutes:0});
+ const next=applyMatchCommand(points,{matchId:'1-0',matchRevision:0,operationId:'points-score',kind:'score',scoreA:11,scoreB:6});
+ assert.equal(next.matches.filter(m=>m.round===1&&m.status==='playing').length,3);
+ assert.equal(next.matches.filter(m=>m.round===2&&m.status==='playing').length,1);
+});
