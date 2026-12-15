@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -139,6 +139,8 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
+   }else if(action==='update_timing'){
+    next=updateSocialTiming(state,body.timing);
    }else if(action==='confirm_seed_order'){
     next=confirmSocialSeeds(state,body.order,body.reviewed,body.confirmed);
    }else if(action==='set_seed_mode'){

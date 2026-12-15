@@ -62,13 +62,15 @@ export function makeSocialSetup(form,eventId='practice-event'){
  if(!form.start||clockIn(form.start)==null||(form.end&&clockIn(form.end)==null))throw Error('Enter a start time and an optional finish time.');
  const guests=Object.fromEntries(names.map((name,i)=>[eventId+':guest-'+(i+1),name]));
  const ids=Object.keys(guests),effectiveCourts=Math.min(Number(form.courts),Math.floor(ids.length/4));
- const rounds=generateQualificationFixtures(ids,effectiveCourts,Number(form.games));
+ const rounds=generateQualificationFixtures(ids,effectiveCourts,games);
+ if(chosen&&rounds.length!==chosen.waves)throw Error("The draw could not produce the chosen number of fair waves.");
+ const timing=socialTiming(form);
  const waves=rounds.map(r=>({title:'Qualification '+r.roundNumber,type:'qualification',round:r.roundNumber,courts:r.courts.map(m=>({
   id:'qualification:'+r.roundNumber+':'+m.courtNumber,court:m.courtNumber,teamA:m.teamA,teamB:m.teamB
  })),bench:r.bench}));
  const slots=pairs===8?[{type:'quarter',matches:4},{type:'semi',matches:2},{type:'medals',matches:2}]:
   pairs===4?[{type:'semi',matches:2},{type:'medals',matches:2}]:[{type:'medals',matches:1}];
- return {id:eventId,settings:{...form,seedMode:'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
+ return {id:eventId,settings:{...form,...timing,games,qualificationBasis:basis,qualificationWaves:rounds.length,seedMode:'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
   changeover:Number(form.changeover),prep:Number(form.prep),pointWave:Number(form.pointWave),medalWave:Number(form.medalWave)},
   effectiveCourts,guests,ids,rounds,waves,slots,index:0,current:null,results:{},bracket:[],done:false};
 }
