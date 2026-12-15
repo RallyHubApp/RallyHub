@@ -177,3 +177,14 @@ export async function retrieveSumUpTransaction(id:string,account:ProviderAccount
   if(!response.ok)throw Error('Could not verify SumUp refund history. No refund was requested.');
   return await response.json();
 }
+
+
+export async function retrieveSumUpRefundReceipt(id:string,eventId:number,account:ProviderAccount){
+  const {apiKey,merchantAccountId}=sumUpCredentials(account);
+  const url=new URL(`https://api.sumup.com/v1.1/receipts/${encodeURIComponent(id)}`);
+  url.searchParams.set('mid',merchantAccountId);
+  url.searchParams.set('tx_event_id',String(eventId));
+  const response=await fetch(url,{headers:{Authorization:`Bearer ${apiKey}`}});
+  if(!response.ok)throw Error('SumUp refund receipt could not be verified. No changes were made.');
+  return await response.json();
+}

@@ -1,3 +1,4 @@
+import {matchingFullSumUpRefund,confirmSumUpRefundReceipt,settleExternalTournivalRefund} from './tournivalExternalRefund.mjs';
 import {applyTournivalRefundToRegistration,isUnrefundedSumUpTransaction} from './tournivalRefundGuards.mjs';
 import {isUnplayedPreparedDraw} from '../../shared/tournivalDraftEditing.mjs';
 import {eligiblePlanCount,proposeTournivalHostSetup} from '../../shared/tournivalHostGuide.js';
@@ -19,7 +20,7 @@ import { validateTournivalStateTransition } from './tournivalStateValidation.ts'
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
 import { safelyQueueTournivalNotice } from './tournivalNoticeBridge.ts';
 import {hasFreshTournivalResultsTrigger,initialiseTournivalResultsTrigger,runTournivalResultsNotice} from './tournivalResultsBulk.ts';
-import {refundPayment,retrievePayment,retrieveSumUpTransaction,createCheckout,providerConfigured} from './payments.ts';
+import {refundPayment,retrievePayment,retrieveSumUpTransaction,retrieveSumUpRefundReceipt,createCheckout,providerConfigured} from './payments.ts';
 
 async function canManageTournivalRefunds(base44:any,user:any,tournament:any){
   if(user.role==='admin')return true;
@@ -1058,6 +1059,38 @@ Deno.serve(async (req) => {
       return Response.json({success:true,amount,currency:'EUR'});
     }
 
+    if(action==='preview_tournival_external_refund'||action==='reconcile_tournival_external_refund'){
+      const preview=action==='preview_tournival_external_refund';
+      if(body.rehearsal||body.rehearsalEventId||String(tournament.format).toLowerCase()!=='tournival'||!await canManageTournivalRefunds(base44,user,tournament))
+        return Response.json({error:'Refund reconciliation requires a live Tournival and club or tenant administrator'},{status:403});
+      const fail=(error:string)=>Response.json({error},{status:409});
+      const e=base44.asServiceRole.entities;
+      const scope={tenant_id:tournament.tenant_id,club_id:tournament.host_club_id};
+      const reg=(await e.TournivalRegistration.filter({...scope,id:clean(body.registrationId,120),tournament_id:tournament.id},'-registered_at',1))[0];
+      if(!reg||reg.registration_status!=='withdrawn'||!['paid','refunded'].includes(reg.payment_status)||!reg.payment_record_id)
+        return fail('Only a matching withdrawn registration can be reconciled');
+      const payment=(await e.PaymentRecord.filter({...scope,id:reg.payment_record_id,purpose_type:'event',purpose_id:reg.id,payment_type:'tournival_registration'},'-created_date',1))[0];
+      if(!payment||payment.provider!=='sumup'||!payment.provider_transaction_id||payment.currency!=='EUR'||
+         !['paid','refunded'].includes(payment.payment_status)||!(Number(payment.amount)>0))return fail('Matching SumUp payment is not available');
+      const accountRow=(await e.PaymentGatewayAccount.filter({...scope,provider:'sumup',merchant_account_id:payment.provider_account_id,status:'connected'},'-updated_date',1))[0];
+      if(!accountRow?.merchant_account_id)return fail('Original SumUp merchant account is not available');
+      const account={provider:'sumup',merchantAccountId:accountRow.merchant_account_id,
+        credentialSecretName:accountRow.credential_reference||'SUMUP_API_KEY',connectionMode:accountRow.connection_mode||'api_key'};
+      const transaction=await retrieveSumUpTransaction(payment.provider_transaction_id,account);
+      const event=matchingFullSumUpRefund(transaction,payment,account.merchantAccountId);
+      if(!event)return fail('SumUp does not show one successful full refund for this exact payment');
+      const receipt=await retrieveSumUpRefundReceipt(payment.provider_transaction_id,event.id,account);
+      const proof=confirmSumUpRefundReceipt(receipt,event,payment,account.merchantAccountId);
+      if(!proof)return fail('The SumUp receipt could not confirm the event, payment, and full amount');
+      if(preview)return Response.json({success:true,amount:Number(payment.amount),currency:payment.currency,...proof});
+      if(body.confirmReconciliation!==true||body.expectedReceiptNumber!==proof.receiptNumber||body.expectedRefundEventId!==String(event.id))
+        return fail('Review and explicitly confirm the verified SumUp receipt before recording it');
+      try{
+        const result=await settleExternalTournivalRefund(e,{scope,tournamentId:tournament.id,reg,payment,proof,userId:user.id});
+        return Response.json({success:true,amount:Number(payment.amount),...proof,...result,emailSent:false});
+      }catch(err:any){return fail(err?.message||'Reconciliation interrupted; refresh and review the same SumUp receipt again');}
+    }
+
     // Owner-approved, full-value Tournival online refund. The duplicate/processing
     // claim happens BEFORE any external SumUp API call. Refunded registration
     // vacates its reserved place; no automated waitlist promotion is invented.
@@ -1122,8 +1155,8 @@ Deno.serve(async (req) => {
       const now=new Date().toISOString();
       // Payment status CAS blocks concurrent refund requests across two operators.
       const claim=await base44.asServiceRole.entities.PaymentRecord.updateMany({
-        id:payment.id,tenant_id:tournament.tenant_id,payment_status:'paid'
-      },{$set:{payment_status:'refund_processing'}});
+        id:payment.id,tenant_id:tournament.tenant_id,payment_status:'paid',external_refund_reconcile_lock_until:null
+      },{$set:{payment_status:'refund_pending'}});
       if(claim.updated!==1)return Response.json({error:'Refund already claimed or payment status changed'},{status:409});
       let refund:any;
       try{
