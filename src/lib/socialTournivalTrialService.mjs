@@ -132,6 +132,8 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
      if(action==='correct_court'&&(!previous||!object(body.expected)||JSON.stringify(previous)!==JSON.stringify(body.expected)))
       return result(409,{error:'That court changed. Review the latest score before correcting it.'});
      if(action==='save_court'&&previous)return result(409,{error:'That court already has a saved score. Use Correct score to change it.'});
+     const {a,b,serving}=object(body.score)?body.score:{};
+     if(!['string','number'].includes(typeof a)||!['string','number'].includes(typeof b)||![undefined,'','A','B'].includes(serving))return result(422,{error:'Check the score values.'});
      next=saveSocialCourt(state,body.matchId,body.score);
     }
    }else if(action==='finish'){

@@ -54,12 +54,20 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
   if(i===5)await expect(page.getByRole('heading',{name:'Semi-finals',exact:true})).toBeVisible();
   if(i===6)await expect(page.getByRole('heading',{name:'Gold final and bronze playoff',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+  f.advance(10*60*1000);
   for(const c of [1,2]){
    await page.getByRole('spinbutton',{name:'Court '+c+' Team A score',exact:true}).fill('11');
    await page.getByRole('spinbutton',{name:'Court '+c+' Team B score',exact:true}).fill(i===0?'11':'7');
    if(i===0)await page.getByTestId('trial-court-'+c).getByLabel('Serving at the whistle').selectOption('B');
   }
-  await page.getByRole('button',{name:'Save wave scores',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Next: confirm wave'})).toBeDisabled();
+  await page.getByRole('button',{name:'Save score for Court 1',exact:true}).click();
+  await expect(page.getByText(/^Court 1 saved:/)).toBeVisible();
+  await expect(page.getByRole('spinbutton',{name:'Court 2 Team A score',exact:true})).toHaveValue('11');
+  await expect(page.getByRole('button',{name:'Next: confirm wave'})).toBeDisabled();
+  await page.getByRole('button',{name:'Save score for Court 2',exact:true}).click();
+  await expect(page.getByText(/^Court 2 saved:/)).toBeVisible();
+  await page.getByRole('button',{name:'Next: confirm wave'}).click();
   if(i===4){
    await expect(page.getByRole('heading',{name:'Review knockout draft'})).toBeVisible();
    const x=page.getByTestId('social-knockout-slot-0:0'), y=page.getByTestId('social-knockout-slot-1:0');
@@ -157,10 +165,55 @@ test('mobile Social timer pause, reload, resume and early end preserve draft sco
  page.once('dialog',d=>d.accept()); await end.click();
  await expect(page.getByText('Wave ended early. Enter and save the scores.',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Court 1 Team A score')).toHaveValue('7');
- await expect(page.getByRole('button',{name:'Save wave scores',exact:true})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Save score for Court 1',exact:true})).toBeEnabled();
  await expect(page.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>window.testRoundAudio.filter(x=>x==='Hand in your scores.'))).toHaveLength(1);
  await other.reload();await expect(other.getByText('Wave ended early. Enter and save the scores.',{exact:true})).toBeVisible();
  expect(await other.evaluate(()=>window.testRoundAudio)).toEqual([]);
  expect(net).toEqual([]);await follower.close();
+});
+
+test('two authorised accounts save different courts, preserve partial results, and resolve same-court conflicts',async({page,context,browser})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+ const [record]=[...f.rows.values()];
+ // Fixture-only access grant: same roles the real service accepts; no real records.
+ f.rows.set(record.event_slug,{...record,host_user_id:allowed.id,host_expiration_ms:record.expiration_ms});
+ f.advance(10*60*1000);
+ const observer=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Open player preview',exact:true}).click()]).then(a=>a[0]);
+ const guestContext=await browser.newContext();
+ await prepare(guestContext,'allowed',f,net);
+ const guest=await guestContext.newPage();
+ await guest.goto(page.url());
+ await expect(guest.getByText('Host access is limited to this event.',{exact:true})).toBeVisible();
+ const enter=async(p,c,a,b)=>{
+   await p.getByRole('spinbutton',{name:'Court '+c+' Team A score',exact:true}).fill(a);
+   await p.getByRole('spinbutton',{name:'Court '+c+' Team B score',exact:true}).fill(b);
+ };
+ const save=(p,c)=>p.getByRole('button',{name:'Save score for Court '+c,exact:true}).click();
+ await enter(page,1,'11','7');await enter(guest,2,'10','6');
+ await Promise.all([save(page,1),save(guest,2)]);
+ await expect.poll(()=>Object.keys(JSON.parse(f.rows.get(record.event_slug).state_json).current.savedScores||{}).length).toBe(2);
+ await page.reload();await guest.reload();
+ await expect(page.getByText('Court 1 saved: 11–7',{exact:true})).toBeVisible();
+ await expect(guest.getByText('Court 2 saved: 10–6',{exact:true})).toBeVisible();
+ await expect(observer.getByText('Qualification 1',{exact:true}).first()).toBeVisible();
+ await expect(observer.getByRole('button',{name:/save score|correct score/i})).toHaveCount(0);
+ await page.getByRole('button',{name:'Correct score for Court 1'}).click();
+ await guest.getByRole('button',{name:'Correct score for Court 1'}).click();
+ await enter(page,1,'12','7');await enter(guest,1,'13','8');
+ await page.getByRole('button',{name:'Save correction for Court 1'}).click();
+ await expect(page.getByText('Court 1 saved: 12–7',{exact:true})).toBeVisible();
+ await guest.getByRole('button',{name:'Save correction for Court 1'}).click();
+ await expect(guest.getByText(/latest scores are shown/i)).toBeVisible();
+ await guest.getByRole('button',{name:'Cancel correction'}).click();
+ await expect(guest.getByText('Court 1 saved: 12–7',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Next: confirm wave'}).click();
+ await expect(page.getByRole('heading',{name:'Qualification 2',exact:true})).toBeVisible();
+ await guestContext.close();
 });
