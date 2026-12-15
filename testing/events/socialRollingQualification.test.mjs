@@ -56,3 +56,31 @@ test('rolling state bridge validates scoring and drains to the standard knockout
  assert.ok(state.pendingKnockout);
  assert.throws(()=>scoreSocialRollingQualification(state,input(first),{a:11,b:8},30));
 });
+
+import {setSocialRollingClosing,finishSocialRollingEarly,correctSocialRollingResult} from '../../src/lib/socialRollingQualificationState.mjs';
+import {socialTable} from '../../src/lib/socialTournivalExperience.mjs';
+test('rolling early close and score correction preserve saved point results and exclude benched players',()=>{
+ const setup=makeSocialSetup({...DEFAULT_SOCIAL,names:Array.from({length:10},(_,i)=>'Player '+(i+1)).join('\n'),courts:2,games:4,knockoutPairs:4,format:'first_11_by1'},'early-test');
+ let state=startSocialRollingQualification(setup,1);
+ state=setSocialRollingClosing(state,true,2);
+ assert.throws(()=>finishSocialRollingEarly(state,true),/save all courts/);
+ state=setSocialRollingClosing(state,false,3);
+ assert.equal(state.rollingQualification.closing,false);
+ state=setSocialRollingClosing(state,true,4);
+ const active=state.rollingQualification.matches.filter(m=>m.status==='playing');
+ for(const m of active){
+  state=scoreSocialRollingQualification(state,{matchId:m.id,court:m.court,revision:m.revision},{a:11,b:6},5);
+ }
+ assert.equal(state.rollingQualification.matches.filter(m=>m.status==='playing').length,0);
+ assert.equal(socialTable(state).filter(p=>p.played>0).length,8);
+ const first=state.rollingQualification.matches.find(m=>m.status==='completed');
+ assert.throws(()=>correctSocialRollingResult(state,{matchId:first.id,matchRevision:0,score:{a:8,b:11}}));
+ state=correctSocialRollingResult(state,{matchId:first.id,matchRevision:first.revision,score:{a:8,b:11}});
+ assert.throws(()=>finishSocialRollingEarly(state,false),/before ending/);
+ const early=finishSocialRollingEarly(state,true);
+ assert.equal(early.earlyQualification,true);
+ assert.equal(early.pendingKnockout.qualifiers.length,8);
+ assert.equal(socialTable(early).filter(p=>p.played===0).length,2);
+ assert.equal(early.waves[0].courts.find(m=>m.id===first.id).result.scoreB,11);
+ assert.throws(()=>correctSocialRollingResult(early,{matchId:first.id,matchRevision:first.revision+1,score:{a:11,b:5}}));
+});
