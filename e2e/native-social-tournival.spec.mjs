@@ -126,6 +126,21 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
   }
   await expect(medals).not.toContainText('Clare Pickleball');
  }
+ const medalMatches=screen=>screen.getByRole('heading',{name:'Medal match results',exact:true}).locator('..');
+ await expect(medalMatches(page)).toBeVisible();
+ await expect(medalMatches(preview)).toBeVisible();
+ await expect(medalMatches(page).getByText('WINNERS',{exact:true})).toHaveCount(2);
+ expect(await medalMatches(page).innerText()).toBe(await medalMatches(preview).innerText());
+ for(const rank of [1,2,3]){
+  const selector='[data-podium-rank="'+rank+'"]';
+  expect(await page.getByTestId('tournival-podium').locator(selector).innerText())
+   .toBe(await preview.getByTestId('tournival-podium').locator(selector).innerText());
+ }
+ const endSnapshot=JSON.stringify([...f.rows.values()]);
+ await page.getByRole('button',{name:'Draw',exact:true}).click();
+ await page.getByRole('button',{name:'Results',exact:true}).click();
+ await expect(medalMatches(page)).toBeVisible();
+ expect(JSON.stringify([...f.rows.values()])).toBe(endSnapshot);
  page.on('dialog',dialog=>dialog.accept());
  await page.getByRole('textbox',{name:'Guest’s RallyHub email',exact:true}).fill('host@example.invalid');
  await page.getByRole('button',{name:'Create event-only host link',exact:true}).click();
