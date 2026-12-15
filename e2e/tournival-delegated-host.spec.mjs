@@ -53,3 +53,22 @@ for(const viewport of [{width:390,height:844},{width:1280,height:850}]) {
   expect(overflow).toBeLessThanOrEqual(1);
  });
 }
+
+test('delegated Host help is role and format scoped and does not save',async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ for(const format of ['timed_10','timed_15','first_11_by1']){
+  await page.goto('/e2e/tournivalPublicHarness.html?kind=host&help-format='+format);
+  const help=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Host help'})});
+  await help.locator('summary').click();
+  await expect(help.getByText('Live competition.',{exact:true})).toBeVisible();
+  if(format.startsWith('timed')) await expect(help.getByText(/If it was tied at the whistle/)).toBeVisible();
+  else {
+   await expect(help.getByText(/Play to 11, win by one/)).toBeVisible();
+   await expect(help.getByText(/If it was tied at the whistle/)).toHaveCount(0);
+  }
+  expect(await page.evaluate(()=>window.hostPreviewCalls.filter(x=>x.action!=='get'))).toEqual([]);
+ }
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=host-preview');
+ await expect(page.getByText(/Host Link Preview · Read-only/)).toBeVisible();
+ await expect(page.locator('summary').filter({hasText:'Host help'})).toHaveCount(0);
+});

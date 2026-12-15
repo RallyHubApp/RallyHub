@@ -24,6 +24,9 @@ let hostState={...state,numCourts:4,numRounds:2,
  rounds:generateGroupFixtures(ids,4,2),matches:indexTournivalMatches(generateGroupFixtures(ids,4,2)),
  results:{},revision:1,status:'In Progress',paused:false};
 const scenario=new URLSearchParams(location.search);
+if(scenario.has('help-format')){
+ hostState={...hostState,matchFormat:scenario.get('help-format'),numCourts:3,venueMinutes:120};
+}
 if(scenario.has('host-prize')){
  const pairs=createKnockoutPairs(ids.map(id=>({id,name:names[id]})),ids);
  hostState={...hostState,actualStartedAt:Date.now()-60000,knockoutState:buildKnockoutState(pairs,{})};
