@@ -147,7 +147,7 @@ test('fair wave choice and per-wave waiting are visible before Create on mobile'
  await waves.selectOption('4');
  await expect(page.getByText('12 players · 4 games each · 3 courts booked',{exact:true})).toBeVisible();
  await expect(page.getByText('Courts used per wave: 3, 3, 3, 3')).toBeVisible();
- await expect(page.getByRole('combobox',{name:'Knockout',exact:true}).locator('option[value="8"]')).toBeDisabled();
+ await expect(page.getByRole('combobox',{name:'Knockout',exact:true}).locator('option[value="8"]')).toHaveAttribute('disabled','');
  await page.getByRole('combobox',{name:'Scoring',exact:true}).selectOption('first_15_by2');
  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toBeVisible();
