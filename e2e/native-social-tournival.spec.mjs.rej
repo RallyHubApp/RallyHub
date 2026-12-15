@@ -1,0 +1,10 @@
+--- e2e/native-social-tournival.spec.mjs
++++ e2e/native-social-tournival.spec.mjs
+@@ -76,6 +98,7 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
+   if(i===5)await expect(page.getByRole('heading',{name:'Semi-finals',exact:true})).toBeVisible();
+   if(i===6)await expect(page.getByRole('heading',{name:'Gold final and bronze playoff',exact:true})).toBeVisible();
+   await page.getByRole('button',{name:'Start this wave',exact:true}).click();
++  if(i===5||i===6)await expect(page.getByRole('timer')).toContainText((i===5?'8':'12')+' minutes on the courts');
+   for(const c of [1,2]){
+    await page.getByRole('spinbutton',{name:'Court '+c+' Team A score',exact:true}).fill('11');
+    await page.getByRole('spinbutton',{name:'Court '+c+' Team B score',exact:true}).fill(i===0?'11':'7');

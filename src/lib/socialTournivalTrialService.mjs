@@ -6,7 +6,7 @@ const USER=/^[a-zA-Z0-9_-]{1,80}$/;
 const SECRET=/^[a-f0-9]{48}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY=86400000;
-const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode'];
+const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode','qualificationBasis','qualificationWaves',...SOCIAL_TIMING_KEYS.filter(k=>!['minutes','pointWave','medalWave','prep','changeover','start','end'].includes(k))];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const result=(status,body)=>({status,body});
 const missing=()=>result(404,{error:'This Social Tournival is not available to your account.'});
