@@ -31,9 +31,21 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await expect(page.getByAltText('RallyHub logo',{exact:true})).toBeVisible();
  await expect(page.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await expect(page.getByRole('status').filter({hasText:'5 qualifying waves on 2 courts'})).toBeVisible();
+ const forecast=async()=>{
+  await expect(page.getByText('92 minutes total · finish around 15:32',{exact:true})).toBeVisible();
+  await expect(page.getByText('50 min qualifying (5 waves) · 10 min semi-final (1 wave) · 10 min gold final + bronze (1 wave)',{exact:true})).toBeVisible();
+  await expect(page.getByText('10 min setup + 12 min changeovers and score entry · estimate only',{exact:true})).toBeVisible();
+  await expect(page.getByText('4 qualifying games per player · 5 qualifying waves + 2 knockout waves',{exact:true})).toBeVisible();
+  await expect(page.getByText('Estimated to fit the booking, with 28 min spare.',{exact:true})).toBeVisible();
+ };
+ await forecast();
  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toBeVisible();
+ const savedDraw=JSON.stringify([...f.rows.values()]);
+ await page.getByRole('button',{name:'Event Setup',exact:true}).click();
+ await forecast();
+ expect(JSON.stringify([...f.rows.values()])).toBe(savedDraw);
+ await page.getByRole('button',{name:'Draw',exact:true}).click();
  for(let n=1;n<=5;n++)await expect(page.getByRole('button',{name:new RegExp('^Qualification '+n+'(?: · Up next)?$')})).toBeVisible();
  await expect(page.getByText(/^8 on court · 2 sitting out:/)).toBeVisible();
  await expect(page.getByText('Semi-finals · 2 matches · pairs to be decided')).toBeVisible();
