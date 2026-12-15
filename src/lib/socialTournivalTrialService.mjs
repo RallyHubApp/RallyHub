@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,editSocialQualification,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -109,6 +109,8 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
+   }else if(action==='edit_qualification'){
+    next=editSocialQualification(state,body.allocations);
    }else if(action==='start'){
     if(!state)return conflict();
     next=startSocialWave(state,body.minutes,stamp);

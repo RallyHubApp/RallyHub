@@ -132,3 +132,24 @@ export function forecastSocial(state,nextMinutes=state.settings.minutes){
   remaining:lengths.slice(state.index).reduce((sum,n)=>sum+n,0)+Math.max(0,plan.length-Math.max(state.index,1))*f.changeover,
   finish:clockOut(finish),headroom:end===null?null:(end<start?end+1440:end)-finish,lengths};
 }
+
+export function editSocialQualification(state,allocations){
+ if(!state||state.done||!Array.isArray(allocations)||!allocations.length)throw Error('No qualification changes to save.');
+ const first=state.index+(state.current?1:0), seen=new Set(), waves=[...state.waves], rounds=[...state.rounds];
+ for(const row of allocations){
+  const i=row?.index, old=waves[i];
+  if(!Number.isInteger(i)||i<first||seen.has(i)||old?.type!=='qualification'||old.courts.some(m=>m.result))throw Error('Only unstarted qualification waves can be edited.');
+  seen.add(i);
+  if(!Array.isArray(row.players)||row.players.length!==old.courts.length||row.players.some(ids=>!Array.isArray(ids)||ids.length!==4))throw Error('Each court needs four players.');
+  const all=row.players.flat();
+  if(new Set(all).size!==all.length||all.some(id=>typeof id!=='string'||!state.ids.includes(id)))throw Error('Only different players from this event can be assigned.');
+  const bench=state.ids.filter(id=>!all.includes(id));
+  const courts=old.courts.map((m,j)=>({...m,teamA:row.players[j].slice(0,2),teamB:row.players[j].slice(2)}));
+  waves[i]={...old,courts,bench};
+  rounds[i]={...rounds[i],bench,courts:rounds[i].courts.map((m,j)=>({...m,teamA:courts[j].teamA,teamB:courts[j].teamB}))};
+ }
+ const counts=Object.fromEntries(state.ids.map(id=>[id,0]));
+ for(const w of waves.filter(w=>w.type==='qualification'))for(const m of w.courts)for(const id of [...m.teamA,...m.teamB])counts[id]++;
+ if(Object.values(counts).some(n=>n!==Number(state.settings.games)))throw Error('Playing time would be unequal. Swap the same players in a second unstarted wave to balance their games before saving.');
+ return {...state,waves,rounds};
+}
