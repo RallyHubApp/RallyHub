@@ -79,6 +79,23 @@ const stageWaves=(state,bracket,type)=>{
   }))});
  return waves;
 };
+// Save each court authoritatively; publish standings/knockout only on Next.
+export function assertSocialCourtWave(state,waveIndex,startedAt,stamp){
+ if(!state?.current||state.done||state.index!==waveIndex||state.current.startedAt!==startedAt)throw Error('This wave is no longer active. Reload to review its saved results.');
+ if(state.settings.format==='timed'&&(state.current.pausedRemainingMs!=null||!Number.isFinite(state.current.endAt)||state.current.endAt>stamp))throw Error('Wait for the whistle or end the timer before saving scores.');
+}
+export function saveSocialCourt(state,matchId,score){
+ const match=state.waves[state.index]?.courts.find(m=>m.id===matchId);
+ if(!match||[...match.teamA,...match.teamB].some(id=>!Object.hasOwn(state.guests,id)))throw Error('Fixture is not in this wave.');
+ const result=socialScore(state.settings.format,score?.a,score?.b,score?.serving);
+ return {...state,current:{...state.current,savedScores:{...state.current.savedScores,[matchId]:result}}};
+}
+export function advanceSocialScoredWave(state){
+ const courts=state.waves[state.index]?.courts||[],saved=state.current?.savedScores||{};
+ if(!courts.length||!courts.every(m=>Object.hasOwn(saved,m.id)))throw Error('Save every court before moving on.');
+ return finishSocialWave(state,Object.fromEntries(courts.map(m=>[m.id,{a:saved[m.id].scoreA,b:saved[m.id].scoreB,serving:saved[m.id].servingSideAtHorn}])));
+}
+
 export function finishSocialWave(state,inputs){
  if(!state.current||state.done)throw Error('Start the wave before saving scores.');
  const wave=state.waves[state.index];
