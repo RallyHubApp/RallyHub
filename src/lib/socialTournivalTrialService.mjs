@@ -28,9 +28,10 @@ export function socialPlayerProjection(state,title){
  if(!state)return empty;
  const aliases=new Map(state.ids.map((id,i)=>[id,'p'+(i+1)]));
  return {
-  title:state.settings.name,currentIndex:state.current?state.index:null,
+  title:state.settings.name,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
+  plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]),
   players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
-  waves:state.waves.map(({title:waveTitle,courts})=>({title:waveTitle,courts:courts.map(m=>({
+  waves:state.waves.map(({title:waveTitle,courts,bench})=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(m=>({
    id:m.id,court:m.court,stage:m.stage,
    players:[...m.teamA,...m.teamB].map(id=>aliases.get(id)),
    teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id])),

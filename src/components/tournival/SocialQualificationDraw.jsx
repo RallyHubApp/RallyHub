@@ -37,6 +37,7 @@ export default function SocialQualificationDraw({state,saving,save,goLive}){
    :<><p>This wave is no longer editable.</p>{source.map((ids,j)=><p key={j}>Court {j+1}: {ids.slice(0,2).map(id=>state.guests[id]).join(' & ')} vs {ids.slice(2).map(id=>state.guests[id]).join(' & ')}</p>)}</>}
   {unequal.length>0&&<p role="status">Balance the games before saving: {unequal.map(id=>state.guests[id]+' ('+counts[id]+')').join(', ')}. Swap across a second unstarted wave.</p>}
   {changed&&<div className="flex flex-wrap gap-2"><Button disabled={saving||!!unequal.length} onClick={async()=>{if(await save(Object.entries(draft).map(([index,players])=>({index:Number(index),players}))))D({});}}>Save draw changes</Button><Button variant="outline" onClick={()=>{D({});S(null);}}>Discard unsaved changes</Button></div>}
+  {state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=><p key={s.type}>{({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]} · {s.matches} match{s.matches===1?'':'es'} · pairs to be decided</p>)}
   <Button disabled={changed||saving} onClick={goLive}>Continue to live scoring</Button>
  </section>;
 }
