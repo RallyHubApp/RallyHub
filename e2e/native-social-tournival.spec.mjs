@@ -55,8 +55,8 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
   if(i===6)await expect(page.getByRole('heading',{name:'Gold final and bronze playoff',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Start this wave',exact:true}).click();
   for(const c of [1,2]){
-   await page.getByRole('spinbutton',{name:'Court '+c+' Team A score',exact:true}).fill('11');
-   await page.getByRole('spinbutton',{name:'Court '+c+' Team B score',exact:true}).fill(i===0?'11':'7');
+   await page.getByRole('textbox',{name:'Court '+c+' Team A score',exact:true}).fill('11');
+   await page.getByRole('textbox',{name:'Court '+c+' Team B score',exact:true}).fill(i===0?'11':'7');
    if(i===0)await page.getByTestId('trial-court-'+c).getByLabel('Serving at the whistle').selectOption('B');
   }
   await page.getByRole('button',{name:'Save wave scores',exact:true}).click();
