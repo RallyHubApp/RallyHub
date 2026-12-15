@@ -88,7 +88,15 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
     </select></label>
     {shownKnockout&&<p className="text-sm">Choose a knockout with enough players. Semi-finals need 8; quarter-finals need 16.</p>}
     <label className="grid gap-1">Scoring<select className="h-10 rounded border bg-background px-2" value={form.format} onChange={e=>set('format',e.target.value)}>{Object.entries(FORMATS).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
-    {form.format==='timed'&&num('Minutes per timed wave','minutes',2,60)}
+    {form.format==='timed'?<>
+     {num('Minutes per timed qualifying wave','minutes',2,60)}
+     {num('Timed semi-final / quarter-final wave (minutes)','semiMinutes',2,60,form.minutes)}
+     {num('Timed final / medal wave (minutes)','finalMinutes',2,60,form.minutes)}
+    </>:<>
+     {num('Qualifying wave estimate (minutes)','pointWave',2,60)}
+     {num('Semi-final / quarter-final estimate (minutes)','earlyWave',2,60,form.pointWave)}
+     {num('Final / medal wave estimate (minutes)','medalWave',2,60)}
+    </>}
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
     <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
    </div>
@@ -101,14 +109,7 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
    <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
     {num('Setup, nets and warm-up (minutes)','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
-    {form.format==='timed'?<>
-     {num('Timed semi-final / quarter-final wave (minutes)','semiMinutes',2,60,form.minutes)}
-     {num('Timed final / medal wave (minutes)','finalMinutes',2,60,form.minutes)}
-    </>:<>
-     {num('Qualifying wave estimate (minutes)','pointWave',2,60)}
-     {num('Semi-final / quarter-final estimate (minutes)','earlyWave',2,60,form.pointWave)}
-     {num('Final / medal wave estimate (minutes)','medalWave',2,60)}
-    </>}
+
    </div></details>
    {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.total} minutes total · finish around {info.finish}</strong>
     <p>{stageMinutes(0,info.qualificationWaves)} min qualifying ({info.qualificationWaves} waves) · {plannedStages}</p>
