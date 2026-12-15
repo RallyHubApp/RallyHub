@@ -73,7 +73,7 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await outsider.close();await guestContext.close();
 });
 
-test('the starting host alone hears three beeps, Start round, then the countdown and scores cue',async ({page,context})=>{
+test('the starting host schedules three beeps, Start round, then the countdown and scores cue',async ({page,context})=>{
  const f=makeSocialTrialFixture(),net=[];
  await prepare(context,'owner',f,net);
  await page.setViewportSize({width:390,height:900});
@@ -86,7 +86,7 @@ test('the starting host alone hears three beeps, Start round, then the countdown
   }});
   Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[],cancel(){},resume(){},speak(u){window.testRoundAudio.push(u.text);}}});
  });
- await page.clock.install();
+ await page.clock.install({time:new Date('2026-12-11T16:55:00Z')});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
