@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -101,7 +101,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    const account=await findOneAccount(email);
    if(!account?.id||account.id===user.id||account.role==='admin')return result(422,{error:'Use the guest’s own existing, non-admin RallyHub account.'});
    const clean=makeRow({user,title:row.title.replace(/\s*—\s*private rehearsal$/i,''),stamp,rehearsal:false,host:account.id});
-   const defaults=Object.fromEntries(props.filter(k=>k!=='names'&&k!=='name').map(k=>[k,state.settings[k]]));
+   const defaults=Object.fromEntries(props.filter(k=>k!=='names'&&k!=='name'&&k!=='seedMode').map(k=>[k,state.settings[k]]));
    const guest=await insert({...clean,setup_json:JSON.stringify(defaults)});
    return result(201,snapshot(guest,user));
   }
@@ -110,6 +110,12 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
+   }else if(action==='confirm_seed_order'){
+    next=confirmSocialSeeds(state,body.order,body.reviewed,body.confirmed);
+   }else if(action==='set_seed_mode'){
+    next=changeSocialSeedMode(state,body.mode);
+   }else if(action==='rebuild_legacy_knockout'){
+    next=rebuildSocialKnockoutFromStandings(state,body.confirmed);
    }else if(action==='edit_qualification'){
     next=editSocialQualification(state,body.allocations);
    }else if(action==='start'){
