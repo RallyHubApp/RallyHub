@@ -19,7 +19,7 @@ export function directoryCalendarItems(events = []) {
       venue: event.location, latitude: coordinate(event.event_latitude), longitude: coordinate(event.event_longitude),
       organiser: host?.name || 'Event organiser not listed', organiserId: String(host?.id || event.host_club_id || ''),
       eventStatus: ['cancelled','postponed'].includes(String(event.event_status_override || event.status || '').toLowerCase()) ? String(event.event_status_override || event.status).toLowerCase() : '',
-      public_event_url: '/events/' + encodeURIComponent(slug || event.id),
+      public_event_url: slug ? '/events/' + encodeURIComponent(slug) : null,
     }];
   }).sort((a,b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
 }

@@ -38,6 +38,7 @@ function responseLabel(status) {
   if (value === 'declined') return 'Declined';
   if (value === 'unanswered') return 'Response needed';
   if (value === 'entered') return 'You’re entered';
+  if (value === 'club_event') return null;
   if (value === 'shared_by_club') return 'Shared by your club';
   return value ? value.replaceAll('_', ' ') : null;
 }
@@ -111,17 +112,23 @@ function MonthView({ items }) {
   const byDay = new Map();
   items.forEach(item => {
     const d = new Date(item.start);
-    if (d.getFullYear() !== year || d.getMonth() !== month) return;
-    const day = d.getDate();
-    if (!byDay.has(day)) byDay.set(day, []);
-    byDay.get(day).push(item);
+    if (item.startDay && item.endDay) {
+      const prefix = String(year) + '-' + String(month + 1).padStart(2, '0') + '-';
+      for (let day = 1; day <= daysInMonth; day++) {
+        const key = prefix + String(day).padStart(2, '0');
+        if (item.startDay <= key && item.endDay >= key) byDay.set(day, [...(byDay.get(day) || []), item]);
+      }
+    } else if (d.getFullYear() === year && d.getMonth() === month) {
+      const day = d.getDate();
+      byDay.set(day, [...(byDay.get(day) || []), item]);
+    }
   });
   return (
     <GlassCard className="overflow-hidden p-0">
       <div className="flex items-center justify-between p-4 border-b border-border">
-        <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(year, month - 1, 1))}><ChevronLeft className="w-4 h-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => setCursor(new Date(year, month - 1, 1))}><ChevronLeft className="w-4 h-4" /></Button>
         <p className="font-bold">{cursor.toLocaleDateString('en-IE', { month: 'long', year: 'numeric' })}</p>
-        <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(year, month + 1, 1))}><ChevronRight className="w-4 h-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Next month" onClick={() => setCursor(new Date(year, month + 1, 1))}><ChevronRight className="w-4 h-4" /></Button>
       </div>
       <div className="grid grid-cols-7 border-b border-border bg-secondary/20">
         {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day => <div key={day} className="py-2 text-center text-[10px] font-semibold text-muted-foreground">{day}</div>)}
