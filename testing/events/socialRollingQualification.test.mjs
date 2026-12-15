@@ -35,3 +35,24 @@ test('timed, live legacy wave and knockouts stay outside the rolling adapter',()
  assert.throws(()=>buildSocialRollingQueue({settings:{format:'first_11_by1'},current:{}}),/unstarted points/);
  assert.throws(()=>buildSocialRollingQueue({settings:{format:'first_11_by1'},pendingKnockout:{}}),/unstarted points/);
 });
+
+import {DEFAULT_SOCIAL,makeSocialSetup} from '../../src/lib/socialTournivalExperience.mjs';
+import {startSocialRollingQualification,scoreSocialRollingQualification} from '../../src/lib/socialRollingQualificationState.mjs';
+test('rolling state bridge validates scoring and drains to the standard knockout once',()=>{
+ const setup=makeSocialSetup({...DEFAULT_SOCIAL,names:Array.from({length:16},(_,i)=>'Player '+(i+1)).join('\n'),courts:4,games:4,knockoutPairs:8,format:'first_11_by1'},'bridge-test');
+ let state=startSocialRollingQualification(setup,1),calls=0;
+ const input=m=>({matchId:m.id,court:m.court,revision:m.revision});
+ const first=state.rollingQualification.matches.find(m=>m.status==='playing');
+ assert.throws(()=>scoreSocialRollingQualification(state,input(first),{a:10,b:9},2));
+ while(state.rollingQualification){
+  const match=state.rollingQualification.matches.find(m=>m.status==='playing');
+  assert.ok(match,'a nonempty queue always has an eligible match');
+  state=scoreSocialRollingQualification(state,input(match),{a:11,b:8},++calls+2);
+  assert.ok(calls<=16,'exactly sixteen qualification matches are planned');
+ }
+ assert.equal(calls,16);
+ assert.equal(state.index,4);
+ assert.equal(Object.keys(state.results).length,4);
+ assert.ok(state.pendingKnockout);
+ assert.throws(()=>scoreSocialRollingQualification(state,input(first),{a:11,b:8},30));
+});
