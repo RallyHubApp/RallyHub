@@ -72,5 +72,7 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
       disabled={pending||!canStart||!ready.length||!fullReady} onClick={()=>begin(unlockAudio)}>
       <Play size={18}/>{pending?'Starting round…':(!fullReady?'Waiting for full round':'Start Timer'+(ready.length?' · '+ready.length+' courts':''))}
     </Button>:null}/>}
+  {clockRunning&&<Button type="button" size="sm" variant="outline" aria-expanded={!slim} onClick={()=>setExpandedKey(slim?key:null)}>{slim?'Expand timer':'Collapse timer'}</Button>}
+  </div>
  </section>;
 }
