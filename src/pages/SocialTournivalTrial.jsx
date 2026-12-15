@@ -16,8 +16,9 @@ import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
+import {QualificationStandingsTable} from '@/components/tournival/TournivalLeaderboard';
 import {socialPlayerProjection} from '@/lib/socialTournivalTrialService.mjs';
-import PlayerSport from '@/components/tournival/PlayerSport';
+import PlayerSport,{TournivalMatchCard} from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
 import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsSocialKnockoutRebuild,socialQualificationOptions,socialTimedMinutes,SOCIAL_TIMING_KEYS} from '@/lib/socialTournivalExperience.mjs';
@@ -351,7 +352,7 @@ function HostTrial({event,navigate,invoke}){
    </div>}
    {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
     enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
-   {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won{state.earlyQualification?(x.played?' · Wins '+x.wins+'/'+x.played+' · Points difference '+x.diff+'/'+x.played:' · Unranked (no games played)'):''}</li>)}</ol></section>}
+   {state&&tab==='standings'&&<QualificationStandingsTable leaderboard={socialTable(state)} earlyQualification={state.earlyQualification} accentColor={brand.navy}/>}
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
@@ -398,6 +399,23 @@ function SocialResults({board,pid='spectator',allMatchesOnly=false}){
  return <PlayerSport data={dataForPlayer(board,pid,'results')} tab="results" allMatchesOnly={allMatchesOnly} accentColor={brand.navy}/>;
 }
 
+const socialStageName={QF:'Quarter-final',SF:'Semi-final',Final:'Gold Final','3rd':'Bronze playoff'};
+function SocialPlayerCourtCards({matches,round,playerId,activeMatches,rolling=false,current=false,next=false,paused=false,endedEarly=false}){
+ return <TournivalCourtGrid numCourts={matches.length}>{matches.map(m=>{
+  const active=activeMatches?.get(m.id);
+  const court=rolling&&!m.result?active?.court:m.court;
+  // A planned court must not be presented as an assignment during rolling play.
+  const playing=!m.result&&(rolling?!!active:current&&!endedEarly);
+  const mention=round||m.round?'Round '+(round||m.round):socialStageName[m.stage];
+  const heading=court?'Court '+court+(mention?' · '+mention:''):mention?'Court to be assigned · '+mention:'Court to be assigned';
+  const ids=m.players??m.teams.flatMap((team,i)=>team.map((_,j)=>m.id+':'+i+':'+j));
+  const names=Object.fromEntries(ids.map((id,i)=>[id,m.teams[Math.floor(i/2)][i%2]]));
+  const status=m.result?(current?'Score saved':'Confirmed'):endedEarly?'Awaiting score':playing?(paused?'Paused':'In play'):rolling?'Waiting for a court':next?'Up next':'Scheduled';
+  return <TournivalMatchCard key={m.id} match={{...m,court,teamA:ids.slice(0,2),teamB:ids.slice(2),actualMatchStartedAt:playing?1:undefined}} names={names}
+    pid={playerId} mine={!!playerId&&ids.includes(playerId)} heading={heading} statusLabel={status}/>;
+ })}</TournivalCourtGrid>;
+}
+
 function PlayerTrial({event,token,invoke}){
  const shared=event==='shared';
  const [board,B]=useState(null),[err,E]=useState(''),[chosen,C]=useState(''),[tab,T]=useState(shared?'fixtures':'live');
@@ -416,28 +434,35 @@ function PlayerTrial({event,token,invoke}){
   return()=>{keep=false;clearTimeout(timer);};
  },[event,token,invoke,shared]);
  const hasResults=!!board?.waves.some(w=>w.courts.some(m=>m.result));
+ const scoresReady=board?.currentIndex!=null&&board.waves[board.currentIndex]?.courts.every(m=>m.result);
  const stage=board?.medals.length?'results':board?.waves.some(w=>w.courts.some(m=>m.stage))?'knockout':'live';
  useEffect(()=>{if(stage!=='live')T(stage);},[stage]);
- return <BrandedPlayerFrame brand={brand} title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults}>
+ return <BrandedPlayerFrame brand={brand} title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults} standings={!!board?.players.length}>
   <ErrorLine value={err}/>
   {!board&&!err&&<p role="status">Opening fixtures…</p>}
   {board&&<>
    {!shared&&<label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
      {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
    {board.timedWave?.pausedRemainingMs!=null&&<p role="status">The host has paused the wave.</p>}
-   {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. Waiting for court scores.</p>}
-   {board.rollingCourts&&<section className={box}><h2 className="font-bold">Playing now</h2>
-     {!board.rollingCourts.length&&<p>No courts in play.</p>}
-     {[...board.rollingCourts].sort((a,b)=>a.court-b.court).map(m=><p key={m.id}>Court {m.court}: {m.teams[0].join(' & ')} vs {m.teams[1].join(' & ')} · Round {m.round}</p>)}
+   {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. {scoresReady?'All scores are saved. Waiting for host confirmation.':'Waiting for court scores.'}</p>}
+   {board.rollingCourts&&<section className={box} aria-label="Playing now"><h2 className="font-bold">Playing now</h2>
+     {!board.rollingCourts.length?<p>No courts in play.</p>:<SocialPlayerCourtCards matches={[...board.rollingCourts].sort((a,b)=>a.court-b.court)} current/>}
    </section>}
-   {board.waves.length>0&&<details className={box} open={tab==='fixtures'||undefined}><summary className="font-bold">All waves and court assignments</summary>
-     {board.waves.map((w,j)=>{const waiting=w.bench||[];return <section key={w.title}><h3 className="font-semibold">{w.title}{j===board.currentIndex?' · Playing now':j===board.nextIndex?' · Up next':''}</h3>
-      <p>{w.courts.length*4} on court · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>
-      {w.courts.map(m=><p key={m.id}>{board.rollingCourts&&!m.result?'Waiting or in play':'Court '+m.court}: {m.teams[0].join(' & ')} vs {m.teams[1].join(' & ')}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</section>;})}
-     {board.earlyQualification&&<ul>{board.standings.map(p=><li key={p.id}>{p.name}: {p.played?('Wins '+p.wins+'/'+p.played+' · Points difference '+p.diff+'/'+p.played):'Unranked (no games played)'}</li>)}</ul>}
+   {board.waves.length>0&&tab==='fixtures'&&<details className={box} open><summary className="font-bold">All waves and court assignments</summary>
+     <div className="space-y-5">{board.waves.map((w,j)=>{
+      const waiting=w.bench||[],current=j===board.currentIndex,next=j===board.nextIndex;
+      return <section key={w.title} aria-label={w.title} className="space-y-2 border-t pt-3">
+       <h3 className="font-bold">{w.title}{current?(scoresReady?' · All scores saved':board.timedWave?.endedEarlyAt!=null?' · Awaiting scores':board.timedWave?.pausedRemainingMs!=null?' · Paused':' · Playing now'):next?' · Up next':''}</h3>
+       <p className="text-sm text-muted-foreground">{w.courts.length*4} {board.rollingCourts?'scheduled':'on court'} · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>
+       <SocialPlayerCourtCards matches={w.courts} round={w.courts.some(m=>m.stage)?null:j+1} playerId={shared?'':chosen}
+        rolling={!!board.rollingCourts} activeMatches={new Map(board.rollingCourts?.map(m=>[m.id,m])??[])}
+        current={current} next={next} paused={current&&board.timedWave?.pausedRemainingMs!=null} endedEarly={current&&board.timedWave?.endedEarlyAt!=null}/>
+      </section>;
+     })}</div>
+
      {board.plannedKnockouts?.length>0&&<p>Next stages: {board.plannedKnockouts.join(' → ')}. Pairings to be decided by results.</p>}
     </details>}
-   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:(board.rollingCourts||(shared&&tab==='fixtures'))?null:tab==='results'?
+   {tab==='standings'?<QualificationStandingsTable leaderboard={board.standings} earlyQualification={board.earlyQualification} accentColor={brand.navy}/>:!board.waves.length?<p>Waiting for the host to create the draw.</p>:(board.rollingCourts||(shared&&tab==='fixtures'))?null:tab==='results'?
      <SocialResults board={board} pid={shared?'spectator':chosen||'spectator'} allMatchesOnly={shared}/>:['fixtures','live','knockout'].includes(tab)?
      <PlayerSport data={dataForPlayer(board,shared?'spectator':chosen||'spectator',stage)} tab={tab} allMatchesOnly={shared} accentColor={brand.navy}/>:
      <p>Social Tournival on RallyHub. Follow the published fixtures and scores.</p>}

@@ -136,6 +136,8 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
   expect(await page.getByTestId('tournival-podium').locator(selector).innerText())
    .toBe(await preview.getByTestId('tournival-podium').locator(selector).innerText());
  }
+ await preview.getByRole('button',{name:'Results',exact:true}).click();
+ await expect(preview.getByText('All waves and court assignments',{exact:true})).toHaveCount(0);
  const endSnapshot=JSON.stringify([...f.rows.values()]);
  await page.getByRole('button',{name:'Draw',exact:true}).click();
  await page.getByRole('button',{name:'Results',exact:true}).click();
@@ -184,8 +186,33 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  }
  const fixture=publicPlayer.getByText('All waves and court assignments',{exact:true}).locator('..');
  await expect(fixture).toHaveAttribute('open','');
- await expect(fixture.getByText(/^Court 1: Guest /).first()).toBeVisible();
- await expect(fixture.getByText(/^Court 2: Guest /).first()).toBeVisible();
+ const waveOne=fixture.getByRole('region',{name:'Qualification 1',exact:true});
+ const courtOne=waveOne.getByRole('article',{name:'Court 1 · Round 1',exact:true});
+ const courtTwo=waveOne.getByRole('article',{name:'Court 2 · Round 1',exact:true});
+ await expect(courtOne).toBeVisible();
+ await expect(courtTwo).toBeVisible();
+ await expect(courtOne).toContainText('Team A');
+ await expect(courtTwo).toContainText('Team B');
+ await expect(waveOne.getByText(/^8 on court · 2 sitting out:/)).toBeVisible();
+ await expect(waveOne.getByRole('textbox')).toHaveCount(0);
+ await publicPlayer.setViewportSize({width:390,height:900});
+ const narrow1=await courtOne.boundingBox(), narrow2=await courtTwo.boundingBox();
+ expect(narrow2.y).toBeGreaterThanOrEqual(narrow1.y+narrow1.height);
+ const rehearsalWaveOne=preview.getByRole('region',{name:'Qualification 1',exact:true});
+ await preview.getByRole('button',{name:'Fixtures',exact:true}).click();
+ await expect(rehearsalWaveOne.getByRole('article',{name:'Court 1 · Round 1',exact:true})).toContainText('Confirmed');
+ const standings=screen=>screen.getByRole('region',{name:'Qualification standings',exact:true});
+ for(const screen of [page,preview,publicPlayer]){
+  await screen.getByRole('button',{name:'Standings',exact:true}).click();
+  await expect(standings(screen).getByRole('row')).toHaveCount(11);
+  await expect(standings(screen).getByRole('columnheader',{name:'Played',exact:true})).toBeVisible();
+  expect(await standings(screen).evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await standings(screen).evaluate(el=>el.clientWidth));
+ }
+ expect(await standings(page).getByRole('table').innerText()).toBe(await standings(preview).getByRole('table').innerText());
+ await expect(standings(publicPlayer).getByText('Waiting for the first confirmed scores.')).toBeVisible();
+ await preview.getByRole('button',{name:'Results',exact:true}).click();
+ await publicPlayer.getByRole('button',{name:'Fixtures',exact:true}).click();
+
  await expect(publicPlayer.getByRole('combobox',{name:'Choose your name'})).toHaveCount(0);
  await expect(publicPlayer.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
  await expect(publicPlayer.getByRole('link',{name:/sign in|log in/i})).toHaveCount(0);
@@ -692,7 +719,7 @@ test('points rolling keeps other courts active and the player board shows real c
  await expect(active.getByRole('heading',{name:'Court 4 · Round 1'})).toBeVisible();
  const player=await context.newPage();await player.goto('/social-tournival/player/'+event);
  await expect(player.getByRole('heading',{name:'Playing now'})).toBeVisible();
- await expect(player.getByText(/^Court 4:.*Round 1$/)).toBeVisible();
+ await expect(player.getByRole('region',{name:'Playing now',exact:true}).getByRole('article',{name:'Court 4 · Round 1',exact:true})).toContainText('In play');
  page.on('dialog',dialog=>dialog.accept());
  await active.getByRole('button',{name:'Stop calling new matches'}).click();
  await expect(active.getByText('No new matches will be called.',{exact:false})).toBeVisible();

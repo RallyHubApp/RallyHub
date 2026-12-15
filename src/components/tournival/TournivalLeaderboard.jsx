@@ -7,6 +7,42 @@ import { motion } from 'framer-motion';
 
 const medals = ['🥇', '🥈', '🥉'];
 
+// Read-only table for formats whose published data includes games, wins and difference.
+export function QualificationStandingsTable({leaderboard,earlyQualification=false,accentColor}){
+ const num=(value,signed=false)=> (signed&&value>0?'+':'')+String(value);
+ // Display the raw totals (and exact per-game fractions) without determining or changing ranks.
+ return <section aria-label="Qualification standings" className="overflow-hidden rounded-xl border bg-card">
+  <header className="space-y-1 px-3 py-3 text-white sm:px-5" style={{backgroundColor:accentColor||'#0c3769'}}>
+   <h2 className="text-xl font-black">Qualification standings</h2>
+   <p className="text-sm">{earlyQualification?'Qualification ended early. Rankings use wins and point difference per game.':'Standings from confirmed qualification scores.'}</p>
+  </header>
+  <table className="w-full table-fixed text-left text-sm">
+   <thead className="border-b bg-muted text-xs text-foreground">
+    <tr>
+     <th scope="col" className="w-9 py-2 text-center" aria-label="Rank">#</th>
+     <th scope="col" className="p-2">Player</th>
+     <th scope="col" className="w-12 py-2 text-center">Played</th>
+     <th scope="col" className={(earlyQualification?'w-16':'w-12')+' py-2 text-center'}>{earlyQualification?'Win rate':'Wins'}</th>
+     <th scope="col" className={(earlyQualification?'w-16':'w-14')+' py-2 text-center'}>{earlyQualification?'Diff / game':'Pt diff'}</th>
+    </tr>
+   </thead>
+   <tbody className="divide-y">
+    {leaderboard.map((row,i)=>{
+      const ranked=row.played>0,rate=earlyQualification&&ranked;
+      return <tr key={row.id} className={ranked&&i===0?'bg-primary/10':i%2?'bg-muted/40':''}>
+       <td className="py-2.5 text-center font-bold tabular-nums">{ranked?i+1:'—'}</td>
+       <th scope="row" className="px-2 py-2.5 font-semibold break-words">{row.name}</th>
+       <td className="py-2.5 text-center tabular-nums">{row.played}</td>
+       <td className="py-2.5 text-center font-semibold tabular-nums">{rate?row.wins+'/'+row.played:ranked?row.wins:'—'}</td>
+       <td className="py-2.5 text-center tabular-nums">{rate?num(row.diff,true)+'/'+row.played:ranked?num(row.diff,true):'—'}</td>
+      </tr>;
+    })}
+   </tbody>
+  </table>
+  {!leaderboard.some(row=>row.played>0)&&<p className="px-3 py-2 text-sm text-muted-foreground">Waiting for the first confirmed scores.</p>}
+ </section>;
+}
+
 export default function TournivalLeaderboard({ leaderboard, onCreateKnockout, isAdmin, groupStageComplete, qualificationReview, previewKnockout=false }) {
   const [reviewed,setReviewed]=React.useState(null);
   const [preferences,setPreferences]=React.useState({});
