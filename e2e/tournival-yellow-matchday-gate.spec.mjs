@@ -3,6 +3,15 @@ test.beforeEach(async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
 });
 test('existing Yellow delegated route uses single four-court Start Timer and only rehearsal write',async({page})=>{
+ await page.addInitScript(()=>{
+  window.yellowSpeech=[];
+  const old=AudioContext.prototype.createOscillator;
+  window.yellowSignals=[];
+  AudioContext.prototype.createOscillator=function(){const tone=old.call(this);const start=tone.start.bind(tone);tone.start=at=>{window.yellowSignals.push(at);return start(at)};return tone;};
+  window.speechSynthesis.speak=utterance=>window.yellowSpeech.push(utterance.text);
+ });
+ await page.clock.install();
+
  await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday');
  const start=page.getByTestId('tournival-start-round');
  await expect(start).toHaveText('Start Timer · 4 courts');
@@ -18,6 +27,13 @@ test('existing Yellow delegated route uses single four-court Start Timer and onl
  await page.getByRole('button',{name:'Collapse timer'}).click();
  await expect(slim).toBeVisible();
  await expect.poll(()=>timer.textContent()).not.toBe(atStart);
+ await expect.poll(()=>page.evaluate(()=>window.yellowSpeech)).toEqual(['Start round.']);
+ expect(await page.evaluate(()=>window.yellowSignals.length)).toBe(3);
+ await page.clock.fastForward(593000);
+ await page.clock.runFor(8000);
+ await expect(timer).toHaveText('00:00');
+ expect(await page.evaluate(()=>window.yellowSpeech)).toEqual(['Start round.','5','4','3','2','1','Hand in your scores.']);
+
 
  const evidence=await page.evaluate(()=>({calls:window.hostPreviewCalls,saves:window.hostWaveSaves}));
  expect(evidence.saves).toHaveLength(1);
@@ -58,6 +74,9 @@ test('three independent Yellow seats share qualification scores after a simulate
    if(body.action==='rehearsal_save'){
     if(revision!==body.expectedRevision)return {error:'Stale rehearsal',status:409};
     state=body.payload.state; revision++;
+    // Send the receipt late, so a timer incorrectly anchored to local
+    // confirmation is more than one second behind the follower clocks.
+    if(revision===15)await new Promise(resolve=>setTimeout(resolve,2350));
     return {success:true,record:record()};
    }
    if(body.action==='rehearsal_host_save'){
@@ -100,6 +119,10 @@ test('three independent Yellow seats share qualification scores after a simulate
    return text.split(':').reduce((n,v)=>60*n+Number(v),0);
   };
   const initial=await Promise.all([readClock(a),readClock(b)]);
+  const readOwner=async()=>{const text=await owner.getByTestId('kotc-timer-value').textContent();return text.split(':').reduce((n,v)=>60*n+Number(v),0);};
+  await expect.poll(()=>owner.evaluate(()=>window.followerSpeech)).toEqual(['Start round.']);
+  await expect.poll(async()=>{const times=await Promise.all([readOwner(),readClock(a),readClock(b)]);return Math.max(...times)-Math.min(...times);}).toBeLessThanOrEqual(1);
+
   await expect.poll(()=>readClock(a)).toBeLessThan(initial[0]);
   await expect.poll(()=>readClock(b)).toBeLessThan(initial[1]);
   expect(await a.evaluate(()=>window.followerSpeech)).toEqual([]);
@@ -143,4 +166,46 @@ for(const extras of [1,2])test(`Yellow mobile names ${extras} sit-out players wi
  await expect(page.getByText('Sitting out this round:',{exact:true})).toBeVisible();
  const bench=page.getByTestId('yellow-timed-sit-outs');
  await expect(bench).toHaveText(extras===2?'Sitting out this round: Bench Player 1, Bench Player 2':'Sitting out this round: Bench Player 1');
+});
+
+test('Yellow prefers identified female English across locales; normal KOTC default remains locale-first',async({page})=>{
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'languages',{get:()=>['en-US']});
+  Object.defineProperty(navigator,'language',{get:()=>'en-US'});
+ });
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday');
+ const selected=await page.evaluate(async()=>{
+  const {chooseRallyHubVoice}=await import('/src/lib/rallyHubHallAudio.js');
+  const localeMale={name:'Male same locale',lang:'en-US',default:true}, otherFemale={name:'Female UK',lang:'en-GB'};
+  const otherLanguage={name:'Female French',lang:'fr-FR'}, david={name:'Microsoft David Desktop',lang:'en-US',default:true}, zira={name:'Microsoft Zira Desktop',lang:'en-GB'};
+  return [
+   chooseRallyHubVoice([localeMale,otherFemale,otherLanguage],'yellow_female_english')?.name,
+   chooseRallyHubVoice([localeMale,otherFemale,otherLanguage],'rallyhub_default')?.name,
+   chooseRallyHubVoice([localeMale,otherLanguage],'yellow_female_english')?.name,
+   chooseRallyHubVoice([otherLanguage],'yellow_female_english'),
+   chooseRallyHubVoice([david,zira],'yellow_female_english')?.name,
+   chooseRallyHubVoice([david,zira],'rallyhub_default')?.name,
+  ];
+ });
+ expect(selected).toEqual(['Female UK','Male same locale','Male same locale',null,'Microsoft Zira Desktop','Microsoft David Desktop']);
+});
+
+test('completed Yellow can test the actual start cue with zero writes',async({page})=>{
+ await page.addInitScript(()=>{
+  window.previewVoice=[];
+  window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+  const old=AudioContext.prototype.createOscillator;
+  window.previewBeeps=0;
+  AudioContext.prototype.createOscillator=function(){window.previewBeeps++;return old.call(this)};
+  window.speechSynthesis.getVoices=()=>[{name:'Microsoft David Desktop',lang:'en-US',default:true},{name:'Microsoft Zira Desktop',lang:'en-GB'}];
+  window.speechSynthesis.speak=u=>window.previewVoice.push([u.text,u.voice.name]);
+ });
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday&host-prize&medal-prize');
+ const control=page.getByRole('button',{name:'Test speaker and spoken announcement'});
+ await expect(control).toBeVisible();
+ await control.click();
+ await expect.poll(()=>page.evaluate(()=>window.previewVoice)).toEqual([['Start round.','Microsoft Zira Desktop']]);
+ expect(await page.evaluate(()=>[window.previewBeeps,window.hostWaveSaves.length])).toEqual([3,0]);
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=host&timed-wave=qualification&host-prize&medal-prize');
+ await expect(control).toHaveCount(0);
 });

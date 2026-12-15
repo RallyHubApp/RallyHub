@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Maximize2, Minimize2, Move, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { base44 } from '@/api/base44Client';
-import { speakRallyHub } from '@/lib/rallyHubHallAudio.js';
+import { chooseRallyHubVoice, isIdentifiedFemaleRallyHubVoice, speakRallyHub } from '@/lib/rallyHubHallAudio.js';
 
 const DEFAULT_PLAY_MINUTES = 8;
 const DEFAULT_REST_MINUTES = 2;
@@ -76,9 +76,41 @@ function playSignal(ctx, type, volume) {
   beep(ctx, 330, now + 0.56, 0.35, volume);
 }
 
-function speak(text, {interrupt=true}={}) {
+function sayRoundTimer(text, {interrupt=true,voiceMode='rallyhub_default'}={}) {
   // Use the same shared RallyHub announcer profile as Interclub and future formats.
-  speakRallyHub(text, { volume: 1, voiceMode: 'rallyhub_default', interrupt });
+  speakRallyHub(text, { volume: 1, voiceMode, interrupt });
+}
+
+function playSharedStartAnnouncement(ctx, volume, speak) {
+  playSignal(ctx, 'shared-start', volume);
+  return window.setTimeout(() => speak('Start round.'), 680);
+}
+
+export function YellowTournivalSoundCheck() {
+  const [message,setMessage]=useState('');
+  const pending=useRef(null);
+  useEffect(()=>()=>{if(pending.current!==null)window.clearTimeout(pending.current);},[]);
+  const test=async()=>{
+    if(pending.current!==null)return;
+    const ctx=createAudioContext();
+    try {
+      if(ctx?.state==='suspended')await ctx.resume();
+      if(pending.current!==null)return;
+      setMessage('Playing the start announcement…');
+      pending.current=playSharedStartAnnouncement(ctx,1,text=>{
+        pending.current=null;
+        const mode='yellow_female_english';
+        sayRoundTimer(text,{voiceMode:mode});
+        setMessage(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([],mode))
+          ?'Female English voice selected on this device.'
+          :'No female English voice detected. Using the device’s available English voice.');
+      });
+    } catch {setMessage('Could not play audio. Check this device’s speaker and try again.');}
+  };
+  return <section className="space-y-1">
+    <Button type="button" variant="outline" onClick={test}><Volume2 aria-hidden="true" className="mr-2 h-4 w-4"/>Test speaker and spoken announcement</Button>
+    <p role="status" className="text-sm text-muted-foreground">{message||'Sound only. No rounds or scores will change.'}</p>
+  </section>;
 }
 
 export function KotcSoundCheck({ compact = false }) {
@@ -123,6 +155,8 @@ export default function RoundTimer({
   localClock = false,
   renderFreshStart = null,
   sharedStartCue = false,
+  recordedSharedStartAt = null,
+  preferFemaleEnglish = false,
   slim = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
@@ -140,6 +174,17 @@ export default function RoundTimer({
   const [audioReady, setAudioReady] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [announcementByKey, setAnnouncementByKey] = useState({});
+  const [femaleVoiceAvailable,setFemaleVoiceAvailable]=useState(null);
+  const speak=(text, options)=>sayRoundTimer(text,{...options,voiceMode:preferFemaleEnglish?'yellow_female_english':'rallyhub_default'});
+  useEffect(()=>{
+    if(!preferFemaleEnglish)return;
+    const speech=window.speechSynthesis;
+    const detect=()=>setFemaleVoiceAvailable(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([], 'yellow_female_english')));
+    detect();
+    speech?.addEventListener?.('voiceschanged',detect);
+    return ()=>speech?.removeEventListener?.('voiceschanged',detect);
+  },[preferFemaleEnglish]);
+
   const audioRef = useRef(null);
   const timerRef = useRef(null);
   const deadlineRef = useRef(null);
@@ -200,25 +245,28 @@ export default function RoundTimer({
     if ('vibrate' in navigator) navigator.vibrate(signal === 'end' ? [250, 120, 250] : 120);
   };
 
-  const startPhase = async (nextPhase, { unlock = true, announceStart = false } = {}) => {
+  const startPhase = async (nextPhase, { unlock = true, announceStart = false, recordedStartAt = null } = {}) => {
     if (unlock && localClock) await unlockAudio().catch(() => {});
     else if (unlock) unlockAudio().catch(() => {});
     const duration = nextPhase === 'play' ? playSeconds : restSeconds;
+    const now=Date.now();
+    const recorded=nextPhase==='play'&&Number.isSafeInteger(recordedStartAt)&&recordedStartAt>0;
+    const deadline=recorded ? recordedStartAt + duration*1000 : now+duration*1000;
+    const remaining=recorded ? Math.max(0,Math.ceil((deadline-now)/1000)) : duration;
     const label = localClock ? (announceStart ? 'Starting round.' : '') : nextPhase === 'play'
       ? announcementText('round_start', 'Start round.')
       : announcementText('rest_start', 'Rest time.');
 
     // Fire the audible start cue before any best-effort wake-lock work so the
     // host hears the instruction at the same moment the sporting timer starts.
-    if (sharedStartCue && announceStart) {
-      playSignal(audioRef.current, 'shared-start', volume);
-      startSpeechRef.current = window.setTimeout(() => speak('Start round.'), 680);
-    } else announce(label, 'start');
+    if (remaining>0 && sharedStartCue && announceStart) {
+      startSpeechRef.current = playSharedStartAnnouncement(audioRef.current, volume, speak);
+    } else if(remaining>0||!recorded)announce(label, 'start');
     setPhase(nextPhase);
-    setSeconds(duration);
-    setRunning(true);
+    setSeconds(remaining);
+    setRunning(remaining>0||!recorded);
     if (localClock) setLocalStarted(true);
-    deadlineRef.current = Date.now() + duration * 1000;
+    deadlineRef.current = recorded ? deadline : Date.now() + duration * 1000;
     lastAnnouncedRef.current = new Set();
     requestWakeLock();
   };
@@ -265,13 +313,13 @@ export default function RoundTimer({
       audioRef.current = window.__rallyhubAudioContext;
       setAudioReady(audioRef.current?.state === 'running');
     }
-    startPhase('play', { unlock: false, announceStart: localClock });
+    startPhase('play', { unlock: false, announceStart: localClock, recordedStartAt: sharedStartCue ? recordedSharedStartAt : null });
     persistTimer('start', playSeconds);
     if (autoFullscreen) setFullscreen(true);
     onAutoStartHandled?.();
     // autoStartKey is the sporting round identity; one automatic timer start per round.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, autoStartKey, enabled, disabled, hydrated]);
+  }, [autoStart, autoStartKey, enabled, disabled, hydrated, recordedSharedStartAt]);
 
   useEffect(() => {
     if (!running) return;
@@ -430,6 +478,7 @@ export default function RoundTimer({
         <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} disabled={!!(renderFreshStart && localStarted)} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
       </div>
 
+      {preferFemaleEnglish&&femaleVoiceAvailable===false&&!floating&&!fullscreen&&<p className="text-xs text-muted-foreground">No female English voice detected on this device. Its available English voice will be used.</p>}
       {!audioReady && !floating && !fullscreen && (
         <p className="text-[11px] text-muted-foreground text-center">Tap the speaker once before play to enable sound. {localClock?'Start the timer when all courts are ready.':'The timer itself starts automatically when the sporting round starts.'}</p>
       )}

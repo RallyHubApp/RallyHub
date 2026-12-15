@@ -1,7 +1,7 @@
 import {yellowFixedWavePlan} from '@/lib/tournivalYellowFixedWave';
 import React,{useEffect,useRef,useState} from 'react';
 import {Play,Check} from 'lucide-react';
-import RoundTimer from '@/components/kotc/RoundTimer';
+import RoundTimer,{YellowTournivalSoundCheck} from '@/components/kotc/RoundTimer';
 import {Button} from '@/components/ui/button';
 import {knockoutRecoveryWindows} from '@/lib/tournivalRecovery';
 import {startTimedWave,timedWave} from '../../../base44/shared/tournivalTimedWave.js';
@@ -28,14 +28,17 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
  const busy=useRef(false);
  const [pending,setPending]=useState(false),[confirmed,setConfirmed]=useState(''),[error,setError]=useState('');
  const [expandedKey,setExpandedKey]=useState(null);
+ const [confirmedStartAt,setConfirmedStartAt]=useState(null);
  const wave=timedWave(state);
- if(!wave)return null;
+ if(!wave)return state?.status==='Completed'?<section hidden={!visible}><YellowTournivalSoundCheck/></section>:null;
  const {key,stage,round,minutes,ready,active,started,canStart}=wave;
  const clockRunning=started||confirmed===key;
  const slim=clockRunning&&expandedKey!==key;
  const fixed=yellowFixedWavePlan(state);
  const fullReady=stage||!fixed||fixed.canStart;
- const followerDeadline=confirmed!==key&&!pending?yellowFollowerDeadline(state,wave):null;
+ const sportingDeadline=yellowFollowerDeadline(state,wave);
+ const followerDeadline=confirmed!==key&&!pending?sportingDeadline:null;
+ const initiatingStartAt=confirmed===key?(sportingDeadline?sportingDeadline-minutes*60_000:confirmedStartAt):null;
  const heading=stage==='QF'?'Quarter-finals':stage==='SF'?'Semi-finals':stage==='Final'?'Finals & playoffs':'Qualification · Round '+round;
  const begin=async unlockAudio=>{
   if(busy.current||confirmed===key||!fullReady)return;
@@ -48,8 +51,9 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
   // Unlock from this device's tap, but don't sound until the match start is saved.
   void unlockAudio().catch(()=>null);
   try{
-   await onSaveState(startTimedWave(state));
-   setConfirmed(key);
+   const at=Date.now();
+   await onSaveState(startTimedWave(state,at));
+   setConfirmedStartAt(at);setConfirmed(key);
   }catch(e){
    const status=e?.response?.status??e?.status;
    setError(status===409?'The round changed on another screen. Check the court status before trying again.':'Could not confirm the round start. Check your connection and try again.');
@@ -65,13 +69,14 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
   </p>}
   {!started&&fixed&&!fixed.canStart&&<p role="status" className="mb-2 rounded-lg bg-amber-100 p-2 text-sm text-amber-950">Waiting for the whole round · {fixed.allocated}/{fixed.expected} courts assigned{fixed.block?' · '+fixed.block:''}. The timer won’t start a partial round.</p>}
   {error&&<p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
-  {followerDeadline!==null?<YellowFollowerClock key={key} deadline={followerDeadline} slim={slim}/>:<RoundTimer key={key} slim={slim} localClock adjustable sharedStartCue playMinutes={minutes} restMinutes={0}
+  {followerDeadline!==null?<YellowFollowerClock key={key} deadline={followerDeadline} slim={slim}/>:<RoundTimer key={key} slim={slim} localClock adjustable sharedStartCue preferFemaleEnglish recordedSharedStartAt={initiatingStartAt} playMinutes={minutes} restMinutes={0}
     autoStart={confirmed===key} autoStartKey={confirmed===key?key:null}
     renderFreshStart={unlockAudio=>allowStart&&onSaveState&&!(started||confirmed===key)?<Button type="button" aria-busy={pending}
       data-testid="tournival-start-round" className="min-h-12 flex-1 gap-2 bg-emerald-700 font-bold text-white hover:bg-emerald-800"
       disabled={pending||!canStart||!ready.length||!fullReady} onClick={()=>begin(unlockAudio)}>
       <Play size={18}/>{pending?'Starting round…':(!fullReady?'Waiting for full round':'Start Timer'+(ready.length?' · '+ready.length+' courts':''))}
     </Button>:null}/>}
+  {!slim&&confirmed===key&&<p className="text-xs text-muted-foreground">Pause and any timer adjustments apply to this device’s clock and speaker only. Other screens show the configured shared round time.</p>}
   {clockRunning&&<Button type="button" size="sm" variant="outline" aria-expanded={!slim} onClick={()=>setExpandedKey(slim?key:null)}>{slim?'Expand timer':'Collapse timer'}</Button>}
   </div>
  </section>;
