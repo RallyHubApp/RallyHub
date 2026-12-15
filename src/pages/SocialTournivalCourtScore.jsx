@@ -4,16 +4,17 @@ import {base44} from '@/api/base44Client';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 
-export default function SocialTournivalCourtScore({manage=false}){
+export default function SocialTournivalCourtScore({manage=false,invoke=null}){
  const {event}=useParams(), [data,setData]=useState(null), [error,setError]=useState(''), [status,setStatus]=useState(0), [busy,setBusy]=useState(false);
  const [email,setEmail]=useState(''), [court,setCourt]=useState(1), [scores,setScores]=useState({a:'',b:'',serving:''});
  const request=async(action,body={})=>{
+  if(invoke)return invoke({action,event,...body});
   const response=await base44.functions.invoke('socialTournivalTrial',{action,event,...body});
   if(response.data?.error)throw Error(response.data.error);
   return response.data;
  };
  const run=async fn=>{setBusy(true);setError('');setStatus(0);
-  try{await fn();}catch(e){setStatus(e?.response?.status||0);setError(e?.response?.data?.error||e.message||'Could not complete the request.');}finally{setBusy(false);}
+  try{await fn();}catch(e){setStatus(e?.response?.status||e?.status||0);setError(e?.response?.data?.error||e.message||'Could not complete the request.');}finally{setBusy(false);}
  };
  const refresh=async()=>{
   const result=await request(manage?'load':'scorer_load');
@@ -23,12 +24,12 @@ export default function SocialTournivalCourtScore({manage=false}){
  };
  useEffect(()=>{setData(null);run(refresh);},[event,manage]);
  const appoint=action=>run(async()=>{try{setData(await request(action,{revision:data.revision,court,email}));setEmail('');}catch(e){
-   if(e?.response?.status===409)await refresh();throw e;
+   if((e?.response?.status||e?.status)===409)await refresh();throw e;
  }});
  const save=()=>run(async()=>{
    const payload={revision:data.revision,matchId:data.match.id,waveIndex:data.waveIndex,startedAt:data.startedAt,score:scores};
    try{setData((await request('scorer_save',payload)).courtScore);}
-   catch(e){if(e?.response?.status!==409)throw e;
+   catch(e){if((e?.response?.status||e?.status)!==409)throw e;
     const latest=(await request('scorer_load')).courtScore;setData(latest);
     if(latest.score||latest.match?.id!==payload.matchId||latest.startedAt!==payload.startedAt||!latest.canScore)throw e;
     setData((await request('scorer_save',{...payload,revision:latest.revision})).courtScore);

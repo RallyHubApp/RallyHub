@@ -315,6 +315,7 @@ function HostTrial({event,navigate,invoke}){
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
+   {snapshot.mode!=='rehearsal'&&state&&<Button asChild variant="outline"><Link to={base+'/court-help/'+encodeURIComponent(event)}>Manage court scorers</Link></Button>}
    {snapshot.repeatHosting&&<div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link to={base}>My Social Tournaments</Link></Button>{state?.done&&<Button asChild><Link to={base+'?from='+encodeURIComponent(event)}>Run another tournament</Link></Button>}</div>}
    {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
     <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
