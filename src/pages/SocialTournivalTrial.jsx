@@ -8,13 +8,14 @@ import {Textarea} from '@/components/ui/textarea';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
+import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
-import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsSocialKnockoutRebuild} from '@/lib/socialTournivalExperience.mjs';
 
 const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
 const base='/social-tournival';
@@ -22,7 +23,7 @@ const hostHref=id=>base+'/host/'+id;
 const playerHref=id=>base+'/player/'+id;
 const windows=new Intl.Collator('en-IE',{sensitivity:'base'});
 const defaults={...DEFAULT_SOCIAL,name:'Christmas Social Tournival'};
-const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
+const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'seeds',label:'Seed Order'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
 const box='rounded-2xl border bg-card p-4 space-y-3';
 const errText=e=>e?.response?.data?.error||e?.message||'Cannot open the rehearsal.';
 const isConflict=e=>e?.status===409||e?.response?.status===409;
@@ -70,10 +71,7 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
     <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
    </div>
-   <label className="grid gap-1">Knockout seeding<select className="h-10 rounded border bg-background px-2" value={form.seedMode} onChange={e=>set('seedMode',e.target.value)}>
-     <option value="standings">Standings only</option><option value="blend">Original seeds 75% · qualification standings 25%</option>
-   </select></label>
-   {form.seedMode==='blend'&&<p className="text-sm">Enter players in manual seed order below: strongest first. Standings still determine who qualifies.</p>}
+   <p className="text-sm">Knockout pairing uses standings by default. After creating the draw, open Seed Order to enter original seeds for the optional 75/25 blend.</p>
    <label className="grid gap-1">Player names, one per line<Textarea rows={6} value={form.names} maxLength={800} onChange={e=>set('names',e.target.value)}/></label>
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
@@ -182,7 +180,7 @@ function HostTrial({event,navigate,invoke}){
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
  const name=state?.settings.name||snapshot?.title||'Social Tournival';
  const editSetup=!state||(!state.current&&state.index===0);
- return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={hostTabs} activeTab={tab} onTab={select}>
+ return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={state?hostTabs:hostTabs.filter(x=>x.key!=='seeds')} activeTab={tab} onTab={select}>
   {snapshot?.mode==='rehearsal'&&<p className="mb-3 rounded-lg border p-3 text-sm">Private rehearsal · RallyHub only. Scores are not shared.</p>}
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
@@ -198,7 +196,13 @@ function HostTrial({event,navigate,invoke}){
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
    {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
-   {state&&tab==='run'&&state.pendingKnockout&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
+   {state&&<div hidden={tab!=='seeds'}><SocialSeedSetup key={JSON.stringify([event,state.ids.map(id=>[id,state.guests[id]])])} state={state} saving={saving} act={call}/></div>}
+   {state&&tab==='run'&&state.pendingKnockout&&needsSocialKnockoutRebuild(state)&&<section className={box}>
+    <h2 className="text-xl font-black">Review knockout draft</h2>
+    <p>This unpublished draft used an unconfirmed seed order. Rebuild it from standings to preserve results and use verified qualification only.</p>
+    <Button onClick={()=>call('rebuild_legacy_knockout',{confirmed:true})}>Rebuild draft from standings</Button>
+   </section>}
+   {state&&tab==='run'&&state.pendingKnockout&&!needsSocialKnockoutRebuild(state)&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
    {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
     <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
    </div>}
