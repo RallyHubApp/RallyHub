@@ -9,7 +9,7 @@ const mock=(id,mode='ok',status='queued',marker=APPROVED)=>{
   correlationId:id,
   claim:async()=>{if(status!=='queued'||marker!==APPROVED)return false;status='sending';return true;},
   send:async()=>{sends++;if(mode==='timeout')throw Error('524');if(mode==='429')throw Error('429');if(mode==='quota')throw Error('Service invoked too many times for one day: email.');
-   return {provider:'google_apps_script',payload:mode==='invalid'?{}:{ok:true,correlationId:mode==='mismatch'?'another':id}};},
+   return {provider:'google_apps_script',payload:mode==='invalid'?{}:{ok:true,state:'accepted',correlationId:mode==='mismatch'?'another':id}};},
   finalize:async(fields)=>{writes++;if(mode==='ledger-loss')throw Error('lost response');status=fields.status;receipt=fields.provider_message_id;}
  }};
 };

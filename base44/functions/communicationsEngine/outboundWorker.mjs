@@ -19,7 +19,7 @@ export async function deliverOne({correlationId,claim,send,finalize}){
   return 'unverified_provider_outcome';
  }
  const payload=receipt?.payload;
- if(!(receipt?.provider==='google_apps_script'&&payload?.ok===true&&payload.correlationId===correlationId&&!!correlationId)&&
+ if(!(receipt?.provider==='google_apps_script'&&payload?.ok===true&&payload.state==='accepted'&&payload.correlationId===correlationId&&!!correlationId)&&
     !(receipt?.provider==='gmail_connector'&&typeof payload?.id==='string'&&payload.id))return 'unverified_provider_outcome';
  const fields={status:'sent',provider:receipt.provider,sent_at:new Date().toISOString(),error_code:'',error_message:''};
  fields.provider_message_id=payload.id||payload.correlationId;
