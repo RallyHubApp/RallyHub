@@ -1,3 +1,4 @@
+import {yellowQualificationStartIsComplete} from '../../shared/tournivalYellowWaveGuard.js';
 import {hasTournivalTieDecision,isTournivalTimedMode,TIMED_SERVING_TIEBREAK} from './tournivalServingAtHorn.js';
 import {compassKnockoutComplete,tournivalCompassSetupError} from '../../shared/tournivalCompass.js';
 /**
@@ -10,6 +11,7 @@ export function validateTournivalStateTransition(current:any,next:any,{
  const fail=(message:string):{valid:false;error:string;corrections?:number;added?:number}=>({valid:false,error:message});
  if(!next||typeof next!=='object'||!Array.isArray(next.rounds))
   return fail('A valid Tournival fixture structure is required.');
+ if(!yellowQualificationStartIsComplete(current,next))return fail('Wait for every eligible Yellow timed court to be ready before starting the round.');
  if(!Number.isInteger(next.numRounds)||next.numRounds<2||next.numRounds>6)
   return fail('Qualification rounds must be between 2 and 6.');
  if(!Number.isInteger(next.numCourts)||next.numCourts<1||next.numCourts>16)

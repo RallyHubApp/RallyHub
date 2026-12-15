@@ -51,3 +51,13 @@ test('Yellow honors Retry-After and makes only one write on 429',async()=>{
  await assert.rejects(reliableTournivalSave(async()=>{calls++;throw err;},{},{retryRateLimit:false,sleep:async()=>assert.fail('automatic retry')}),e=>e===err);
  assert.equal(calls,1);
 });
+
+test('Server rejects partial or split-time Yellow start; Red validation stays out of this gate',async()=>{
+ const {yellowQualificationStartIsComplete}=await import('../base44/shared/tournivalYellowWaveGuard.js');
+ const before=state({currentRound:2,matches:Array.from({length:4},(_,i)=>({...fixture(2,i,'playing'),actualMatchStartedAt:null}))});
+ const started={...before,matches:before.matches.map(m=>({...m,actualMatchStartedAt:123}))};
+ const partial={...before,matches:started.matches.map((m,i)=>i===0?m:before.matches[i])};
+ assert.equal(yellowQualificationStartIsComplete(before,started),true);
+ assert.equal(yellowQualificationStartIsComplete(before,partial),false);
+ assert.equal(yellowQualificationStartIsComplete({...before,rehearsal:false},partial),true);
+});
