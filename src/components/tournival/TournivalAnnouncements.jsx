@@ -1,7 +1,7 @@
 import React,{useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
-import {playRallyHubSignal,speakRallyHubHall,unlockRallyHubAudio,getRallyHubAudioContext,stopAllRallyHubAudio} from '@/lib/rallyHubHallAudio';
+import {NATIVE_HALL_VOICE_MODE,playRallyHubSignal,speakRallyHub,unlockRallyHubAudio,getRallyHubAudioContext,stopAllRallyHubAudio} from '@/lib/rallyHubHallAudio';
 import {base44} from '@/api/base44Client';
 const TEMPLATES=[
  {key:'welcome',label:'Welcome',text:'Welcome to the Tournival. Please check in and listen for your court assignments.'},
@@ -23,7 +23,7 @@ export default function TournivalAnnouncements({tournament,state,isAdmin,onSaveS
   try{
    if(!audioReady){await unlockRallyHubAudio();setAudioReady(true);}
    playRallyHubSignal(getRallyHubAudioContext(),'warning',volume);
-   const accepted=await speakRallyHubHall(phrase,{volume,eventId:tournament.id});
+   const accepted=speakRallyHub(phrase,{volume,voiceMode:NATIVE_HALL_VOICE_MODE});
    if(!accepted)setFailure('Audio unavailable. Text announcement remains visible.');
   }catch{setFailure('Audio unavailable. Text announcement remains visible. Check speakers and retry.');}
  };

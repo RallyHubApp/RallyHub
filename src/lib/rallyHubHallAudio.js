@@ -1,5 +1,7 @@
 import { base44 } from '@/api/base44Client';
 
+export const NATIVE_HALL_VOICE_MODE = 'native_hall_english';
+
 const amplifiedSpeechCache = new Map();
 const queuedBrowserUtterances = new Set();
 let amplifiedSpeechBackoffUntil = 0;
@@ -120,7 +122,7 @@ export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
       || null;
   };
 
-  if (mode === 'yellow_female_english') {
+  if ([NATIVE_HALL_VOICE_MODE,'yellow_female_english'].includes(mode)) {
     const english=available.filter(v=>normalise(v.lang).split('-')[0]==='en');
     const female=english.filter(isIdentifiedFemaleRallyHubVoice);
     const preferNeutral = candidates => candidates.find(v => !maleHint.test(v.name) && !/\b(?:david|mark)\b/i.test(v.name)) || candidates[0];
@@ -151,7 +153,7 @@ function createRallyHubUtterance(text, { volume = 1, voiceMode = 'rallyhub_defau
   utterance.rate = 0.82;
   utterance.pitch = 1;
   const deviceLocale = getRallyHubDeviceLocale();
-  utterance.lang = voiceMode==='yellow_female_english'&&!/^en(?:-|$)/i.test(deviceLocale)?'en':deviceLocale;
+  utterance.lang = [NATIVE_HALL_VOICE_MODE,'yellow_female_english'].includes(voiceMode)&&!/^en(?:-|$)/i.test(deviceLocale)?'en':deviceLocale;
   const voice = chooseRallyHubVoice(voices, voiceMode);
   if (voice) {
     utterance.voice = voice;

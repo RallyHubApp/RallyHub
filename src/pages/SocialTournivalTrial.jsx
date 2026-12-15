@@ -12,7 +12,7 @@ import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
-import {unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
+import {NATIVE_HALL_VOICE_MODE,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
 import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
 
@@ -127,8 +127,8 @@ function HostTrial({event,navigate,invoke}){
   const cue=audio.current;
   if(!cue||cue.endAt!==state?.current?.endAt||cue.ended)return;
   const left=Math.ceil((cue.endAt-now)/1000);
-  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('End games.',{interrupt:false});}
-  else if(left<=5&&left<cue.last){cue.last=left;speakRallyHub(String(left),{interrupt:false});}
+  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('End games.',{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
+  else if(left<=5&&left<cue.last){cue.last=left;speakRallyHub(String(left),{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
  },[state?.current?.endAt,now]);
  useEffect(()=>{
   let active=true;
@@ -169,7 +169,7 @@ function HostTrial({event,navigate,invoke}){
      void unlocked.then(ctx=>{
       if(audio.current!==cue||cue.ended)return;
       cue.ctx=ctx;playRallyHubSignal(ctx,'round_start_three');
-      cue.startSpeech=setTimeout(()=>{if(audio.current===cue&&!cue.ended)speakRallyHub('Start round.');},620);
+      cue.startSpeech=setTimeout(()=>{if(audio.current===cue&&!cue.ended)speakRallyHub('Start round.',{voiceMode:NATIVE_HALL_VOICE_MODE});},620);
      });
     }
    }

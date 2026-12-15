@@ -1,3 +1,4 @@
+import { resolveHallVoiceSource } from '@/lib/rallyHubFixedHallPolicy.mjs';
 import React, { useMemo, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, Check, CheckCircle2, ChevronDown, Clock, Download, GripVertical, ImagePlus, ListChecks, Megaphone, Mic, MicOff, Minus, Play, Plus, RefreshCw, Search, ShieldCheck, Trash2, Trophy, Upload, UserPlus, Users, Volume2, VolumeX } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { cn } from '@/lib/utils';
-import { getRallyHubPaLevel, listRallyHubMicrophones, playRallyHubSignal, primeRallyHubHallSpeech, setRallyHubPaGain, speakRallyHubHall, startRallyHubPA, stopAllRallyHubAudio, stopRallyHubPA, unlockRallyHubAudio } from '@/lib/rallyHubHallAudio.js';
+import { NATIVE_HALL_VOICE_MODE, getRallyHubPaLevel, listRallyHubMicrophones, playRallyHubSignal, primeRallyHubHallSpeech, setRallyHubPaGain, speakRallyHubHall, startRallyHubPA, stopAllRallyHubAudio, stopRallyHubPA, unlockRallyHubAudio } from '@/lib/rallyHubHallAudio.js';
 import { INTERCLUB_EVENT_LABEL, INTERCLUB_INTERNAL_FORMAT, INTERCLUB_MODULE_NAME, interclubPublicUrl } from '@/lib/interclubBranding';
 import { prepareEventLogoDraft, prepareEventLogoDraftFromUrl, renderPositionedEventLogo } from '@/lib/eventLogoEditor';
 import InterclubSpondImportModal from '@/components/clubchallenge/InterclubSpondImportModal';
@@ -533,7 +534,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
   const [audioMuted, setAudioMuted] = useState(() => localStorage.getItem('cc-audio-muted') === 'true');
   const [audioReady, setAudioReady] = useState(false);
   const [hallVoiceEngine, setHallVoiceEngine] = useState('not-tested');
-  const [hallVoiceSource, setHallVoiceSource] = useState(() => localStorage.getItem('cc-hall-voice-source') === 'browser' ? 'browser' : 'amplified');
+  const [hallVoiceSource, setHallVoiceSource] = useState(() => resolveHallVoiceSource(localStorage.getItem('cc-hall-voice-source')));
   const [paActive, setPaActive] = useState(false);
   const [paStarting, setPaStarting] = useState(false);
   const [paInputLevel, setPaInputLevel] = useState(0);
@@ -1415,7 +1416,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
           await speakRallyHubHall(testPhrase, {
             volume:hallVolume,
             eventId:event?.id || '',
-            voiceMode,
+            voiceMode:voiceMode==='off'?'off':NATIVE_HALL_VOICE_MODE,
             voices,
             engineMode:hallVoiceSource,
             onEngine:setHallVoiceEngine,
@@ -1524,7 +1525,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
     void speakRallyHubHall(text, {
       volume:hallVolume,
       eventId:event?.id || '',
-      voiceMode,
+      voiceMode:voiceMode==='off'?'off':NATIVE_HALL_VOICE_MODE,
       voices,
       engineMode:hallVoiceSource,
       onEngine:setHallVoiceEngine,
@@ -1574,7 +1575,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
       const ok = await speakRallyHubHall(text, {
         volume:hallVolume,
         eventId:event?.id || '',
-        voiceMode:'rallyhub_default',
+        voiceMode:NATIVE_HALL_VOICE_MODE,
         voices,
         engineMode:hallVoiceSource,
         onEngine:setHallVoiceEngine,
