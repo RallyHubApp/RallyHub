@@ -16,6 +16,8 @@ import {nextPrize,prizePool} from './spotPrize.ts';
 import {saveTournivalSchedule} from './tournivalSchedule.ts';
 import {playerSport} from './playerSport.ts';
 import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} from './rehearsalStorage.ts';
+import {planYellowEndRoundEarly} from '../../shared/tournivalYellowEndRoundEarly.mjs';
+import {currentYellowWaveClock} from '../../shared/tournivalYellowWaveClock.mjs';
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
 import { safelyQueueTournivalNotice } from './tournivalNoticeBridge.ts';
@@ -207,6 +209,21 @@ Deno.serve(async (req) => {
       const active=records.filter((r:any)=>Date.parse(r.expires_at)>Date.now());
       if(active.length>1)return Response.json({error:'Multiple rehearsal records; administrator review required'},{status:409});
       const record=active[0];
+      if(action==='rehearsal_wave_end'){
+        if(!organiser)return Response.json({error:'Only the rehearsal organiser can end a round early.'},{status:403});
+        if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
+        const payload=await decodeRehearsalPayload(record.payload_json),state=payload.state;
+        if(!state?.rehearsal||!state.actualStartedAt)return Response.json({error:'No active rehearsal round'},{status:409});
+        const plan=planYellowEndRoundEarly({scope:{mode:'yellow_rehearsal',rehearsalId:record.id,ownerUserId:user.id},actor:{role:'wave_owner',userId:user.id},
+          state:{...state,rehearsalId:record.id,currentWave:currentYellowWaveClock(state)},command:body,nowMs:Date.now()});
+        if(plan.kind==='reject')return Response.json({error:'The timed round cannot be ended early. Review the current round.',code:plan.code},{status:409});
+        if(plan.kind==='already_ended')return Response.json({success:true,applied:false,receipt:plan.receipt,record:await hydrateRehearsalRecord(record)});
+        const next={...state,revision:plan.nextState.revision,waveEnds:plan.nextState.waveEnds};
+        const update={payload_json:await encodeRehearsalPayload({...payload,state:next}),revision:record.revision+1};
+        const saved=await store.updateMany({...scope,id:record.id,revision:record.revision},{$set:update});
+        if(saved.updated!==1)return Response.json({error:'Another host changed the rehearsal; refresh and retry with the same operation.'},{status:409});
+        return Response.json({success:true,applied:true,receipt:plan.receipt,record:await hydrateRehearsalRecord({...record,...update})});
+      }
       if(action==='rehearsal_communications'){
         if(!record)return Response.json({error:'Rehearsal unavailable'},{status:404});
         const payload=await decodeRehearsalPayload(record.payload_json);
@@ -355,6 +372,7 @@ Deno.serve(async (req) => {
         if(state.lastOperationId===operationId)return Response.json({success:true,duplicate:true});
         if(Number(body.expectedRevision)!==Number(state.revision||0))return Response.json({error:'Rehearsal revision changed'},{status:409});
         let next;try{next=JSON.parse(body.stateJson)}catch{return Response.json({error:'Invalid host payload'},{status:400});}
+        if(state.waveEnds)next.waveEnds=state.waveEnds;else delete next.waveEnds;
         const permission=validateDelegatedTournivalHostEdit(state,next,clean(body.correctionReason,500));
         if(!permission.valid)return Response.json({error:'error' in permission?permission.error:'Host operation not permitted'},{status:403});
         const guard=validateTournivalStateTransition(state,next,{playerIds:state.playerIds,correctionReason:clean(body.correctionReason,500)});
@@ -376,6 +394,7 @@ Deno.serve(async (req) => {
       if(Number(body.expectedRevision)!==Number(record?.revision||0))return Response.json({error:'Rehearsal changed; reopen before saving'},{status:409});
       const payload=body.payload;
       const prior=record?await decodeRehearsalPayload(record.payload_json):null;
+      if(payload.state){if(prior?.state?.waveEnds)payload.state.waveEnds=prior.state.waveEnds;else delete payload.state.waveEnds;}
       if(prior?.simulatedOperations)payload.simulatedOperations=prior.simulatedOperations;
       else delete payload.simulatedOperations;
       if(payload.state?.rounds?.length){
