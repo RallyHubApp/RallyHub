@@ -52,6 +52,7 @@ import TournivalAudiencePanel from '@/components/communications/TournivalAudienc
 import TournivalDuprReview from './TournivalDuprReview';
 import TournivalAnnouncements from './TournivalAnnouncements';
 import TournivalRoundClock from './TournivalRoundClock';
+import YellowTournivalRoundClock from './YellowTournivalRoundClock';
 import {timedWave} from '../../../base44/shared/tournivalTimedWave.js';
 import TournivalTimingMonitor from './TournivalTimingMonitor';
 import TournivalHostJourney from './TournivalHostJourney';
@@ -387,8 +388,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const groupStageComplete = hasFixtures && state.currentRound > (state.rounds?.length || 0);
   const hasKnockout = state?.knockoutState;
 
+  const activeQualificationCount=(state?.playerIds||[]).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
+  const canPreviewKnockout=activeQualificationCount>=16&&Number(state?.knockoutPairs||8)===8;
+  const yellowMatchday=!!(rehearsal&&tournament.rehearsalEventId&&state?.rehearsal===true);
+  const MatchdayClock=yellowMatchday?YellowTournivalRoundClock:TournivalRoundClock;
+  const autoKnockoutDraft=!!(yellowMatchday&&isAdmin&&state?.actualStartedAt&&!hasKnockout&&groupStageComplete&&canPreviewKnockout&&state.status!=='Cancelled');
+
   // A new score or prize revision is not a change of match-day phase.
-  const defaultSportTab=!hasFixtures?'setup':hasKnockout?'knockout':groupStageComplete?'standings':
+  const defaultSportTab=!hasFixtures?'setup':hasKnockout||autoKnockoutDraft?'knockout':groupStageComplete?'standings':
     state?.drawPreparedAt&&!state?.actualStartedAt?'fixtures':'scores';
   const setupEntry=(!rehearsal&&isAdmin)?tournivalSetupEntry(window.location.search,{
     ...(state||{}),status:state?.status||tournament.status}):{step:null,backToEvents:false};
@@ -559,10 +566,29 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   };
 
   const [knockoutDraft,setKnockoutDraft]=useState(null);
+  const draftStorageKey='rallyhub:quarter-final-draft:'+(rehearsal?'yellow:'+tournament.rehearsalEventId:'live:'+tournament.id);
   const qualificationStamp=()=>JSON.stringify([state.playerIds,state.seedOrder,state.rounds,state.results,
     state.matches?.map(m=>[m.id,m.teamA,m.teamB,m.status,m.result]),state.currentRound,state.knockoutPairs,state.playoffFormat,state.withdrawnPlayerIds,state.matchFormat,state.qualificationGames]);
-  const activeQualificationCount=(state?.playerIds||[]).filter(id=>!(state?.withdrawnPlayerIds||[]).includes(id)).length;
-  const canPreviewKnockout=activeQualificationCount>=16&&Number(state?.knockoutPairs||8)===8;
+  const autoDraftStamp=autoKnockoutDraft?qualificationStamp():null;
+  React.useEffect(()=>{
+    if(!autoDraftStamp)return;
+    const review=reviewQualification(state,playerMap);
+    if(review.errors.length||review.ranked.slice(0,review.limit).length!==16)return;
+    const seeds=effectiveSeedOrder(state);
+    const mode=state.playoffFormat==='compass'&&seeds.length!==24?'seed-and-standings':'original-seeds-only';
+    let saved;
+    try{saved=JSON.parse(sessionStorage.getItem(draftStorageKey)||'null');}catch{}
+    const restored=saved?.qualificationStamp===autoDraftStamp&&saved?.editorDraft?.byMode?.[saved.editorDraft.mode]?.current?saved.editorDraft:undefined;
+    setKnockoutDraft(previous=>previous?.qualificationStamp===autoDraftStamp?previous:{
+      ranked:resolveQualificationTies(review).ranked,overrides:[],seeds,qualificationStamp:autoDraftStamp,
+      proposalMode:mode,playoffFormat:state.playoffFormat,numCourts:state.numCourts,editorDraft:restored
+    });
+  },[autoDraftStamp,draftStorageKey]);
+  const updateKnockoutDraft=editorDraft=>{
+    if(!knockoutDraft)return;
+    if(yellowMatchday)try{sessionStorage.setItem(draftStorageKey,JSON.stringify({qualificationStamp:knockoutDraft.qualificationStamp,editorDraft}));}catch{}
+    setKnockoutDraft(previous=>previous?{...previous,editorDraft}:previous);
+  };
   const handleCreateKnockout = async (preferences={}) => {
     if(state.knockoutState)return;
     const review=reviewQualification(state,playerMap);
@@ -574,6 +600,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       const stamp=qualificationStamp();
       setKnockoutDraft(previous=>previous?.qualificationStamp===stamp&&JSON.stringify(previous.overrides)===JSON.stringify(resolved.overrides)
         ?previous:{ranked:resolved.ranked,overrides:resolved.overrides,seeds,qualificationStamp:stamp,proposalMode:state.playoffFormat==='compass'&&seeds.length!==24?'seed-and-standings':'original-seeds-only',playoffFormat:state.playoffFormat,numCourts:state.numCourts});
+      if(autoKnockoutDraft)setActiveTab('knockout');
       return;
     }
     await commitKnockout(createKnockoutPairs(qualified,seeds),resolved.overrides);
@@ -582,6 +609,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const commitKnockout = async (pairs,overrides,placement) => {
     const knockoutState=buildKnockoutState(pairs,overrides,placement,state.playoffFormat);
     await saveState({ ...state, knockoutState });
+    if(yellowMatchday)try{sessionStorage.removeItem(draftStorageKey);}catch{}
     setKnockoutDraft(null);
     toast.success(state.playoffFormat==='compass'?'Compass quarter-finals ready!':'Cup matches created!');
     setActiveTab('knockout');
@@ -778,6 +806,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     : state?.status==='Completed'?publication==='results'?{label:'View final results',detail:'Competition complete.',run:()=>navigate('knockout')}:{label:'Publish final results',detail:'Release final standings and medals.',run:()=>publishStage('results')}
     : preparedOnly?{label:rehearsal?'Commence rehearsal competition':'Commence live competition',detail:'Prepare print packs and check in players first. Start only when ready to play.',run:commence}
     : hasKnockout?publication!=='knockout'?{label:'Release knockout to players',detail:'Knockout draw is ready.',run:()=>publishStage('knockout')}:{label:'Manage knockout & medals',detail:'Continue knockout matches and finalise results.',run:()=>navigate('knockout')}
+    : autoKnockoutDraft?{label:'Edit quarter-finals',detail:'Court assignments are private until you save and publish.',run:()=>navigate('knockout')}
     : groupStageComplete?{label:'Review standings & knockout',detail:'Qualification complete. Review qualifiers before creating knockout.',run:()=>navigate('standings')}
     : publication==='fixtures'?{label:'Release live matches and scores',detail:'Update personal links for live play.',run:()=>publishStage('live')}
     : {label:'Manage live matches',detail:'Allocate courts and record scores.',run:goToCourtControl};
@@ -788,7 +817,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const hostJourney=isAdmin&&<TournivalHostJourney current={journey.current} viewing={viewingJourneyStep} finished={journey.finished} onVisit={visitJourney}>
     <div className="flex flex-wrap items-center gap-2" aria-label="Next host action" role="group">
      <p className="min-w-0 text-sm text-muted-foreground">{nextAction.detail}</p>
-     <Button type="button" className="min-h-11" disabled={journeyBusy||nextAction.disabled} onClick={nextAction.run}>{journeyBusy?'Saving…':nextAction.label}</Button>
+     <Button type="button" className="min-h-11" disabled={journeyBusy||nextAction.disabled} onClick={nextAction.run}>{journeyBusy?(yellowMatchday&&preparedOnly?'Starting competition…':'Saving…'):nextAction.label}</Button>
      {preparedOnly&&<div className="flex flex-wrap gap-1">
         {canReopenDraw&&<Button type="button" size="sm" variant="outline" onClick={reopenDraw} disabled={journeyBusy}>Reopen draw for edits</Button>}
         <Button type="button" size="sm" variant="outline" onClick={()=>navigate('print')}>Prepare print pack</Button>
@@ -858,7 +887,8 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
       {utility==='safety'&&isAdmin&&!rehearsal&&<section className="rounded-xl border p-3 space-y-2"><h3 className="font-semibold">Confidential incident reports</h3><Button onClick={async()=>{setIncidentSelected(null);setIncidentReports([]);setIncidentError('');try{const r=await base44.functions.invoke('clubSafety',{source:'tournival',tournamentId:tournament.id,action:'event_reports'});if(!r.data?.success)throw Error('Reports unavailable');setIncidentReports(r.data.rows);if(!r.data.rows.length)setIncidentError('No submitted reports.')}catch(e){setIncidentError(e.message)}}}>Load submitted reports</Button>{incidentError&&<p role="status">{incidentError}</p>}{incidentReports.map(r=><Button key={r.id} variant="outline" onClick={()=>setIncidentSelected(r)}>{r.type} · {new Date(r.incident_at).toLocaleString()}</Button>)}{incidentSelected&&<><div id="safety-print-report"><SafetyPrintableReport record={incidentSelected}/></div><style>{'@media print {body * {visibility:hidden} #safety-print-report, #safety-print-report * {visibility:visible} #safety-print-report {position:absolute;left:0;top:0;width:100%}}'}</style><Button onClick={()=>window.print()}>Print / save confidential PDF</Button></>}</section>}
       {/* Tab content */}
       {!journeyInFixtures&&!journeyInScoring&&hostJourney}
-      {hasFixtures&&isAdmin&&<TournivalRoundClock state={state} onSaveState={saveState} visible={['scores','knockout','timing'].includes(activeTab)}/>}
+      {yellowMatchday&&journeyInScoring&&isAdmin&&!!state?.actualStartedAt&&!timedWave(state)?.started&&<p role="status" className="rounded-lg bg-emerald-100 p-3 font-semibold text-emerald-950">Competition is live. The round timer has not started yet.</p>}
+      {hasFixtures&&isAdmin&&<MatchdayClock state={state} onSaveState={saveState} visible={['scores','knockout','timing'].includes(activeTab)}/>}
       {isAdmin&&activeTab==='hosts'&&<TournivalHostManagement tournament={tournament} candidates={allPlayers||players}/>} 
       {!rehearsal && activeTab === 'players' && (
         <PlayerPanel
@@ -991,16 +1021,20 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
           groupStageComplete={groupStageComplete && !state.knockoutState}
           qualificationReview={groupStageComplete&&!state.knockoutState?reviewQualification(state,playerMap):null}
         />
-        {isAdmin&&knockoutDraft&&!state.knockoutState&&<TournivalKnockoutDraft review={knockoutDraft} seeds={knockoutDraft.seeds}
-          onDraftChange={editorDraft=>setKnockoutDraft(previous=>previous?{...previous,editorDraft}:previous)}
-          onCancel={()=>setKnockoutDraft(null)} onConfirm={async (pairs,placement)=>{
+        </>
+      )}
+
+      {activeTab==='knockout'&&autoKnockoutDraft&&!knockoutDraft&&<p role="status">Checking the confirmed qualification results. If a score needs review, open Standings.</p>}
+      {((yellowMatchday&&activeTab==='knockout')||(!autoKnockoutDraft&&activeTab==='standings'))&&isAdmin&&knockoutDraft&&!state.knockoutState&&
+        <TournivalKnockoutDraft key={yellowMatchday?knockoutDraft.qualificationStamp:undefined} review={knockoutDraft} seeds={knockoutDraft.seeds}
+          onDraftChange={updateKnockoutDraft}
+          publishLabel={autoKnockoutDraft?'Save & publish quarter-finals':undefined}
+          onCancel={()=>autoKnockoutDraft?setActiveTab('standings'):setKnockoutDraft(null)} onConfirm={async (pairs,placement)=>{
             if(qualificationStamp()!==knockoutDraft.qualificationStamp||!groupStageComplete||state.knockoutState)throw Error('Standings changed. Return to standings and reopen the draw.');
             const errors=knockoutDraftErrors(pairs,knockoutDraft.ranked.slice(0,16),knockoutDraft.seeds);
             if(errors.length)throw Error(errors.join(' '));
             await commitKnockout(pairs,knockoutDraft.overrides,placement);
           }}/>}
-        </>
-      )}
 
       {activeTab==='knockout'&&isAdmin&&state?.status!=='Completed'&&state?.knockoutState?.bracket.some(m=>m.stage==='Final'&&m.result)&&state.knockoutState.bracket.some(m=>m.stage==='3rd'&&m.result)&&(state.knockoutState.playoffFormat!=='compass'||compassKnockoutComplete(state.knockoutState))&&<Button onClick={()=>saveState({...state,status:'Completed'}).catch(e=>toast.error(e.message))}>Finalise tournament</Button>}
 

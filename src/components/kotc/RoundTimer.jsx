@@ -58,6 +58,10 @@ function beep(ctx, frequency, start, duration, volume) {
 function playSignal(ctx, type, volume) {
   if (!ctx) return;
   const now = ctx.currentTime;
+  if (type === 'shared-start') {
+    [0, 0.22, 0.44].forEach(offset => beep(ctx, 880, now + offset, 0.16, volume));
+    return;
+  }
   if (type === 'start') {
     beep(ctx, 880, now, 0.18, volume);
     beep(ctx, 1175, now + 0.22, 0.22, volume);
@@ -117,6 +121,8 @@ export default function RoundTimer({
   roundId = null,
   adjustable = false,
   localClock = false,
+  renderFreshStart = null,
+  sharedStartCue = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
   const [localStarted, setLocalStarted] = useState(false);
@@ -141,6 +147,8 @@ export default function RoundTimer({
   const dragRef = useRef(null);
   const autoStartedKeyRef = useRef(null);
   const hydratedRef = useRef(false);
+  const startSpeechRef = useRef(null);
+  useEffect(() => () => window.clearTimeout(startSpeechRef.current), []);
 
   useEffect(() => {
     if (localClock) return;
@@ -201,7 +209,10 @@ export default function RoundTimer({
 
     // Fire the audible start cue before any best-effort wake-lock work so the
     // host hears the instruction at the same moment the sporting timer starts.
-    announce(label, 'start');
+    if (sharedStartCue && announceStart) {
+      playSignal(audioRef.current, 'shared-start', volume);
+      startSpeechRef.current = window.setTimeout(() => speak('Start round.'), 680);
+    } else announce(label, 'start');
     setPhase(nextPhase);
     setSeconds(duration);
     setRunning(true);
@@ -212,6 +223,7 @@ export default function RoundTimer({
   };
 
   const reset = () => {
+    window.clearTimeout(startSpeechRef.current);
     persistTimer('reset', playSeconds);
     if (localClock) setLocalStarted(false);
     setRunning(false);
@@ -411,8 +423,8 @@ export default function RoundTimer({
 
       <div className="flex gap-2">
         {running&&<Button data-testid="kotc-timer-pause" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {persistTimer('pause',seconds);setRunning(false);deadlineRef.current=null;}} disabled={disabled || !enabled}><Pause className="w-4 h-4" /> Pause Timer</Button>}
-        {!running&&(seconds>0||localClock)&&<Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(freshStart){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {freshStart?'Start Timer':'Resume Timer'}</Button>}
-        <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
+        {!running&&(seconds>0||localClock)&&(freshStart&&renderFreshStart ? renderFreshStart(unlockAudio) : <Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(freshStart){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {freshStart?'Start Timer':'Resume Timer'}</Button>)}
+        <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} disabled={!!(renderFreshStart && localStarted)} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
       </div>
 
       {!audioReady && !floating && !fullscreen && (

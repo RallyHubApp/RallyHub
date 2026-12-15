@@ -5,7 +5,7 @@ import KotcCourtLayoutEditor from '@/components/sporting/KotcCourtLayoutEditor';
 import {knockoutDraftErrors} from '@/lib/tournivalKnockoutDraft';
 import {moveQuarterFinalCourt,proposeFourQuarterFinals,proposeSeedOnlyQuarterFinals,quarterFinalSlots,quarterFinalTapSwap,toggleQuarterFinalPair} from '@/lib/tournivalKnockoutCourtEditor';
 
-export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,onDraftChange}){
+export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,onDraftChange,publishLabel}){
  const qualifiers=review.ranked.slice(0,16);
  const limitedCourts=Number(review.numCourts||4)<4;
  const compass=review.playoffFormat==='compass';
@@ -46,8 +46,8 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
   finally{setBusy(false);}
  };
  return <section className="glass rounded-xl p-3 sm:p-4 space-y-3" aria-label="Knockout draw preview">
-  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Preview and lock quarter-finals</h3>
-   <Button variant="outline" type="button" disabled={busy} onClick={onCancel}><ArrowLeft className="w-4 h-4 mr-2"/>Back to standings without saving</Button></div>
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">{publishLabel?'Quarter-final courts':'Preview and lock quarter-finals'}</h3>
+   <Button variant="outline" type="button" disabled={busy} onClick={onCancel}><ArrowLeft className="w-4 h-4 mr-2"/>{publishLabel?'View standings':'Back to standings without saving'}</Button></div>
   {canBlend&&<div role="group" aria-label="Quarter-final proposal" className="flex flex-wrap gap-2">
    <Button type="button" variant={seedOnly?'outline':'default'} aria-pressed={!seedOnly} disabled={busy} onClick={()=>chooseMode(blendMode)}>Seeds + standings (75/25)</Button>
    <Button type="button" variant={seedOnly?'default':'outline'} aria-pressed={seedOnly} disabled={busy} onClick={()=>chooseMode(seedMode)}>Original seeds only</Button>
@@ -73,6 +73,6 @@ export default function TournivalKnockoutDraft({review,seeds,onCancel,onConfirm,
   {error&&<p role="alert">{error}</p>}
   <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy||!draft.history.length} onClick={()=>{setSelected(null);setError('');setDraft({...draft,current:draft.history.at(-1),history:draft.history.slice(0,-1)});}}><Undo2 className="w-4 h-4 mr-2"/>Undo last change</Button>
    <Button variant="outline" disabled={busy||!draft.history.length} onClick={()=>update(draft.original)}>Restore proposed draw</Button>
-   <Button disabled={busy||errors.length>0} onClick={submit}>{busy?'Saving…':'Confirm and lock knockout draw'}</Button></div>
+   <Button disabled={busy||errors.length>0} onClick={submit}>{busy?'Saving…':publishLabel||'Confirm and lock knockout draw'}</Button></div>
  </section>;
 }

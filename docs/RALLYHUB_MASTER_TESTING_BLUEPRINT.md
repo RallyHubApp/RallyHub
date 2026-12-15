@@ -951,3 +951,10 @@ This blueprint is continuously improved.
 - When a new failure mode is discovered, update both the automated regression and this blueprint if the lesson is reusable.
 
 The goal is that every future phase of KOTC, Club Challenge, Tournival and new RallyHub development begins with everything already learned rather than rediscovering the same failures.
+
+### Timed Tournival courtside release gate (15 December 2026)
+
+- Rehearse one shared synthetic event start to podium with the actual organiser control centre and two separate authorised Host Links open together, independent roles and browser sessions. Keep player and hall views visible; also test assigned court-only scorers where available. Do not substitute three organiser previews or sequential screenshots.
+- Use Galaxy S23-sized Android Chrome, larger text, light/dark mode and a weak connection as well as a normal one. Find each next action without coaching. Record initial load, tap-to-feedback, authoritative receipt and elapsed propagation to each screen without manual refresh. Identify physical hardware versus emulation.
+- Test commenced versus round-started, one Start Timer, no duplicate cue, score submission on different and same courts, lost acknowledgement, stale/reconnecting clients, private automatic quarter-final draft and explicit publication, through podium. Record which screens and accounts were used, and separately require a hall speaker loudness check before calling the audio proven.
+- Measure polling and underlying reads; confirm unchanged views don't need a full reload, observe Retry-After and don't stress production.
