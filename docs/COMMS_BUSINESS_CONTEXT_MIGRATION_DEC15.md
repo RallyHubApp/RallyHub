@@ -112,3 +112,22 @@ Covers legacy-only decision, paid/free branded projection, one recipient,
 deduplication and partial-write behavior, scope/CTA/approval rejection,
 and legacy uncertainty. Synthetic passes do not prove Base44 platform CAS
 or sender operation.
+
+### Isolated hosted QA evidence, 15 December 2026
+
+- Dedicated Base44 QA app (not any RallyHub tenant): hosted HTTP returned
+  all three integrated Standard Event cases as passing, correlation
+  event-qa-a118a920-eea2-4a10-8092-33a397fcc22d. It used the real Centre
+  contract/pilot code with an in-memory repository and no transport.
+- A separate isolated synthetic fixture verified actual Base44 SDK filter and
+  CAS behavior: four competing reservation updates yielded one winner
+  [0,0,1,0]; wrong-scope update yielded zero; four competing approved-to-sending
+  updates yielded one winner [0,1,0,0]. The stored array contained one key,
+  state was sending, and the fixture row was deleted. An independent query
+  found zero rows. Hosted correlation
+  event-cas-qa-7c3c866d-f46b-4593-8234-d6f833a5fc2f matched the Base44 log;
+  the temporary mutating test function was removed after verification.
+- These are distinct proofs: hosted synthetic workflow semantics and a real
+  Base44 CAS predicate on a blank synthetic entity. No standard Event
+  production trigger, live ledger, sender, provider credential, mail, rate
+  budget or full staged cutover was exercised.
