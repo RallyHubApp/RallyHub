@@ -128,3 +128,36 @@ test('the starting host schedules three beeps, Start round, then the countdown a
  await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.','5','4','3','2','1','beep','beep','beep','End games.']);
  expect(net).toEqual([]);
 });
+
+test('Social seed order starts blank, requires each position, then survives reload separately from the roster',async({page,context})=>{
+ const f=makeSocialTrialFixture(), net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ const saved=JSON.parse([...f.rows.values()][0].state_json);
+ await page.getByRole('button',{name:'Seed Order',exact:true}).click();
+ await expect(page.getByText('0 of 10 seeds assigned.',{exact:false})).toBeVisible();
+ const blend=page.getByRole('button',{name:'75% original seeds · 25% standings',exact:true});
+ const confirm=page.getByRole('button',{name:'Confirm seed order',exact:true});
+ await expect(blend).toBeDisabled();
+ await expect(confirm).toBeDisabled();
+ const names=['Sam','Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley'];
+ await page.getByRole('button',{name:'Move Sam up',exact:true}).click();
+ for(let i=0;i<names.length;i++)await page.getByRole('combobox',{name:'Seed position for '+names[i],exact:true}).selectOption(String(i+1));
+ await expect(confirm).toBeEnabled();
+ await confirm.click();
+ await expect(blend).toBeEnabled();
+ await blend.click();
+ await expect(blend).toHaveAttribute('aria-pressed','true');
+ const changed=JSON.parse([...f.rows.values()][0].state_json);
+ expect(changed.originalSeedOrder.map(id=>changed.guests[id])).toEqual(names);
+ expect(changed.waves).toEqual(saved.waves);
+ expect(changed.ids).toEqual(saved.ids);
+ await page.reload();
+ await page.getByRole('button',{name:'Seed Order',exact:true}).click();
+ await expect(blend).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('combobox',{name:'Seed position for Sam',exact:true})).toHaveValue('1');
+ expect(net).toEqual([]);
+});
