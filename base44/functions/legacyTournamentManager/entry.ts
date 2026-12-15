@@ -19,6 +19,8 @@ import {encodeRehearsalPayload,decodeRehearsalPayload,hydrateRehearsalRecord} fr
 import { validateTournivalStateTransition } from './tournivalStateValidation.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.29';
 import { safelyQueueTournivalNotice } from './tournivalNoticeBridge.ts';
+import {resolveApprovedTournivalTemplate} from './tournivalTemplates.ts';
+import {queueTournivalCommunication} from './tournivalDelivery.ts';
 import {hasFreshTournivalResultsTrigger,initialiseTournivalResultsTrigger,runTournivalResultsNotice} from './tournivalResultsBulk.ts';
 import {refundPayment,retrievePayment,retrieveSumUpTransaction,retrieveSumUpRefundReceipt,createCheckout,providerConfigured} from './payments.ts';
 
@@ -1058,6 +1060,44 @@ Deno.serve(async (req) => {
       if(updated.updated!==1)return Response.json({error:'Tournament fee changed concurrently. Refresh and retry.'},{status:409});
       await audit(base44,user,tournament,'tournival_entry_fee_set',{previousAmount:prior,amount,currency:'EUR'});
       return Response.json({success:true,amount,currency:'EUR'});
+    }
+
+    if(action==='preview_tournival_refund_notice'||action==='queue_tournival_refund_notice'){
+      const preview=action==='preview_tournival_refund_notice';
+      if(body.rehearsal||body.rehearsalEventId||String(tournament.format).toLowerCase()!=='tournival'||!await canManageTournivalRefunds(base44,user,tournament))
+        return Response.json({error:'Refund confirmation requires a live Tournival and club or tenant administrator'},{status:403});
+      const fail=(error:string)=>Response.json({error},{status:409});
+      try{
+        const e=base44.asServiceRole.entities;
+        const scope={tenant_id:tournament.tenant_id,club_id:tournament.host_club_id};
+        const reg=(await e.TournivalRegistration.filter({...scope,id:clean(body.registrationId,120),tournament_id:tournament.id,registration_status:'withdrawn',payment_status:'refunded'},'-registered_at',1))[0];
+        if(!reg?.payment_record_id)return fail('Reconcile the refund before reviewing the email');
+        const [payments,refunds,clubs]=await Promise.all([
+          e.PaymentRecord.filter({...scope,id:reg.payment_record_id,purpose_type:'event',purpose_id:reg.id,payment_type:'tournival_registration',payment_status:'refunded'},'-created_date',1),
+          e.PaymentRefund.filter({...scope,payment_record_id:reg.payment_record_id,purpose_id:reg.id,status:'succeeded'},'-completed_at',2),
+          e.Club.filter({id:tournament.host_club_id,tenant_id:tournament.tenant_id},'-updated_date',1)
+        ]);
+        const p=payments[0],r=refunds[0],club=clubs[0],to=String(reg.email||'').trim().toLowerCase();
+        if(!p||!r||refunds.length!==1||!club?.name||r.source_system!=='rallyhub_sumup_external'||r.provider!=='sumup'||
+           r.provider_transaction_id!==p.provider_transaction_id||r.provider_account_id!==p.provider_account_id||
+           !r.provider_refund_id||p.currency!=='EUR'||r.currency!==p.currency||!(Number(p.amount)>0)||
+           Number(r.amount)!==Number(p.amount)||Number(p.amount_refunded)!==Number(p.amount)||
+           !Number.isFinite(Date.parse(r.completed_at))||!to)return fail('Exactly one matched and successful external SumUp refund is required');
+        const details={tenantId:tournament.tenant_id,clubId:tournament.host_club_id,eventId:tournament.id,
+          sourceRecordId:'refund:'+reg.id,operationId:'refund:'+r.id,purpose:'tournival_refund_confirmed',channel:'email',deliveryVersion:1,
+          recipient:{id:reg.id,personId:p.person_id||undefined,name:reg.full_name,email:to},
+          fields:{FIRST_NAME:String(reg.full_name||'Player').split(' ')[0],EVENT_NAME:String(tournament.name||''),
+            REFUND_AMOUNT:new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(Number(r.amount)),
+            PAYMENT_REFERENCE:String(p.provider_payment_reference||''),REFUND_DATE:new Intl.DateTimeFormat('en-IE',{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Dublin'}).format(new Date(r.completed_at)),
+            ORGANISER_NAME:club.name,CLUB_NAME:club.name}};
+        const rendered=await resolveApprovedTournivalTemplate(base44,details);
+        const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([details.sourceRecordId,details.operationId,to,rendered])));
+        const reviewKey=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+        if(preview)return Response.json({success:true,reviewKey,to,subject:rendered.subject,text:rendered.text,html:rendered.html});
+        if(body.confirmQueue!==true||body.reviewKey!==reviewKey)return fail('Refund email changed. Preview the exact recipient and message again.');
+        const outcome=await queueTournivalCommunication(base44,{...details,rendered});
+        return Response.json({success:true,...outcome,emailSent:false});
+      }catch(err:any){return fail(err?.message||'Cannot prepare refund email. Nothing was sent.');}
     }
 
     if(action==='preview_tournival_external_refund'||action==='reconcile_tournival_external_refund'){
