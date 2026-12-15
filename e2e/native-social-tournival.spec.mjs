@@ -154,6 +154,14 @@ test('fair wave choice and per-wave waiting are visible before Create on mobile'
  await expect(page.getByText('Courts used per wave: 2, 2, 1')).toBeVisible();
  await expect(page.getByText('Players sitting out per wave: 2, 2, 6')).toBeVisible();
  await expect(page.getByText('10 players · 2 games each · 2 courts booked',{exact:true})).toBeVisible();
+ const knockout=page.getByRole('combobox',{name:'Knockout',exact:true});
+ await knockout.selectOption('2');
+ await expect(page.getByText('30 min qualifying (3 waves) · 10 min final (1 wave)',{exact:true})).toBeVisible();
+ await page.getByLabel('Player names, one per line').fill(Array.from({length:16},(_,i)=>'Sample '+(i+1)).join('\n'));
+ await waves.selectOption('4');
+ await knockout.selectOption('8');
+ await expect(page.getByText('40 min qualifying (4 waves) · 20 min quarter-final (2 waves) · 10 min semi-final (1 wave) · 10 min gold final + bronze (1 wave)',{exact:true})).toBeVisible();
+ await knockout.selectOption('4');
  await page.getByLabel('Player names, one per line').fill(Array.from({length:12},(_,i)=>'Sample '+(i+1)).join('\n'));
  await page.getByLabel('Booked courts').fill('3');
  await waves.selectOption('4');
