@@ -31,3 +31,28 @@ legacy sends for a centre-owned audience. Never bulk replay historic events.
 Not enabled by this checkpoint: backend database integration, legacy history mapping/
 completeness/reconciliation, shared centre routes, feature flags, previews or queue,
 real authenticated separate-role rehearsals, delivery, or publishing.
+
+## 15 December: shared contract dry run and template gate
+
+A read-only metadata inventory of the Clare tenant's CommunicationTemplate store
+returned 36 records with no next page. It contained approved `tournival_results`
+but no approved or draft KOTC or Interclub results template. A Tournival approval
+does not transfer to another format. For KOTC the legacy source is the
+`kotcResultsShare` renderer; for Interclub the legacy source is
+`interclubResultsEmail/resultsEmailTemplate.ts`. Interclub's separately coded
+approved Clare v Galway update artwork is not a canonical results approval.
+Keep both results paths held in the Centre while importing approved designs and
+recording the scope-specific approval; no legacy endpoint or UX changed.
+
+The dry-run harness uses the exact shared `communicationsContract.ts` at
+`47edba5fa6abcdff0114c9e896ac01e2dd5c2ae9` (file blob
+`8dac91d286adccf1416cfbd72cf843fa3682e593`), via a temporary read-only
+contract fixture outside this branch. Run with Node's TypeScript stripping and
+`RH_COMMS_CONTRACT_FIXTURE=file:///absolute/path/to/communicationsContract.ts
+node --experimental-strip-types --test tests/comms-sport-centre-dry-run.test.mjs`.
+Its test-only renderer/template and in-memory reservation deliberately prove
+contract behaviour, not real approval or a durable Centre queue. Both formats
+hold before render when canonical approval is absent, preserve proved links in
+synthetic preview, reject cross-scope or stale/unreviewed requests, hold
+uncertain history, skip legacy accepted delivery, and reserve one test attempt
+under concurrent reviewed requests. No provider, OAuth or live data touched.
