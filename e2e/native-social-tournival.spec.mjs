@@ -165,6 +165,8 @@ test('mobile Social timer pause, reload, resume and early end preserve draft sco
  page.once('dialog',d=>d.accept()); await end.click();
  await expect(page.getByText('Wave ended early. Enter and save the scores.',{exact:true})).toBeVisible();
  await expect(page.getByLabel('Court 1 Team A score')).toHaveValue('7');
+ await expect(page.getByRole('button',{name:'Save score for Court 1',exact:true})).toBeDisabled();
+ await page.getByLabel('Court 1 Team B score').fill('5');
  await expect(page.getByRole('button',{name:'Save score for Court 1',exact:true})).toBeEnabled();
  await expect(page.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>window.testRoundAudio.filter(x=>x==='Hand in your scores.'))).toHaveLength(1);
@@ -202,8 +204,11 @@ test('two authorised accounts save different courts, preserve partial results, a
  await page.reload();await guest.reload();
  await expect(page.getByText('Court 1 saved: 11–7',{exact:true})).toBeVisible();
  await expect(guest.getByText('Court 2 saved: 10–6',{exact:true})).toBeVisible();
- await expect(observer.getByText('Qualification 1',{exact:true}).first()).toBeVisible();
+ await expect(observer.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
  await expect(observer.getByRole('button',{name:/save score|correct score/i})).toHaveCount(0);
+ const view=await f.handle({user:owner,body:{event:record.event_slug,action:'player_preview'}});
+ expect(view.body.board.waves[0].courts.map(c=>[c.result.scoreA,c.result.scoreB])).toEqual([[11,7],[10,6]]);
+ expect(view.body.board.currentIndex).toBe(0);
  await page.getByRole('button',{name:'Correct score for Court 1'}).click();
  await guest.getByRole('button',{name:'Correct score for Court 1'}).click();
  await enter(page,1,'12','7');await enter(guest,1,'13','8');
