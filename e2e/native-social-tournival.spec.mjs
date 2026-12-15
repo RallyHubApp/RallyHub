@@ -34,7 +34,8 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  const forecast=async()=>{
   await expect(page.getByText('92 minutes total · finish around 15:32',{exact:true})).toBeVisible();
   await expect(page.getByText('50 min qualifying (5 waves) · 10 min semi-final (1 wave) · 10 min gold final + bronze (1 wave)',{exact:true})).toBeVisible();
-  await expect(page.getByText('10 min setup + 12 min changeovers and score entry · estimate only',{exact:true})).toBeVisible();
+  await expect(page.getByText('10 min setup + 12 min score entry and changeovers (2 min × 6 gaps).',{exact:true})).toBeVisible();
+  await expect(page.getByText('10 min per timed wave · estimate only',{exact:true})).toBeVisible();
   await expect(page.getByText('4 qualifying games per player · 5 qualifying waves + 2 knockout waves',{exact:true})).toBeVisible();
   await expect(page.getByText('Estimated to fit the booking, with 28 min spare.',{exact:true})).toBeVisible();
  };
@@ -169,6 +170,10 @@ test('fair wave choice and per-wave waiting are visible before Create on mobile'
  await expect(page.getByText('Courts used per wave: 3, 3, 3, 3')).toBeVisible();
  await expect(page.getByRole('combobox',{name:'Knockout',exact:true}).locator('option[value="8"]')).toHaveAttribute('disabled','');
  await page.getByRole('combobox',{name:'Scoring',exact:true}).selectOption('first_15_by2');
+ await expect(page.getByText('15 min per qualifying/early knockout wave · 22 min per medal wave · estimate only',{exact:true})).toBeVisible();
+ await page.getByText('Planning assumptions',{exact:true}).click();
+ await page.getByLabel('Typical wave, minutes').fill('12');
+ await expect(page.getByText('12 min per qualifying/early knockout wave · 22 min per medal wave · estimate only',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Qualification 4',exact:true})).toBeVisible();
