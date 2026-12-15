@@ -447,7 +447,7 @@ function PlayerTrial({event,token,invoke}){
    {board.rollingCourts&&<section className={box} aria-label="Playing now"><h2 className="font-bold">Playing now</h2>
      {!board.rollingCourts.length?<p>No courts in play.</p>:<SocialPlayerCourtCards matches={[...board.rollingCourts].sort((a,b)=>a.court-b.court)} current/>}
    </section>}
-   {board.waves.length>0&&<details className={box} open={tab==='fixtures'||undefined}><summary className="font-bold">All waves and court assignments</summary>
+   {board.waves.length>0&&tab==='fixtures'&&<details className={box} open><summary className="font-bold">All waves and court assignments</summary>
      <div className="space-y-5">{board.waves.map((w,j)=>{
       const waiting=w.bench||[],current=j===board.currentIndex,next=j===board.nextIndex;
       return <section key={w.title} aria-label={w.title} className="space-y-2 border-t pt-3">

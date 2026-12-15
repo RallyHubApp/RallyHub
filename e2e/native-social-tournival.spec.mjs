@@ -136,6 +136,8 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
   expect(await page.getByTestId('tournival-podium').locator(selector).innerText())
    .toBe(await preview.getByTestId('tournival-podium').locator(selector).innerText());
  }
+ await preview.getByRole('button',{name:'Results',exact:true}).click();
+ await expect(preview.getByText('All waves and court assignments',{exact:true})).toHaveCount(0);
  const endSnapshot=JSON.stringify([...f.rows.values()]);
  await page.getByRole('button',{name:'Draw',exact:true}).click();
  await page.getByRole('button',{name:'Results',exact:true}).click();
@@ -197,7 +199,7 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  const narrow1=await courtOne.boundingBox(), narrow2=await courtTwo.boundingBox();
  expect(narrow2.y).toBeGreaterThanOrEqual(narrow1.y+narrow1.height);
  const rehearsalWaveOne=preview.getByRole('region',{name:'Qualification 1',exact:true});
- await preview.getByText('All waves and court assignments',{exact:true}).click();
+ await preview.getByRole('button',{name:'Fixtures',exact:true}).click();
  await expect(rehearsalWaveOne.getByRole('article',{name:'Court 1 · Round 1',exact:true})).toContainText('Confirmed');
  await expect(publicPlayer.getByRole('combobox',{name:'Choose your name'})).toHaveCount(0);
  await expect(publicPlayer.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
