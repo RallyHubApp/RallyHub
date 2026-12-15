@@ -17,6 +17,9 @@ import TournivalLiveScoring from '@/components/tournival/TournivalLiveScoring';
 import TournivalTimingMonitor from '@/components/tournival/TournivalTimingMonitor';
 import TournivalAnnouncements from '@/components/tournival/TournivalAnnouncements';
 import TournivalRoundClock from '@/components/tournival/TournivalRoundClock';
+import YellowTournivalRoundClock from '@/components/tournival/YellowTournivalRoundClock';
+import {isYellowMatchday} from '@/lib/tournivalYellowMatchday';
+import {canRetryTournivalKnockoutResult} from '@/lib/tournivalKnockoutResultRetry';
 import {timedWave} from '../../base44/shared/tournivalTimedWave.js';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import TournivalHall from '@/components/tournival/TournivalHall';
@@ -91,17 +94,25 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
    if(!current)throw Error('Tournament state not loaded');
    if(Number(next.revision||0)!==Number(current.revision||0))throw Error('Scores changed on another host device. Review the refreshed scores before saving.');
    const operationId=crypto.randomUUID();
-   await reliableTournivalSave(payload=>invoke(payload),{action:'save',expectedRevision:current.revision||0,operationId,
+   const receipt=await reliableTournivalSave(payload=>invoke(payload),{action:'save',expectedRevision:current.revision||0,operationId,
     stateJson:JSON.stringify(next),correctionReason});
-   await refresh(); // reconcile true committed state after save
+   if(!isYellowMatchday(rehearsalId,current)){await refresh();return;}
+   if(receipt?.duplicate){await refresh();return;}
+   if(!receipt?.success||!Number.isInteger(receipt.revision))throw Error('Host save not confirmed; check the latest state before retrying.');
+   if(!receipt.duplicate&&receipt.revision===Number(current.revision||0)+1){
+    ++readSequence.current;
+    applySnapshot({...snapshotRef.current,state:{...next,revision:receipt.revision,lastOperationId:operationId}});
+   }
+   void refresh().catch(()=>{}); // a follow-up read cannot invalidate the write receipt
   }catch(e){
    await refresh().catch(()=>{});
    setError(e.message||'Host save not confirmed; check latest state before retrying.');
    throw e;
   }finally{busyRef.current=false;setBusy(false);}
  };
- const matchCommand=async command=>{await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});await refresh();};
+ const matchCommand=async command=>{await persistMatchCommand(command,{read:async()=> (await refresh()).state,save:(next,expectedRevision,operationId)=>reliableTournivalSave(invoke,{action:'save',expectedRevision,operationId,stateJson:JSON.stringify(next)})});if(isYellowMatchday(rehearsalId,snapshotRef.current?.state))void refresh().catch(()=>{});else await refresh();};
  const state=snapshot?.state,playerMap=snapshot?.playerMap||{},event=snapshot?.event||{};
+ const MatchdayClock=isYellowMatchday(rehearsalId,state)?YellowTournivalRoundClock:TournivalRoundClock;
  // Follow the current scoring phase by default, including when a fresh poll brings
  // the organiser's locked draw. Keep a tab the host intentionally opened.
  const hasKnockout=Boolean(state?.knockoutState?.bracket?.length);
@@ -134,7 +145,10 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
      const latest=await refresh().catch(()=>null);
      const match=targetMatch(latest?.state);
      if(latest?.state?.lastOperationId===operationId||latest?.state?.refereeOperations?.includes(operationId))return match;
-     if(!match||status!==409||!['claim','release','point','minus','undo','confirm'].includes(kind)||match.result||(match.refereeScore?.revision||0)!==details.matchRevision||attempt===4){
+     const refereeRetry=!!match&&status===409&&['claim','release','point','minus','undo','confirm'].includes(kind)&&!match.result&&(match.refereeScore?.revision||0)===details.matchRevision;
+     const otherCourtSaved=isYellowMatchday(rehearsalId,current)&&kind==='result'&&canRetryTournivalKnockoutResult(current,latest?.state,matchId,status);
+     if(attempt===4||(!refereeRetry&&!otherCourtSaved)){
+      if(isYellowMatchday(rehearsalId,current)&&kind==='result'&&Number(status)===409&&match?.result)e.message='This court already has a confirmed score. Check the recorded result.';
       if(match)e.authoritativeMatch=match;
       throw e;
      }
@@ -192,7 +206,7 @@ export default function PublicTournivalHost({rehearsalId=null}={}){
     {state.drawPreparedAt&&!state.actualStartedAt&&<p role="status" className="rounded-xl border bg-amber-100 text-amber-950 p-4 font-semibold">Waiting for the organiser to commence play</p>}
 
     {prizePresentation&&<LivePrizeScreen {...prizes} names={playerMap}/>}
-    {!previewOnly&&<TournivalRoundClock state={state} onSaveState={saveState} visible={!prizePresentation&&['scores','knockout','timing'].includes(tab)}/>}
+    {!previewOnly&&<MatchdayClock state={state} onSaveState={saveState} visible={!prizePresentation&&['scores','knockout','timing'].includes(tab)}/>}
     {!prizePresentation&&tab==='scores'&&hasKnockout&&<div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><strong>Knockout matches are ready.</strong><Button size="sm" onClick={()=>setTab('knockout')}>Open knockout matches</Button></div>}
     {!prizePresentation&&tab==='scores'&&<TournivalLiveScoring groupStart={!(timedWave(state)?.started) && !!timedWave(state)} compact={!!state.actualStartedAt} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={!previewOnly&&!busy&&!(state.drawPreparedAt&&!state.actualStartedAt)}/>}
     {!prizePresentation&&tab==='knockout'&&<TournivalKnockout groupStart={!(timedWave(state)?.started) && !!timedWave(state)} tournament={event} knockoutState={state.knockoutState} recoveryState={state} isAdmin={!previewOnly&&!busy&&state.status!=='Completed'} allowCorrections={false} onArrangeCourts={arrangeCourts} onReferee={setRefereeId} matchFormat={state.knockoutMatchFormat||state.matchFormat} onStartMatch={(id,court)=>knockout('start',id,{court})} onSaveResult={(id,result)=>knockout('result',id,result)}/>}

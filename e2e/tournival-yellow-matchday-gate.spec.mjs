@@ -1,0 +1,99 @@
+import {test,expect} from '@playwright/test';
+test.beforeEach(async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+});
+test('existing Yellow delegated route uses single four-court Start Timer and only rehearsal write',async({page})=>{
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday');
+ const start=page.getByTestId('tournival-start-round');
+ await expect(start).toHaveText('Start Timer · 4 courts');
+ await expect(page.getByTestId('kotc-timer-start')).toHaveCount(0);
+ await start.click();
+ await expect(page.getByRole('status')).toContainText('Round started · 4 courts in play');
+ const evidence=await page.evaluate(()=>({calls:window.hostPreviewCalls,saves:window.hostWaveSaves}));
+ expect(evidence.saves).toHaveLength(1);
+ expect(evidence.saves[0].matches.filter(m=>m.actualMatchStartedAt)).toHaveLength(4);
+ expect(evidence.calls.some(x=>x.action==='rehearsal_host_save')).toBe(true);
+ expect(evidence.calls.some(x=>x.action==='save'||x.action==='update_tournival')).toBe(false);
+});
+test('Red delegated route ignores Yellow-shaped query and retains old two controls',async({page})=>{
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=host&timed-wave=qualification&yellow-matchday');
+ const timer=page.getByRole('region',{name:'Tournival round timer'});
+ await expect(timer.getByTestId('tournival-start-round')).toHaveText('Start Round · 4 courts');
+ await expect(timer.getByTestId('kotc-timer-start')).toBeVisible();
+ expect(await page.evaluate(()=>window.hostWaveSaves)).toEqual([]);
+});
+
+test('three independent Yellow seats share qualification scores after a simulated lost connection',async({browser})=>{
+ test.setTimeout(52000);
+ const seats=[];let state,revision=14,dropB=true;
+ const log=[];
+ const rows=Array.from({length:16},(_,i)=>({id:'r'+i,playerId:'player'+(i+1),name:'Simulated Player '+(i+1),status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
+ const event={id:'test',name:'Shared Yellow Rehearsal'};
+ const playerMap=Object.fromEntries(rows.map(r=>[r.playerId,r.name]));
+ const record=()=>({revision,payload_json:JSON.stringify({rows,state})});
+ const boot=async role=>{
+  const ctx=await browser.newContext({viewport:{width:384,height:824}});
+  seats.push(ctx);
+  await ctx.addInitScript(()=>Object.defineProperty(document,'hidden',{get:()=>false}));
+  await ctx.exposeBinding('yellowBridge',async(_source,body,initial)=>{
+   if(!state)state={...initial,rehearsal:true};
+   log.push({role,action:body.action,revision:state.revision});
+   if(body.action==='tournival_registrations')return {registrations:rows,capacity:16};
+   if(body.action==='rehearsal_load')return {record:record()};
+   if(body.action==='rehearsal_preview')return {preview:{tournament:event,state,playerMap}};
+   if(body.action==='rehearsal_save'){
+    if(revision!==body.expectedRevision)return {error:'Stale rehearsal',status:409};
+    state=body.payload.state; revision++;
+    return {success:true,record:record()};
+   }
+   if(body.action==='rehearsal_host_save'){
+    await new Promise(resolve=>setTimeout(resolve,role==='host-b'?450:220));
+    if(role==='host-b'&&dropB){dropB=false;log.push({role,outcome:'drop'});return {error:'Connection interrupted',status:503};}
+    if(state.revision!==body.expectedRevision){log.push({role,outcome:'conflict'});return {error:'Rehearsal revision changed',status:409};}
+    state={...JSON.parse(body.stateJson),revision:state.revision+1,rehearsal:true,lastOperationId:body.operationId};revision++;
+    return {success:true,revision:state.revision};
+   }
+   throw Error('Unsupported shared fixture operation '+body.action);
+  });
+  await ctx.route('**/*',async r=>{
+   const url=new URL(r.request().url());if(url.hostname!=='127.0.0.1')return r.abort();
+   const admin=url.pathname.endsWith('/tournivalHostHarness.jsx');
+   if(!admin&&!url.pathname.endsWith('/tournivalPublicHarness.jsx'))return r.continue();
+   const res=await r.fetch(),source=await res.text();
+   const needle=admin?'async (name, payload) => {':'async (name, body) => {';
+   if(!source.includes(needle))throw Error('Missing fixture injection point');
+   const b=admin?'payload':'body';
+   const cond=admin?"name==='legacyTournamentManager'&&['tournival_registrations','rehearsal_load','rehearsal_save'].includes(payload.action)":"name==='legacyTournamentManager'&&body.tournamentId==='test'";
+   const next=source.replace(needle,needle+`if(${cond}){const data=await window.yellowBridge(${b},${admin?'currentState':'hostState'});if(data.status)throw Object.assign(Error(data.error),{response:{status:data.status}});return {data};}`);
+   await r.fulfill({response:res,body:next});
+  });
+  const page=await ctx.newPage();
+  await page.goto('/e2e/'+(role==='organiser'?'tournivalHostHarness.html?timed-organiser=1':'tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday'));
+  return page;
+ };
+ try{
+  const owner=await boot('organiser');
+  await owner.getByRole('button',{name:'Testing & Admin',exact:false}).click();
+  await owner.getByRole('button',{name:'Rehearse This Tournament'}).click();
+  await expect(owner.getByText('REHEARSAL — NOT LIVE',{exact:true})).toBeVisible();
+  const start=owner.getByTestId('tournival-start-round');
+  await expect(start).toHaveText('Start Timer · 4 courts',{timeout:8000});
+  await start.click();
+  await expect.poll(()=>state?.matches.filter(m=>m.actualMatchStartedAt).length).toBe(4);
+  const [a,b]=await Promise.all([boot('host-a'),boot('host-b')]);
+  const card=(page,n)=>page.locator('article').filter({has:page.getByRole('heading',{name:'Court '+n,exact:true})});
+  const save=c=>c.getByRole('button',{name:'Save Score & End Match',exact:true});
+  for(const [c,x,y] of [[card(a,1),'9','6'],[card(b,2),'10','7']]){
+   await c.getByLabel(/A score/).fill(x,{timeout:5000});
+   await c.getByLabel(/B score/).fill(y,{timeout:5000});
+  }
+  await Promise.all([save(card(a,1)).click(),save(card(b,2)).click()]);
+  await expect.poll(()=>state.matches.filter(m=>m.result).map(m=>[m.result.scoreA,m.result.scoreB]).sort()).toEqual([[10,7],[9,6]]);
+  expect(log.some(x=>x.role==='host-b'&&x.outcome==='drop')).toBe(true);
+  await expect.poll(()=>log.some(x=>x.role==='organiser'&&x.action==='rehearsal_load'&&x.revision===state.revision),{timeout:17000}).toBe(true);
+  expect(log.some(x=>['update_tournival','save'].includes(x.action))).toBe(false);
+ }finally{
+  console.log('Yellow fixture calls:',JSON.stringify(log));
+  await Promise.allSettled(seats.map(ctx=>ctx.close()));
+ }
+});
