@@ -1,4 +1,4 @@
-import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -28,6 +28,7 @@ export function socialPlayerProjection(state,title){
  if(!state)return empty;
  const aliases=new Map(state.ids.map((id,i)=>[id,'p'+(i+1)]));
  return {
+  timedWave:state.settings.format==='timed'&&state.current?{endAt:state.current.endAt,pausedRemainingMs:state.current.pausedRemainingMs??null,endedEarlyAt:state.current.endedEarlyAt??null}:null,
   title:state.settings.name,earlyQualification:!!state.earlyQualification,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
   plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]),
   players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
@@ -121,8 +122,11 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
     next=publishSocialKnockout(state,body.players);
    }else if(action==='adjust_clock'){
     next=adjustSocialClock(state,body.delta,stamp);
+   }else if(['pause_clock','resume_clock','end_clock_early'].includes(action)){
+    next=socialClockControl(state,action,stamp,{waveStartedAt:body.waveStartedAt,confirmed:body.confirmed});
    }else if(action==='finish'){
     if(!state)return conflict();
+    if(state.settings.format==='timed'&&state.current?.pausedRemainingMs!=null)return result(422,{error:'Resume or end the timer before saving scores.'});
     next=finishSocialWave(state,waveScores(state,body.scores));
    }else if(action==='issue_player'){
     if(!state||row.rehearsal)return result(409,{error:'Use Player preview in your private rehearsal.'});
