@@ -253,7 +253,7 @@ export default function TournivalRegistrations({tournament,isAdmin,previewOnly=f
        {r.id===nextWaitlisted?.id&&['Draft','Registration Open'].includes(tournament.status)&&rows.filter(x=>['confirmed','pending_payment'].includes(x.status)).length<(capacity??tournament.max_players??32)&&<Button disabled={!!working} size="sm" onClick={()=>promote(r)}>Offer Place & Request Payment</Button>}
        {r.canReconcileRefund&&!tournament.rehearsalEventId&&externalRefund?.id!==r.id&&<Button disabled={!!working||bulkSaving||pendingRows.length>0} variant="outline" size="sm" onClick={()=>reviewExternal(r,null)}>Record existing SumUp refund</Button>}
        {r.canRefund&&!tournament.rehearsalEventId&&refundReview?.id!==r.id&&<Button disabled={!!working||bulkSaving||pendingRows.length>0} variant="outline" size="sm" onClick={()=>runRefund(r,null)}>Refund payment</Button>}
-       {r.canReconcileRefund&&r.paymentStatus==='refunded'&&!tournament.rehearsalEventId&&refundNotice?.id!==r.id&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>reviewRefundNotice(r,null)}>Review refund confirmation</Button>
+       {r.canReconcileRefund&&r.paymentStatus==='refunded'&&!tournament.rehearsalEventId&&refundNotice?.id!==r.id&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>reviewRefundNotice(r,null)}>Review refund confirmation</Button>}
        {r.status!=='withdrawn'&&<Button disabled={!!working} variant="outline" size="sm" onClick={()=>withdraw(r)}>Withdraw</Button>}
       </div>}
       {isAdmin&&r.canReconcileRefund&&externalRefund?.id===r.id&&!tournament.rehearsalEventId&&<div className="space-y-2 border rounded-lg p-3" role="group" aria-label="Review existing SumUp refund">
