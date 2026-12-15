@@ -55,6 +55,7 @@ export async function resolveStandardEventCommsFacts(db,intent){
     // The local delivery and webhook copies vary; Centre migration must select
     // and test that policy explicitly, never fan these out from this adapter.
     intendedOrganiserNoticeCount:notices.cc.length,
+    confirmedAt:registration.confirmed_at||null,
     businessVersion:payment?'payment:'+payment.id:'free-confirmation:'+registration.id,
     paymentFacts:{status:payment?'paid':'not_required',amount,currency:event.event_currency||'EUR'}
   };
