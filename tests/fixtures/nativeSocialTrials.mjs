@@ -4,11 +4,14 @@ export const allowed={id:'trial-test-host',role:'user',email:'host@example.inval
 export const stranger={id:'unrelated-test-user',role:'user',email:'other@example.invalid'};
 const frozen=Date.parse('2026-12-11T16:55:00Z');
 export function makeSocialTrialFixture({dropGuestInsert=false}={}){
- const rows=new Map();
+ const rows=new Map(), approvals=new Map();
  let time=frozen,lookup=0;
  const find=key=>{lookup++;return structuredClone(rows.get(key)||null);};
  const handle=makeSocialTrialService({
   clock:()=>time,findEvent:slug=>find(slug),
+  findApproval:async account=>approvals.get(account)||null,
+  writeApproval:async(account,decision)=>approvals.set(account,decision),
+  listHosted:async id=>structuredClone([...rows.values()].filter(row=>row.host_user_id===id)),
   findPlayerEvent:hash=>{lookup++;return structuredClone([...rows.values()].find(x=>x.player_hash===hash)||null);},
   insert:row=>{if(dropGuestInsert&&!row.rehearsal)throw Error('Ambiguous guest insert');rows.set(row.event_slug,structuredClone(row));return structuredClone(row);},
   saveIfCurrent:(row,patch,requestTime)=>{

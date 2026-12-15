@@ -1,0 +1,48 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {makeSocialTrialService,SOCIAL_TRIAL_KIND,hashSocialPlayer} from '../../src/lib/socialTournivalTrialService.mjs';
+import {DEFAULT_SOCIAL,makeSocialSetup} from '../../src/lib/socialTournivalExperience.mjs';
+test('approval, return to a second event, distinct accounts, revocation and legacy handoff',async()=>{
+ const rows=new Map(), approval=new Map(), now=Date.now();
+ const admin={id:'admin',role:'admin'}, a={id:'first',role:'user'}, b={id:'second',role:'user'};
+ const insert=async row=>{row={id:row.event_slug,...row};rows.set(row.event_slug,row);return row;};
+ const h=makeSocialTrialService({findEvent:async slug=>rows.get(slug),findPlayerEvent:async hash=>[...rows.values()].find(r=>r.player_hash===hash),insert,findOneAccount:async email=>email==='a@example.test'?a:b,findApproval:async id=>approval.get(id)||null,writeApproval:async(id,decision)=>approval.set(id,decision),listHosted:async()=>[...rows.values()],saveIfCurrent:async(row,patch)=>{Object.assign(row,patch);return true;}});
+ const act=(user,action,params={})=>h({body:{action,...params},user});
+ assert.equal((await act(b,'host_approval',{email:'a@example.test',decision:'approved'})).status,404);
+ assert.equal((await act(a,'new_tournament',{title:'First'})).status,404);
+ const rehearsal='a'.repeat(32);
+ const state=makeSocialSetup(DEFAULT_SOCIAL,rehearsal);state.done=true;
+ await insert({trial_kind:SOCIAL_TRIAL_KIND,event_slug:rehearsal,title:'Trial',owner_user_id:admin.id,rehearsal:true,revoked:false,expiration_ms:now+3600000,revision:0,state_json:JSON.stringify(state)});
+ const legacy=await act(admin,'create_guest_event',{event:rehearsal,revision:0,email:'a@example.test'});
+ assert.equal(legacy.status,201);
+ assert.equal((await act(a,'load',{event:legacy.body.event})).status,200);
+ await act(admin,'host_approval',{email:'a@example.test',decision:'approved'});
+ await act(admin,'host_approval',{email:'b@example.test',decision:'approved'});
+ const first=(await act(a,'new_tournament',{title:'First'})).body;
+ const saved=await act(a,'setup',{event:first.event,revision:0,settings:{...DEFAULT_SOCIAL,minutes:12}});
+ assert.equal(saved.status,200);
+ assert.equal((await act(b,'load',{event:first.event})).status,404);
+ assert.equal((await act(b,'new_tournament',{title:'No',fromEvent:first.event,copyPlayers:true})).status,404);
+ const board=(await act(a,'my_tournaments')).body;
+ assert.ok(board.events.some(e=>e.event===first.event));
+ const second=(await act(a,'new_tournament',{title:'Second',fromEvent:first.event,copyPlayers:true})).body;
+ assert.equal(second.defaults.minutes,12);
+ assert.equal(second.defaults.names,DEFAULT_SOCIAL.names);
+ assert.equal(second.defaults.seedMode,undefined);
+ assert.equal(second.state,null);
+ assert.notEqual(second.event,first.event);
+ const setupOnly=(await act(a,'new_tournament',{title:'Setup only',fromEvent:first.event})).body;
+ assert.equal(setupOnly.defaults.minutes,12);
+ assert.equal(setupOnly.defaults.names,undefined);
+ const tok='f'.repeat(48);
+ Object.assign(rows.get(first.event),{player_hash:await hashSocialPlayer(tok),player_expiration_ms:now+3600000});
+ await act(admin,'host_approval',{email:'a@example.test',decision:'revoked'});
+ assert.equal((await act(a,'my_tournaments')).body.approved,false);
+ for(const event of [first.event,second.event,legacy.body.event]){
+  assert.equal((await act(a,'load',{event})).status,404);
+  assert.equal((await act(a,'player_preview',{event})).status,404);
+  assert.equal((await act(a,'setup',{event,revision:0,settings:DEFAULT_SOCIAL})).status,404);
+ }
+ assert.equal((await act(null,'player_public',{token:tok})).status,200);
+ assert.equal((await act(b,'my_tournaments')).body.events.length,0);
+});
