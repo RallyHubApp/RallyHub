@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test';
+export default defineConfig({testDir:'./e2e',testMatch:/tournival-yellow-matchday-gate\.spec\.mjs/,timeout:18000,workers:1,reporter:'line',use:{baseURL:'http://127.0.0.1:5221',headless:true},webServer:{command:'npx vite --port 5221 --strictPort --config vite.tournival.config.mjs',url:'http://127.0.0.1:5221/e2e/tournivalPublicHarness.html',reuseExistingServer:false,timeout:30000}});

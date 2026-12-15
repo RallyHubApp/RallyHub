@@ -86,6 +86,17 @@ const responses={
  tournivalHostAccess:hostCall,
  legacyTournamentManager:body=>{
   window.hostPreviewCalls.push({worker:'organiser',action:body.action});
+  if(scenario.has('yellow-matchday')&&body.tournamentId==='test'){
+   if(body.action==='rehearsal_preview')return {preview:{tournament:event,state:{...hostState,rehearsal:true},playerMap:names}};
+   if(body.action==='rehearsal_host_save'){
+    if(body.expectedRevision!==hostState.revision)return {error:'Stale rehearsal'};
+    const next=JSON.parse(body.stateJson);
+    if(next.rehearsal!==true)throw Error('Missing Yellow source marker');
+    hostState={...next,revision:hostState.revision+1};
+    window.hostWaveSaves.push(hostState);
+    return {success:true,revision:hostState.revision};
+   }
+  }
   if(body.action==='get_state'&&body.tournamentId==='test')return {success:true,tournament:{...event,tournival_state:JSON.stringify(hostState)},players:ids.map(id=>({id,full_name:names[id]}))};
   return body.action==='rehearsal_preview'&&body.view==='host'
    ?{preview:{tournament:event,state:hostState,playerMap:names}}:body.view==='player'?rehearsalPlayer(body):{error:'Unexpected rehearsal operation'};
