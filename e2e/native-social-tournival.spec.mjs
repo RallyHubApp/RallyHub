@@ -665,4 +665,37 @@ test('points rolling keeps other courts active and the player board shows real c
  const player=await context.newPage();await player.goto('/social-tournival/player/'+event);
  await expect(player.getByRole('heading',{name:'Playing now'})).toBeVisible();
  await expect(player.getByText(/^Court 4:.*Round 1$/)).toBeVisible();
+ page.on('dialog',dialog=>dialog.accept());
+ await active.getByRole('button',{name:'Stop calling new matches'}).click();
+ await expect(active.getByText('No new matches will be called.',{exact:false})).toBeVisible();
+ await active.getByText('Saved qualifying scores',{exact:true}).click();
+ await active.getByRole('button',{name:'Correct score',exact:true}).first().click();
+ await active.getByLabel('Correct team B').fill('8');
+ await active.getByRole('button',{name:'Save correction',exact:true}).click();
+ await expect(active.getByText(/11–8/)).toBeVisible();
+ for(let court=1;court<=4;court++){
+  const save=active.getByRole('button',{name:'Save score for Court '+court,exact:true});
+  if(!(await save.count()))continue;
+  await active.getByRole('textbox',{name:'Court '+court+' Team A score',exact:true}).fill('11');
+  await active.getByRole('textbox',{name:'Court '+court+' Team B score',exact:true}).fill('7');
+  await save.click();
+  await expect(save).toHaveCount(0);
+ }
+ await active.getByRole('button',{name:'End qualification & review knockouts'}).click();
+ await expect(page.getByRole('heading',{name:'Review knockout draft'})).toBeVisible();
+ await page.getByTestId('social-knockout-slot-0:0').click();
+ await page.getByTestId('social-knockout-slot-1:0').click();
+ await page.getByRole('button',{name:'Save & publish knockouts'}).click();
+ for(const courtCount of [4,2,2]){
+  await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+  for(let court=1;court<=courtCount;court++){
+   await active.getByRole('textbox',{name:'Court '+court+' Team A score',exact:true}).fill('11');
+   await active.getByRole('textbox',{name:'Court '+court+' Team B score',exact:true}).fill('7');
+   await active.getByRole('button',{name:'Save score for Court '+court,exact:true}).click();
+   await expect(active.getByText(new RegExp('^Court '+court+' saved:'))).toBeVisible();
+  }
+  await active.getByRole('button',{name:'Next: confirm wave'}).click();
+ }
+ await expect(page.getByTestId('tournival-podium')).toBeVisible();
+ await expect(player.getByTestId('tournival-podium')).toBeVisible({timeout:18000});
 });
