@@ -6,7 +6,7 @@ import useMemberMessageUnread from '@/hooks/useMemberMessageUnread';
 
 const items = [
   { to: '/app', label: 'Home', icon: Home, end: true },
-  { to: '/app/play', label: 'Play', icon: CalendarDays },
+  { to: '/app/play', label: 'Calendar', icon: CalendarDays },
   { to: '/app/venues', label: 'Venues', icon: MapPin },
   { to: '/app/messages', label: 'Messages', icon: MessageCircle, messages: true },
   { to: '/app/my-profile', label: 'Me', icon: UserRound },

@@ -51,7 +51,7 @@ export default function Sidebar({ isOpen, onToggle }) {
   });
   const memberNavItems = [
     { path: '/app', label: 'Home', icon: Home },
-    { path: '/app/play', label: 'Play', icon: CalendarDays },
+    { path: '/app/play', label: 'Calendar', icon: CalendarDays },
     { path: '/app/venues', label: 'Venues', icon: MapPin },
     { path: '/app/messages', label: 'Messages', icon: MessageCircle, messages: true },
     { path: '/app/learn', label: 'Learn', icon: BookOpen },
