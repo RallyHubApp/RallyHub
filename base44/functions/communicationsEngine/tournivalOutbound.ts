@@ -39,8 +39,8 @@ async function prepare(base44:any,attempt:any,tenantId:string,clubId:string,work
     }
     if(transport.status!=='configured')
       return Response.json({error:'Tenant sender is not configured; message remains queued'},{status:409});
-    if(transport.provider==='base44_core')
-      return Response.json({error:'This tenant sender cannot deliver the approved branded HTML email; message remains queued'},{status:409});
+    if(transport.provider!=='google_apps_script')
+      return Response.json({error:'A dedicated, approved tenant HTML sender is required; message remains queued'},{status:409});
     // Honour tenant channel suppressions and explicit withdrawn preferences
     // immediately before any provider call, including operator resends.
     const people=await base44.asServiceRole.entities.Person.filter({

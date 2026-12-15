@@ -27,6 +27,7 @@ function doPost(e) {
 
     return jsonResponse({
       ok: true,
+      correlationId: String(body.correlationId || '').slice(0, 120),
       sender: Session.getActiveUser().getEmail(),
       to,
       subject,
