@@ -1,7 +1,7 @@
 import {test, expect} from '@playwright/test';
 
 test('five isolated browser seats share timed start and concurrent score attempts', async ({browser}) => {
- test.setTimeout(80000);
+ test.setTimeout(25000);
  const seats={}; let state; const audit=[]; let dropB=true;
  const ids=Array.from({length:16},(_,i)=>'player'+(i+1));
  const names=Object.fromEntries(ids.map((id,i)=>[id,'Simulated Player '+(i+1)]));
