@@ -76,3 +76,39 @@ are not called from any booking, payment or webhook.
    backfill. Disable one old branch per migrated purpose; do not trigger it on
    a failed provider attempt. Unknown original outcomes require proof, not a
    retry triggered by rollback.
+
+## Standard Event confirmation: first registered Centre dry-run integration
+
+The private integration combines the existing facts resolver and shared Centre
+contract. It registers exactly the normal Event booking-confirmed purpose in a
+synthetic harness only. A trusted synthetic confirmation transition must match
+the original free/paid business version and authoritative confirmed timestamp,
+exact tenant and club, and the original verified SumUp payment when applicable.
+The resolver derives exactly one participant. Organiser notices, taster aliases
+and refunds are not this pilot. It uses the approved same-scope template,
+active Brand Kit, approved merge fields and venue CTA origin, rendered using
+the shared Centre brand shell. Synthetic addresses use .invalid.
+
+The pilot verifies reservation and persistence against mock implementations
+of the existing Tournament atomic communications reservation and existing
+Campaign, Message, Recipient, DeliveryAttempt and Event shapes. The namespaced
+original key cannot be reserved twice. A partial write retains the reservation
+and holds the job, and an unreviewed/ambiguous historic send holds without a
+reservation or retry. Projected attempt rows have a synthetic hold marker;
+there is no dispatcher. No new persistent tables/RLS were created.
+
+Production is explicitly legacy-only while disabled: no Centre parking, no
+shadow write, no dual routing, no transport and no changes to the current
+eventRegistration or paymentGatewayWebhook booking-confirmation paths. No
+deploy was made. Before a live cutover, establish a real authenticated
+transition/reservation in staging, review real template/Brand Kit and a
+dedicated sender, prove matching receipts and 429/timeout handling, and use
+one owner for the exact source occurrence across free self-service, admin
+approval and the verified SumUp paths. Legacy notices and unverified prior
+attempts must not be replayed.
+
+Gate: deno test --cached-only scripts/standardEventConfirmationPilotGate.ts.
+Covers legacy-only decision, paid/free branded projection, one recipient,
+deduplication and partial-write behavior, scope/CTA/approval rejection,
+and legacy uncertainty. Synthetic passes do not prove Base44 platform CAS
+or sender operation.

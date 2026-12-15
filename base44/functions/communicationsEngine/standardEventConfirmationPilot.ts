@@ -70,7 +70,7 @@ export async function dryRunStandardEventConfirmation(deps:PilotDeps,scope:Tenan
  let resolved:any=null;
  const adapter=defineSourceFactsAdapter('events',{[purpose]:async()=>{
    const p=await resolveStandardEventCommsFacts(db,{source:{module:'Events',purpose,recordId:t.registrationId},scope,channel:'email'});
-   if(p.approvedTemplatePurpose!==purpose||p.businessVersion!==t.businessVersion||p.confirmedAt!==t.occurredAt||
+   if(!p.eventId.startsWith('qa_')||p.approvedTemplatePurpose!==purpose||p.businessVersion!==t.businessVersion||p.confirmedAt!==t.occurredAt||
       !p.recipient.email.endsWith('.invalid')||
       (t.kind==='free_confirmation'?(p.paymentFacts.status!=='not_required'||!['applied','approval_processing'].includes(t.from)):
         (p.paymentFacts.status!=='paid'||t.from!=='approved_payment_hold')))return null;
