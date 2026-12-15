@@ -13,7 +13,7 @@ const missing=()=>result(404,{error:'This Social Tournival is not available to y
 const conflict=()=>result(409,{error:'The event changed. Reload and try again.'});
 const active=(row,now)=>row?.trial_kind===SOCIAL_TRIAL_KIND&&row.revoked===false&&Number.isSafeInteger(row.expiration_ms)&&row.expiration_ms>now;
 const owner=(row,user)=>user.role==='admin'&&row?.owner_user_id===user.id;
-const canHost=(row,user,now)=>owner(row,user)||(row?.host_user_id===user.id&&Number.isSafeInteger(row.host_expiration_ms)&&row.host_expiration_ms>now);
+const canHost=(row,user,now,approval)=>owner(row,user)||(row?.host_user_id===user.id&&approval!=='revoked'&&(approval==='approved'||(row.owner_user_id!==user.id&&Number.isSafeInteger(row.host_expiration_ms)&&row.host_expiration_ms>now)));
 const eventTitle=(x)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=90?x.trim():'Christmas Social Tournival';
 const bytes=(n)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 export const hashSocialPlayer=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
@@ -72,7 +72,7 @@ function waveScores(state,raw){
 
 // All trial access is from the verified account or a read-only player proof.
 // It does not consult club memberships, create Club/Player records or use payments/comms.
-export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,clock=Date.now}){
+export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,findApproval=async()=>null,writeApproval,listHosted,clock=Date.now}){
  return async function handle({body,user}){
   if(!object(body)||typeof body.action!=='string')return result(400,{error:'Invalid Social Tournival action.'});
   const action=body.action,stamp=clock();
@@ -83,6 +83,42 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    return result(200,{board:socialPlayerProjection(parse(row),row.title)});
   }
   if(!user?.id||!USER.test(user.id))return result(401,{error:'Sign in to RallyHub.'});
+  if(action==='host_approval'){
+   if(user.role!=='admin')return missing();
+   const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
+   if(email.length>254||!EMAIL.test(email))return result(422,{error:'Enter an existing RallyHub sign-in email.'});
+   const account=await findOneAccount(email);
+   if(!account?.id||!USER.test(account.id)||account.role==='admin')return result(422,{error:'Use an existing non-admin RallyHub account.'});
+   if(!['approved','revoked','status'].includes(body.decision))return result(400,{error:'Choose an approval action.'});
+   if(body.decision!=='status')await writeApproval(account.id,body.decision,user.id);
+   return result(200,{email,decision:await findApproval(account.id)||'not_approved'});
+  }
+  if(action==='my_tournaments'){
+   if(user.role==='admin')return result(200,{admin:true,approved:false,events:[]});
+   if(await findApproval(user.id)!=='approved')return result(200,{approved:false,events:[]});
+   const rows=await listHosted(user.id,stamp);
+   return result(200,{approved:true,events:rows.filter(row=>active(row,stamp)&&!row.rehearsal&&row.host_user_id===user.id).map(row=>{
+    const state=parse(row);
+    return {event:row.event_slug,title:state?.settings?.name||row.title,done:state?.done===true};
+   })});
+  }
+  if(action==='new_tournament'){
+   if(user.role==='admin'||await findApproval(user.id)!=='approved')return missing();
+   let defaults={};
+   if(body.fromEvent){
+    if(typeof body.fromEvent!=='string'||!EVENT.test(body.fromEvent))return missing();
+    const source=await findEvent(body.fromEvent);
+    if(!active(source,stamp)||source.rehearsal!==false||source.host_user_id!==user.id)return missing();
+    const state=parse(source);
+    const settings=state?.settings||(source.setup_json?JSON.parse(source.setup_json):{});
+    defaults=Object.fromEntries(props.filter(k=>!['names','name','seedMode'].includes(k)&&Object.hasOwn(settings,k)).map(k=>[k,settings[k]]));
+    if(body.copyPlayers===true)defaults.names=state?.ids?.map(id=>state.guests[id]).join('\n')||settings.names||'';
+   }
+   if(typeof body.title!=='string'||!body.title.trim()||body.title.trim().length>90)return result(422,{error:'Enter an event name of 1–90 characters.'});
+   if(await findApproval(user.id)!=='approved')return missing();
+   const row=await insert({...makeRow({user,title:eventTitle(body.title),stamp,rehearsal:false,host:user.id}),host_expiration_ms:0,expiration_ms:253402300799000,setup_json:JSON.stringify(defaults)});
+   return result(201,snapshot(row,user,null,stamp));
+  }
   if(action==='create_rehearsal'){
    if(user.role!=='admin')return missing();
    const row=await insert(makeRow({user,title:eventTitle(body.title),stamp,rehearsal:true}));
@@ -90,7 +126,9 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   }
   if(!EVENT.test(typeof body.event==='string'?body.event:''))return missing();
   const row=await findEvent(body.event);
-  if(!active(row,stamp)||row.event_slug!==body.event||!canHost(row,user,stamp))return missing();
+  if(!active(row,stamp)||row.event_slug!==body.event)return missing();
+  const approval=owner(row,user)?null:row.host_user_id===user.id?await findApproval(user.id):null;
+  if(!canHost(row,user,stamp,approval))return missing();
   const state=parse(row);
   const handoffTarget=async reservation=>{
    if(!reservation||!EVENT.test(reservation.event))return null;
@@ -102,7 +140,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   if(action==='load'){
    const reservation=owner(row,user)&&row.rehearsal&&state?.guestHandoff;
    const target=reservation?await handoffTarget(reservation):null;
-   return result(200,{...snapshot(row,user,state,stamp),...(reservation?{guestHandoff:target?{status:'ready',event:target.event_slug}:{status:'pending'}}:{})});
+   return result(200,{...snapshot(row,user,state,stamp),repeatHosting:approval==='approved',...(reservation?{guestHandoff:target?{status:'ready',event:target.event_slug}:{status:'pending'}}:{})});
   }
   if(action==='player_preview')return result(200,{board:socialPlayerProjection(state,row.title)});
   if(action==='create_guest_event'){
@@ -189,7 +227,8 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    }else return result(400,{error:'Unknown Social Tournival action.'});
   }catch(e){return result(422,{error:String(e?.message||'Check the event input.').slice(0,200)});}
   patch={...patch,...(patch?{}:{state_json:next?JSON.stringify(next):''}),revision:row.revision+1};
+  if(!owner(row,user)&&!canHost(row,user,clock(),await findApproval(user.id)))return missing();
   if(!await saveIfCurrent(row,patch,stamp))return conflict();
-  return result(200,{...snapshot({...row,...patch},user,next,stamp),...(token?{playerToken:token}:{})});
+  return result(200,{...snapshot({...row,...patch},user,next,stamp),repeatHosting:approval==='approved',...(token?{playerToken:token}:{})});
  };
 }

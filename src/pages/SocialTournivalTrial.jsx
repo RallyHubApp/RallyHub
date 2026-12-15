@@ -224,7 +224,7 @@ function HostTrial({event,navigate,invoke}){
    }
    if(action==='revoke_host')P('');
    return true;
-  }catch(e){setError(errText(e));if(isConflict(e))Z(true);}
+  }catch(e){if(accessDenied(e)){saveSnapshot(null);I({});P("");clearTimeout(audio.current?.startSpeech);audio.current=null;}setError(errText(e));if(isConflict(e))Z(true);}
   finally{lock.current=false;S(false);}
  };
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
