@@ -119,7 +119,7 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
    const values=inputs[m.id]||{}, maySave=!!c&&!timing;
    const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
    return <article key={m.id} className="rounded-2xl border overflow-hidden" data-testid={'trial-court-'+m.court}>
-    <h3 className="bg-[#07184c] px-3 py-2 font-bold text-white">Court {m.court}{m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
+    <h3 className="px-3 py-2 font-bold text-white" style={{backgroundColor:brand.navy}}>Court {m.court}{m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
     <div className="space-y-2 p-3">
     {['A','B'].map((side,i)=><label key={side} className="grid grid-cols-[minmax(0,1fr)_65px] items-center gap-2">
       <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{c&&(!saved||edit)&&<TournivalScoreField aria-label={'Court '+m.court+' Team '+side+' score'}
@@ -307,21 +307,22 @@ function dataForPlayer(board,pid,stage){
   allMatches:qualifiers,matches:qualifiers.filter(mine),bracket,knockout:bracket.filter(mine)};
 }
 function PlayerTrial({event,token,invoke}){
- const [board,B]=useState(null),[err,E]=useState(''),[chosen,C]=useState(''),[tab,T]=useState('live');
+ const shared=event==='shared';
+ const [board,B]=useState(null),[err,E]=useState(''),[chosen,C]=useState(''),[tab,T]=useState(shared?'fixtures':'live');
  useEffect(()=>{
   let keep=true,timer;
   const poll=async()=>{
    let delay=5000;
    try{
-    const r=await invoke(event==='shared'?{action:'player_public',token}:{action:'player_preview',event});
+    const r=await invoke(shared?{action:'player_public',token}:{action:'player_preview',event});
     if(!keep)return;B(r.board);E('');
     delay=r.board.medals.length?15000:5000;
    }catch(e){if(!keep)return;B(null);E(errText(e));delay=e?.response?.status===404?0:15000;}
    if(keep&&delay)timer=setTimeout(poll,delay);
   };
-  B(null);E('');C('');T('live');poll();
+  B(null);E('');C('');T(shared?'fixtures':'live');poll();
   return()=>{keep=false;clearTimeout(timer);};
- },[event,token,invoke]);
+ },[event,token,invoke,shared]);
  const hasResults=!!board?.waves.some(w=>w.courts.some(m=>m.result));
  const stage=board?.medals.length?'results':board?.waves.some(w=>w.courts.some(m=>m.stage))?'knockout':'live';
  useEffect(()=>{if(stage!=='live')T(stage);},[stage]);
@@ -329,8 +330,8 @@ function PlayerTrial({event,token,invoke}){
   <ErrorLine value={err}/>
   {!board&&!err&&<p role="status">Opening fixtures…</p>}
   {board&&<>
-   <label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
-     {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+   {!shared&&<label className="grid gap-1">Choose your name<select className="rounded border bg-background p-2" value={chosen} onChange={e=>C(e.target.value)}><option value="">All players</option>
+     {[...board.players].sort((a,b)=>windows.compare(a.name,b.name)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
    {board.timedWave?.pausedRemainingMs!=null&&<p role="status">The host has paused the wave.</p>}
    {board.timedWave?.endedEarlyAt!=null&&<p role="status">Wave ended early. Waiting for court scores.</p>}
    {board.waves.length>0&&<details className={box} open={tab==='fixtures'||undefined}><summary className="font-bold">All waves and court assignments</summary>
@@ -340,8 +341,8 @@ function PlayerTrial({event,token,invoke}){
      {board.earlyQualification&&<ul>{board.standings.map(p=><li key={p.id}>{p.name}: {p.played?('Wins '+p.wins+'/'+p.played+' · Points difference '+p.diff+'/'+p.played):'Unranked (no games played)'}</li>)}</ul>}
      {board.plannedKnockouts?.length>0&&<p>Next stages: {board.plannedKnockouts.join(' → ')}. Pairings to be decided by results.</p>}
     </details>}
-   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:['fixtures','live','knockout','results'].includes(tab)?
-     <PlayerSport data={dataForPlayer(board,chosen||'spectator',stage)} tab={tab}/>:
+   {!board.waves.length?<p>Waiting for the host to create the draw.</p>:shared&&tab==='fixtures'?null:['fixtures','live','knockout','results'].includes(tab)?
+     <PlayerSport data={dataForPlayer(board,shared?'spectator':chosen||'spectator',stage)} tab={tab} allMatchesOnly={shared} accentColor={brand.navy}/>:
      <p>Social Tournival on RallyHub. Follow the published fixtures and scores.</p>}
   </>}
  </BrandedPlayerFrame>;

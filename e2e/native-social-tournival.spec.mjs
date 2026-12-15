@@ -138,9 +138,55 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await prepare(publicContext,'none',f,net);
  const publicPlayer=await publicContext.newPage();
  await publicPlayer.goto(origin+'/social-tournival/player/shared#'+playerToken);
- await expect(publicPlayer.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
- await expect(publicPlayer.getByRole('option',{name:'Guest 1',exact:true})).toHaveCount(1);
+ const nav=screen=>screen.getByTestId('sporting-host-mobile-tabs');
+ for(const screen of [guest,publicPlayer]){
+  await expect(screen.getByAltText('RallyHub logo',{exact:true})).toHaveAttribute('src','/assets/brand/master-review/rallyhub-master-01-horizontal.png');
+  await expect(screen.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
+  await expect(nav(screen)).toHaveCSS('background-color','rgb(7, 24, 76)');
+  await expect(nav(screen).locator('[aria-current="page"]')).toHaveCSS('box-shadow','rgb(7, 142, 72) 0px -4px 0px 0px inset');
+ }
+ const fixture=publicPlayer.getByText('All waves and court assignments',{exact:true}).locator('..');
+ await expect(fixture).toHaveAttribute('open','');
+ await expect(fixture.getByText(/^Court 1: Guest /).first()).toBeVisible();
+ await expect(fixture.getByText(/^Court 2: Guest /).first()).toBeVisible();
+ await expect(publicPlayer.getByRole('combobox',{name:'Choose your name'})).toHaveCount(0);
  await expect(publicPlayer.getByRole('button',{name:'Start this wave',exact:true})).toHaveCount(0);
+ await expect(publicPlayer.getByRole('link',{name:/sign in|log in/i})).toHaveCount(0);
+ await expect(preview.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
+ await expect(preview.getByRole('button',{name:'My matches',exact:true})).toBeVisible();
+ const invalid=await publicContext.newPage();
+ await invalid.goto(origin+'/social-tournival/player/shared#'+'0'.repeat(48));
+ await expect(invalid.getByRole('alert')).toContainText('not available');
+ await expect(invalid.getByText('All waves and court assignments',{exact:true})).toHaveCount(0);
+ await guest.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ const saveGuestWave=async()=>{
+  await guest.getByRole('button',{name:'Start this wave',exact:true}).click();
+  f.advance(10*60*1000);
+  for(const [court,a,b] of [[1,'12','8'],[2,'9','6']]){
+   await guest.getByRole('textbox',{name:'Court '+court+' Team A score',exact:true}).fill(a);
+   await guest.getByRole('textbox',{name:'Court '+court+' Team B score',exact:true}).fill(b);
+   await guest.getByRole('button',{name:'Save score for Court '+court,exact:true}).click();
+   await expect(guest.getByText(new RegExp('^Court '+court+' saved:'))).toBeVisible();
+  }
+  await guest.getByRole('button',{name:'Next: confirm wave',exact:true}).click();
+ };
+ await saveGuestWave();
+ await publicPlayer.getByRole('button',{name:'Results',exact:true}).click();
+ const results=publicPlayer.getByRole('heading',{name:'Tournament results',exact:true});
+ await expect(results).toBeVisible();
+ await expect(publicPlayer.getByRole('button',{name:'My matches',exact:true})).toHaveCount(0);
+ await expect(publicPlayer.getByText('12–8',{exact:true})).toBeVisible();
+ await expect(publicPlayer.getByText('9–6',{exact:true})).toBeVisible();
+ guest.once('dialog',d=>d.accept());
+ await guest.getByRole('button',{name:'End qualification & review knockouts'}).click();
+ await guest.getByRole('button',{name:'Save & publish knockouts'}).click();
+ await saveGuestWave();await saveGuestWave();
+ const publicMedals=publicPlayer.getByTestId('tournival-podium');
+ await expect(publicMedals).toBeVisible({timeout:18000});
+ await expect(publicMedals.locator('[data-medal-art-rank="3"]').first()).toHaveCSS('background-image',/_rallyhub-social-pickleball-medals\.png/);
+ await expect(publicPlayer.getByRole('button',{name:'My matches',exact:true})).toHaveCount(0);
+ await expect(guest.getByTestId('tournival-podium')).toBeVisible();
+ await expect(guest.getByTestId('tournival-podium').locator('[data-medal-art-rank="3"]').first()).toHaveCSS('background-image',/_rallyhub-social-pickleball-medals\.png/);
  await publicContext.close();
  await guest.goto(privateHost);
  await expect(guest.getByRole('alert')).toContainText('not available');
