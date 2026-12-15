@@ -1,3 +1,4 @@
+import {recordTournivalUncertainReview} from './tournivalUncertainReview.mjs';
 import {safeUpdateHtml} from './tournivalHtml.ts';
 import {renderUpdateBody} from './tournivalRichText.ts';
 import {renderBasicBrandedEmail} from './clareBrandedRenderer.ts';
@@ -47,6 +48,17 @@ Deno.serve(async(req)=>{
       return Response.json({success:false,deliveryPerformed:false,
         error:error?.message||'Approved tenant template unavailable'},{status:409});
     }
+  }
+  if(action==='record_uncertain_tournival_review'){
+    if(ownerScope!=='tenant'||!clubId||tenantId!==user.active_tenant_id||clubId!==user.active_club_id)
+      return Response.json({error:'Select the active tournament club'}, {status:403});
+    try{
+      const result=await recordTournivalUncertainReview(base44.asServiceRole.entities,
+        {tenantId,clubId,eventId:clean(body.eventId,120),actorId:user.id},
+        {attemptId:clean(body.attemptId,120),reviewId:clean(body.reviewId,36),evidence:body.evidence,
+          confirmKeepHeld:body.confirmKeepHeld});
+      return Response.json({success:true,...result,deliveryPerformed:false});
+    }catch(e:any){return Response.json({error:e.message||'Cannot record this investigation'},{status:409});}
   }
   if(action==='audit_tournival_queue'||action==='reconcile_tournival_queue'){
     if(ownerScope!=='tenant'||!clubId||!clean(body.eventId,120))
@@ -147,6 +159,8 @@ Deno.serve(async(req)=>{
     const version=Number(body.deliveryVersion||1);
     if(!sourceRecordId||!recipient.id||!Number.isSafeInteger(version)||version<1||version>100)
       return Response.json({error:'Valid source, recipient and delivery version required'},{status:400});
+    if(action==='queue_tournival'&&version!==1)
+      return Response.json({error:'Only the original version can be queued here. Use the controlled resend workflow.'},{status:409});
     if(action==='resend_tournival' && (version<=1||clean(body.resendReason,500).length<8))
       return Response.json({error:'Resend needs a new attempt number and documented reason'},{status:400});
     let safeRecipient=recipient,safeFields=body.fields||{};
@@ -182,14 +196,19 @@ Deno.serve(async(req)=>{
       },'-created_date',2);
       if(!original?.length)
         return Response.json({error:'Original Tournival communication is absent; cannot resend'},{status:409});
-      const attempts=await base44.asServiceRole.entities.CommunicationDeliveryAttempt.filter({
-        tenant_id:tenantId
-      },'-created_date',1000);
       const family=makeTournivalDeliveryKey({
         tenantId,eventId,purpose,recipientId:sourceRecordId,channel,version:'1'
       }).slice(0,-1);
-      const relevant=(attempts||[]).filter((x:any)=>
-        String(x.idempotency_key||'').startsWith(family));
+      const eventKeys=(event[0].tournival_communication_keys||[]).filter((key:any)=>typeof key==='string'&&key.startsWith(family));
+      if(eventKeys.length>100||new Set(eventKeys).size!==eventKeys.length||eventKeys.some((key:string)=>!(/^(?:[1-9][0-9]?|100)$/).test(key.slice(family.length))))
+        return Response.json({error:'Delivery family reservations require reconciliation'},{status:409});
+      const familyKeys=[...new Set([...eventKeys,...Array.from({length:100},(_,i)=>family+String(i+1))])];
+      const relevant=await base44.asServiceRole.entities.CommunicationDeliveryAttempt.filter({
+        tenant_id:tenantId,idempotency_key:{$in:familyKeys}
+      },'-created_date',101);
+      if(!Array.isArray(relevant)||relevant.length>=101||new Set(relevant.map((x:any)=>x.idempotency_key)).size!==relevant.length||
+        eventKeys.some((key:string)=>!relevant.some((x:any)=>x.idempotency_key===key)))
+        return Response.json({error:'Delivery family is incomplete or ambiguous; keep it on hold'},{status:409});
       // Replaying an already-queued version is harmless and must remain idempotent.
       const same=relevant.find((x:any)=>x.idempotency_key===family+String(version));
       if(!same&&relevant.some((x:any)=>['queued','sending'].includes(x.status)))
