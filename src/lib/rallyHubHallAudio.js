@@ -137,7 +137,7 @@ export function waitRallyHubFemaleVoices(maxMs=700,signal){
 }
 
 export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
-  const available = Array.isArray(voices)
+  const available = voices?.length
     ? voices
     : (typeof window !== 'undefined' ? window.speechSynthesis?.getVoices?.() || [] : []);
   if (!available.length || mode === 'off') return null;
