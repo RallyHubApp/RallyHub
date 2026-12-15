@@ -1,0 +1,9 @@
+# Private results design review — not approved in the Centre
+
+- **KOTC Basic — recommended** (`kotc-basic.html`). The current Player Link editor in `KotcBroadcastPanel.jsx` explicitly requests `presentation: 'basic'` for preview and test. Uses the original KOTC rendering functions and the stored active Clare Brand Kit 1.0; keeps the established Player Link and guide treatment.
+- **KOTC Designed — alternate** (`kotc-designed.html`). The original `kotcResultsShare` renderer can produce the richer Clare branded treatment. Review as an alternative, not a second default for the same purpose.
+- **Interclub Results — recommended** (`interclub-results.html`). The existing `interclubResultsEmail/resultsEmailTemplate.ts` renders its approved-by-product Clare enriched shell, personal-results card, photo and alerts sections, and club footer. Do not substitute the separate Interclub Update artwork.
+
+The examples use Alex Example and synthetic result, photos and alerts links. Results emails refer to the player page rather than embedding scores. The result CTA preserves each existing route but uses an inert example token; all links are disabled in these review files. No live result token, address or history was fetched. These files are documentation, not served public templates.
+
+The browser-independent HTML check found the fixture name and CTA in each render; all referenced RallyHub package assets exist in source (3 image references Basic, 15 Designed, 18 Interclub). The renderer was invoked locally without any send/queue/backend code. No claim is made about inbox rendering or hosted assets. Before enabling: approve the chosen template, copy only that tenant's assets and safe merge fields into a canonical version; approve sender, subject/body, brand/signature, CTA routes and external destinations, confirm preview across relevant desktop/mobile mail clients, and resolve legacy attempts before switching the sole sender.
