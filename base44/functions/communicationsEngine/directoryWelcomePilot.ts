@@ -74,18 +74,18 @@ export function directoryWelcomeDryRun(deps:DryRunDeps){
   // Approval must also be tied to the exact approved route. The public review
   // token is consistency only; authenticated operator remains mandatory.
   const senderBinding=JSON.stringify([sender.id,sender.version,sender.accountId,sender.senderEmail]);
-  const bind=(digest:string)=>JSON.stringify([digest,senderBinding]);
+  const bind=async(digest:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([digest,senderBinding])))),b=>b.toString(16).padStart(2,'0')).join('');
   const principal={kind:'operator',scope,actorId:operator} as const;
   return {centre,intent,principal,bind};
  }
  return {
   async preview(listingId:string,occurrenceId:string){
    const b=await centreFor(listingId,occurrenceId),p=await b.centre.preview(b.intent,b.principal);
-   return {...p,reviewDigest:b.bind(p.reviewDigest),liveRoute:'legacy_only',dryRun:true};
+   return {...p,reviewDigest:await b.bind(p.reviewDigest),liveRoute:'legacy_only',dryRun:true};
   },
   async enqueue(listingId:string,occurrenceId:string,reviewDigest:string,explicitApproval:boolean){
    const b=await centreFor(listingId,occurrenceId),current=await b.centre.preview(b.intent,b.principal);
-   if(explicitApproval!==true||reviewDigest!==b.bind(current.reviewDigest))throw Error('Review current Directory copy and platform sender');
+   if(explicitApproval!==true||reviewDigest!==await b.bind(current.reviewDigest))throw Error('Review current Directory copy and platform sender');
    const result=await b.centre.enqueue(b.intent,b.principal,{mode:'reviewed',explicitApproval:true,reviewDigest:current.reviewDigest});
    return {...result,liveRoute:'legacy_only',dryRun:true,delivered:false};
   }
