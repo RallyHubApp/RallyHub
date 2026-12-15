@@ -155,4 +155,3 @@ test('fair wave choice and per-wave waiting are visible before Create on mobile'
  await expect(page.getByRole('button',{name:'Qualification 5',exact:true})).toHaveCount(0);
  expect(net).toEqual([]);
 });
-

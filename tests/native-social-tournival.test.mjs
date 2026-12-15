@@ -128,4 +128,3 @@ test('fair wave options match the engine across all supported field and court co
  assert.deepEqual(result.body.state.waves.map(w=>w.courts.length),[2,2,1]);
  assert.deepEqual(result.body.state.waves.map(w=>w.bench.length),[2,2,6]);
 });
-
