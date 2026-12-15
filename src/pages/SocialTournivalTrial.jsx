@@ -19,6 +19,7 @@ import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsS
 
 const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
 const base='/social-tournival';
+const SOCIAL_MEDAL_SHEET='https://media.base44.com/images/public/6a01dc00702b7dd2a2978c28/fe83d863947db537fba793d6f89d9055_rallyhub-social-pickleball-medals.png';
 const hostHref=id=>base+'/host/'+id;
 const playerHref=id=>base+'/player/'+id;
 const windows=new Intl.Collator('en-IE',{sensitivity:'base'});
@@ -192,7 +193,7 @@ function HostTrial({event,navigate,invoke}){
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
-   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2}/>}
+   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2} medalArtwork={SOCIAL_MEDAL_SHEET}/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
    {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
@@ -241,6 +242,7 @@ function dataForPlayer(board,pid,stage){
  const qualifiers=all.filter(m=>!m.stage),bracket=all.filter(m=>m.stage).map(m=>({...m,pair1:pairs(m,0),pair2:pairs(m,1)}));
  const mine=m=>m.players.includes(pid);
  return {event:{name:board.title},stage,
+  medalArtwork:SOCIAL_MEDAL_SHEET,
   straightFinal:board.medals.length===2&&bracket.length===1&&bracket[0].stage==='Final',
   qualificationStageLabel:({QF:'quarter-finals',SF:'semi-finals',Final:'final'})[bracket[0]?.stage],finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
   allMatches:qualifiers,matches:qualifiers.filter(mine),bracket,knockout:bracket.filter(mine)};
