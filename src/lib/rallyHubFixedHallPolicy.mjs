@@ -1,3 +1,5 @@
+export const resolveHallVoiceSource = savedChoice => savedChoice === 'amplified' ? 'amplified' : 'browser';
+
 /**
  * Synchronous, presenter-owned cue policy. Supplied prepared PCM is cache-only;
  * never wait for synthesis on the match clock. Timings and wording belong to caller.

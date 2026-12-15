@@ -1,3 +1,4 @@
+import { resolveHallVoiceSource } from '@/lib/rallyHubFixedHallPolicy.mjs';
 import React, { useMemo, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -533,7 +534,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
   const [audioMuted, setAudioMuted] = useState(() => localStorage.getItem('cc-audio-muted') === 'true');
   const [audioReady, setAudioReady] = useState(false);
   const [hallVoiceEngine, setHallVoiceEngine] = useState('not-tested');
-  const [hallVoiceSource, setHallVoiceSource] = useState(() => localStorage.getItem('cc-hall-voice-source') === 'browser' ? 'browser' : 'amplified');
+  const [hallVoiceSource, setHallVoiceSource] = useState(() => resolveHallVoiceSource(localStorage.getItem('cc-hall-voice-source')));
   const [paActive, setPaActive] = useState(false);
   const [paStarting, setPaStarting] = useState(false);
   const [paInputLevel, setPaInputLevel] = useState(0);
