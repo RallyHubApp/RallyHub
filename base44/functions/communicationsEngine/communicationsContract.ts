@@ -39,17 +39,20 @@ const trustedAuto:Readonly<Partial<Record<Module,readonly string[]>>> = {
  events:['event_booking_confirmed'], payments:['payment_confirmed','refund_confirmed'], booking:['booking_confirmed','booking_cancelled'],
 };
 const canonical=(s:Scope)=>s.kind==='platform'?['platform']:['tenant',s.tenantId,s.clubId];
-const sameScope=(a:Scope,b:Scope)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 const validId=(x:unknown):x is string=>typeof x==='string'&&/^[a-zA-Z0-9._:-]{1,160}$/.test(x);
 const noExtra=(value:any,allowed:string[])=>!!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).every(k=>allowed.includes(k));
+export const isStrictCommsScope=(s:any):s is Scope=>!!s&&(
+ (s.kind==='platform'&&noExtra(s,['kind']))||
+ (s.kind==='tenant'&&noExtra(s,['kind','tenantId','clubId'])&&validId(s.tenantId)&&validId(s.clubId))
+);
+export const sameCommsScope=(a:unknown,b:unknown)=>isStrictCommsScope(a)&&isStrictCommsScope(b)&&JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
+const sameScope=sameCommsScope;
 function assertIntent(value:Intent){
  if(!noExtra(value,['scope','source','channel'])||
     !noExtra(value.source,['module','purpose','recordId','occurrenceId'])||
     !modules.includes(value.source.module)||!validId(value.source.purpose)||!validId(value.source.recordId)||!validId(value.source.occurrenceId)||
     !['email','whatsapp'].includes(value.channel))throw Error('Invalid communications intent: source, scope and channel only');
- const s=value.scope;
- if(!(s?.kind==='platform'&&noExtra(s,['kind']))&&
-    !(s?.kind==='tenant'&&noExtra(s,['kind','tenantId','clubId'])&&validId(s.tenantId)&&validId(s.clubId)))throw Error('Explicit communications scope required');
+ if(!isStrictCommsScope(value.scope))throw Error('Explicit communications scope required');
 }
 function assertApprovedFacts(f:Facts,t:ApprovedTemplate,channel:Channel){
  if(!validId(f.subjectId)||!validId(f.recipient.id)||typeof f.recipient.channelAddress!=='string')throw Error('Authoritative recipient required');

@@ -1,16 +1,18 @@
-import type { Scope, Snapshot } from './communicationsContract.ts';
+import {sameCommsScope,type Scope,type Snapshot} from './communicationsContract.ts';
+import {verifyCentreSender,type VerifiedCentreSender} from './centreSenderPolicy.ts';
 
 type AuthorizedAttempt={id:string;scope:Scope;status:'approved';snapshot:Snapshot;senderRouteVersion:string};
 type Receipt={state:'accepted';correlationId:string;providerReceiptId:string}|{state:'unverified'};
 type DispatchDeps={
  loadApprovedAttempt:(id:string,scope:Scope)=>Promise<AuthorizedAttempt|null>;
  verifyCurrentApprovalAndEligibility:(attempt:AuthorizedAttempt)=>Promise<boolean>;
+ // Resolve exact purpose/scope, and verify identity server-side. No fallback.
+ resolveVerifiedSender:(attempt:AuthorizedAttempt)=>Promise<{route:unknown;identity:unknown}>;
  // Includes expected scope/approval/message revisions; returns false if stale.
  claimApprovedAttempt:(attempt:AuthorizedAttempt)=>Promise<boolean>;
- sendWithExactTenantTransport:(attempt:AuthorizedAttempt)=>Promise<Receipt>;
+ sendWithExactCentreTransport:(attempt:AuthorizedAttempt,sender:VerifiedCentreSender)=>Promise<Receipt>;
  recordConfirmedAcceptance:(attempt:AuthorizedAttempt,receipt:Extract<Receipt,{state:'accepted'}>)=>Promise<boolean>;
 };
-const scopeKey=(s:Scope)=>s.kind==='platform'?'platform':JSON.stringify([s.tenantId,s.clubId]);
 /**
  * The scheduler invokes this Centre-only adapter by ledger ID. Source modules
  * must neither import this nor implement any DispatchDeps. Failed/ambiguous
@@ -21,11 +23,14 @@ export async function dispatchCentreAttempt(deps:DispatchDeps,request:{attemptId
   throw Error('Dispatch only accepts an approved attempt and its scope');
  const a=await deps.loadApprovedAttempt(request.attemptId,request.scope);
  if(!a||a.id!==request.attemptId||a.status!=='approved'||a.snapshot.channel!=='email'||!a.senderRouteVersion||
-  scopeKey(a.scope)!==scopeKey(request.scope)||scopeKey(a.snapshot.scope)!==scopeKey(a.scope)||
+  !sameCommsScope(a.scope,request.scope)||!sameCommsScope(a.snapshot.scope,a.scope)||
   !await deps.verifyCurrentApprovalAndEligibility(a))return 'held';
+ const resolution=await deps.resolveVerifiedSender(a);
+ const sender=verifyCentreSender({scope:a.scope,purpose:a.snapshot.source.purpose,expectedVersion:a.senderRouteVersion,...resolution});
+ if(!sender)return 'held';
  if(!await deps.claimApprovedAttempt(a))return 'already_claimed';
  let receipt:Receipt;
- try{receipt=await deps.sendWithExactTenantTransport(a);}catch{return 'provider_unverified';}
+ try{receipt=await deps.sendWithExactCentreTransport(a,sender);}catch{return 'provider_unverified';}
  if(receipt.state!=='accepted'||receipt.correlationId!==a.id||!receipt.providerReceiptId)return 'provider_unverified';
  try{return await deps.recordConfirmedAcceptance(a,receipt)?'accepted':'provider_accepted_ledger_unverified';}
  catch{return 'provider_accepted_ledger_unverified';}
