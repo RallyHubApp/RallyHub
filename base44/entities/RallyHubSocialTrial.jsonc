@@ -12,6 +12,7 @@
     "rehearsal":{"type":"boolean"},
     "revoked":{"type":"boolean"},
     "revision":{"type":"integer"},
+    "court_grants_json": {"type":"string"},
     "state_json":{"type":"string"},
     "setup_json":{"type":"string"},
     "player_hash":{"type":"string"},

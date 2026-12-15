@@ -212,3 +212,53 @@ test('ambiguous guest creation fails closed without a second insert',async()=>{
  assert.equal((await ask(owner,{action:'load',event})).body.guestHandoff.status,'pending');
  assert.equal(f.rows.size,1);
 });
+
+test('fair wave options match the engine across all supported field and court counts',async()=>{
+ const {makeSocialSetup,socialQualificationOptions}=await import('../src/lib/socialTournivalExperience.mjs');
+ for(let n=8;n<=16;n++)for(const courts of [2,3,4]){
+  const names=Array.from({length:n},(_,i)=>'Sample '+(i+1)).join('\n');
+  for(const plan of socialQualificationOptions(n,courts)){
+   const state=makeSocialSetup({...DEFAULT_SOCIAL,names,courts,qualificationBasis:'waves',qualificationWaves:plan.waves});
+   assert.equal(state.waves.length,plan.waves);
+   assert.equal(state.settings.games,plan.games);
+   for(const w of state.waves)assert.equal(w.courts.length*4+w.bench.length,n);
+   for(const id of state.ids)assert.equal(state.waves.filter(w=>!w.bench.includes(id)).length,plan.games);
+  }
+ }
+ assert.equal(socialQualificationOptions(10,2).some(p=>p.waves===4),false);
+ assert.throws(()=>makeSocialSetup({...DEFAULT_SOCIAL,qualificationBasis:'waves',qualificationWaves:4}),/supported wave count/);
+ const fixture=makeSocialTrialFixture(), ask=body=>fixture.handle({user:owner,body});
+ const {body:{event,revision}}=await ask({action:'create_rehearsal'});
+ const result=await ask({action:'setup',event,revision,settings:{...DEFAULT_SOCIAL,qualificationBasis:'waves',qualificationWaves:3,games:6}});
+ assert.equal(result.status,200);
+ assert.equal(result.body.state.settings.games,2);
+ assert.deepEqual(result.body.state.waves.map(w=>w.courts.length),[2,2,1]);
+ assert.deepEqual(result.body.state.waves.map(w=>w.bench.length),[2,2,6]);
+});
+
+test('only authorised timing edits save without recreating a named existing draw',async()=>{
+ const {makeSocialSetup,forecastSocial,socialTimedMinutes}=await import('../src/lib/socialTournivalExperience.mjs');
+ const f=makeSocialTrialFixture(), ask=(body,user=owner)=>f.handle({user,body});
+ const {body:{event,revision}}=await ask({action:'create_rehearsal'});
+ const initial=await ask({action:'setup',event,revision,settings:{...DEFAULT_SOCIAL,names:DEFAULT_SOCIAL.names.replace('Alex','Sample Named Player'),seedMode:'blend'}});
+ const before=initial.body.state, rev=initial.body.revision;
+ const timing={action:'update_timing',event,revision:rev,timing:{semiMinutes:8,finalMinutes:12}};
+ assert.equal((await ask(timing,stranger)).status,404);
+ assert.equal((await ask({...timing,revision:rev-1})).status,409);
+ assert.equal((await ask({...timing,timing:{names:'No'}})).status,422);
+ assert.equal((await ask({...timing,timing:{semiMinutes:200}})).status,422);
+ const saved=await ask(timing), state=saved.body.state;
+ assert.equal(saved.status,200);
+ assert.deepEqual({...state,settings:before.settings},before);
+ assert.equal(socialTimedMinutes(state.settings,'qualification'),10);
+ assert.equal(socialTimedMinutes(state.settings,'quarter'),8);
+ assert.equal(socialTimedMinutes(state.settings,'semi'),8);
+ assert.equal(socialTimedMinutes(state.settings,'medals'),12);
+ assert.deepEqual(forecastSocial(state).lengths,[10,10,10,10,10,8,12]);
+ const points=makeSocialSetup({...DEFAULT_SOCIAL,format:'first_15_by2',pointWave:14,earlyWave:17,medalWave:24});
+ assert.deepEqual(forecastSocial(points).lengths,[14,14,14,14,14,17,24]);
+ const started=await ask({action:'start',event,revision:saved.body.revision,minutes:6});
+ assert.equal(started.body.state.current.minutes,6);
+ assert.equal((await ask({...timing,revision:started.body.revision})).status,422);
+});
+

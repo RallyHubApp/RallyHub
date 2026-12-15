@@ -59,6 +59,7 @@ const PublicTournivalPlayer = lazy(() => import('@/pages/PublicTournivalPlayer')
 const PublicTournivalHall = lazy(() => import('@/pages/PublicTournivalHall'));
 const PublicTournivalHost = lazy(() => import('@/pages/PublicTournivalHost'));
 const SocialTournivalTrial = lazy(() => import('@/pages/SocialTournivalTrial'));
+const SocialTournivalCourtScore = lazy(() => import('@/pages/SocialTournivalCourtScore'));
 const PublicInterclubTeamManager = lazy(() => import('@/pages/PublicInterclubTeamManager'));
 const PublicInterclubCommittee = lazy(() => import('@/pages/PublicInterclubCommittee'));
 const PublicGuestSessionBooking = lazy(() => import('@/pages/PublicGuestSessionBooking'));
@@ -329,6 +330,8 @@ function App() {
             <Route path="/tournival/player/:token" element={<PublicTournivalPlayer />} />
             <Route path="/tournival/live/:id" element={<PublicTournivalHall />} />
             <Route path="/tournival/host/:token" element={<PublicTournivalHost />} />
+            <Route path="/social-tournival/score/:event" element={<SocialTournivalCourtScore />} />
+            <Route path="/social-tournival/court-help/:event" element={<SocialTournivalCourtScore manage />} />
             <Route path="/social-tournival/player/:event" element={<SocialTournivalTrial view="player" />} />
             <Route path="/club-challenge/team-manager/:token" element={<PublicInterclubTeamManager />} />
             <Route path="/club-challenge/committee/:token" element={<PublicInterclubCommittee />} />

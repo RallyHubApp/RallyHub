@@ -1,0 +1,42 @@
+{
+  "name": "RallyHubSocialHostApproval",
+  "type": "object",
+  "properties": {
+    "account_id": {
+      "type": "string"
+    },
+    "decision": {
+      "type": "string"
+    },
+    "decided_by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "account_id",
+    "decision",
+    "decided_by"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

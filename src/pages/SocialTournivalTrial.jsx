@@ -20,7 +20,7 @@ import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
-import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsSocialKnockoutRebuild} from '@/lib/socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsSocialKnockoutRebuild,socialQualificationOptions,socialTimedMinutes,SOCIAL_TIMING_KEYS} from '@/lib/socialTournivalExperience.mjs';
 
 const brand={name:'RallyHub',logo:RALLYHUB_BRAND.primary,footerLogo:RALLYHUB_BRAND.reversed,navy:RALLYHUB_BRAND.navy,green:RALLYHUB_BRAND.green};
 const base='/social-tournival';
@@ -32,6 +32,7 @@ const defaults={...DEFAULT_SOCIAL,name:'Christmas Social Tournival'};
 const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'seeds',label:'Seed Order'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
 const box='rounded-2xl border bg-card p-4 space-y-3';
 const errText=e=>e?.response?.data?.error||e?.message||'Cannot open the rehearsal.';
+const accessDenied=e=>[401,403,404].includes(e?.response?.status||e?.status);
 const isConflict=e=>e?.status===409||e?.response?.status===409;
 const getURL=path=>new URL(path,location.origin).href;
 async function request(body){
@@ -43,9 +44,25 @@ function ErrorLine({value}){return value?<p role="alert" className="rounded-lg b
 const labelFor=(state,ids)=>ids.map(id=>state.guests[id]).join(' & ');
 const modeLabel=(minute,now)=>{const s=Math.max(0,Math.ceil((minute-now)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
 
-function Setup({form,set,busy,preview,onSubmit,onError}){
- const num=(title,key,min,max)=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]} onChange={e=>set(key,e.target.value)}/></label>;
- const info=preview&&forecastSocial(preview);
+function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
+ const num=(title,key,min,max,fallback='')=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]??fallback} onChange={e=>set(key,e.target.value)}/></label>;
+ const info=preview&&forecastSocial(preview), players=form.names.split(/\n/).filter(n=>n.trim()).length;
+ let nextStageIndex=info?.qualificationWaves??0;
+ const stageMinutes=(first,count)=>info.lengths.slice(first,first+count).reduce((sum,m)=>sum+m,0);
+ const plannedStages=preview?.slots.map(({type,matches})=>{
+  const n=Math.ceil(matches/preview.effectiveCourts), minutes=stageMinutes(nextStageIndex,n);
+  nextStageIndex+=n;
+  const title={quarter:'quarter-final',semi:'semi-final',medals:matches===1?'final':'gold final + bronze'}[type];
+  return minutes+' min '+title+' ('+n+' '+(n===1?'wave':'waves')+')';
+ }).join(' · ');
+ const options=socialQualificationOptions(players,form.courts), byWaves=form.qualificationBasis==='waves';
+ const waveValid=options.some(o=>o.waves===Number(form.qualificationWaves));
+ const format=Number(form.knockoutPairs);
+ const shownKnockout=format*2>players;
+ const chooseBasis=value=>{
+  set('qualificationBasis',value);
+  if(value==='waves')set('qualificationWaves',preview?.rounds.length??'');
+ };
  const spreadsheet=async file=>{
   if(!file)return;
   try{
@@ -68,12 +85,26 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <div className="grid gap-3 sm:grid-cols-2">
     <label className="grid gap-1">Event name<Input value={form.name} maxLength={90} onChange={e=>set('name',e.target.value)}/></label>
     {num('Booked courts','courts',2,4)}
-    {num('Qualifying games per player','games',2,6)}
-    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={form.knockoutPairs} onChange={e=>set('knockoutPairs',e.target.value)}>
-     <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8">Quarter-finals, semi-finals, gold and bronze</option>
+    <label className="grid gap-1">Plan qualification by<select className="h-10 rounded border bg-background px-2" value={byWaves?'waves':'games'} onChange={e=>chooseBasis(e.target.value)}>
+     <option value="games">Games per player</option><option value="waves">Qualification waves</option>
     </select></label>
+    {byWaves?<><label className="grid gap-1">Qualification waves<select className="h-10 rounded border bg-background px-2" value={waveValid?form.qualificationWaves:''} onChange={e=>set('qualificationWaves',e.target.value)}>
+     <option value="">Choose fair waves</option>{options.map(o=><option key={o.waves} value={o.waves}>{o.waves} waves · {o.games} games each{preview?' · '+forecastSocial({...preview,rounds:Array(o.waves).fill(null),waves:[]}).total+' min est.':''}</option>)}
+    </select></label><p className="text-sm">Only counts that give every player equal games are shown. Change courts or player count for other options.</p></>:num('Qualifying games per player','games',2,6)}
+    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={form.knockoutPairs} onChange={e=>set('knockoutPairs',e.target.value)}>
+     <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8" disabled={players<16}>Quarter-finals, semi-finals, gold and bronze (16 players)</option>
+    </select></label>
+    {shownKnockout&&<p className="text-sm">Choose a knockout with enough players. Semi-finals need 8; quarter-finals need 16.</p>}
     <label className="grid gap-1">Scoring<select className="h-10 rounded border bg-background px-2" value={form.format} onChange={e=>set('format',e.target.value)}>{Object.entries(FORMATS).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
-    {form.format==='timed'&&num('Minutes per timed wave','minutes',2,60)}
+    {form.format==='timed'?<>
+     {num('Minutes per timed qualifying wave','minutes',2,60)}
+     {num('Timed semi-final / quarter-final wave (minutes)','semiMinutes',2,60,form.minutes)}
+     {num('Timed final / medal wave (minutes)','finalMinutes',2,60,form.minutes)}
+    </>:<>
+     {num('Qualifying wave estimate (minutes)','pointWave',2,60)}
+     {num('Semi-final / quarter-final estimate (minutes)','earlyWave',2,60,form.pointWave)}
+     {num('Final / medal wave estimate (minutes)','medalWave',2,60)}
+    </>}
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
     <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
    </div>
@@ -82,11 +113,23 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
    <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
-    {num('Prep minutes','prep',0,45)}{num('Changeover minutes','changeover',0,15)}
-    {form.format!=='timed'&&<>{num('Typical wave, minutes','pointWave',2,60)}{num('Medal wave, minutes','medalWave',2,60)}</>}
+    {num('Setup, nets and warm-up (minutes)','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}
+
    </div></details>
-   {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.qualificationWaves} qualifying waves on {preview.effectiveCourts} courts</strong><p>{info.total} minutes estimated · finish around {info.finish}. Estimate only.</p></div>}
-   <Button type="button" disabled={busy||!preview} onClick={onSubmit}>Create the draw</Button>
+   {info&&<div role="status" className="rounded-lg border bg-secondary/60 p-3"><strong>{info.total} minutes total · finish around {info.finish}</strong>
+    <p>{stageMinutes(0,info.qualificationWaves)} min qualifying ({info.qualificationWaves} waves) · {plannedStages}</p>
+    <p>{info.prep} min setup + {info.breaks} min score entry and changeovers ({form.changeover} min × {info.waves-1} gaps).</p>
+    <p>{form.format==='timed'?form.minutes+' min per timed qualifying wave · '+socialTimedMinutes(form,'semi')+' min per timed early knockout wave · '+socialTimedMinutes(form,'medals')+' min per timed final/medal wave':form.pointWave+' min per qualifying wave · '+(form.earlyWave||form.pointWave)+' min per early knockout wave · '+form.medalWave+' min per medal wave'} · estimate only</p>
+    <p>{preview.settings.games} qualifying games per player · {info.qualificationWaves} qualifying waves + {info.knockoutWaves} knockout {info.knockoutWaves===1?'wave':'waves'}</p>
+    <p>{players} players · {preview.settings.games} games each · {form.courts} courts booked</p>
+    {Number(form.courts)>preview.effectiveCourts&&<p>Up to {preview.effectiveCourts} of {form.courts} booked courts can be used: doubles needs four players per court.</p>}
+    <p>Courts used per wave: {preview.waves.map(w=>w.courts.length).join(', ')}</p>
+    <p>Players sitting out per wave: {preview.waves.map(w=>w.bench.length).join(', ')}</p>
+    {info.headroom!==null&&<p>{info.headroom<0?'Estimated to run '+Math.abs(info.headroom)+' min over the booking. Try fewer qualifying waves, a shorter timer or a shorter knockout.':'Estimated to fit the booking, with '+info.headroom+' min spare.'}</p>}</div>}
+   <div className="flex flex-wrap gap-2">
+    {onSaveTiming&&<Button type="button" disabled={busy} onClick={onSaveTiming}>Save timing only</Button>}
+    <Button type="button" variant={onSaveTiming?'outline':'default'} disabled={busy||!preview} onClick={()=>{if(!onSaveTiming||window.confirm('Replace this unstarted draw? Saved court edits would be replaced.'))onSubmit();}}>{onSaveTiming?'Recreate the draw':'Create the draw'}</Button>
+   </div>
  </section>;
 }
 function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
@@ -109,7 +152,7 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
     <Button variant="outline" className="min-h-12" disabled={busy} onClick={()=>{if(window.confirm('End this timed wave on all courts? Enter and save the scores next. Existing results will not change.'))timerAction('end_clock_early',true);}}>End wave early → Scores</Button>
    </div>}
    {state.current&&!paused&&state.current.endAt-now>5000&&<div className="flex gap-2"><Button variant="outline" disabled={state.current.minutes<=2||state.current.endAt-now<=65000} aria-label="Reduce active wave by one minute" onClick={()=>run('adjust_clock',{delta:-1})}>−1 min active</Button><Button variant="outline" disabled={state.current.minutes>=60} aria-label="Increase active wave by one minute" onClick={()=>run('adjust_clock',{delta:1})}>+1 min active</Button></div>}
-   {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(state.settings.minutes)}>Reset next wave</Button></div>}
+   {!state.current&&<div className="flex gap-2"><Button variant="outline" aria-label="Reduce next wave by one minute" onClick={()=>setNext(Math.max(2,Number(next)-1))}>−1 min</Button><Button variant="outline" aria-label="Increase next wave by one minute" onClick={()=>setNext(Math.min(60,Number(next)+1))}>+1 min</Button><Button variant="outline" onClick={()=>setNext(socialTimedMinutes(state.settings,wave.type))}>Reset next wave</Button></div>}
    <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
   </>:<p>{FORMATS[state.settings.format]}</p>}
   {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
@@ -163,7 +206,7 @@ function HostTrial({event,navigate,invoke}){
    saveSnapshot(row);
    if(row.guestHandoff?.status==='ready')G(getURL(hostHref(row.guestHandoff.event)));
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
-   M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
+   M(row.state?socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type):row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
    if(row.state?.done)select('podium');
    else if(row.state&&!row.state.current&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
@@ -206,7 +249,10 @@ function HostTrial({event,navigate,invoke}){
    if(row.state?.done)select('podium');
    else if(row.state?.pendingKnockout)select('run');
    if(action==='publish_knockout')select('run');
-   if(action==='setup'){M(row.state.settings.minutes);select('draw');}
+   if(['setup','update_timing','finish','publish_knockout'].includes(action)&&row.state&&!row.state.done&&!row.state.pendingKnockout)
+    M(socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type));
+   if(action==='update_timing')N('Timing saved. The draw is unchanged.');
+   if(action==='setup')select('draw');
    if(action==='start'){
     T(Date.now());
     const endAt=row.state?.current?.endAt;
@@ -223,7 +269,7 @@ function HostTrial({event,navigate,invoke}){
    }
    if(action==='revoke_host')P('');
    return true;
-  }catch(e){setError(errText(e));if(isConflict(e))Z(true);}
+  }catch(e){if(accessDenied(e)){saveSnapshot(null);I({});P("");clearTimeout(audio.current?.startSpeech);audio.current=null;}setError(errText(e));if(isConflict(e))Z(true);}
   finally{lock.current=false;S(false);}
  };
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
@@ -250,7 +296,7 @@ function HostTrial({event,navigate,invoke}){
    </nav>
    {state?.done&&tab==='podium'&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2} medalArtwork={SOCIAL_MEDAL_SHEET}/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
-    preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
+    preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})} onSaveTiming={state?()=>call('update_timing',{timing:Object.fromEntries(SOCIAL_TIMING_KEYS.filter(k=>Object.hasOwn(form,k)).map(k=>[k,form[k]]))}):undefined}/>}
    {state&&tab==='setup'&&!editSetup&&<section className={box}><h2 className="font-bold">Saved event setup</h2><p>{name} · {state.effectiveCourts} courts · {FORMATS[state.settings.format]}</p><p>Event setup is locked after play starts.</p></section>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
    {state&&<div hidden={tab!=='seeds'}><SocialSeedSetup key={JSON.stringify([event,state.ids.map(id=>[id,state.guests[id]])])} state={state} saving={saving} act={call}/></div>}
@@ -269,6 +315,7 @@ function HostTrial({event,navigate,invoke}){
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
+   {snapshot.repeatHosting&&<div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link to={base}>My Social Tournaments</Link></Button>{state?.done&&<Button asChild><Link to={base+'?from='+encodeURIComponent(event)}>Run another tournament</Link></Button>}</div>}
    {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
     <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
     <label className="grid gap-1">Guest’s RallyHub email<Input type="email" autoComplete="off" value={email} onChange={e=>E(e.target.value)}/></label>
@@ -347,14 +394,62 @@ function PlayerTrial({event,token,invoke}){
   </>}
  </BrandedPlayerFrame>;
 }
+function SocialHostApproval({invoke}){
+ const [email,E]=useState(''),[decision,D]=useState(null),[error,X]=useState(''),[busy,B]=useState(false);
+ const change=async next=>{
+  if(next==='revoked'&&!window.confirm('Revoke Social Host approval for '+email.trim()+'? Existing host links for this account will stop working.'))return;
+  X('');D(null);B(true);
+  try{D(await invoke({action:'host_approval',email,decision:next}));}catch(e){X(errText(e));}finally{B(false);}
+ };
+ return <section className={box}><h2 className="text-xl font-black">RallyHub Social Host approval</h2>
+  <p>Approve an existing RallyHub account once. This does not grant Clare Pickleball membership, club access or platform privileges.</p>
+  <label className="grid gap-1">RallyHub sign-in email<Input type="email" autoComplete="off" value={email} onChange={e=>{E(e.target.value);D(null);}}/></label>
+  <div className="flex flex-wrap gap-2"><Button disabled={busy||!email.trim()} onClick={()=>change('approved')}>Approve Social Host</Button>
+  <Button disabled={busy||!email.trim()} variant="outline" onClick={()=>change('revoked')}>Revoke Social Host</Button>
+  <Button disabled={busy||!email.trim()} variant="ghost" onClick={()=>change('status')}>Check approval</Button></div>
+  {decision&&<p role="status">{decision.email} · {decision.decision.replaceAll('_',' ')}</p>}<ErrorLine value={error}/>
+ </section>;
+}
 function StartTrial({navigate,invoke}){
+ const location=useLocation();
+ const [home,H]=useState(null),[homeError,HE]=useState(''),[title,T]=useState(''),[copy,C]=useState('blank');
+ const requestedFrom=new URLSearchParams(location.search).get('from')||'';
+ useEffect(()=>{let alive=true;invoke({action:'my_tournaments'}).then(data=>{if(alive)H(data);}).catch(e=>{if(alive)HE(errText(e));});return()=>{alive=false;};},[invoke]);
+ useEffect(()=>{C(requestedFrom?'setup':'blank');},[requestedFrom]);
+
  const [err,E]=useState(''),[busy,B]=useState(false);
  const start=async()=>{
   B(true);E('');
   try{const row=await invoke({action:'create_rehearsal',title:'Christmas Social Tournival — private rehearsal'});navigate(hostHref(row.event));}
   catch(e){E(errText(e));}finally{B(false);}
  };
+ const from=home?.events?.find(e=>e.event===requestedFrom);
+ const create=async event=>{
+  event.preventDefault();B(true);E('');
+  try{const row=await invoke({action:'new_tournament',title,...(from&&copy!=='blank'?{fromEvent:from.event,copyPlayers:copy==='players'}:{})});navigate(hostHref(row.event));}
+  catch(e){E(errText(e));}finally{B(false);}
+ };
+ if(!home?.admin)return <BrandedHostFrame brand={brand} title="My Social Tournaments" subtitle="RallyHub" hostTabs={[]} onTab={()=>{}}>
+  <ErrorLine value={homeError||err}/>
+  {!home&&!homeError&&<p role="status">Checking Social Host access…</p>}
+  {home&&!home.approved&&<p>Social Host approval is required to create tournaments. Register with your own RallyHub account and ask the organiser to approve it.</p>}
+  {home?.approved&&<>
+   <form onSubmit={create} className={box}><h2 className="text-xl font-black">{from?'Run another tournament':'New tournament'}</h2>
+    <label className="grid gap-1">Tournament name<Input value={title} required maxLength={90} onChange={e=>T(e.target.value)}/></label>
+    {from&&<label className="grid gap-1">Starting point<select value={copy} onChange={e=>C(e.target.value)}>
+     <option value="blank">Start blank</option><option value="setup">Copy setup only</option><option value="players">Copy setup and players</option>
+    </select></label>}
+    {from&&<p>Review and edit names before making the draw. Seeds must be confirmed again. Scores, draws and links never carry over.</p>}
+    <Button disabled={busy||!title.trim()} type="submit">{busy?'Creating…':'Create draft'}</Button>
+   </form>
+   <section className={box}><h2 className="text-xl font-black">Your tournaments</h2>
+    {!home.events.length&&<p>No events yet.</p>}
+    {home.events.map(e=><div key={e.event} className="flex flex-wrap gap-3"><Link to={hostHref(e.event)}>{e.title} · {e.done?'Completed':'Open'}</Link><Link to={base+'?from='+e.event}>Run another</Link></div>)}
+   </section>
+  </>}
+ </BrandedHostFrame>;
  return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
+  <SocialHostApproval invoke={invoke}/>
   <section className={box}><h2 className="text-xl font-black">Create a private rehearsal</h2>
    <p>Run a RallyHub-branded Social Tournival using sample names. Nothing is added to Clare Pickleball.</p>
    <p>Default: 10 players, two courts, five timed qualifying waves, then semi-finals, gold and bronze.</p>
