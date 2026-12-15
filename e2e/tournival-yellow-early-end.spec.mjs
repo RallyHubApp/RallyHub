@@ -56,6 +56,7 @@ test('yellow organiser ends all courts once, followers stay silent and scores re
   await expect.poll(()=>owner.evaluate(()=>window.earlySpeech.filter(s=>s==='Round ended. Please hand in your scores.'))).toHaveLength(1);
   expect(ends).toBe(1);expect(receipt.endedAtMs).toBeGreaterThan(0);
   expect(JSON.stringify([state.matches,state.results,state.currentRound,state.knockoutState])).toBe(old);
+  await expect(f.getByTestId('tournival-follower-timer')).toHaveText('00:00',{timeout:10000});
   await f.reload();await expect(f.getByTestId('tournival-follower-timer')).toHaveText('00:00');
   expect(await f.evaluate(()=>window.earlySpeech)).toEqual([]);
   await expect(f.getByRole('button',{name:'Save Score & End Match',exact:true})).toHaveCount(4);
