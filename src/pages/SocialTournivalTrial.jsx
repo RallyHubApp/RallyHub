@@ -9,6 +9,9 @@ import {Textarea} from '@/components/ui/textarea';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import TournivalScoreField from '@/components/tournival/TournivalScoreField';
+import TournivalHostJourney from '@/components/tournival/TournivalHostJourney';
+import {socialHostJourney,socialJourneySteps} from '@/lib/socialHostJourney.mjs';
+import {socialSeedsConfirmed} from '@/lib/socialTournivalExperience.mjs';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
@@ -161,7 +164,8 @@ function HostTrial({event,navigate,invoke}){
    if(row.guestHandoff?.status==='ready')G(getURL(hostHref(row.guestHandoff.event)));
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
    M(row.state?.settings.minutes||row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
-   if(row.state&&!row.state.current&&row.state.index===0)select('draw');
+   if(row.state?.done)select('podium');
+   else if(row.state&&!row.state.current&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
   return ()=>{active=false;};
  },[event,invoke,reload]);
@@ -199,7 +203,8 @@ function HostTrial({event,navigate,invoke}){
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
    if(['setup','reset_rehearsal','finish','advance_scored_wave'].includes(action))I({});
    if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
-   if(row.state?.pendingKnockout)select('run');
+   if(row.state?.done)select('podium');
+   else if(row.state?.pendingKnockout)select('run');
    if(action==='publish_knockout')select('run');
    if(action==='setup'){M(row.state.settings.minutes);select('draw');}
    if(action==='start'){
@@ -224,11 +229,18 @@ function HostTrial({event,navigate,invoke}){
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
  const name=state?.settings.name||snapshot?.title||'Social Tournival';
  const editSetup=!state||(!state.current&&state.index===0);
+ const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
+ const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
  return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={state?hostTabs:hostTabs.filter(x=>x.key!=='seeds')} activeTab={tab} onTab={select}>
   {snapshot?.mode==='rehearsal'&&<p className="mb-3 rounded-lg border p-3 text-sm">Private rehearsal · RallyHub only. Scores are not shared.</p>}
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
   {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
+  {snapshot&&<TournivalHostJourney labels={socialJourneySteps} current={journey.current} viewing={journey.viewing}
+   finished={journey.finished} canVisit={journey.canVisit} isComplete={journey.complete} isSkipped={journey.skipped} onVisit={visit}>
+   <p className="text-sm font-medium">{journey.next}</p>
+   {journey.current===3&&<Button type="button" size="sm" variant="outline" className="mt-2 min-h-11" onClick={()=>visit(4)}>Open Live Scoring</Button>}
+  </TournivalHostJourney>}
   {snapshot&&state&&<DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:state.settings.format==='timed',servingTie:state.settings.format==='timed',pause:state.settings.format==='timed',endEarly:state.settings.format==='timed',scorePerCourt:true,podium:true,playerLink:true}}/>}
   {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
   {snapshot&&<fieldset disabled={saving||stale} className="space-y-4">
@@ -236,10 +248,10 @@ function HostTrial({event,navigate,invoke}){
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
-   {state?.done&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2} medalArtwork={SOCIAL_MEDAL_SHEET}/>}
+   {state?.done&&tab==='podium'&&<MedalPodium bracket={state.bracket} tournament={{name}} straightFinal={state.settings.knockoutPairs===2} medalArtwork={SOCIAL_MEDAL_SHEET}/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
-   {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
+   {state&&tab==='setup'&&!editSetup&&<section className={box}><h2 className="font-bold">Saved event setup</h2><p>{name} · {state.effectiveCourts} courts · {FORMATS[state.settings.format]}</p><p>Event setup is locked after play starts.</p></section>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
    {state&&<div hidden={tab!=='seeds'}><SocialSeedSetup key={JSON.stringify([event,state.ids.map(id=>[id,state.guests[id]])])} state={state} saving={saving} act={call}/></div>}
    {state&&tab==='run'&&state.pendingKnockout&&needsSocialKnockoutRebuild(state)&&<section className={box}>
