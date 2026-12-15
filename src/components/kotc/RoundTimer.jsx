@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Maximize2, Minimize2, Move, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { base44 } from '@/api/base44Client';
-import { NATIVE_HALL_VOICE_MODE, chooseRallyHubVoice, isIdentifiedFemaleRallyHubVoice, speakRallyHub } from '@/lib/rallyHubHallAudio.js';
+import { NATIVE_HALL_VOICE_MODE, warmRallyHubVoiceInventory, waitRallyHubFemaleVoices, chooseRallyHubVoice, isIdentifiedFemaleRallyHubVoice, speakRallyHub } from '@/lib/rallyHubHallAudio.js';
 
 const DEFAULT_PLAY_MINUTES = 8;
 const DEFAULT_REST_MINUTES = 2;
@@ -89,23 +89,36 @@ function playSharedStartAnnouncement(ctx, volume, speak) {
 export function YellowTournivalSoundCheck() {
   const [message,setMessage]=useState('');
   const pending=useRef(null);
-  useEffect(()=>()=>{if(pending.current!==null)window.clearTimeout(pending.current);},[]);
+  useEffect(()=>{
+    const unwatch=warmRallyHubVoiceInventory();
+    return()=>{unwatch();pending.current?.abort();};
+  },[]);
   const test=async()=>{
-    if(pending.current!==null)return;
+    if(pending.current)return;
+    const check=new AbortController();
+    pending.current=check;
     const ctx=createAudioContext();
     try {
       if(ctx?.state==='suspended')await ctx.resume();
-      if(pending.current!==null)return;
-      setMessage('Playing the start announcement…');
-      pending.current=playSharedStartAnnouncement(ctx,1,text=>{
-        pending.current=null;
-        const mode=NATIVE_HALL_VOICE_MODE;
-        sayRoundTimer(text,{voiceMode:mode});
-        setMessage(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([],mode))
-          ?'Female English voice selected on this device.'
-          :'No female English voice detected. Using the device’s available English voice.');
+      if(check.signal.aborted)return;
+      setMessage('Checking the speaker and looking for a female English voice…');
+      const inventory=waitRallyHubFemaleVoices(1250,check.signal);
+      const cue=await new Promise(resolve=>{
+        const cancel=()=>{clearTimeout(timer);resolve(null);};
+        const timer=playSharedStartAnnouncement(ctx,1,text=>{check.signal.removeEventListener('abort',cancel);resolve(text);});
+        check.signal.addEventListener('abort',cancel,{once:true});
       });
-    } catch {setMessage('Could not play audio. Check this device’s speaker and try again.');}
+      const voices=await inventory;
+      if(check.signal.aborted||!cue)return;
+      const accepted=speakRallyHub(cue,{voiceMode:NATIVE_HALL_VOICE_MODE,voices,onSelection:voice=>{
+        setMessage(isIdentifiedFemaleRallyHubVoice(voice)
+          ?'Female English voice selected: '+voice.name+'.'
+          :voice?'No female English voice detected. Using '+voice.name+'.'
+          :'No female English voice detected. Using the default device voice.');
+      },onError:()=>{if(!check.signal.aborted)setMessage('The speech did not play. Check this device’s speaker and try again.');}});
+      if(!accepted)setMessage('Speech is unavailable in this browser.');
+    } catch {if(!check.signal.aborted)setMessage('Could not play audio. Check this device’s speaker and try again.');}
+    finally{if(pending.current===check)pending.current=null;}
   };
   return <section className="space-y-1">
     <Button type="button" variant="outline" onClick={test}><Volume2 aria-hidden="true" className="mr-2 h-4 w-4"/>Test speaker and spoken announcement</Button>
@@ -176,14 +189,9 @@ export default function RoundTimer({
   const [announcementByKey, setAnnouncementByKey] = useState({});
   const [femaleVoiceAvailable,setFemaleVoiceAvailable]=useState(null);
   const speak=(text, options)=>sayRoundTimer(text,{...options,voiceMode:NATIVE_HALL_VOICE_MODE});
-  useEffect(()=>{
-    if(!preferFemaleEnglish)return;
-    const speech=window.speechSynthesis;
-    const detect=()=>setFemaleVoiceAvailable(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([], NATIVE_HALL_VOICE_MODE)));
-    detect();
-    speech?.addEventListener?.('voiceschanged',detect);
-    return ()=>speech?.removeEventListener?.('voiceschanged',detect);
-  },[preferFemaleEnglish]);
+  useEffect(()=>warmRallyHubVoiceInventory(voices=>{
+    if(preferFemaleEnglish)setFemaleVoiceAvailable(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice(voices,NATIVE_HALL_VOICE_MODE)));
+  }),[preferFemaleEnglish]);
 
   const audioRef = useRef(null);
   const timerRef = useRef(null);

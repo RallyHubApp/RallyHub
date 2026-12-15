@@ -103,8 +103,41 @@ export function getRallyHubDeviceLocale() {
 const femaleHint = /female|woman|girl|emily|sonia|libby|hazel|susan|serena|moira|fiona|caitlin|orla|aoife|samantha/i;
 export const isIdentifiedFemaleRallyHubVoice=voice=>!!voice&&(femaleHint.test(voice.name)||/\b(?:zira|jenny|aria)\b/i.test(voice.name));
 
+const HALL_VOICE_KEY='rallyhub-confirmed-native-hall-voice';
+const nativeHallMode=mode=>[NATIVE_HALL_VOICE_MODE,'yellow_female_english'].includes(mode);
+const language=v=>String(v||'').replace('_','-').toLowerCase();
+const knownFemaleEnglish=v=>language(v?.lang).split('-')[0]==='en'&&isIdentifiedFemaleRallyHubVoice(v);
+const readNativeVoices=()=>window.speechSynthesis?.getVoices?.()||[];
+const savedHallVoice=()=>{try{return window.localStorage.getItem(HALL_VOICE_KEY);}catch{return null;}};
+export function warmRallyHubVoiceInventory(onInventory=()=>{}){
+  if(typeof window==='undefined'||!window.speechSynthesis)return ()=>{};
+  const refresh=()=>onInventory(readNativeVoices());
+  window.speechSynthesis.addEventListener?.('voiceschanged',refresh);
+  refresh();
+  return ()=>window.speechSynthesis.removeEventListener?.('voiceschanged',refresh);
+}
+export function waitRallyHubFemaleVoices(maxMs=700,signal){
+  if(typeof window==='undefined'||!window.speechSynthesis||signal?.aborted)return Promise.resolve([]);
+  return new Promise(resolve=>{
+    let closed=false,timer,interval;
+    const finish=voices=>{
+      if(closed)return;
+      closed=true;clearTimeout(timer);clearInterval(interval);
+      window.speechSynthesis.removeEventListener?.('voiceschanged',refresh);
+      signal?.removeEventListener('abort',cancel);resolve(voices);
+    };
+    const refresh=()=>{const voices=readNativeVoices();if(voices.some(knownFemaleEnglish))finish(voices);};
+    const cancel=()=>finish([]);
+    window.speechSynthesis.addEventListener?.('voiceschanged',refresh);
+    signal?.addEventListener('abort',cancel,{once:true});
+    timer=setTimeout(()=>finish(readNativeVoices()),maxMs);
+    interval=setInterval(refresh,100);
+    refresh();
+  });
+}
+
 export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
-  const available = voices?.length
+  const available = Array.isArray(voices)
     ? voices
     : (typeof window !== 'undefined' ? window.speechSynthesis?.getVoices?.() || [] : []);
   if (!available.length || mode === 'off') return null;
@@ -122,11 +155,15 @@ export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
       || null;
   };
 
-  if ([NATIVE_HALL_VOICE_MODE,'yellow_female_english'].includes(mode)) {
+  if (nativeHallMode(mode)) {
     const english=available.filter(v=>normalise(v.lang).split('-')[0]==='en');
-    const female=english.filter(isIdentifiedFemaleRallyHubVoice);
+    const female=english.filter(knownFemaleEnglish).sort((a,b)=>
+      Number(language(b.lang)===locale)-Number(language(a.lang)===locale)||
+      Number(b.localService===true)-Number(a.localService===true)||
+      String(a.voiceURI||a.name).localeCompare(String(b.voiceURI||b.name)));
+    const remembered=savedHallVoice();
     const preferNeutral = candidates => candidates.find(v => !maleHint.test(v.name) && !/\b(?:david|mark)\b/i.test(v.name)) || candidates[0];
-    return female.find(v=>normalise(v.lang)===locale)||female[0]
+    return female.find(v=>remembered&&v.voiceURI===remembered)||female[0]
       ||preferNeutral(english.filter(v=>normalise(v.lang)===locale))
       ||preferNeutral(english)||null;
   }
@@ -146,7 +183,7 @@ export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
   return null;
 }
 
-function createRallyHubUtterance(text, { volume = 1, voiceMode = 'rallyhub_default', voices = [] } = {}) {
+function createRallyHubUtterance(text, { volume = 1, voiceMode = 'rallyhub_default', voices } = {}) {
   const utterance = new SpeechSynthesisUtterance(text);
   // Shared RallyHub announcer profile. Language follows the host device/browser locale.
   utterance.volume = Math.max(0, Math.min(1, Number(volume) || 0));
@@ -164,14 +201,21 @@ function createRallyHubUtterance(text, { volume = 1, voiceMode = 'rallyhub_defau
 
 /**
  * @param {string} text
- * @param {{ volume?: number, voiceMode?: string, voices?: SpeechSynthesisVoice[], interrupt?: boolean, onStart?: (event: any) => void, onEnd?: (event: any) => void, onError?: (event: any) => void }} [options]
+ * @param {{ volume?: number, voiceMode?: string, voices?: SpeechSynthesisVoice[], interrupt?: boolean, onSelection?: (voice: SpeechSynthesisVoice|null)=>void, onStart?: (event: any) => void, onEnd?: (event: any) => void, onError?: (event: any) => void }} [options]
  */
 export function speakRallyHub(text, options = {}) {
-  const { volume = 1, voiceMode = 'rallyhub_default', voices = [], interrupt = true, onStart, onEnd, onError } = options;
+  const { volume = 1, voiceMode = 'rallyhub_default', voices, interrupt = true, onSelection, onStart, onEnd, onError } = options;
   if (!text || typeof window === 'undefined' || !('speechSynthesis' in window) || voiceMode === 'off') return false;
   const utterance = createRallyHubUtterance(text, { volume, voiceMode, voices });
   window.__rallyhubUtterance = utterance;
-  if (onStart) utterance.onstart = onStart;
+  onSelection?.(utterance.voice||null);
+  utterance.onstart = event => {
+    const voice=utterance.voice;
+    if(nativeHallMode(voiceMode)&&knownFemaleEnglish(voice)&&voice.voiceURI){
+      try{window.localStorage.setItem(HALL_VOICE_KEY,voice.voiceURI);}catch{}
+    }
+    onStart?.(event);
+  };
   utterance.onend = event => {
     queuedBrowserUtterances.delete(utterance);
     if (window.__rallyhubUtterance === utterance) window.__rallyhubUtterance = null;
@@ -287,7 +331,7 @@ export async function speakRallyHubHall(text, {
   volume = 1,
   eventId = '',
   voiceMode = 'rallyhub_default',
-  voices = [],
+  voices,
   engineMode = 'amplified',
   fallback = true,
   onStart,
@@ -380,7 +424,7 @@ export function getRallyHubHallVoiceEngine() {
   return window.__rallyhubHallVoiceEngine || 'not-tested';
 }
 
-export function speakRallyHubAsync(text, { volume = 1, voiceMode = 'rallyhub_default', voices = [] } = {}) {
+export function speakRallyHubAsync(text, { volume = 1, voiceMode = 'rallyhub_default', voices } = {}) {
   return new Promise((resolve, reject) => {
     if (!text || typeof window === 'undefined' || !('speechSynthesis' in window) || voiceMode === 'off') {
       reject(new Error('Text-to-speech is not available.'));
