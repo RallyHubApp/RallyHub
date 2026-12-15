@@ -68,3 +68,19 @@ the function, then observe two real scheduled ticks, a matching receipt and
 the correct mailbox's Sent item; simulate cutting the HTTP response and
 show the same approved job is not sent again. Do not enable in production
 until that gate passes. No RallyHub shared/default Gmail connector is enabled.
+
+## Diagnosing a timeout without resending
+Search both Base44 logs and Apps Script execution logs for the same
+`correlationId` (the immutable attempt ID). Only allowlisted phases,
+short error categories and elapsed milliseconds are logged. No mail address,
+subject, content, tenant credentials or error body is included. Compare the
+Base44 `approved_queued -> claimed -> gateway_request_started` phases with
+the gateway's `gateway_request_accepted -> gmail_entering -> gmail_returned
+-> gateway_receipt_committed`, then Base44 `base44_receipt_committed`.
+`rate_limited_429` and `timeout` are separate categories. An HTTP timeout
+never by itself shows whether Gmail was reached, and a missing log is not
+proof that it was not reached. A verified `gmail_returned` before an absent
+receipt points at the post-contact path; it is not permission to resend.
+Older attempts without these correlation markers cannot be retroactively
+classified safely. The companion's diagnostics are only available once it
+is separately released to the approved Apps Script deployment.

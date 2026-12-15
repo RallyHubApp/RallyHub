@@ -72,9 +72,7 @@ function doPost(e) {
       ok: true,
       correlationId,
       state: 'accepted',
-      sender: Session.getActiveUser().getEmail(),
-      to,
-      subject,
+      ...(correlationId?{}:{sender:Session.getActiveUser().getEmail(),to,subject}),
       sentAt,
     }, 200);
   } catch (err) {
