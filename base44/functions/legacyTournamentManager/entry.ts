@@ -680,12 +680,13 @@ Deno.serve(async (req) => {
       const registrations=await base44.asServiceRole.entities.TournivalRegistration.filter({
         tournament_id:tournament.id,tenant_id:tournament.tenant_id
       },'-registered_at',500);
-      const canRefund=registrations.some((r:any)=>r.registration_status==='withdrawn'&&r.payment_status==='paid'&&r.payment_record_id)&&await canManageTournivalRefunds(base44,user,tournament);
+      const canRefund=registrations.some((r:any)=>r.registration_status==='withdrawn'&&['paid','refunded'].includes(r.payment_status)&&r.payment_record_id)&&await canManageTournivalRefunds(base44,user,tournament);
       return Response.json({success:true,capacity:Number(tournament.max_players||32),registrations:(registrations||[]).map((r:any)=>({
         id:r.id,playerId:r.player_id,name:r.full_name,email:r.email,mobile:r.mobile,
         status:r.registration_status,paymentStatus:r.payment_status,
         paymentReference:r.payment_reference,amountDue:r.amount_due,waitlistPosition:r.waitlist_position||null,
-        checkedIn:!!r.checked_in_at,registeredAt:r.registered_at,canRefund:!!(canRefund&&r.registration_status==='withdrawn'&&r.payment_status==='paid'&&r.payment_record_id)
+        checkedIn:!!r.checked_in_at,registeredAt:r.registered_at,canRefund:!!(canRefund&&r.registration_status==='withdrawn'&&r.payment_status==='paid'&&r.payment_record_id),
+        canReconcileRefund:!!(canRefund&&r.registration_status==='withdrawn'&&['paid','refunded'].includes(r.payment_status)&&r.payment_record_id)
       }))});
     }
     if (action === 'tournival_check_in_all') {
