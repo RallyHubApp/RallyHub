@@ -10,6 +10,7 @@ import {QUALIFICATION_COURT_EDIT_REASON} from '@/lib/tournivalLiveCourtEditor';
 import TournivalMatchClock from './TournivalMatchClock';
 import React,{useRef,useState,useEffect} from 'react';
 import {Button} from '@/components/ui/button';
+import TournivalScoreField,{acceptsTournivalScoreDraft} from './TournivalScoreField';
 import {Input} from '@/components/ui/input';
 import {buildTournivalResult,validateTournivalScore} from '@/lib/tournivalEngine';
 import {needsTournivalTieDecision,TournivalTieAtHorn,TournivalTieDecision} from './TournivalTieAtHorn';
@@ -65,7 +66,8 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
    return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
  };
  const format=state.matchFormat||'first_11_by1';
- const acceptScore=value=>/^\d{0,2}$/.test(value)&&(value===''||Number(value)<=(format==='first_11_by1'?11:99));
+ const maxDraftScore=format==='first_11_by1'?11:99;
+ const acceptScore=value=>acceptsTournivalScoreDraft(value,maxDraftScore);
  const apply=async (makeNext,options={})=>{
    if(busyRef.current)return;
    busyRef.current=true;setBusy(true);setError('');
@@ -213,7 +215,7 @@ export default function TournivalLiveScoring({state,playerMap={},onSaveState,onM
       <div className="p-3 space-y-2">
       {['A','B'].map(side=>{const key=side.toLowerCase(),wins=winner===side;return <div key={side} className={'grid grid-cols-[minmax(0,1fr)_72px] gap-3 items-center rounded-lg p-2 border '+(wins?'border-green-500/50 bg-green-500/10':'border-transparent')}>
         <div><p className="text-xs uppercase text-muted-foreground flex items-center gap-1">{wins&&<Trophy className="w-4 h-4 text-green-700"/>}Team {side}{wins?' — WINNERS':''}</p>{match['team'+side].map(id=><p key={id} className={'text-base font-bold break-words '+(wins?'text-green-700 dark:text-green-300':'')}>{playerMap[id]||id}</p>)}</div>
-        {isAdmin&&started&&<Input aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={d[key]??''} disabled={busy||pending.includes(match.id)} onChange={e=>acceptScore(e.target.value)&&setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:e.target.value,serving:undefined}}))}/>}
+        {isAdmin&&started&&<TournivalScoreField aria-label={side+' score '+match.id} className="h-12 text-center text-lg font-bold border-2" maxScore={maxDraftScore} value={d[key]??''} disabled={busy||pending.includes(match.id)} onScoreChange={value=>setDrafts(prev=>({...prev,[match.id]:{...prev[match.id],[key]:value,serving:undefined}}))}/>}
       </div>})}
       {selectMatch(match)}{destination(court,match)}
       {isAdmin&&started&&tieControl(match,d,busy||pending.includes(match.id))}

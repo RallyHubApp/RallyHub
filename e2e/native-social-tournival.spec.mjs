@@ -128,3 +128,38 @@ test('the starting host schedules three beeps, Start round, then the countdown a
  await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.','5','4','3','2','1','beep','beep','beep','End games.']);
  expect(net).toEqual([]);
 });
+
+test('Social scorecards share two-digit typing, paste and clear behaviour without blocking score save',async({page,context})=>{
+ const f=makeSocialTrialFixture();
+ await prepare(context,'owner',f,[]);
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await page.setViewportSize({width:390,height:900});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ const a=page.getByRole('textbox',{name:'Court 1 Team A score',exact:true});
+ await expect(a).toHaveCount(0);
+ await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+ await expect(a).toHaveAttribute('inputmode','numeric');
+ await expect(a).toHaveAttribute('maxlength','2');
+ await a.pressSequentially('123');
+ await expect(a).toHaveValue('12');
+ await a.fill('');
+ await expect(a).toHaveValue('');
+ await page.evaluate(()=>navigator.clipboard.writeText('987'));
+ await a.press('Control+v');
+ await expect(a).toHaveValue('98');
+ await a.fill('');
+ await page.evaluate(()=>navigator.clipboard.writeText('-1'));
+ await a.press('Control+v');
+ await expect(a).toHaveValue('');
+ await a.fill('99');
+ await page.getByRole('textbox',{name:'Court 1 Team B score',exact:true}).fill('0');
+ await page.getByRole('textbox',{name:'Court 2 Team A score',exact:true}).fill('10');
+ await page.getByRole('textbox',{name:'Court 2 Team B score',exact:true}).fill('7');
+ await page.getByRole('button',{name:'Save wave scores',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Qualification 2',exact:true})).toBeVisible();
+ const saved=JSON.parse([...f.rows.values()][0].state_json).waves[0].courts[0].result;
+ expect([saved.scoreA,saved.scoreB]).toEqual([99,0]);
+});

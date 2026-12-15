@@ -7,6 +7,7 @@ import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
+import TournivalScoreField from '@/components/tournival/TournivalScoreField';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
@@ -107,8 +108,8 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run}){
     <h3 className="bg-[#07184c] px-3 py-2 font-bold text-white">Court {m.court}{m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
     <div className="space-y-2 p-3">
     {['A','B'].map((side,i)=><label key={side} className="grid grid-cols-[minmax(0,1fr)_65px] items-center gap-2">
-      <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{state.current&&<Input aria-label={'Court '+m.court+' Team '+side+' score'} type="number" inputMode="numeric" min="0" max="99"
-       value={values[side.toLowerCase()]??''} onChange={e=>enter(m.id,side.toLowerCase(),e.target.value)}/>}</label>)}
+      <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{state.current&&<TournivalScoreField aria-label={'Court '+m.court+' Team '+side+' score'}
+       value={values[side.toLowerCase()]??''} onScoreChange={value=>enter(m.id,side.toLowerCase(),value)}/>}</label>)}
     {state.current&&tied&&<label className="grid gap-1">Serving at the whistle<select className="rounded border bg-background p-2" value={values.serving||''} onChange={e=>enter(m.id,'serving',e.target.value)}>
      <option value="">Choose team</option><option value="A">Team A</option><option value="B">Team B</option></select></label>}
     </div>
