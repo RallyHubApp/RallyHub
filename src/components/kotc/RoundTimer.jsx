@@ -123,6 +123,7 @@ export default function RoundTimer({
   localClock = false,
   renderFreshStart = null,
   sharedStartCue = false,
+  slim = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
   const [localStarted, setLocalStarted] = useState(false);
@@ -362,6 +363,8 @@ export default function RoundTimer({
   const isRest = phase === 'rest';
   const freshStart = localClock ? (!localStarted || seconds === 0) : seconds === maxSeconds;
   const fallbackFullscreen = fullscreen && document.fullscreenElement !== timerRef.current;
+
+  if(slim)return <output role="timer" aria-label="Round time remaining" data-testid="kotc-timer-value" className="text-xl font-bold tabular-nums">{formatTime(seconds)}</output>;
 
   return (
     <div

@@ -87,6 +87,12 @@ const responses={
  legacyTournamentManager:body=>{
   window.hostPreviewCalls.push({worker:'organiser',action:body.action});
   if(scenario.has('yellow-matchday')&&body.tournamentId==='test'){
+   const extras=Number(scenario.get('extra-bench')||0);
+   if(extras&&!hostState.playerIds.includes('bench-1')){
+    const bench=Array.from({length:extras},(_,i)=>'bench-'+(i+1));
+    hostState={...hostState,playerIds:[...hostState.playerIds,...bench]};
+    for(const id of bench)names[id]='Bench Player '+id.slice(-1);
+   }
    if(body.action==='rehearsal_preview')return {preview:{tournament:event,state:{...hostState,rehearsal:true},playerMap:names}};
    if(body.action==='rehearsal_host_save'){
     if(body.expectedRevision!==hostState.revision)return {error:'Stale rehearsal'};

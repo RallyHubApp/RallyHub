@@ -993,7 +993,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
 
       {activeTab === 'scores' && state && state.matches?.length > 0 && (
         <div ref={courtControl} tabIndex={-1} data-testid="tournival-court-control" className="scroll-mt-24">
-          <TournivalLiveScoring groupStart={!(timedWave(state)?.started) && !!timedWave(state)} compact={compactHost} hostJourney={hostJourney} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
+          <TournivalLiveScoring yellowAllocationOwner={yellowMatchday} groupStart={!(timedWave(state)?.started) && !!timedWave(state)} compact={compactHost} hostJourney={hostJourney} state={state} playerMap={playerMap} onMatchCommand={matchCommand} onSaveState={saveState} isAdmin={isAdmin&&!preparedOnly} />
         </div>
       )}
 

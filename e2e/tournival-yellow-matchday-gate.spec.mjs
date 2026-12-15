@@ -9,6 +9,16 @@ test('existing Yellow delegated route uses single four-court Start Timer and onl
  await expect(page.getByTestId('kotc-timer-start')).toHaveCount(0);
  await start.click();
  await expect(page.getByRole('status')).toContainText('Round started · 4 courts in play');
+ const slim=page.getByTestId('yellow-slim-round-timer');
+ await expect(slim).toBeVisible();
+ const timer=page.getByTestId('kotc-timer-value');
+ const atStart=await timer.textContent();
+ await slim.getByRole('button',{name:'Expand timer'}).click();
+ await expect(page.getByRole('button',{name:'Pause Timer'})).toBeVisible();
+ await page.getByRole('button',{name:'Collapse timer'}).click();
+ await expect(slim).toBeVisible();
+ await expect.poll(()=>timer.textContent()).not.toBe(atStart);
+
  const evidence=await page.evaluate(()=>({calls:window.hostPreviewCalls,saves:window.hostWaveSaves}));
  expect(evidence.saves).toHaveLength(1);
  expect(evidence.saves[0].matches.filter(m=>m.actualMatchStartedAt)).toHaveLength(4);
@@ -24,7 +34,7 @@ test('Red delegated route ignores Yellow-shaped query and retains old two contro
 });
 
 test('three independent Yellow seats share qualification scores after a simulated lost connection',async({browser})=>{
- test.setTimeout(52000);
+ test.setTimeout(48000);
  const seats=[];let state,revision=14,dropB=true;
  const log=[];
  const rows=Array.from({length:16},(_,i)=>({id:'r'+i,playerId:'player'+(i+1),name:'Simulated Player '+(i+1),status:'confirmed',paymentStatus:'simulated',checkedIn:true}));
@@ -109,9 +119,28 @@ test('three independent Yellow seats share qualification scores after a simulate
   await expect.poll(()=>state.matches.filter(m=>m.result).map(m=>[m.result.scoreA,m.result.scoreB]).sort()).toEqual([[10,7],[9,6]]);
   expect(log.some(x=>x.role==='host-b'&&x.outcome==='drop')).toBe(true);
   await expect.poll(()=>log.some(x=>x.role==='organiser'&&x.action==='rehearsal_load'&&x.revision===state.revision),{timeout:17000}).toBe(true);
+  for(const [page,n,x,y] of [[a,3,'8','5'],[b,4,'11','6']]){
+   const c=card(page,n);
+   await c.getByLabel(/A score/).fill(x);
+   await c.getByLabel(/B score/).fill(y);
+   await save(c).click();
+  }
+  await expect.poll(()=>state.matches.filter(m=>m.round===2&&m.status==='playing').length).toBe(4);
+  expect(state.matches.filter(m=>m.round===2&&m.actualMatchStartedAt!=null)).toHaveLength(0);
+  await Promise.all([a,b].map(page=>expect(page.getByTestId('tournival-start-round')).toHaveText('Start Timer · 4 courts',{timeout:14000})));
+  await expect(owner.getByTestId('tournival-start-round')).toHaveText('Start Timer · 4 courts',{timeout:17000});
   expect(log.some(x=>['update_tournival','save'].includes(x.action))).toBe(false);
  }finally{
   console.log('Yellow fixture calls:',JSON.stringify(log));
   await Promise.allSettled(seats.map(ctx=>ctx.close()));
  }
+});
+
+for(const extras of [1,2])test(`Yellow mobile names ${extras} sit-out players without creating unplanned courts`,async({page})=>{
+ await page.setViewportSize({width:384,height:824});
+ await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday&extra-bench='+extras);
+ await expect(page.getByTestId('tournival-start-round')).toHaveText('Start Timer · 4 courts');
+ await expect(page.getByText('Sitting out this round:',{exact:true})).toBeVisible();
+ const bench=page.getByTestId('yellow-timed-sit-outs');
+ await expect(bench).toHaveText(extras===2?'Sitting out this round: Bench Player 1, Bench Player 2':'Sitting out this round: Bench Player 1');
 });
