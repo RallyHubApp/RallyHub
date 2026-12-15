@@ -3,10 +3,11 @@ import {
  generateQualificationFixtures, validateTournivalScore, computeLeaderboard, createKnockoutPairs
 } from './tournivalEngine.js';
 import {buildKnockoutState} from './tournivalKnockoutDraft.js';
+import {advanceTournivalCompass,compassKnockoutComplete,tournivalCompassSetupError} from './tournivalCompass.js';
 
 export const FORMATS={timed:'Timed',first_11_by1:'First to 11, win by one',first_11_by2:'First to 11, win by two',first_15_by1:'First to 15, win by one',first_15_by2:'First to 15, win by two'};
 export const DEMO_NAMES=['Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley','Sam'];
-export const DEFAULT_SOCIAL={name:'Family Tournival',names:DEMO_NAMES.join('\n'),courts:2,games:4,knockoutPairs:4,
+export const DEFAULT_SOCIAL={name:'Family Tournival',names:DEMO_NAMES.join('\n'),courts:2,games:4,knockoutPairs:4,playoffFormat:'standard',
  seedMode:'standings',format:'timed',minutes:10,start:'14:00',end:'16:00',prep:10,changeover:2,pointWave:15,medalWave:22};
 const integer=(v,min,max)=>Number.isInteger(Number(v))&&String(v).trim()!==''&&Number(v)>=min&&Number(v)<=max;
 const clockIn=value=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value||'')?Number(value.slice(0,2))*60+Number(value.slice(3)):null;
@@ -43,6 +44,10 @@ export function updateSocialTiming(state,updates){
  if(!updates||typeof updates!=='object'||Array.isArray(updates)||Object.keys(updates).some(k=>!SOCIAL_TIMING_KEYS.includes(k)))throw Error('Only timing assumptions can be changed here.');
  return {...state,settings:{...state.settings,...socialTiming({...state.settings,...updates})}};
 }
+export function socialKnockoutStageTitle(playoffFormat,type,matches){
+ if(playoffFormat==='compass')return {quarter:'Compass quarter-finals',semi:'Cup and Plate semi-finals',medals:'Compass placement finals'}[type];
+ return {quarter:'Quarter-finals',semi:'Semi-finals',medals:matches===1?'Final':'Gold final and bronze playoff'}[type];
+}
 export function makeSocialSetup(form,eventId='practice-event'){
  const names=form.names.split(/\n/).map(x=>x.trim()).filter(Boolean);
  if(names.length<8||names.length>16||new Set(names.map(x=>x.toLowerCase())).size!==names.length||names.some(x=>x.length>40))
@@ -55,6 +60,10 @@ export function makeSocialSetup(form,eventId='practice-event'){
  if(!integer(form.courts,2,4)||!integer(games,2,6)||names.length*games%4)
   throw Error('Choose a court and game count that gives everyone the same number of doubles matches.');
  const pairs=Number(form.knockoutPairs);
+ const playoffFormat=form.playoffFormat??'standard';
+ if(!['standard','compass'].includes(playoffFormat))throw Error('Choose a supported playoff format.');
+ const compassError=tournivalCompassSetupError({playoffFormat,numCourts:form.courts,knockoutPairs:pairs,players:names.length});
+ if(compassError)throw Error(compassError);
  if(![2,4,8].includes(pairs)||pairs*2>names.length)throw Error('Not enough guests for that knockout format.');
  if(!Object.hasOwn(FORMATS,form.format)||!integer(form.minutes,2,60))throw Error('Choose a scoring format and valid wave duration.');
  if(!integer(form.prep,0,45)||!integer(form.changeover,0,15)||!integer(form.pointWave,2,60)||!integer(form.medalWave,2,60))
@@ -68,9 +77,9 @@ export function makeSocialSetup(form,eventId='practice-event'){
  const waves=rounds.map(r=>({title:'Qualification '+r.roundNumber,type:'qualification',round:r.roundNumber,courts:r.courts.map(m=>({
   id:'qualification:'+r.roundNumber+':'+m.courtNumber,court:m.courtNumber,teamA:m.teamA,teamB:m.teamB
  })),bench:r.bench}));
- const slots=pairs===8?[{type:'quarter',matches:4},{type:'semi',matches:2},{type:'medals',matches:2}]:
+ const slots=playoffFormat==='compass'?[{type:'quarter',matches:4},{type:'semi',matches:4},{type:'medals',matches:4}]:pairs===8?[{type:'quarter',matches:4},{type:'semi',matches:2},{type:'medals',matches:2}]:
   pairs===4?[{type:'semi',matches:2},{type:'medals',matches:2}]:[{type:'medals',matches:1}];
- return {id:eventId,settings:{...form,...timing,games,qualificationBasis:basis,qualificationWaves:rounds.length,seedMode:'standings',name:form.name.trim()||'Social Tournival',knockoutPairs:pairs,minutes:Number(form.minutes),
+ return {id:eventId,settings:{...form,...timing,games,qualificationBasis:basis,qualificationWaves:rounds.length,seedMode:'standings',name:form.name.trim()||'Social Tournival',playoffFormat,knockoutPairs:pairs,minutes:Number(form.minutes),
   changeover:Number(form.changeover),prep:Number(form.prep),pointWave:Number(form.pointWave),medalWave:Number(form.medalWave)},
   effectiveCourts,guests,ids,rounds,waves,slots,index:0,current:null,results:{},bracket:[],done:false};
 }
@@ -113,11 +122,12 @@ export function socialTable(state){
  return table.sort(compare);
 }
 const stageWaves=(state,bracket,type)=>{
- const labels={quarter:'Quarter-finals',semi:'Semi-finals',medals:bracket.length===1?'Final':'Gold final and bronze playoff'};
+ const compass=state.settings.playoffFormat==='compass';
+ const label=socialKnockoutStageTitle(state.settings.playoffFormat,type,bracket.length);
  const waves=[];
- for(let i=0;i<bracket.length;i+=state.effectiveCourts)waves.push({title:labels[type]+(bracket.length>state.effectiveCourts?' · wave '+(waves.length+1):''),
+ for(let i=0;i<bracket.length;i+=state.effectiveCourts)waves.push({title:label+(bracket.length>state.effectiveCourts?' · wave '+(waves.length+1):''),
   type,courts:bracket.slice(i,i+state.effectiveCourts).map((m,j)=>({
-   id:m.id,court:j+1,stage:m.stage,teamA:pairIds(m.pair1),teamB:pairIds(m.pair2)
+   id:m.id,court:j+1,stage:m.stage,...(compass?{label:type==='quarter'?'Quarter-final '+(j+1):m.label,compassPath:m.compassPath}:{}),teamA:pairIds(m.pair1),teamB:pairIds(m.pair2)
   }))});
  return waves;
 };
@@ -155,6 +165,17 @@ export function finishSocialWave(state,inputs){
    return prepareSocialKnockout(next);
   }
  }else if(next.index===next.waves.length){
+  if(state.settings.playoffFormat==='compass'){
+   if(wave.type==='medals'){
+    if(!compassKnockoutComplete({playoffFormat:'compass',bracket:next.bracket}))throw Error('Confirm all four Compass placements before completing.');
+    return {...next,done:true};
+   }
+   const currentStage=wave.type==='quarter'?'QF':'SF';
+   const advanced=advanceTournivalCompass({playoffFormat:'compass',currentStage,bracket:next.bracket});
+   const additions=advanced.bracket.slice(next.bracket.length);
+   if(additions.length!==4)throw Error('Confirm all four Compass court results to move on.');
+   return {...next,bracket:advanced.bracket,waves:[...next.waves,...stageWaves(next,additions,wave.type==='quarter'?'semi':'medals')]};
+  }
   const winners=next.bracket.filter(m=>m.result&&m.stage===(wave.type==='quarter'?'QF':'SF')).map(m=>ordered(m,true));
   if(wave.type==='quarter'){
    const sf=buildKnockoutState(winners).bracket;
@@ -243,7 +264,7 @@ export function prepareSocialKnockout(state){
  const ranks=eligible.slice(0,size);
  const seedMode=effectiveSocialSeedMode(state);
  const pairs=seedMode==='blend'?proposeSeedStandingBlendPairs(ranks,state.originalSeedOrder):createKnockoutPairs(ranks,[]);
- const draft=buildKnockoutState(pairs).bracket;
+ const draft=buildKnockoutState(pairs,[],undefined,state.settings.playoffFormat).bracket;
  return {...state,pendingKnockout:{draft,qualifiers:ranks.map(p=>p.id),seedMode}};
 }
 

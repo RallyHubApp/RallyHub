@@ -53,13 +53,19 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
  const plannedStages=preview?.slots.map(({type,matches})=>{
   const n=Math.ceil(matches/preview.effectiveCourts), minutes=stageMinutes(nextStageIndex,n);
   nextStageIndex+=n;
-  const title={quarter:'quarter-final',semi:'semi-final',medals:matches===1?'final':'gold final + bronze'}[type];
+  const title=preview.settings.playoffFormat==='compass'?{quarter:'Compass quarter-finals',semi:'Cup and Plate semis',medals:'gold, bronze, 5th/6th and 7th/8th'}[type]:{quarter:'quarter-final',semi:'semi-final',medals:matches===1?'final':'gold final + bronze'}[type];
   return minutes+' min '+title+' ('+n+' '+(n===1?'wave':'waves')+')';
  }).join(' · ');
  const options=socialQualificationOptions(players,form.courts), byWaves=form.qualificationBasis==='waves';
  const waveValid=options.some(o=>o.waves===Number(form.qualificationWaves));
  const format=Number(form.knockoutPairs);
  const shownKnockout=format*2>players;
+ const compassSelected=form.playoffFormat==='compass';
+ const compassAvailable=players===16&&Number(form.courts)===4;
+ const chooseKnockout=value=>{
+  set('playoffFormat',value==='compass'?'compass':'standard');
+  set('knockoutPairs',value==='compass'?8:value);
+ };
  const chooseBasis=value=>{
   set('qualificationBasis',value);
   if(value==='waves')set('qualificationWaves',preview?.rounds.length??'');
@@ -92,9 +98,11 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
     {byWaves?<><label className="grid gap-1">Qualification waves<select className="h-10 rounded border bg-background px-2" value={waveValid?form.qualificationWaves:''} onChange={e=>set('qualificationWaves',e.target.value)}>
      <option value="">Choose fair waves</option>{options.map(o=><option key={o.waves} value={o.waves}>{o.waves} waves · {o.games} games each{preview?' · '+forecastSocial({...preview,rounds:Array(o.waves).fill(null),waves:[]}).total+' min est.':''}</option>)}
     </select></label><p className="text-sm">Only counts that give every player equal games are shown. Change courts or player count for other options.</p></>:num('Qualifying games per player','games',2,6)}
-    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={form.knockoutPairs} onChange={e=>set('knockoutPairs',e.target.value)}>
+    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={compassSelected?'compass':form.knockoutPairs} onChange={e=>chooseKnockout(e.target.value)}>
      <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8" disabled={players<16}>Quarter-finals, semi-finals, gold and bronze (16 players)</option>
+     <option value="compass" disabled={!compassAvailable}>Compass · everyone keeps playing (16 players, 4 courts)</option>
     </select></label>
+    {compassSelected&&!compassAvailable&&<p role="status" className="text-sm">Compass needs 16 players and four courts. Change the setup or choose standard knockouts.</p>}
     {shownKnockout&&<p className="text-sm">Choose a knockout with enough players. Semi-finals need 8; quarter-finals need 16.</p>}
     <label className="grid gap-1">Scoring<select className="h-10 rounded border bg-background px-2" value={form.format} onChange={e=>set('format',e.target.value)}>{Object.entries(FORMATS).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
     {form.format==='timed'?<>
@@ -201,7 +209,7 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run,busy}){
    const values=inputs[m.id]||{}, maySave=!!c&&!timing;
    const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
    return <article key={m.id} className="rounded-2xl border overflow-hidden" data-testid={'trial-court-'+m.court}>
-    <h3 className="px-3 py-2 font-bold text-white" style={{backgroundColor:brand.navy}}>Court {m.court}{m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
+    <h3 className="px-3 py-2 font-bold text-white" style={{backgroundColor:m.compassPath==='plate'?'#51408a':brand.navy}}>Court {m.court}{m.label?' · '+m.label:m.stage==='Final'?' · Gold final':m.stage==='3rd'?' · Bronze playoff':''}</h3>
     <div className="space-y-2 p-3">
     {['A','B'].map((side,i)=><label key={side} className="grid grid-cols-[minmax(0,1fr)_65px] items-center gap-2">
       <span>{labelFor(state,i===0?m.teamA:m.teamB)}</span>{c&&(!saved||edit)&&<TournivalScoreField aria-label={'Court '+m.court+' Team '+side+' score'}
@@ -338,7 +346,7 @@ function HostTrial({event,navigate,invoke}){
    {resultsBoard&&tab==='podium'&&<SocialResults board={resultsBoard} allMatchesOnly/>}
    {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})} onSaveTiming={state?()=>call('update_timing',{timing:Object.fromEntries(SOCIAL_TIMING_KEYS.filter(k=>Object.hasOwn(form,k)).map(k=>[k,form[k]]))}):undefined}/>}
-   {state&&tab==='setup'&&!editSetup&&<section className={box}><h2 className="font-bold">Saved event setup</h2><p>{name} · {state.effectiveCourts} courts · {FORMATS[state.settings.format]}</p><p>Event setup is locked after play starts.</p></section>}
+   {state&&tab==='setup'&&!editSetup&&<section className={box}><h2 className="font-bold">Saved event setup</h2><p>{name} · {state.effectiveCourts} courts · {FORMATS[state.settings.format]}{state.settings.playoffFormat==='compass'?' · Compass':''}</p><p>Event setup is locked after play starts.</p></section>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
    {state&&<div hidden={tab!=='seeds'}><SocialSeedSetup key={JSON.stringify([event,state.ids.map(id=>[id,state.guests[id]])])} state={state} saving={saving} act={call}/></div>}
    {state&&tab==='run'&&state.pendingKnockout&&needsSocialKnockoutRebuild(state)&&<section className={box}>
@@ -389,7 +397,7 @@ function dataForPlayer(board,pid,stage){
  }));
  const qualifiers=all.filter(m=>!m.stage),bracket=all.filter(m=>m.stage).map(m=>({...m,pair1:pairs(m,0),pair2:pairs(m,1)}));
  const mine=m=>m.players.includes(pid);
- return {event:{name:board.title},stage,
+ return {event:{name:board.title},stage,playoffFormat:board.playoffFormat,
   medalArtwork:SOCIAL_MEDAL_SHEET,
   straightFinal:board.medals.length===2&&bracket.length===1&&bracket[0].stage==='Final',
   qualificationStageLabel:({QF:'quarter-finals',SF:'semi-finals',Final:'final'})[bracket[0]?.stage],finalised:board.medals.length>0,player:{id:pid},displayNames:Object.fromEntries(board.players.map(x=>[x.id,x.name])),
@@ -406,7 +414,7 @@ function SocialPlayerCourtCards({matches,round,playerId,activeMatches,rolling=fa
   const court=rolling&&!m.result?active?.court:m.court;
   // A planned court must not be presented as an assignment during rolling play.
   const playing=!m.result&&(rolling?!!active:current&&!endedEarly);
-  const mention=round||m.round?'Round '+(round||m.round):socialStageName[m.stage];
+  const mention=round||m.round?'Round '+(round||m.round):m.label||socialStageName[m.stage];
   const heading=court?'Court '+court+(mention?' · '+mention:''):mention?'Court to be assigned · '+mention:'Court to be assigned';
   const ids=m.players??m.teams.flatMap((team,i)=>team.map((_,j)=>m.id+':'+i+':'+j));
   const names=Object.fromEntries(ids.map((id,i)=>[id,m.teams[Math.floor(i/2)][i%2]]));

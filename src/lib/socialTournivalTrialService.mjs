@@ -1,5 +1,5 @@
 import {startSocialRollingQualification,scoreSocialRollingQualification,setSocialRollingClosing,correctSocialRollingResult,finishSocialRollingEarly} from './socialRollingQualificationState.mjs';
-import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium,socialKnockoutStageTitle} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -7,7 +7,7 @@ const USER=/^[a-zA-Z0-9_-]{1,80}$/;
 const SECRET=/^[a-f0-9]{48}$/;
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY=86400000;
-const props=['name','names','courts','games','knockoutPairs','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode','qualificationBasis','qualificationWaves',...SOCIAL_TIMING_KEYS.filter(k=>!['minutes','pointWave','medalWave','prep','changeover','start','end'].includes(k))];
+const props=['name','names','courts','games','knockoutPairs','playoffFormat','format','minutes','start','end','prep','changeover','pointWave','medalWave','seedMode','qualificationBasis','qualificationWaves',...SOCIAL_TIMING_KEYS.filter(k=>!['minutes','pointWave','medalWave','prep','changeover','start','end'].includes(k))];
 const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const result=(status,body)=>({status,body});
 const missing=()=>result(404,{error:'This Social Tournival is not available to your account.'});
@@ -53,12 +53,12 @@ export function socialPlayerProjection(state,title){
   rollingCourts:state.rollingQualification?.matches.filter(m=>m.status==='playing').map(m=>({id:m.id,court:m.court,round:m.round,
    teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id]))}))??null,
   timedWave:state.settings.format==='timed'&&state.current?{endAt:state.current.endAt,pausedRemainingMs:state.current.pausedRemainingMs??null,endedEarlyAt:state.current.endedEarlyAt??null}:null,
-  title:state.settings.name,earlyQualification:!!state.earlyQualification,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
-  plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]),
+  title:state.settings.name,...(state.settings.playoffFormat==='compass'?{playoffFormat:'compass'}:{}),earlyQualification:!!state.earlyQualification,currentIndex:state.current?state.index:null,nextIndex:!state.current&&!state.done?state.index:null,
+  plannedKnockouts:state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=>socialKnockoutStageTitle(state.settings.playoffFormat,s.type,s.matches)),
   players:state.ids.map(id=>({id:aliases.get(id),name:state.guests[id]})),
   waves:state.waves.map(({title:waveTitle,courts,bench},index)=>({title:waveTitle,bench:(bench??state.ids.filter(id=>!courts.some(m=>[...m.teamA,...m.teamB].includes(id)))).map(id=>state.guests[id]),courts:courts.map(original=>{const partial=index===state.index?state.current?.savedScores?.[original.id]:null;const rolling=state.rollingQualification?.matches.find(m=>m.id===original.id);
    const m=rolling?.result?{...original,court:rolling.completedCourt,result:rolling.result}:partial?{...original,result:partial}:original;return ({
-   id:m.id,court:m.court,stage:m.stage,
+   id:m.id,court:m.court,stage:m.stage,label:m.label,compassPath:m.compassPath,
    players:[...m.teamA,...m.teamB].map(id=>aliases.get(id)),
    teams:[m.teamA,m.teamB].map(ids=>ids.map(id=>state.guests[id])),
    ...(m.result?{result:{scoreA:m.result.scoreA,scoreB:m.result.scoreB,winner:m.result.winner,

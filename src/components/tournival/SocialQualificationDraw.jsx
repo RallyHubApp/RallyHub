@@ -1,3 +1,4 @@
+import {socialKnockoutStageTitle} from '@/lib/socialTournivalExperience.mjs';
 import React,{useState} from 'react';
 import {Button} from '@/components/ui/button';
 import KotcCourtLayoutEditor from '@/components/sporting/KotcCourtLayoutEditor';
@@ -58,7 +59,7 @@ export default function SocialQualificationDraw({state,saving,save,goLive}){
   </details>}
   {unequal.length>0&&<p role="status">Balance the games before saving: {unequal.map(id=>state.guests[id]+' ('+counts[id]+')').join(', ')}. Swap across a second unstarted wave.</p>}
   {changed&&<div className="flex flex-wrap gap-2"><Button disabled={saving||!!unequal.length} onClick={async()=>{if(await save(Object.entries(draft).map(([index,players])=>({index:Number(index),players}))))D({});}}>Save draw changes</Button><Button variant="outline" onClick={()=>{D({});S(null);}}>Discard unsaved changes</Button></div>}
-  {state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=><p key={s.type}>{({quarter:'Quarter-finals',semi:'Semi-finals',medals:s.matches>1?'Gold final and bronze playoff':'Final'})[s.type]} · {s.matches} match{s.matches===1?'':'es'} · pairs to be decided</p>)}
+  {state.slots.filter(s=>!state.waves.some(w=>w.type===s.type)).map(s=><p key={s.type}>{socialKnockoutStageTitle(state.settings.playoffFormat,s.type,s.matches)} · {s.matches} match{s.matches===1?'':'es'} · pairs to be decided</p>)}
   <Button disabled={changed||saving} onClick={goLive}>Continue to live scoring</Button>
  </section>;
 }

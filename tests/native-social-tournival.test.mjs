@@ -262,3 +262,58 @@ test('only authorised timing edits save without recreating a named existing draw
  assert.equal((await ask({...timing,revision:started.body.revision})).status,422);
 });
 
+
+test('Social Compass shares all four main Tournival court paths and publishes only confirmed placements',async()=>{
+ const names=Array.from({length:16},(_,i)=>'Player '+(i+1)).join('\n');
+ const settings={...DEFAULT_SOCIAL,names,courts:4,knockoutPairs:8,playoffFormat:'compass',games:2};
+ const f=makeSocialTrialFixture(), ask=(body,user=owner)=>f.handle({user,body});
+ assert.equal((await ask({action:'host_approval',email:allowed.email,decision:'approved'})).status,200);
+ const newEvent=await ask({action:'new_tournament',title:'Compass gates'},allowed);
+ assert.equal(newEvent.status,201);
+ let snap=newEvent.body;const event=snap.event;
+ const call=async(action,extras={})=>{const r=await ask({action,event,revision:snap.revision,...extras},allowed);if(r.status===200)snap=r.body;return r;};
+ assert.equal((await call('setup',{settings:{...settings,courts:3}})).status,422);
+ assert.equal((await call('setup',{settings:{...settings,knockoutPairs:4}})).status,422);
+ assert.equal((await call('setup',{settings:{...settings,names:names.split('\n').slice(0,12).join('\n')}})).status,422);
+ assert.equal((await call('setup',{settings})).status,200);
+ assert.equal(snap.state.settings.playoffFormat,'compass');
+ const token=(await call('issue_player')).body.playerToken;
+ const board=async()=>{const r=await ask({action:'player_public',token},null);assert.equal(r.status,200);return r.body.board;};
+ assert.deepEqual((await board()).plannedKnockouts,['Compass quarter-finals','Cup and Plate semi-finals','Compass placement finals']);
+ const play=async()=>{
+  assert.equal((await call('start',{minutes:10})).status,200);
+  const c=snap.state.current;
+  assert.equal(c.matches.length,4);
+  f.advance(10*60*1000);
+  for(const [i,m] of c.matches.entries()){
+   assert.equal((await call('save_court',{waveIndex:snap.state.index,startedAt:c.startedAt,matchId:m.id,score:{a:11,b:6+i}})).status,200);
+   if(i===2)assert.equal((await call('advance_scored_wave',{waveIndex:snap.state.index,startedAt:c.startedAt})).status,422);
+  }
+  assert.equal((await call('advance_scored_wave',{waveIndex:snap.state.index,startedAt:c.startedAt})).status,200);
+ };
+ await play();await play();
+ assert.equal((await board()).waves.length,2);
+ const pairs=snap.state.pendingKnockout.draft.map(m=>[m.pair1.player1.id,m.pair1.player2.id,m.pair2.player1.id,m.pair2.player2.id]);
+ assert.equal((await call('publish_knockout',{players:pairs})).status,200);
+ await play();
+ let waves=(await board()).waves;
+ assert.deepEqual(waves.at(-1).courts.map(m=>m.compassPath),['cup','cup','plate','plate']);
+ assert.deepEqual(waves.at(-1).courts[2].players,waves.at(-2).courts[0].players.slice(2).concat(waves.at(-2).courts[1].players.slice(2)));
+ await play();
+ waves=(await board()).waves;
+ assert.deepEqual(waves.at(-1).courts.map(m=>m.stage),['Final','3rd','5th','7th']);
+ assert.equal((await board()).medals.length,0);
+ await play();
+ assert.equal(snap.state.done,true);
+ const full=await board();
+ assert.deepEqual(full.medals.map(m=>m.medal),['Gold','Silver','Bronze']);
+ for(const wave of full.waves){
+  assert.equal(wave.courts.length,4);
+  assert.equal(new Set(wave.courts.flatMap(m=>m.players)).size,16);
+  assert.deepEqual(wave.bench,[]);
+ }
+ const clone=await ask({action:'new_tournament',title:'Another Compass',fromEvent:event,copyPlayers:true},allowed);
+ assert.equal(clone.status,201);
+ assert.equal(clone.body.defaults.playoffFormat,'compass');
+ assert.equal(clone.body.state,null);
+});
