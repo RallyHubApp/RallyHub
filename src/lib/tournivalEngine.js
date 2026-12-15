@@ -178,13 +178,12 @@ export function validateTournivalScore(scoreA, scoreB, matchFormat = 'first_11_b
   }
   const winner = Math.max(a, b), loser = Math.min(a, b);
   if (String(matchFormat).startsWith('timed_')) return { valid: true };
-  if (matchFormat === 'first_11_by1') {
-    if (winner !== 11 || loser > 10) return { valid: false, error: 'First-to-11 (win by 1) must finish at 11 with the losing score 10 or lower.' };
-    return { valid: true };
-  }
-  if (matchFormat === 'first_11_by2') {
-    if (winner < 11 || winner - loser < 2) return { valid: false, error: 'Winner must reach at least 11 and win by 2.' };
-    if (winner > 11 && winner - loser !== 2) return { valid: false, error: 'After 10–10, play continues until one pair leads by 2.' };
+  const pointRule = /^first_(11|15)_by([12])$/.exec(matchFormat);
+  if (pointRule) {
+    const target = Number(pointRule[1]), margin = Number(pointRule[2]);
+    if (margin === 1 && (winner !== target || loser >= target)) return { valid: false, error: `First-to-${target} (win by 1) must finish at ${target} with the losing score ${target-1} or lower.` };
+    if (margin === 2 && (winner < target || winner - loser < 2)) return { valid: false, error: `Winner must reach at least ${target} and win by 2.` };
+    if (margin === 2 && winner > target && winner - loser !== 2) return { valid: false, error: `After ${target-1}–${target-1}, play continues until one pair leads by 2.` };
     return { valid: true };
   }
   return { valid: false, error: 'Unknown Tournival match format.' };
