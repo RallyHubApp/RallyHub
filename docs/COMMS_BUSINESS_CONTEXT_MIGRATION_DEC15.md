@@ -135,3 +135,12 @@ linked active session facts. They surface typed references for a trusted link
 resolver, not private links or send-ready output. Unapproved venue copy remains
 blocked. Other lanes need purpose-specific template/recipient gates before
 runtime migration. No runtime entry point is wired.
+
+### Isolated guest follow-up and welcome against 47edba5
+
+`tests/comms-membership-guest-centre-gate.ts` runs in Deno with network denied. Its two test-only core imports are exact snapshots from the worker's `47edba5fa6abcdff0114c9e896ac01e2dd5c2ae9`; they are not app/backend resources. It composes the actual factual resolvers with synthetic exact-scope operator, template, active Brand Kit, renderer and reservation dependencies.
+
+- Guest follow-up binds the exact attendance, booking and session; an absent guest, changed duplicate, inactive Brand Kit, or cross-club operator fails. A historical known-attempt fixture suppresses a replay using the exact legacy occurrence reference; an uncertain record stays held. Five simultaneous requests for one reviewed notice produce one in-memory reservation.
+- Paid membership welcome binds the approved application, club membership/person, season and full paid SumUp ledger. A refund or wrong payment occurrence blocks; changing the approved Brand Kit version requires fresh review; a draft template blocks. Five simultaneous requests produce one in-memory reservation.
+- Both require reviewed operator approval under this core; `membership_paid_welcome` is not currently a named standing workflow and guest follow-up is intentionally manual. Do not silently add an automatic or manual parallel welcome button to the existing live automatic workflow. Preserve welcome semantics only through a separately tested and approved mapping from the exact winning paid transition and a conservative historical duplicate check. Guest mode must retain explicit selection.
+- These tests use no real data, queue, provider or delivery. Still required before switching either lane: production-equivalent recipient/scope authorization, canonical renderer and resolver plus verified Brand Kit version, validation of guest CTA provenance, actual persistent single-reservation retries after process interruption, consent and legacy delivery evidence, synthetic gateway receipt/concurrency gate, and separate cutover sign-off. Neither lane is wired to runtime.
