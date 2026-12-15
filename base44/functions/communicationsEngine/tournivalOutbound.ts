@@ -114,7 +114,10 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
   const outcomes=[];
   for(const attempt of candidates||[]){
     const a=attempt.metadata?.outbound_approval;
-    if(!a||a.club!==clubId||!a.actor||!a.proof)continue;
+    if(!a||a.club!==clubId||!a.actor||!a.proof){
+      await db.CommunicationDeliveryAttempt.updateMany({id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,status:'queued',error_code:APPROVED},{$set:{status:'failed',error_code:'outbound_approval_missing'}});
+      continue;
+    }
     const where={id:attempt.id,tenant_id:tenantId,campaign_id:attempt.campaign_id,channel:'email'};
     try{
       const data=await prepare(base44,attempt,tenantId,clubId,true);
@@ -134,11 +137,12 @@ export async function runApprovedOutbound(base44:any,req:Request,body:any){
       }
       const scope={scopeType:'tenant' as const,tenantId,clubId,purpose:data.campaign.purpose};
       const status=await deliverOne({
+        correlationId:attempt.id,
         claim:async()=> (await db.CommunicationDeliveryAttempt.updateMany({...where,status:'queued',error_code:APPROVED,updated_date:attempt.updated_date},
           {$set:{status:'sending',error_code:'unverified_provider_outcome'}})).updated===1,
         send:async()=>sendWithConfiguredEmailTransport(base44,scope,{
           to:data.recipient.email,subject:data.message.subject,textBody:data.message.plain_text_body,htmlBody:data.message.html_body
-        },{signal:AbortSignal.timeout(9000),expectedProvider:data.transport.provider,expectedSender:data.transport.sender_email}),
+        },{signal:AbortSignal.timeout(9000),expectedProvider:data.transport.provider,expectedSender:data.transport.sender_email,correlationId:attempt.id}),
         finalize:async(fields:any)=>{
           const changed=await db.CommunicationDeliveryAttempt.updateMany({...where,status:'sending',error_code:'unverified_provider_outcome'},{$set:fields});
           if(changed.updated!==1)throw Error('Ledger requires reconciliation');

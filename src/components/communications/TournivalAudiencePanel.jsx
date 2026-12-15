@@ -83,7 +83,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
   finally{setBusy(false)}
  };
  const dispatch=async(item)=>{
-  if(item.channel!=='email'||item.deliveryStatus!=='queued'||!item.deliveryId)return;
+  if(item.channel!=='email'||item.deliveryStatus!=='queued'||item.deliveryCode==='outbound_approved_v1'||!item.deliveryId)return;
   if(!window.confirm(rehearsal?'Simulate this email? Nothing will be sent.':'Send the selected queued email using the tenant Communications Centre sender? This will contact '+(item.email||item.name)+'.'))return;
   setBusy(true);setError('');setNotice('');
   try{
@@ -93,7 +93,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
    });
    if(!r.data?.success)throw Error(r.data?.error||'Dispatch was not confirmed');
    await refresh();
-   setNotice(rehearsal?'Email simulated. Nothing sent.':'Email handed to the configured tenant sender and recorded as sent.');
+   setNotice(rehearsal?'Email simulated. Nothing sent.':'Approved for delivery. It is not marked sent until the tenant sender confirms.');
   }catch(e){setError(e?.response?.data?.error||e.message)}
   finally{setBusy(false)}
  };
@@ -180,7 +180,7 @@ export default function TournivalAudiencePanel({lockedEvent=null}={}){
    <div className="flex flex-wrap gap-2"><button className="border rounded px-3 py-2" type="button" disabled={busy||composeItem.eligibility!=='eligible'} onClick={async()=>{await resend(composeItem);setComposeItem(null)}}>Queue controlled resend</button>{composeItem.channel==='email'&&composeItem.deliveryStatus==='queued'&&<button className="border rounded px-3 py-2" type="button" disabled={busy} onClick={async()=>{await dispatch(composeItem);setComposeItem(null)}}>Review and send queued email</button>}{composeItem.channel==='whatsapp'&&composeItem.deliveryStatus==='queued'&&<button className="border rounded px-3 py-2" type="button" disabled={busy} onClick={async()=>{await whatsappHandoff(composeItem);setComposeItem(null)}}>Prepare WhatsApp</button>}</div>
   </section>}
   <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="text-left p-2">Select</th><th className="text-left p-2">Audience</th><th className="text-left p-2">Message</th><th className="text-left p-2">Delivery</th><th className="text-left p-2">Action</th></tr></thead><tbody>
-  {filteredAudience.map(a=><tr key={a.deliveryId||a.recipientId} className="border-t"><td className="p-2"><input type="checkbox" aria-label={'Select '+a.name} disabled={busy||a.eligibility!=='eligible'||['suppressed','queued','sending'].includes(a.deliveryStatus)} checked={selectedKeys.includes(a.deliveryId||a.recipientId)} onChange={()=>toggleSelected(a.deliveryId||a.recipientId)}/></td><td className="p-2">{a.name}<div className="text-xs text-muted-foreground">{a.email||a.mobile}</div></td><td className="p-2">{a.purpose}</td><td className="p-2">{a.deliveryStatus} · attempt {a.attemptNumber}</td><td className="p-2"><button className="underline" type="button" disabled={busy} onClick={()=>setComposeItem(a)}>Review previous message</button>{a.channel==='email'&&a.deliveryStatus==='queued'&&<button className="underline ml-3" type="button" disabled={busy} onClick={()=>dispatch(a)}>Send queued email</button>}{a.channel==='whatsapp'&&a.deliveryStatus==='queued'&&<button className="underline ml-3" type="button" disabled={busy} onClick={()=>whatsappHandoff(a)}>Prepare WhatsApp</button>}{a.channel==='whatsapp'&&a.deliveryStatus==='sending'&&<button className="underline ml-3" type="button" disabled={busy} onClick={()=>confirmWhatsapp(a)}>Confirm WhatsApp sent</button>}</td></tr>)}
+  {filteredAudience.map(a=><tr key={a.deliveryId||a.recipientId} className="border-t"><td className="p-2"><input type="checkbox" aria-label={'Select '+a.name} disabled={busy||a.eligibility!=='eligible'||['suppressed','queued','sending'].includes(a.deliveryStatus)} checked={selectedKeys.includes(a.deliveryId||a.recipientId)} onChange={()=>toggleSelected(a.deliveryId||a.recipientId)}/></td><td className="p-2">{a.name}<div className="text-xs text-muted-foreground">{a.email||a.mobile}</div></td><td className="p-2">{a.purpose}</td><td className="p-2">{a.deliveryCode==='outbound_approved_v1'?'Approved · waiting to send':a.deliveryCode==='unverified_provider_outcome'?'Delivery unverified · do not resend':a.deliveryStatus} · attempt {a.attemptNumber}</td><td className="p-2"><button className="underline" type="button" disabled={busy} onClick={()=>setComposeItem(a)}>Review previous message</button>{a.channel==='email'&&a.deliveryStatus==='queued'&&a.deliveryCode!=='outbound_approved_v1'&&<button className="underline ml-3" type="button" disabled={busy} onClick={()=>dispatch(a)}>Send queued email</button>}{a.channel==='whatsapp'&&a.deliveryStatus==='queued'&&<button className="underline ml-3" type="button" disabled={busy} onClick={()=>whatsappHandoff(a)}>Prepare WhatsApp</button>}{a.channel==='whatsapp'&&a.deliveryStatus==='sending'&&<button className="underline ml-3" type="button" disabled={busy} onClick={()=>confirmWhatsapp(a)}>Confirm WhatsApp sent</button>}</td></tr>)}
   {!audience.length&&<tr><td colSpan={5} className="p-3 text-muted-foreground">No queued Tournival recipients loaded.</td></tr>}
   </tbody></table></div></details>
  </section>;

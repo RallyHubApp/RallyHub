@@ -7,7 +7,6 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 import { resolveEmailTransport, sendWithConfiguredEmailTransport } from './emailRouter.ts';
 import { resolveApprovedTournivalTemplate, renderApprovedTournivalTemplate } from './tournivalTemplates.ts';
 import {queueTournivalCommunication,listTournivalAudience,TOURNIVAL_EVENTS,makeTournivalDeliveryKey} from './tournivalDelivery.ts';
-import {validateTournivalDeliveryEligibility} from './tournivalEligibility.ts';
 import {inspectTournivalQueue} from './tournivalRecovery.ts';
 import {assessTournivalConsent} from './tournivalConsent.ts';
 const clean=(v:any,max=5000)=>String(v??'').trim().slice(0,max);

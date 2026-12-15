@@ -135,7 +135,7 @@ export async function listTournivalAudience(base44:any,{tenantId,eventId}:any){
       recipient.personalisation||{},
    channel:delivery?.channel||'email',
    deliveryId:delivery?.id||null,deliveryStatus:delivery?.status||'not_queued',
-   attemptNumber:delivery?.attempt_number||0});
+   deliveryCode:delivery?.error_code||'',attemptNumber:delivery?.attempt_number||0});
  }
  return result;
 }
