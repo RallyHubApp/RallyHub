@@ -26,6 +26,13 @@ async function exercise(fixture){
  assert.equal((await post('setup',{settings:{...DEFAULT_SOCIAL,minutes:8}})).status,200);
  let old;
  for(let i=0;i<7;i++){
+  if(i===5){
+   const draft=snap.state.pendingKnockout.draft;
+   const player=(p,key)=>p[key].id;
+   const players=draft.map(m=>[player(m.pair1,'player1'),player(m.pair1,'player2'),player(m.pair2,'player1'),player(m.pair2,'player2')]);
+   assert.equal((await ask(owner,{action:'player_preview',event:id})).body.board.waves.length,5);
+   assert.equal((await post('publish_knockout',{players})).status,200);
+  }
   const w=snap.state.waves[snap.state.index];assert.ok(w);
   old=snap.revision;
   assert.equal((await post('start',{minutes:i===0?'8':'10'})).status,200);
@@ -73,4 +80,28 @@ test('clean guest only sees own event, can change their roster, and read-only li
  assert.equal(revoke.status,200);
  assert.equal((await ask(null,{action:'player_public',token:issued.body.playerToken})).status,404);
  assert.equal((await ask(allowed,no)).status,404);
+});
+
+test('early close uses saved scores and exact per-game rates, keeps unplayed people unranked, and review is private',async()=>{
+ const {makeSocialSetup,earlySocialQualification,publishSocialKnockout,startSocialWave,finishSocialWave,socialTable}=await import('../src/lib/socialTournivalExperience.mjs');
+ let state=makeSocialSetup({...DEFAULT_SOCIAL,seedMode:'blend'});
+ for(let idx=0;idx<2;idx++){
+  state=startSocialWave(state,10,0);
+  assert.throws(()=>earlySocialQualification(state,true),/active wave/);
+  state=finishSocialWave(state,Object.fromEntries(state.current.matches.map((m,i)=>[m.id,{a:11,b:6+i}])));
+ }
+ assert.throws(()=>earlySocialQualification(state,false));
+ const pending=earlySocialQualification(state,true);
+ assert.equal(pending.waves.length,2);
+ assert.equal(pending.bracket.length,0);
+ assert.equal(pending.pendingKnockout.qualifiers.length,8);
+ assert.deepEqual(pending.results,state.results);
+ const table=socialTable(pending);
+ for(let i=1;i<table.length;i++)if(table[i].played){
+  assert.ok(table[i-1].wins*table[i].played>=table[i].wins*table[i-1].played);
+ }
+ const players=pending.pendingKnockout.draft.map(m=>[m.pair1.player1.id,m.pair1.player2.id,m.pair2.player1.id,m.pair2.player2.id]);
+ assert.throws(()=>publishSocialKnockout(pending,players.map(m=>m.map(()=>players[0][0]))));
+ const published=publishSocialKnockout(pending,players);
+ assert.equal(published.waves[2].title,'Semi-finals');
 });

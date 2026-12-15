@@ -60,6 +60,12 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
    if(i===0)await page.getByTestId('trial-court-'+c).getByLabel('Serving at the whistle').selectOption('B');
   }
   await page.getByRole('button',{name:'Save wave scores',exact:true}).click();
+  if(i===4){
+   await expect(page.getByRole('heading',{name:'Review knockout draft'})).toBeVisible();
+   const x=page.getByTestId('social-knockout-slot-0:0'), y=page.getByTestId('social-knockout-slot-1:0');
+   await x.click();await y.click();
+   await page.getByRole('button',{name:'Save & publish knockouts'}).click();
+  }
   if(i<6)await expect(page.getByRole('button',{name:'Start this wave',exact:true})).toBeVisible();
  }
  await expect(page.getByTestId('tournival-podium')).toBeVisible();
