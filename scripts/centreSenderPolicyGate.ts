@@ -1,4 +1,5 @@
 import {communicationsCentreContract,isStrictCommsScope,type Snapshot,type Intent,type Facts,type ApprovedTemplate} from '../base44/functions/communicationsEngine/communicationsContract.ts';
+import {verifyCentreSender} from '../base44/functions/communicationsEngine/centreSenderPolicy.ts';
 import {dispatchCentreAttempt} from '../base44/functions/communicationsEngine/centreDispatcher.ts';
 const assert=(flag:unknown,msg='assertion failed')=>{if(!flag)throw Error(msg);};
 const platform={kind:'platform'} as const;
@@ -54,4 +55,6 @@ Deno.test('RallyHub platform Directory requires exact verified route, sender ide
  resolution={route,identity:proof};
  assert(await dispatchCentreAttempt(deps,request)==='accepted');
  assert(claims===1&&sends===1);
+ assert(verifyCentreSender({scope:tenant,purpose:intent.source.purpose,expectedRouteId:'hub-route',expectedVersion:'hub-v1',
+   expectedAccountId:'hub-account',route:{...route,scope:tenant},identity:{...proof,scope:tenant}})===null);
 });

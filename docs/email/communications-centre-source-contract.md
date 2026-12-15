@@ -68,3 +68,52 @@ represented as compliant. New paths cannot add a direct transport bypass.
   branding and CTA, scoped consent/eligibility, exact sender/receipt, concurrent
   claims, 429/timeout, and migration controls on old attempts. Do not mix
   legacy and new paths; keep uncertain records reserved.
+
+## Platform sender verification
+
+Directory and any other platform-purpose communication use a literal
+platform scope; it has no tenant/club IDs or placeholder keys. Tenant scopes
+require both IDs. The Centre-only dispatcher validates the exact scoped
+route ID, revision, purpose, credential class and effective mailbox account
+against the approval-pinned values and an independently verified identity
+proof before taking a claim. A platform route may use the approved shared
+RallyHub mailbox only. Tenant delivery requires its dedicated gateway or
+own verified BYO Gmail account; it may not borrow the platform connection.
+Wrong scope, unverified identity, wrong mailbox, wrong route version or
+ambiguous/missing configuration holds the attempt without provider contact.
+The proof must come from the trusted Centre deployment/configuration
+adapter, never from a module or caller body. This policy adds no live adapter,
+connector or sender. Separate membership, guest and session booking scopes
+do not inherit the Directory sender.
+
+## Native Vite scheduler gate design (not activated)
+
+Existing Tournival V1 Isolated UAT and CCC v2.1 UAT are workspace-owned,
+current Vite SPA apps with native Workflows entitlement. Read-only inspection
+found no workflows and no app-linked Gmail connector in either. Prefer
+Tournival V1 Isolated UAT, only with explicit activation approval. Validating
+a two-tick native definition there with invoke_backend_function returned valid
+(no runtime writes or triggers). Unique planned function name:
+qaCommsNativeTick20261215F7. Verify names again before changing only these
+disposable resources. The handler is a pure synthetic fixture: no SDK
+privilege, records, OAuth, mail, payment, external fetch or provider secrets.
+It should emit one synthetic correlation ID in each response and in the
+function log, and log only whether relevant platform provenance headers are
+present, never those headers or credentials. Match two distinct scheduled
+run results (not manual test runs) to two log lines. End automatically after
+two ticks and explicitly verify inactive/archived state, no extra runs and
+removal of the temporary handler. Do not copy production data or secrets,
+change an existing UAT workflow, or treat a plain caller-supplied JSON marker
+as a workflow authority for live send.
+
+The billing API inspected is for invoices and payment methods; it does not
+verify remaining included workflow credit or a no-extra-charge guarantee.
+The isolated TanStack attempt recorded 0.1 credits for one failed scheduled
+call (not a confirmed monetary charge), so do not activate any further
+workflow until spend/credit use is explicitly approved. The API rejected
+native 1-minute recurrence with 422 INTERVAL_TOO_SHORT even though read-only
+validation said valid. Use 5 minutes minimum for this bounded workflow
+proof only, not as the production architecture for hundreds of recipients.
+An event-triggered approved-batch wake plus a coalesced, leased, throttled
+tenant pump and low-frequency reconciliation is the candidate; instrument
+real reads and provider allowance before choosing a dispatch budget.

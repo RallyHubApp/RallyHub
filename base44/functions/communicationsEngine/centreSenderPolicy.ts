@@ -33,5 +33,8 @@ export function verifyCentreSender(input:{scope:Scope;purpose:string;expectedRou
   if(['tenantId','clubId','tenant_id','club_id'].some(k=>Object.hasOwn(r,k)||Object.hasOwn(p,k)))return null;
   if(r.senderClass!=='rallyhub_platform'||r.credentialMode!=='platform_shared_gmail')return null;
  }else if(r.senderClass!=='tenant_dedicated'||!['tenant_gateway','tenant_byo_gmail'].includes(r.credentialMode))return null;
- return r as VerifiedCentreSender;
+ const approved={id:r.id,version:r.version,state:'configured' as const,purpose:r.purpose,channel:'email' as const,
+  accountId:r.accountId,senderEmail:r.senderEmail};
+ if(input.scope.kind==='platform')return {...approved,scope:{kind:'platform'},senderClass:'rallyhub_platform',credentialMode:'platform_shared_gmail'};
+ return {...approved,scope:input.scope,senderClass:'tenant_dedicated',credentialMode:r.credentialMode as TenantRoute['credentialMode']};
 }
