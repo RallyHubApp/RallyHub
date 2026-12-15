@@ -605,8 +605,8 @@ test('approved host returns to copy an event; assigned scorer can score without 
  const call=async(action,body={})=>f.handle({user:allowed,body:{action,...body}});
  let created=(await call('new_tournament',{title:'Original social'})).body;
  const names=Array.from({length:10},(_,i)=>'Player '+(i+1)).join('\n');
- const setup=await call('setup',{event:created.event,revision:0,settings:{name:'Original social',names,courts:2,games:4,knockoutPairs:4,format:'timed',minutes:1}});
- expect(setup.status).toBe(200);
+ const setup=await call('setup',{event:created.event,revision:0,settings:{name:'Original social',names,courts:2,games:4,knockoutPairs:4,format:'timed',minutes:2}});
+ expect(setup.status,JSON.stringify(setup.body)).toBe(200);
  await h.goto('/social-tournival');
  await expect(h.getByText('Original social · Open')).toBeVisible();
  await h.getByRole('link',{name:'Run another',exact:true}).click();
@@ -625,9 +625,9 @@ test('approved host returns to copy an event; assigned scorer can score without 
  await s.goto('/social-tournival/host/'+created.event);
  await expect(s.getByText('This Social Tournival is not available to your account.')).toBeVisible();
  let row=[...f.rows.values()].find(row=>row.event_slug===created.event);
- const started=await call('start',{event:created.event,revision:row.revision,minutes:1});
+ const started=await call('start',{event:created.event,revision:row.revision,minutes:2});
  expect(started.status).toBe(200);
- f.advance(61_000);
+ f.advance(121_000);
  await s.goto('/social-tournival/score/'+created.event);
  await expect(s.getByRole('heading',{name:'Court 1 · Enter final score'})).toBeVisible();
  await s.getByRole('textbox').nth(0).fill('11');
