@@ -3,6 +3,15 @@ test.beforeEach(async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
 });
 test('existing Yellow delegated route uses single four-court Start Timer and only rehearsal write',async({page})=>{
+ await page.addInitScript(()=>{
+  window.yellowSpeech=[];
+  const old=AudioContext.prototype.createOscillator;
+  window.yellowSignals=[];
+  AudioContext.prototype.createOscillator=function(){const tone=old.call(this);const start=tone.start.bind(tone);tone.start=at=>{window.yellowSignals.push(at);return start(at)};return tone;};
+  window.speechSynthesis.speak=utterance=>window.yellowSpeech.push(utterance.text);
+ });
+ await page.clock.install();
+
  await page.goto('/e2e/tournivalPublicHarness.html?kind=rehearsal-host&timed-wave=qualification&yellow-matchday');
  const start=page.getByTestId('tournival-start-round');
  await expect(start).toHaveText('Start Timer · 4 courts');
@@ -18,6 +27,13 @@ test('existing Yellow delegated route uses single four-court Start Timer and onl
  await page.getByRole('button',{name:'Collapse timer'}).click();
  await expect(slim).toBeVisible();
  await expect.poll(()=>timer.textContent()).not.toBe(atStart);
+ await expect.poll(()=>page.evaluate(()=>window.yellowSpeech)).toEqual(['Start round.']);
+ expect(await page.evaluate(()=>window.yellowSignals.length)).toBe(3);
+ await page.clock.fastForward(593000);
+ await page.clock.runFor(8000);
+ await expect(timer).toHaveText('00:00');
+ expect(await page.evaluate(()=>window.yellowSpeech)).toEqual(['Start round.','5','4','3','2','1','Hand in your scores.']);
+
 
  const evidence=await page.evaluate(()=>({calls:window.hostPreviewCalls,saves:window.hostWaveSaves}));
  expect(evidence.saves).toHaveLength(1);
@@ -58,6 +74,9 @@ test('three independent Yellow seats share qualification scores after a simulate
    if(body.action==='rehearsal_save'){
     if(revision!==body.expectedRevision)return {error:'Stale rehearsal',status:409};
     state=body.payload.state; revision++;
+    // Send the receipt late, so a timer incorrectly anchored to local
+    // confirmation is more than one second behind the follower clocks.
+    if(revision===15)await new Promise(resolve=>setTimeout(resolve,2350));
     return {success:true,record:record()};
    }
    if(body.action==='rehearsal_host_save'){
@@ -100,6 +119,10 @@ test('three independent Yellow seats share qualification scores after a simulate
    return text.split(':').reduce((n,v)=>60*n+Number(v),0);
   };
   const initial=await Promise.all([readClock(a),readClock(b)]);
+  const readOwner=async()=>{const text=await owner.getByTestId('kotc-timer-value').textContent();return text.split(':').reduce((n,v)=>60*n+Number(v),0);};
+  await expect.poll(async()=>{const times=await Promise.all([readOwner(),readClock(a),readClock(b)]);return Math.max(...times)-Math.min(...times);}).toBeLessThanOrEqual(1);
+  expect(await owner.evaluate(()=>window.followerSpeech)).toEqual(['Start round.']);
+
   await expect.poll(()=>readClock(a)).toBeLessThan(initial[0]);
   await expect.poll(()=>readClock(b)).toBeLessThan(initial[1]);
   expect(await a.evaluate(()=>window.followerSpeech)).toEqual([]);

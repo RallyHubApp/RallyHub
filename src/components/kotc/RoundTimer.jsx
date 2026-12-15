@@ -223,7 +223,7 @@ export default function RoundTimer({
     setSeconds(remaining);
     setRunning(remaining>0||!recorded);
     if (localClock) setLocalStarted(true);
-    deadlineRef.current = deadline;
+    deadlineRef.current = recorded ? deadline : Date.now() + duration * 1000;
     lastAnnouncedRef.current = new Set();
     requestWakeLock();
   };
