@@ -60,6 +60,10 @@ export function playRallyHubSignal(ctx, type = 'warning', volume = 1) {
   if (!ctx) return;
   const now = ctx.currentTime;
   const v = Math.max(0, Math.min(1, Number(volume) || 0));
+  if (type === 'round_start_three') {
+    for (let i=0;i<3;i++) beep(ctx,880,now+i*0.22,0.16,v);
+    return;
+  }
   if (type === 'start') {
     beep(ctx, 880, now, 0.18, v);
     beep(ctx, 1175, now + 0.22, 0.22, v);

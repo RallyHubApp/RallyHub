@@ -72,3 +72,32 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  expect(net).toEqual([]);
  await outsider.close();await guestContext.close();
 });
+
+test('the starting host alone hears three beeps, Start round, then the countdown and scores cue',async ({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:390,height:900});
+ await page.addInitScript(()=>{
+  window.testRoundAudio=[];
+  Object.defineProperty(window,'AudioContext',{configurable:true,value:class {
+   currentTime=0; state='running'; destination={};
+   createOscillator(){return {frequency:{setValueAtTime(){}},connect(){},start(){window.testRoundAudio.push('beep');},stop(){}};}
+   createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){},linearRampToValueAtTime(){}},connect(){}};}
+  }});
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[],cancel(){},resume(){},speak(u){window.testRoundAudio.push(u.text);}}});
+ });
+ await page.clock.install();
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await page.getByLabel('Next unstarted wave (minutes)').fill('2');
+ await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+ await expect(page.getByText('Wave started on all listed courts.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('timer')).toContainText('2 minutes on the courts');
+ await page.clock.runFor(750);
+ await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.']);
+ await page.clock.runFor(120000);
+ await expect(page.getByText('Time is up. Enter and save the scores.',{exact:true})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>window.testRoundAudio)).toEqual(['beep','beep','beep','Start round.','5','4','3','2','1','beep','beep','beep','Hand in your scores.']);
+ expect(net).toEqual([]);
+});

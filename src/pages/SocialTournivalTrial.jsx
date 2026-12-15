@@ -10,6 +10,7 @@ import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
+import {unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
 import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable} from '@/lib/socialTournivalExperience.mjs';
 
@@ -88,7 +89,8 @@ function CurrentWave({state,now,next,setNext,inputs,enter,run}){
    {state.current&&<p role="timer" aria-label="Seconds remaining">{state.current.minutes} minutes on the courts · {modeLabel(state.current.endAt,now)} remaining</p>}
    <p className="text-sm">If it’s tied at the whistle, the serving team wins. The score stays level.</p>
   </>:<p>{FORMATS[state.settings.format]}</p>}
-  {!state.current&&<Button onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
+  {!state.current&&<Button className="min-h-12 w-full sm:w-auto" onClick={()=>run('start',{minutes:next})}>Start this wave</Button>}
+  {state.current&&<p role="status" className="font-semibold">{state.settings.format==='timed'&&now>=state.current.endAt?'Time is up. Enter and save the scores.':'Wave started on all listed courts.'}</p>}
   <TournivalCourtGrid numCourts={state.effectiveCourts}>{wave.courts.map(m=>{
    const values=inputs[m.id]||{};
    const tied=state.settings.format==='timed'&&values.a!==undefined&&values.b!==undefined&&values.a!==''&&values.b!==''&&Number(values.a)===Number(values.b);
@@ -110,7 +112,15 @@ function HostTrial({event,navigate,invoke}){
  const [snapshot,saveSnapshot]=useState(null),[form,setForm]=useState(defaults),[tab,select]=useState('run'),[error,setError]=useState(''),[notice,N]=useState('');
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
- const lock=useRef(false),state=snapshot?.state;
+ const lock=useRef(false),audio=useRef(null),state=snapshot?.state;
+ useEffect(()=>()=>{clearTimeout(audio.current?.startSpeech);audio.current=null;},[event]);
+ useEffect(()=>{
+  const cue=audio.current;
+  if(!cue||cue.endAt!==state?.current?.endAt||cue.ended)return;
+  const left=Math.ceil((cue.endAt-now)/1000);
+  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('Hand in your scores.',{interrupt:false});}
+  else if(left<=5&&left<cue.last){cue.last=left;speakRallyHub(String(left),{interrupt:false});}
+ },[state?.current?.endAt,now]);
  useEffect(()=>{
   let active=true;
   saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
@@ -127,6 +137,8 @@ function HostTrial({event,navigate,invoke}){
  const call=async(action,extras={})=>{
   if(lock.current||!snapshot||stale)return;
   lock.current=true;S(true);setError('');N('');
+  const hostCue=action==='start'&&state?.settings.format==='timed';
+  const unlocked=hostCue?unlockRallyHubAudio().catch(()=>null):null;
   try{
    const row=await invoke({action,event,revision:snapshot.revision,...extras});
    if(action==='create_guest_event'){G(getURL(hostHref(row.event)));return;}
@@ -134,7 +146,20 @@ function HostTrial({event,navigate,invoke}){
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
    if(['setup','reset_rehearsal','finish'].includes(action))I({});
    if(action==='setup'){M(row.state.settings.minutes);select('run');}
-   if(action==='start')T(Date.now());
+   if(action==='start'){
+    T(Date.now());
+    const endAt=row.state?.current?.endAt;
+    if(hostCue&&Number.isFinite(endAt)&&endAt>Date.now()){
+     clearTimeout(audio.current?.startSpeech);
+     const cue={ctx:null,endAt,last:6,ended:false,startSpeech:null};
+     audio.current=cue;
+     void unlocked.then(ctx=>{
+      if(audio.current!==cue||cue.ended)return;
+      cue.ctx=ctx;playRallyHubSignal(ctx,'round_start_three');
+      cue.startSpeech=setTimeout(()=>{if(audio.current===cue&&!cue.ended)speakRallyHub('Start round.');},620);
+     });
+    }
+   }
    if(action==='revoke_host')P('');
   }catch(e){setError(errText(e));if(isConflict(e))Z(true);}
   finally{lock.current=false;S(false);}
