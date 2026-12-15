@@ -8,6 +8,7 @@ import {Textarea} from '@/components/ui/textarea';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
+import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import MedalPodium from '@/components/tournival/MedalPodium';
 import PlayerSport from '@/components/tournival/PlayerSport';
@@ -69,6 +70,10 @@ function Setup({form,set,busy,preview,onSubmit,onError}){
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
     <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
    </div>
+   <label className="grid gap-1">Knockout seeding<select className="h-10 rounded border bg-background px-2" value={form.seedMode} onChange={e=>set('seedMode',e.target.value)}>
+     <option value="standings">Standings only</option><option value="blend">Original seeds 75% · qualification standings 25%</option>
+   </select></label>
+   {form.seedMode==='blend'&&<p className="text-sm">Enter players in manual seed order below: strongest first. Standings still determine who qualifies.</p>}
    <label className="grid gap-1">Player names, one per line<Textarea rows={6} value={form.names} maxLength={800} onChange={e=>set('names',e.target.value)}/></label>
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
@@ -151,6 +156,8 @@ function HostTrial({event,navigate,invoke}){
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
    if(['setup','reset_rehearsal','finish'].includes(action))I({});
    if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
+   if(row.state?.pendingKnockout)select('run');
+   if(action==='publish_knockout')select('run');
    if(action==='setup'){M(row.state.settings.minutes);select('draw');}
    if(action==='start'){
     T(Date.now());
@@ -190,9 +197,13 @@ function HostTrial({event,navigate,invoke}){
     preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})}/>}
    {state&&tab==='setup'&&!editSetup&&<p>Event setup is locked after play starts.</p>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
-   {state&&tab==='run'&&<CurrentWave state={state} now={now} next={next} setNext={M} inputs={inputs}
+   {state&&tab==='run'&&state.pendingKnockout&&<SocialKnockoutReview pending={state.pendingKnockout} names={state.guests} saving={saving} onPublish={players=>call('publish_knockout',{players})}/>}
+   {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
+    <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
+   </div>}
+   {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave state={state} now={now} next={next} setNext={M} inputs={inputs}
     enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
-   {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won</li>)}</ol></section>}
+   {state&&tab==='standings'&&<section className={box}><h2 className="text-xl font-black">Qualification standings</h2><ol className="list-decimal space-y-1 pl-5">{socialTable(state).map(x=><li key={x.id}>{x.name} · {x.played} played · {x.wins} won{state.earlyQualification?(x.played?' · Wins '+x.wins+'/'+x.played+' · Points difference '+x.diff+'/'+x.played:' · Unranked (no games played)'):''}</li>)}</ol></section>}
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
@@ -255,6 +266,7 @@ function PlayerTrial({event,token,invoke}){
      {board.waves.map((w,j)=>{const waiting=w.bench||[];return <section key={w.title}><h3 className="font-semibold">{w.title}{j===board.currentIndex?' · Playing now':j===board.nextIndex?' · Up next':''}</h3>
       <p>{w.courts.length*4} on court · {waiting.length} sitting out{waiting.length?': '+waiting.join(', '):''}</p>
       {w.courts.map(m=><p key={m.id}>Court {m.court}: {m.teams[0].join(' & ')} vs {m.teams[1].join(' & ')}</p>)}</section>;})}
+     {board.earlyQualification&&<ul>{board.standings.map(p=><li key={p.id}>{p.name}: {p.played?('Wins '+p.wins+'/'+p.played+' · Points difference '+p.diff+'/'+p.played):'Unranked (no games played)'}</li>)}</ul>}
      {board.plannedKnockouts?.length>0&&<p>Next stages: {board.plannedKnockouts.join(' → ')}. Pairings to be decided by results.</p>}
     </details>}
    {!board.waves.length?<p>Waiting for the host to create the draw.</p>:['fixtures','live','knockout','results'].includes(tab)?
