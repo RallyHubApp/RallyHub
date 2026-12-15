@@ -98,6 +98,9 @@ export function getRallyHubDeviceLocale() {
   }
 }
 
+const femaleHint = /female|woman|girl|emily|sonia|libby|hazel|susan|serena|moira|fiona|caitlin|orla|aoife|samantha/i;
+export const isIdentifiedFemaleRallyHubVoice=voice=>!!voice&&femaleHint.test(voice.name);
+
 export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
   const available = voices?.length
     ? voices
@@ -107,7 +110,6 @@ export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
   const locale = getRallyHubDeviceLocale().toLowerCase();
   const baseLanguage = locale.split('-')[0];
   const normalise = value => String(value || '').replace('_', '-').toLowerCase();
-  const femaleHint = /female|woman|girl|emily|sonia|libby|hazel|susan|serena|moira|fiona|caitlin|orla|aoife|samantha/i;
   const maleHint = /male|man|boy|connor|ryan|daniel|george|liam|sean|colm|cian/i;
   const preferFemaleThenMale = candidates => {
     if (!candidates.length) return null;
@@ -117,6 +119,14 @@ export function chooseRallyHubVoice(voices, mode = 'rallyhub_default') {
       || candidates[0]
       || null;
   };
+
+  if (mode === 'yellow_female_english') {
+    const english=available.filter(v=>normalise(v.lang).split('-')[0]==='en');
+    const female=english.filter(isIdentifiedFemaleRallyHubVoice);
+    return female.find(v=>normalise(v.lang)===locale)||female[0]
+      ||preferFemaleThenMale(english.filter(v=>normalise(v.lang)===locale))
+      ||preferFemaleThenMale(english)||null;
+  }
 
   if (mode === 'rallyhub_default' || mode === 'device_default') {
     const exactLocale = available.filter(v => normalise(v.lang) === locale);
@@ -140,7 +150,7 @@ function createRallyHubUtterance(text, { volume = 1, voiceMode = 'rallyhub_defau
   utterance.rate = 0.82;
   utterance.pitch = 1;
   const deviceLocale = getRallyHubDeviceLocale();
-  utterance.lang = deviceLocale;
+  utterance.lang = voiceMode==='yellow_female_english'&&!/^en(?:-|$)/i.test(deviceLocale)?'en':deviceLocale;
   const voice = chooseRallyHubVoice(voices, voiceMode);
   if (voice) {
     utterance.voice = voice;

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Maximize2, Minimize2, Move, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { base44 } from '@/api/base44Client';
-import { speakRallyHub } from '@/lib/rallyHubHallAudio.js';
+import { chooseRallyHubVoice, isIdentifiedFemaleRallyHubVoice, speakRallyHub } from '@/lib/rallyHubHallAudio.js';
 
 const DEFAULT_PLAY_MINUTES = 8;
 const DEFAULT_REST_MINUTES = 2;
@@ -78,7 +78,7 @@ function playSignal(ctx, type, volume) {
 
 function speak(text, {interrupt=true}={}) {
   // Use the same shared RallyHub announcer profile as Interclub and future formats.
-  speakRallyHub(text, { volume: 1, voiceMode: 'rallyhub_default', interrupt });
+  speakRallyHub(text, { volume: 1, voiceMode, interrupt });
 }
 
 export function KotcSoundCheck({ compact = false }) {
@@ -124,6 +124,7 @@ export default function RoundTimer({
   renderFreshStart = null,
   sharedStartCue = false,
   recordedSharedStartAt = null,
+  preferFemaleEnglish = false,
   slim = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
@@ -141,6 +142,17 @@ export default function RoundTimer({
   const [audioReady, setAudioReady] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [announcementByKey, setAnnouncementByKey] = useState({});
+  const [femaleVoiceAvailable,setFemaleVoiceAvailable]=useState(null);
+  const speak=(text, options)=>sayRoundTimer(text,{...options,voiceMode:preferFemaleEnglish?'yellow_female_english':'rallyhub_default'});
+  useEffect(()=>{
+    if(!preferFemaleEnglish)return;
+    const speech=window.speechSynthesis;
+    const detect=()=>setFemaleVoiceAvailable(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice([], 'yellow_female_english')));
+    detect();
+    speech?.addEventListener?.('voiceschanged',detect);
+    return ()=>speech?.removeEventListener?.('voiceschanged',detect);
+  },[preferFemaleEnglish]);
+
   const audioRef = useRef(null);
   const timerRef = useRef(null);
   const deadlineRef = useRef(null);
@@ -435,6 +447,7 @@ export default function RoundTimer({
         <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} disabled={!!(renderFreshStart && localStarted)} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
       </div>
 
+      {preferFemaleEnglish&&femaleVoiceAvailable===false&&!floating&&!fullscreen&&<p className="text-xs text-muted-foreground">No female English voice detected on this device. Its available English voice will be used.</p>}
       {!audioReady && !floating && !fullscreen && (
         <p className="text-[11px] text-muted-foreground text-center">Tap the speaker once before play to enable sound. {localClock?'Start the timer when all courts are ready.':'The timer itself starts automatically when the sporting round starts.'}</p>
       )}

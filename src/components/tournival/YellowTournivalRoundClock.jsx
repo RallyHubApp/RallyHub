@@ -69,7 +69,7 @@ export default function YellowTournivalRoundClock({state,visible=true,onSaveStat
   </p>}
   {!started&&fixed&&!fixed.canStart&&<p role="status" className="mb-2 rounded-lg bg-amber-100 p-2 text-sm text-amber-950">Waiting for the whole round · {fixed.allocated}/{fixed.expected} courts assigned{fixed.block?' · '+fixed.block:''}. The timer won’t start a partial round.</p>}
   {error&&<p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
-  {followerDeadline!==null?<YellowFollowerClock key={key} deadline={followerDeadline} slim={slim}/>:<RoundTimer key={key} slim={slim} localClock adjustable sharedStartCue recordedSharedStartAt={initiatingStartAt} playMinutes={minutes} restMinutes={0}
+  {followerDeadline!==null?<YellowFollowerClock key={key} deadline={followerDeadline} slim={slim}/>:<RoundTimer key={key} slim={slim} localClock adjustable sharedStartCue preferFemaleEnglish recordedSharedStartAt={initiatingStartAt} playMinutes={minutes} restMinutes={0}
     autoStart={confirmed===key} autoStartKey={confirmed===key?key:null}
     renderFreshStart={unlockAudio=>allowStart&&onSaveState&&!(started||confirmed===key)?<Button type="button" aria-busy={pending}
       data-testid="tournival-start-round" className="min-h-12 flex-1 gap-2 bg-emerald-700 font-bold text-white hover:bg-emerald-800"
