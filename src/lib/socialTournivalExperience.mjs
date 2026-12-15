@@ -3,7 +3,7 @@ import {
 } from './tournivalEngine.js';
 import {buildKnockoutState} from './tournivalKnockoutDraft.js';
 
-export const FORMATS={timed:'Timed',first_11_by1:'First to 11, win by one',first_11_by2:'First to 11, win by two'};
+export const FORMATS={timed:'Timed',first_11_by1:'First to 11, win by one',first_11_by2:'First to 11, win by two',first_15_by1:'First to 15, win by one',first_15_by2:'First to 15, win by two'};
 export const DEMO_NAMES=['Alex','Billie','Casey','Dara','Ellis','Frankie','Jamie','Morgan','Riley','Sam'];
 export const DEFAULT_SOCIAL={name:'Family Tournival',names:DEMO_NAMES.join('\n'),courts:2,games:4,knockoutPairs:4,
  format:'timed',minutes:10,start:'14:00',end:'16:00',prep:10,changeover:2,pointWave:15,medalWave:22};
@@ -152,4 +152,12 @@ export function editSocialQualification(state,allocations){
  for(const w of waves.filter(w=>w.type==='qualification'))for(const m of w.courts)for(const id of [...m.teamA,...m.teamB])counts[id]++;
  if(Object.values(counts).some(n=>n!==Number(state.settings.games)))throw Error('Playing time would be unequal. Swap the same players in a second unstarted wave to balance their games before saving.');
  return {...state,waves,rounds};
+}
+
+export function adjustSocialClock(state,delta,now){
+ const current=state?.current;
+ if(state?.settings.format!=='timed'||state.done||!current||![-1,1].includes(delta)||current.endAt-now<=5000)throw Error('The active timer can only be adjusted before its final five seconds.');
+ const minutes=current.minutes+delta, endAt=current.endAt+delta*60000;
+ if(minutes<2||minutes>60||endAt-now<=5000)throw Error('Choose a duration from 2 to 60 minutes that leaves more than five seconds.');
+ return {...state,current:{...current,minutes,endAt,matches:current.matches.map(m=>({...m,endAt}))}};
 }
