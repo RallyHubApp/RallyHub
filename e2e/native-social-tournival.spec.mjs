@@ -613,7 +613,7 @@ test('approved host returns to copy an event; assigned scorer can score without 
  await h.getByLabel('Starting point').selectOption('players');
  await h.getByLabel('Tournament name').fill('Next social');
  await h.getByRole('button',{name:'Create draft'}).click();
- await expect(h.getByRole('heading',{name:'Next social',exact:true}).first()).toBeVisible();
+ await expect(h.getByLabel('Event name')).toHaveValue('Next social');
  expect([...f.rows.values()].filter(row=>row.title==='Next social')).toHaveLength(1);
  const copy=[...f.rows.values()].find(row=>row.title==='Next social');
  expect(copy.state_json).toBe('');expect(JSON.parse(copy.setup_json).names).toBe(names);
