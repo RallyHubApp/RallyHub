@@ -64,7 +64,7 @@ test('member and admin share capacity and vacancy state, with no background poll
  await card(member).getByRole('button',{name:'Complete test payment'}).click();
  await expect(card(member).getByText('18 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
  await focus(waiting); await expect(card(waiting).getByText('18 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
- await card(waiting).getByRole('button',{name:'Book and pay'}).click();
+ await card(waiting).getByRole('button',{name:'Join waiting list'}).click();
  await expect(card(waiting).getByText('On waiting list')).toBeVisible();
  await focus(member); await expect(card(member).getByText('18 of 18 booked · 0 reserved · 1 waiting')).toBeVisible();
  await card(member).getByRole('button',{name:'Cancel booking'}).click();
@@ -74,4 +74,17 @@ test('member and admin share capacity and vacancy state, with no background poll
  expect(f.notices().filter(n=>n.event==='promoted').map(n=>n.recipients)).toEqual([['test-p18']]);
  expect(f.callCount.respond).toBe(4);
  expect(f.callCount.snapshot).toBeLessThan(12);
+});
+test('two member sessions racing for the last place cannot create two holds',async({browser})=>{
+ const f=fixture(), viewport={width:390,height:844};
+ const one=await f.context(browser,'member','p17',viewport), two=await f.context(browser,'member','p18',viewport);
+ await expect(card(one).getByText('17 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
+ await expect(card(two).getByText('17 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
+ await Promise.all([one,two].map(p=>card(p).getByRole('button',{name:'Book and pay'}).click()));
+ const [winner,loser]=f.sessions[0].rows.p17.status==='payment_due'?[one,two]:[two,one];
+ await expect(card(winner).getByText('Payment required')).toBeVisible();
+ await expect(loser.getByRole('status')).toContainText('The session changed');
+ await card(loser).getByRole('button',{name:'Join waiting list'}).click();
+ await expect(card(loser).getByText('On waiting list')).toBeVisible();
+ await expect(card(loser).getByText('17 of 18 booked · 1 reserved · 1 waiting')).toBeVisible();
 });

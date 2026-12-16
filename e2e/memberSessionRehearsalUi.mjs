@@ -18,7 +18,7 @@ function render(model) {
      continue;
    }
    add(el,'p',names[row.status]??row.status);
-   const actions={invited:[['Book and pay','accept'],['Decline','decline']], offered:[['Claim place','accept'],['Decline','decline']],
+   const actions={invited:[[row.available>0?'Book and pay':'Join waiting list','accept'],['Decline','decline']], offered:[['Claim place','accept'],['Decline','decline']],
       payment_due:[['Complete test payment','pay'],['Cancel booking','cancel']],
       confirmed:[['Cancel booking','cancel']], waiting:[['Leave waiting list','cancel']]};
    for(const [label,type] of actions[row.status]??[]){
@@ -26,7 +26,7 @@ function render(model) {
      b.onclick=async()=>{if(busy)return;busy=true;root.querySelectorAll('button').forEach(x=>x.disabled=true);
        try{const updated=await api('respond',{id:row.id,type,revision:row.revision,operationId:crypto.randomUUID()});
          render(updated);status.textContent='Session updated.';
-       }catch(e){await load();status.textContent=e.message;}finally{busy=false;}
+       }catch(e){busy=false;await load();status.textContent=e.message;}finally{busy=false;}
      };
    }
  }
