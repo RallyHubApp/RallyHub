@@ -71,6 +71,7 @@ export default function Seo({
     const readableDescription = seoDescription(description);
     const ogTitle = seoTitle(approvedShare?.title || socialTitle || title);
     const ogDescription = seoDescription(approvedShare?.description || socialDescription || description);
+    const socialImage = approvedShare?.image ? absoluteUrl(approvedShare.image) : image || DEFAULT_IMAGE;
     const schemas = Array.isArray(structuredData) ? structuredData.filter(Boolean) : [structuredData].filter(Boolean);
 
     document.title = readableTitle;
@@ -80,11 +81,11 @@ export default function Seo({
     ensureMeta('meta[property="og:description"]', { property: 'og:description', content: ogDescription });
     ensureMeta('meta[property="og:url"]', { property: 'og:url', content: canonical });
     ensureMeta('meta[property="og:type"]', { property: 'og:type', content: type });
-    ensureMeta('meta[property="og:image"]', { property: 'og:image', content: image || DEFAULT_IMAGE });
+    ensureMeta('meta[property="og:image"]', { property: 'og:image', content: socialImage });
     ensureMeta('meta[name="twitter:card"]', { name: 'twitter:card', content: 'summary_large_image' });
     ensureMeta('meta[name="twitter:title"]', { name: 'twitter:title', content: ogTitle });
     ensureMeta('meta[name="twitter:description"]', { name: 'twitter:description', content: ogDescription });
-    ensureMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: image || DEFAULT_IMAGE });
+    ensureMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: socialImage });
     ensureCanonical(canonical);
 
     document.head.querySelectorAll('script[data-rallyhub-seo="jsonld"]').forEach(node => node.remove());

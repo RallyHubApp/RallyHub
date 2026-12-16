@@ -1,6 +1,14 @@
 // Single approved source for public social link previews and platform message positioning.
 // Search descriptions can remain page-specific. Keep WhatsApp/Facebook card copy here.
 export const RALLYHUB_SHARE = Object.freeze({
+  socialTournival: Object.freeze({
+    title: 'Social Tournival | RallyHub',
+    description: 'Play · Connect · Belong. Sign in with your approved RallyHub account to host a Social Tournival.',
+    image: '/assets/brand/social-tournival-host-preview.jpg',
+    imageAlt: 'RallyHub logo and the strapline Play · Connect · Belong',
+    imageWidth: 640,
+    imageHeight: 640,
+  }),
   home: Object.freeze({ title: 'RallyHub | Your Next Game Starts Here', description: "Find pickleball clubs, sessions and events across Ireland. RallyHub connects players, helps clubs grow and makes it easier to discover your next game." }),
   directory: Object.freeze({ title: 'Find Your Pickleball Club in Ireland | RallyHub', description: 'Find your place to play. Explore pickleball clubs, venues and sessions across Ireland — and connect with your local community on RallyHub.' }),
   directoryHelp: Object.freeze({ title: 'Get Your Club on the Map | RallyHub Directory Help', description: 'Your free club listing is ready to manage. Find out how to claim your listing, update playing details and help more pickleball players discover your club.' }),
@@ -15,7 +23,7 @@ export const RALLYHUB_SHARE = Object.freeze({
 export function rallyhubShareForPath(path) {
   const clean = String(path || '/').split('?')[0].replace(/\/$/, '') || '/';
   const routes = {
-    '/': 'home', '/directory': 'directory', '/directory/help': 'directoryHelp',
+    '/social-tournival': 'socialTournival', '/': 'home', '/directory': 'directory', '/directory/help': 'directoryHelp',
     '/directory/quick-start': 'directoryQuickStart', '/directory/story': 'directoryStory',
     '/directory/add': 'directoryAdd', '/about': 'about', '/contact': 'contact', '/events': 'events',
   };

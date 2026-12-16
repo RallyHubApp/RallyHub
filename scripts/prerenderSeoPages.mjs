@@ -65,22 +65,30 @@ function fitDescription(description) {
   const candidate = description.slice(0, 157);
   return `${candidate.slice(0, candidate.lastIndexOf(' ')).replace(/[.,;: ]+$/, '')}...`;
 }
-function inject(route,{title,description,body,schema=[]}){
+function inject(route,{title,description,body,schema=[],robots='index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1'}){
   title = fitTitle(title);
   description = fitDescription(description);
   const canonical=`${site}${route==='/'?'':route}`;
   const approvedShare = rallyhubShareForPath(route);
   const sharedTitle = approvedShare?.title || title;
   const sharedDescription = approvedShare?.description || description;
+  const sharedImage=approvedShare?.image ? site+approvedShare.image : null;
+  const imageMetadata=sharedImage?[
+    '<meta property="og:image:alt" content="'+esc(approvedShare.imageAlt)+'" />',
+    '<meta property="og:image:width" content="'+esc(approvedShare.imageWidth)+'" />',
+    '<meta property="og:image:height" content="'+esc(approvedShare.imageHeight)+'" />',
+  ].join('\n    '):'';
   let html=template
     .replace(/<title>[\s\S]*?<\/title>/i,`<title>${esc(title)}</title>`)
     .replace(/<meta name="description"[^>]*>/i,`<meta name="description" content="${esc(description)}" />`)
     .replace(/<meta property="og:title"[^>]*>/i,`<meta property="og:title" content="${esc(sharedTitle)}" />`)
     .replace(/<meta property="og:description"[^>]*>/i,`<meta property="og:description" content="${esc(sharedDescription)}" />`)
     .replace(/<meta property="og:url"[^>]*>/i,`<meta property="og:url" content="${esc(canonical)}" />`)
+    .replace(/<meta property="og:image"[^>]*>/i,tag=>sharedImage?`<meta property="og:image" content="${esc(sharedImage)}" />`:tag)
+    .replace(/<meta name="twitter:image"[^>]*>/i,tag=>sharedImage?`<meta name="twitter:image" content="${esc(sharedImage)}" />`:tag)
     .replace(/<meta name="twitter:title"[^>]*>/i,`<meta name="twitter:title" content="${esc(sharedTitle)}" />`)
     .replace(/<meta name="twitter:description"[^>]*>/i,`<meta name="twitter:description" content="${esc(sharedDescription)}" />`)
-    .replace('</head>',`    <link rel="canonical" href="${esc(canonical)}" />\n    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />\n${schema.filter(Boolean).map(item=>`    <script type="application/ld+json">${json(item)}</script>`).join('\n')}\n  </head>`)
+    .replace('</head>',`    <link rel="canonical" href="${esc(canonical)}" />\n    <meta name="robots" content="${esc(robots)}" />\n    ${imageMetadata}\n${schema.filter(Boolean).map(item=>`    <script type="application/ld+json">${json(item)}</script>`).join('\n')}\n  </head>`)
     .replace('<div id="root"></div>',`<div id="root"><main data-rallyhub-prerendered="true" style="max-width:1100px;margin:40px auto;padding:0 20px;font-family:Arial,sans-serif;color:#07184c;line-height:1.55">${body}</main></div>`);
   const target=route==='/'?path.join(dist,'index.html'):path.join(dist,...route.split('/').filter(Boolean),'index.html');
   fs.mkdirSync(path.dirname(target),{recursive:true});
@@ -197,5 +205,11 @@ for (const [route,title,description,heading,body] of publicSupportPages) {
     body:`<nav><a href="/directory">Directory</a></nav><h1>${esc(heading)}</h1><p>${esc(body)}</p><p><a href="${esc(route)}">Open ${esc(heading)} on RallyHub</a></p>`,
   });
 }
+
+const socialShare=rallyhubShareForPath('/social-tournival');
+inject('/social-tournival',{
+  title:socialShare.title,description:socialShare.description,robots:'noindex,follow',
+  body:'<h1>Social Tournival</h1><p>Play · Connect · Belong</p><p>Sign in using the RallyHub email approved for hosting.</p><a href="/login?returnTo=%2Fsocial-tournival">Sign in to host</a>'
+});
 
 console.log(`Pre-rendered SEO HTML for ${publicClubs.length} clubs and ${directoryClubs.length-publicClubs.length} other providers, ${counties.length} counties and ${publicClubs.reduce((n,c)=>n+(c.venues?.length||0),0)} venues.`);

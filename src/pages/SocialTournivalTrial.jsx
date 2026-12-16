@@ -1,3 +1,6 @@
+import Seo from '@/components/public/Seo';
+import PublicCopyrightFooter from '@/components/public/PublicCopyrightFooter';
+import {RALLYHUB_SHARE} from '@/lib/rallyhubShare';
 import DelegatedHostHelp from '@/components/tournival/DelegatedHostHelp';
 import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
@@ -652,14 +655,40 @@ function StartTrial({navigate,invoke}){
  </BrandedHostFrame>;
 }
 
+function SocialTournivalSeo(){
+ const {title,description}=RALLYHUB_SHARE.socialTournival;
+ return <Seo title={title} description={description} path={base} robots="noindex,follow"/>;
+}
+export function SocialTournivalWelcome(){
+ const returnTo=encodeURIComponent(base);
+ return <div className="min-h-screen bg-[#f7faf9] text-[#07184c]">
+  <SocialTournivalSeo/>
+  <main className="mx-auto max-w-xl px-4 py-10 sm:py-16">
+   <section className="space-y-4 rounded-2xl border border-[#dbe6e8] bg-white p-5 sm:p-8">
+    <img src={brand.logo} alt="RallyHub" className="w-56 max-w-full"/>
+    <p className="text-sm font-bold uppercase tracking-widest text-[#078e48]">Play · Connect · Belong</p>
+    <h1 className="text-3xl font-black">Social Tournival</h1>
+    <p>Sign in with the RallyHub email approved for hosting.</p>
+    <div className="flex flex-wrap gap-2">
+     <Button asChild className="min-h-11 bg-[#078e48] text-white hover:bg-[#067b3f]"><Link to={'/login?returnTo='+returnTo}>Sign in to host</Link></Button>
+     <Button asChild variant="outline" className="min-h-11"><Link to={'/register?returnTo='+returnTo}>Create a RallyHub account</Link></Button>
+    </div>
+    <p className="text-sm text-[#52647d]">New accounts need Social Host approval before they can run a tournament.</p>
+   </section>
+  </main>
+  <PublicCopyrightFooter maxWidthClass="max-w-xl"/>
+ </div>;
+}
+
 export default function SocialTournivalTrial({view='start',invoke=request}){
  const {event}=useParams(),navigate=useNavigate(),location=useLocation();
  useEffect(()=>{
-  const meta=document.createElement('meta');meta.name='robots';meta.content='noindex, nofollow';document.head.appendChild(meta);
+  const meta=view==='start'?null:document.createElement('meta');
+  if(meta){meta.name='robots';meta.content='noindex, nofollow';document.head.appendChild(meta);}
   const ref=document.createElement('meta');ref.name='referrer';ref.content='no-referrer';document.head.appendChild(ref);
-  return()=>{meta.remove();ref.remove();};
- },[]);
+  return()=>{meta?.remove();ref.remove();};
+ },[view]);
  if(view==='player')return <PlayerTrial event={event} token={location.hash.slice(1)} invoke={invoke}/>;
  if(view==='host')return <HostTrial event={event} navigate={navigate} invoke={invoke}/>;
- return <StartTrial navigate={navigate} invoke={invoke}/>;
+ return <><SocialTournivalSeo/><StartTrial navigate={navigate} invoke={invoke}/></>;
 }

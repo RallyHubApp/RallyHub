@@ -59,6 +59,7 @@ const PublicTournivalPlayer = lazy(() => import('@/pages/PublicTournivalPlayer')
 const PublicTournivalHall = lazy(() => import('@/pages/PublicTournivalHall'));
 const PublicTournivalHost = lazy(() => import('@/pages/PublicTournivalHost'));
 const SocialTournivalTrial = lazy(() => import('@/pages/SocialTournivalTrial'));
+const SocialTournivalWelcome = lazy(() => import('@/pages/SocialTournivalTrial').then(module => ({ default: module.SocialTournivalWelcome })));
 const SocialTournivalCourtScore = lazy(() => import('@/pages/SocialTournivalCourtScore'));
 const PublicInterclubTeamManager = lazy(() => import('@/pages/PublicInterclubTeamManager'));
 const PublicInterclubCommittee = lazy(() => import('@/pages/PublicInterclubCommittee'));
@@ -353,8 +354,10 @@ function App() {
             <Route path="/guides/clare-pickleball/player-link" element={<PublicPlayerLinkGuide />} />
 
             {/* Protected app routes */}
-            <Route element={<ProtectedRoute fallback={<LoadingScreen />} />}>
+            <Route element={<ProtectedRoute fallback={<LoadingScreen />} unauthenticatedElement={<SocialTournivalWelcome />} />}>
               <Route path="/social-tournival" element={<SocialTournivalTrial />} />
+            </Route>
+            <Route element={<ProtectedRoute fallback={<LoadingScreen />} />}>
               <Route path="/social-tournival/host/:event" element={<SocialTournivalTrial view="host" />} />
               <Route path="/trial/activate" element={<TrialActivate />} />
               <Route path="/kotc-host/:sessionId" element={<KotcHostSession />} />
