@@ -102,7 +102,7 @@ test('downloaded Excel roster template imports full display names to Seed Order'
  const names=['Alex Murphy','Bríd O’Connell','Casey Ryan','Dara Walsh','Ellis Kelly','Frankie Byrne','Jamie Smith','Morgan Lee','Riley Doyle','Sam Burke'];
  names.forEach((name,i)=>{sheet.getCell('A'+(i+2)).value=name;sheet.getCell('B'+(i+2)).value='Not a player';});
  const upload=page.getByLabel('Load names from Excel (.xlsx)',{exact:true});
- const roster=page.getByLabel('Player names, one per line',{exact:true});
+ const roster=page.getByRole('textbox',{name:'Player names, one per line',exact:true});
  const buffer=Buffer.from(await book.xlsx.writeBuffer());
  await upload.setInputFiles({name:'players.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
  await expect(roster).toHaveValue(names.join('\n'));
