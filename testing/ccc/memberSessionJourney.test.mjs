@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {capacityView,changeSession,changeDraftAudience} from '../../src/lib/ccc/memberSessionJourney.mjs';
+const seed=(fee=0)=>({id:'monday7',tenantId:'tenant',clubId:'clare',capacity:18,feeMinor:fee,currency:'EUR',holdMs:10,startsAt:100,
+  eligiblePersonIds:Array.from({length:22},(_,i)=>'p'+i),rows:{},outbox:[],processed:[],queueSequence:0,revision:0});
+function command(s,type,personId,now,extra={}){
+  const service=['open_invitations','expire','verified_payment','reconcile_unpaid'].includes(type);
+  return {sessionId:s.id,tenantId:s.tenantId,clubId:s.clubId,expectedRevision:s.revision,
+    type,personId,now,operationId:[type,personId,s.revision].join('-'),
+    actor:service?{type:'service'}:{type:'member',personId},...extra};
+}
+function go(s,type,personId,now,extra){return changeSession(s,command(s,type,personId,now,extra));}
+function full(){let s=go(seed(),'open_invitations',null,1);for(let i=0;i<20;i++)s=go(s,'accept','p'+i,2);return s;}
+test('18 bookings then FIFO waiting; last-minute cancellation reserves one place and queues one notice immediately',()=>{
+ let s=full();assert.deepEqual(capacityView(s,3),{booked:18,held:0,capacity:18,available:0,waiting:2});
+ const op=command(s,'cancel','p2',95);s=changeSession(s,op);
+ assert.equal(s.rows.p18.status,'offered');assert.equal(s.rows.p18.expiresAt,100);
+ assert.equal(s.rows.p19.status,'waiting');assert.equal(capacityView(s,95).available,0);
+ assert.equal(s.outbox.filter(n=>n.kind==='waitlist_place_available').length,1);
+ assert.equal(changeSession(s,op),s);
+ s=go(s,'accept','p18',96);assert.equal(capacityView(s,96).booked,18);
+});
+test('expired offer passes to next eligible member before newcomer can take it',()=>{
+ let s=go(full(),'cancel','p0',3);
+ s=go(s,'accept','p20',14);
+ assert.equal(s.rows.p18.status,'expired');assert.equal(s.rows.p19.status,'offered');assert.equal(s.rows.p20.status,'waiting');
+});
+test('waitlist decline and repeat invitations',()=>{
+ let s=full();s=go(s,'decline','p18',3);s=go(s,'open_invitations',null,4);s=go(s,'cancel','p2',5);
+ assert.equal(s.outbox.filter(n=>n.kind==='weekly_invitation').length,22);
+ assert.equal(s.rows.p19.status,'offered');
+});
+test('late cancellation after start never sends a vacancy offer',()=>{
+ const s=go(full(),'cancel','p3',101);
+ assert.equal(s.rows.p18.status,'waiting');
+ assert.equal(s.outbox.filter(n=>n.kind==='waitlist_place_available').length,0);
+});
+test('no confirmation until verified payment; amount, currency, scope and replay checked',()=>{
+ let s=go(seed(700),'open_invitations',null,1);
+ s=go(s,'accept','p0',2);
+ assert.equal(capacityView(s,2).held,1);assert.equal(capacityView(s,2).booked,0);
+ const proof={reference:'txn1',paymentOperationId:s.rows.p0.acceptOperationId,amountMinor:700,currency:'EUR'};
+ assert.throws(()=>go(s,'verified_payment','p0',3,{...proof,amountMinor:699}),/reconciliation/);
+ assert.throws(()=>go(s,'verified_payment','p0',3,{...proof,actor:{type:'member',personId:'p0'}}),/not available/);
+ const op=command(s,'verified_payment','p0',3,proof);s=changeSession(s,op);
+ assert.equal(changeSession(s,op),s);
+ assert.equal(s.outbox.filter(n=>n.kind==='booking_confirmation').length,1);
+ assert.equal(capacityView(s,3).booked,1);
+});
+test('unverified expired checkout holds seat until reconciliation; late success does not confirm',()=>{
+ const base={...seed(700),capacity:1};
+ let s=go(base,'open_invitations',null,1);s=go(s,'accept','p0',2);s=go(s,'accept','p1',3);
+ const original=s;
+ s=go(s,'expire',null,12);assert.equal(s.rows.p0.status,'payment_review');
+ assert.equal(s.rows.p1.status,'waiting');assert.equal(capacityView(s,12).held,1);
+ let late=go(s,'verified_payment','p0',13,{reference:'txn2',paymentOperationId:s.rows.p0.acceptOperationId,amountMinor:700,currency:'EUR'});
+ assert.equal(late.rows.p0.status,'payment_review');assert.equal(capacityView(late,13).booked,0);
+ const resolved=go(s,'reconcile_unpaid','p0',13,{paymentOperationId:original.rows.p0.acceptOperationId});
+ assert.equal(resolved.rows.p1.status,'offered');
+});
+test('wrong cohort, forwarded identity, wrong tenant and stale revision cause no writes',()=>{
+ let s=go(seed(),'open_invitations',null,1), initial=structuredClone(s);
+ assert.throws(()=>go(s,'accept','outsider',2),/not available/);
+ assert.throws(()=>go(s,'accept','p0',2,{actor:{type:'member',personId:'p1'}}),/not available/);
+ assert.throws(()=>go(s,'accept','p0',2,{tenantId:'other'}),/not available/);
+ assert.throws(()=>go(s,'accept','p0',2,{expectedRevision:0}),/read and retry/);
+ assert.deepEqual(s,initial);
+});
+test('same-day Ennistymon sessions can use the same cleaned group with independent capacity',()=>{
+ const group={id:'ennis',tenantId:'tenant',clubId:'clare',active:false,revision:0,personIds:['p0','p1']};
+ const cmd={tenantId:'tenant',clubId:'clare',groupId:'ennis',expectedRevision:0,remove:['p1'],add:['p2','p2']};
+ const result=changeDraftAudience(group,cmd,['p0','p2']);
+ assert.deepEqual(result.personIds,['p0','p2']);
+ assert.throws(()=>changeDraftAudience(group,{...cmd,add:['unknown']},['p0','p2']),/review/i);
+ assert.throws(()=>changeDraftAudience({...group,active:true},cmd,['p0','p2']),/not available/);
+ const two=id=>go({...seed(),id,eligiblePersonIds:result.personIds},'open_invitations',null,1);
+ let early=two('wed7'), late=two('wed8');
+ early=go(early,'accept','p0',2);
+ assert.equal(capacityView(early,2).booked,1);assert.equal(capacityView(late,2).booked,0);
+ assert.equal(late.rows.p2.status,'invited');assert.equal(late.rows.p1,undefined);
+});
+
