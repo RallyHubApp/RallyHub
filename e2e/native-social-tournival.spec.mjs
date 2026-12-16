@@ -35,6 +35,8 @@ test('phone host can copy the private rehearsal player link without publishing',
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await expect(page.getByRole("heading",{name:"Qualification draw",exact:true})).toBeVisible();
+ await page.goto(page.url());
  const links=page.getByRole('region',{name:'Rehearsal player link',exact:true});
  const copy=links.getByRole('button',{name:'Copy player link',exact:true});
  await expect(copy).toBeInViewport();
