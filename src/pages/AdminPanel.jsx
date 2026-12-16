@@ -2982,9 +2982,13 @@ Brian`;
             <div className="glass rounded-lg p-3 flex items-start gap-2">
               <Clock className="w-4 h-4 text-yellow-400 mt-0.5 shrink-0" />
               <p className="text-xs text-muted-foreground">
-                <strong className="text-foreground">RallyHub Club access only.</strong> This tab does not approve Directory users. A user can enter the RallyHub Club application only when they have a separate active ClubUserAccess grant. Directory owners/editors are handled only under Directory Claims and cannot access tournaments, players, matches, leaderboards or other Club tools.
+                <strong className="text-foreground">One RallyHub account, separate permissions.</strong> The pending list below is for club access, not all of RallyHub. For a Social Tournival host, use Review Social Host access on their row. For a Directory owner or editor, review the claim for their listing separately.
               </p>
             </div>
+            {user?.role === 'admin' && <nav aria-label="Other approval areas" className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline"><Link to="/social-tournival">Social Tournival approvals</Link></Button>
+              {canAccessDirectoryAdmin && <Button asChild size="sm" variant="outline"><Link to="/app/admin?tab=directory&focus=pending-actions">Directory approvals</Link></Button>}
+            </nav>}
             {approvalFeedback && <p role="status" aria-live="polite" className={`rounded-lg border px-3 py-2 text-sm font-medium ${approvalFeedback.type === 'error' ? 'border-red-300 text-red-700' : approvalFeedback.type === 'success' ? 'border-green-300 text-green-700' : 'border-blue-300 text-blue-700'}`}>{approvalFeedback.text}</p>}
             {['pending', 'approved', 'rejected'].map(section => {
               const sectionUsers = platformApprovalUsers.filter(u => {
@@ -2998,7 +3002,7 @@ Brian`;
               return (
                 <div key={section} className="space-y-2">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">
-                    {section === 'pending' ? '⏳ Pending' : section === 'approved' ? '✅ Approved' : '❌ Rejected'}
+                    {section === 'pending' ? '⏳ Pending club access' : section === 'approved' ? '✅ Club access approved' : '❌ Club access rejected'}
                   </p>
                   {sectionUsers.map((u, i) => {
                     const candidate = membershipCandidateForUser(u);
@@ -3012,7 +3016,7 @@ Brian`;
                     return (
                       <motion.div key={u.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.02 }}
                         className="glass rounded-lg p-3 space-y-3">
-                        <div className="flex items-center justify-between gap-3">
+                        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold text-primary shrink-0">
                               {(u.full_name || u.email || 'U')[0].toUpperCase()}
@@ -3022,13 +3026,16 @@ Brian`;
                               <p className="text-xs text-muted-foreground truncate">{u.email}</p>
                             </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {user?.role === 'admin' && u.email && <Button asChild size="sm" variant="outline" className="min-h-9 text-xs">
+                              <Link to="/social-tournival" state={{socialHostEmail:u.email}}>Review Social Host access</Link>
+                            </Button>}
                             {section !== 'approved' && !candidate && (
                               <Button size="sm" className="h-7 text-xs bg-primary text-primary-foreground hover:bg-primary/90 gap-1"
                                 disabled={!!updatingApproval || !!connectingMemberAccount}
                                 onClick={() => setApprovalStatus(u.id, 'approved')}>
                                 <CheckCircle className="w-3 h-3" />
-                                {updatingApproval === u.id || connectingMemberAccount === u.id ? 'Approving…' : candidate ? 'Approve & link' : 'Approve'}
+                                {updatingApproval === u.id || connectingMemberAccount === u.id ? 'Approving…' : 'Approve club access'}
                               </Button>
                             )}
                             {section !== 'rejected' && u.id !== user?.id && (
@@ -3036,7 +3043,7 @@ Brian`;
                                 disabled={!!updatingApproval || !!connectingMemberAccount}
                                 onClick={() => setApprovalStatus(u.id, 'rejected')}>
                                 <XCircle className="w-3 h-3" />
-                                {updatingApproval === u.id ? '…' : 'Reject'}
+                                {updatingApproval === u.id ? '…' : 'Reject club access'}
                               </Button>
                             )}
                             {section === 'approved' && u.id !== user?.id && (

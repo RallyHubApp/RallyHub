@@ -38,3 +38,46 @@ for(const mobile of [false,true])test('approval failure, retry, queue removal an
  expect(calls.filter(x=>x==='membershipRecord:admin_link_candidates')).toHaveLength(1);
  expect(calls.filter(x=>x==='adminUserTools:list_users')).toHaveLength(1);
 });
+
+test('pending account offers separate Social review without changing club access',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const account={id:'host-test',email:'social-only@example.test',full_name:'Social Only',role:'user',approval_status:'pending'};
+ const writes=[];
+ await page.addInitScript(()=>localStorage.setItem('base44_access_token','approval-test'));
+ await page.route('**/api/apps/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname;
+  const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+  if(path.includes('/public-settings/'))return json({id:app,public_settings:{}});
+  if(path.endsWith('/entities/User/me')||path.endsWith('/auth/me'))return json(admin);
+  if(path.includes('/functions/')){
+   const name=path.split('/functions/')[1].split('/')[0];let body={};try{body=req.postDataJSON()||{}}catch{}
+   if(name==='adminUserTools'&&body.action==='list_users')return json({users:[account]});
+   if(name==='adminUserTools'&&body.action==='set_approval')writes.push({name,body});
+   if(name==='directoryAdminAccess')return json({authorised:true});
+   if(name==='socialTournivalTrial'&&body.action==='my_tournaments')return json({admin:true,approved:false,events:[]});
+   if(name==='socialTournivalTrial'&&body.action==='host_approval'){
+    writes.push({name,body});
+    return json({email:body.email,decision:body.decision});
+   }
+   if(name==='securityContext')return json({success:true,context:null});
+   return json({success:true,rows:[],items:[]});
+  }
+  if(path.includes('/entities/'))return json([]);
+  return json({});
+ });
+ await page.goto('/app/admin?tab=approvals');
+ await expect(page.getByText('⏳ Pending club access',{exact:true})).toBeVisible({timeout:15000});
+ await expect(page.getByRole('button',{name:'Approve club access',exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Directory approvals',exact:true})).toBeVisible();
+ await page.getByRole('link',{name:'Review Social Host access',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'RallyHub Social Host approval',exact:true})).toBeVisible({timeout:15000});
+ expect(new URL(page.url()).search).toBe('');
+ await expect(page.getByRole('textbox',{name:'RallyHub sign-in email',exact:true})).toHaveValue(account.email);
+ expect(writes).toEqual([]);
+ await page.getByRole('button',{name:'Approve Social Host',exact:true}).click();
+ await expect(page.getByRole('status')).toContainText('approved');
+ expect(writes).toEqual([{name:'socialTournivalTrial',body:{action:'host_approval',email:account.email,decision:'approved'}}]);
+ await page.getByRole('link',{name:'Back to Accounts & Approvals',exact:true}).click();
+ await expect(page.getByText('⏳ Pending club access',{exact:true})).toBeVisible();
+ expect(writes).toHaveLength(1);
+});

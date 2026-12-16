@@ -569,8 +569,8 @@ function PlayerTrial({event,token,invoke}){
   </>}
  </BrandedPlayerFrame>;
 }
-function SocialHostApproval({invoke}){
- const [email,E]=useState(''),[decision,D]=useState(null),[error,X]=useState(''),[busy,B]=useState(false);
+function SocialHostApproval({invoke,initialEmail=''}){
+ const [email,E]=useState(initialEmail),[decision,D]=useState(null),[error,X]=useState(''),[busy,B]=useState(false);
  const change=async next=>{
   if(next==='revoked'&&!window.confirm('Revoke Social Host approval for '+email.trim()+'? Existing host links for this account will stop working.'))return;
   X('');D(null);B(true);
@@ -624,12 +624,13 @@ function StartTrial({navigate,invoke}){
   </>}
  </BrandedHostFrame>;
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
-  <SocialHostApproval invoke={invoke}/>
+  <SocialHostApproval key={location.state?.socialHostEmail||'social-host-approval'} invoke={invoke}
+    initialEmail={typeof location.state?.socialHostEmail==='string'?location.state.socialHostEmail:''}/>
   <section className={box}><h2 className="text-xl font-black">Create a private rehearsal</h2>
    <p>Run a RallyHub-branded Social Tournival using sample names. Nothing is added to Clare Pickleball.</p>
    <p>Default: 10 players, two courts, five timed qualifying waves, then semi-finals, gold and bronze.</p>
    <ErrorLine value={err}/><Button disabled={busy} onClick={start}>{busy?'Preparing…':'Start private rehearsal'}</Button>
-   <Button asChild variant="link"><Link to="/app/admin">Back to Super Admin</Link></Button>
+   <Button asChild variant="link"><Link to="/app/admin?tab=approvals">Back to Accounts &amp; Approvals</Link></Button>
   </section>
  </BrandedHostFrame>;
 }
