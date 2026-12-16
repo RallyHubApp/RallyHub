@@ -112,6 +112,16 @@ test('Yellow admin opens two dummy player tabs on one saved fixture with no furt
  const oneP=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 1'}).click();const one=await oneP;
  const twoP=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 2'}).click();const two=await twoP;
  await one.setViewportSize({width:390,height:844});await two.setViewportSize({width:390,height:844});
+ const matching=admin.getByRole('region',{name:'Session group preview'});
+ await matching.getByRole('button',{name:'Compare practice invite lists'}).click();
+ for(const [label,value] of [['Source sessions','2'],['Matched people','2'],['Needs review','1'],['Repeat invites counted once','1']]){
+  await expect(matching.locator('div').filter({has:matching.getByText(label,{exact:true})}).locator('dd')).toHaveText(value);
+ }
+ await expect(one.getByRole('region',{name:'Session group preview'})).toHaveCount(0);
+ await expect(two.getByRole('button',{name:'Compare practice invite lists'})).toHaveCount(0);
+ await admin.setViewportSize({width:390,height:844});
+ await expect(matching.getByText('Matched people',{exact:true})).toBeVisible();
+ expect(await admin.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
  await expect(one.getByRole('heading',{name:'My Sessions · Yellow rehearsal'})).toBeVisible();
  await expect(one.getByText('Ennistymon · Wednesday 7pm')).toBeVisible();
  await expect(one.getByText('St Joseph’s · Monday 8:30pm')).toHaveCount(0);
