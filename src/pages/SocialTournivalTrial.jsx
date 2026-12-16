@@ -17,7 +17,7 @@ import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import {QualificationStandingsTable} from '@/components/tournival/TournivalLeaderboard';
-import {socialPlayerProjection} from '@/lib/socialTournivalTrialService.mjs';
+import {socialPlayerProjection,socialScoringObservationScope} from '@/lib/socialTournivalTrialService.mjs';
 import PlayerSport,{TournivalMatchCard} from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
@@ -234,6 +234,37 @@ function HostTrial({event,navigate,invoke}){
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
  const lock=useRef(false),audio=useRef(null),state=snapshot?.state;
+ const observation=useRef(null);
+ const scoringScope=snapshot?.mode==='single_event'&&snapshot.courtScorers?.length&&tab==='run'&&!stale
+  ?socialScoringObservationScope(state):null;
+ observation.current={scoringScope,snapshot};
+ useEffect(()=>{
+  if(!scoringScope)return;
+  let active=true,timer;
+  const interval=12000;
+  const next=ms=>{if(active)timer=setTimeout(check,ms);};
+  async function check(){
+   const visible=document.visibilityState==='visible';
+   const current=observation.current;
+   if(!visible||lock.current||current?.scoringScope!==scoringScope)return next(interval);
+   const revision=current.snapshot.revision;
+   let delay=interval;
+   try{
+    const observed=await invoke({action:'observe_scores',event,scope:scoringScope,revision});
+    if(!active||lock.current||document.visibilityState!=='visible'||observation.current?.scoringScope!==scoringScope||
+      observed?.event!==event||!Number.isSafeInteger(observed.revision)||observed.revision<=revision||
+      socialScoringObservationScope(observed.state)!==scoringScope)return;
+    // Court input and knockout/draw drafts are local state and are never
+    // replaced here; never let a response overtake a local write.
+    saveSnapshot(old=>old?.event===event&&old.revision===revision?{...old,...observed}:old);
+   }catch(e){
+    if([429,503,504].includes(e?.response?.status||e?.status))delay=30000;
+   }finally{next(delay);}
+  }
+  next(interval);
+  return ()=>{active=false;clearTimeout(timer);};
+ },[event,invoke,scoringScope]);
+
  useEffect(()=>warmRallyHubVoiceInventory(),[]);
  useEffect(()=>()=>{clearTimeout(audio.current?.startSpeech);audio.current=null;},[event]);
  useEffect(()=>{
