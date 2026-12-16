@@ -13,7 +13,8 @@ function fixture(){
  const make=(key,get)=>async(...args)=>{calls.push([key,...args]);return get(...args)};
  const readers={draftGroup:make('draft',()=>({...common,id:'draft',active:false})),
   sourceBindings:make('bindings',()=>bindings),confirmedInviteList:make('source',(_,b)=>snapshots.find(s=>s.occurrenceId===b.occurrenceId)),
-  memberships:make('member',()=>[member]),people:make('person',()=>[person]),identityLinks:make('link',()=>[])};
+  memberships:make('member',()=>({items:[member],has_more:false})),
+  people:make('person',()=>({items:[person],has_more:false})),identityLinks:make('link',()=>({items:[],has_more:false}))};
  return {actor,selectors,readers,calls,snapshots,bindings,member,person,common};
 }
 test('counts only from both confirmed event distributions; no recipient data returned',async()=>{
@@ -44,18 +45,18 @@ test('partial invite distribution is not an authoritative empty list',async()=>{
  await assert.rejects(preview(f),{code:'SOURCE'});
 });
 test('pages reach a member after row 100 without per-recipient reads',async()=>{
- const f=fixture(), offsets=[];
+ const f=fixture(), cursors=[];
  f.readers.memberships=async(scope,opts)=>{
-  assert.deepEqual(scope,{tenantId:'tenant',clubId:'clare',season:'2027'});assert.equal(opts.sort,'id');offsets.push(opts.offset);
-  return opts.offset?[f.member]:Array.from({length:100},(_,i)=>({...f.member,id:'seed-'+i,person_id:'unused-'+i}));
+  assert.deepEqual(scope,{tenantId:'tenant',clubId:'clare',season:'2027'});assert.equal(opts.sort,'-created_date');cursors.push(opts.cursor);
+  return opts.cursor?{items:[f.member],has_more:false}:{items:Array.from({length:100},(_,i)=>({...f.member,id:'seed-'+i,person_id:'unused-'+i})),has_more:true,next_cursor:'after-first'};
  };
  assert.equal((await preview(f)).matchedPeople,1);
- assert.deepEqual(offsets,[0,100]);
+ assert.deepEqual(cursors,[undefined,'after-first']);
 });
 test('repeated or wrong-scope rows stop, rather than silently accepting a partial read',async()=>{
  for(const wrong of [false,true]){
   const f=fixture(), rows=Array.from({length:100},(_,i)=>({...f.member,id:'seed-'+i}));
-  f.readers.memberships=async()=>wrong?[{...f.member,club_id:'other'}]:rows;
+  f.readers.memberships=async()=>wrong?{items:[{...f.member,club_id:'other'}],has_more:false}:{items:rows,has_more:true,next_cursor:'repeated'};
   await assert.rejects(preview(f),{code:'INCOMPLETE'});
  }
 });
