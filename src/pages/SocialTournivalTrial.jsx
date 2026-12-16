@@ -11,7 +11,7 @@ import BrandedPlayerFrame from '@/components/sporting/BrandedPlayerFrame';
 import TournivalScoreField from '@/components/tournival/TournivalScoreField';
 import TournivalHostJourney from '@/components/tournival/TournivalHostJourney';
 import {socialHostJourney,socialJourneySteps} from '@/lib/socialHostJourney.mjs';
-import {socialSeedsConfirmed} from '@/lib/socialTournivalExperience.mjs';
+import {confirmSocialSeeds,changeSocialSeedMode,socialSeedsConfirmed} from '@/lib/socialTournivalExperience.mjs';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
@@ -45,7 +45,7 @@ function ErrorLine({value}){return value?<p role="alert" className="rounded-lg b
 const labelFor=(state,ids)=>ids.map(id=>state.guests[id]).join(' & ');
 const modeLabel=(minute,now)=>{const s=Math.max(0,Math.ceil((minute-now)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
 
-function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
+function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming,editingDraw}){
  const num=(title,key,min,max,fallback='')=><label className="grid min-w-0 grid-cols-1 gap-1">{title}<Input className="min-w-0" type="number" min={min} max={max} value={form[key]??fallback} onChange={e=>set(key,e.target.value)}/></label>;
  const info=preview&&forecastSocial(preview), players=form.names.split(/\n/).filter(n=>n.trim()).length;
  let nextStageIndex=info?.qualificationWaves??0;
@@ -117,7 +117,7 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
     <label className="grid gap-1">Start time<Input type="time" value={form.start} onChange={e=>set('start',e.target.value)}/></label>
     <label className="grid gap-1">Booking finish (optional)<Input type="time" value={form.end} onChange={e=>set('end',e.target.value)}/></label>
    </div>
-   <p className="text-sm">Knockout pairing uses standings by default. After creating the draw, open Seed Order to enter original seeds for the optional 75/25 blend.</p>
+   <p className="text-sm">Next, review Seed Order. You can save original seeds for the optional 75/25 knockout pairing rule or continue with standings only.</p>
    <label className="grid gap-1">Player names, one per line<Textarea rows={6} value={form.names} maxLength={800} onChange={e=>set('names',e.target.value)}/></label>
    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
@@ -137,7 +137,7 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
     {info.headroom!==null&&<p>{info.headroom<0?'Estimated to run '+Math.abs(info.headroom)+' min over the booking. Try fewer qualifying waves, a shorter timer or a shorter knockout.':'Estimated to fit the booking, with '+info.headroom+' min spare.'}</p>}</div>}
    <div className="flex flex-wrap gap-2">
     {onSaveTiming&&<Button type="button" disabled={busy} onClick={onSaveTiming}>Save timing only</Button>}
-    <Button type="button" variant={onSaveTiming?'outline':'default'} disabled={busy||!preview} onClick={()=>{if(!onSaveTiming||window.confirm('Replace this unstarted draw? Saved court edits would be replaced.'))onSubmit();}}>{onSaveTiming?'Recreate the draw':'Create the draw'}</Button>
+    <Button type="button" variant={onSaveTiming?'outline':'default'} disabled={busy||!preview} onClick={onSubmit}>{editingDraw?'Review setup changes and seeds':'Continue to Seed Order'}</Button>
    </div>
  </section>;
 }
@@ -234,7 +234,13 @@ function HostTrial({event,navigate,invoke}){
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
  const [copiedPreview,setCopiedPreview]=useState(null);
- const lock=useRef(false),audio=useRef(null),state=snapshot?.state;
+ const lock=useRef(false),audio=useRef(null),setupDraft=snapshot?.setupDraft,state=setupDraft?null:snapshot?.state;
+ const draftSeeds=useMemo(()=>{
+  if(!setupDraft)return null;
+  const {id,ids,guests,settings}=makeSocialSetup(setupDraft.settings,event);
+  const roster={id,ids,guests,settings,index:0};
+  return setupDraft.order?changeSocialSeedMode(confirmSocialSeeds(roster,setupDraft.order,setupDraft.order,true),setupDraft.mode):roster;
+ },[event,setupDraft]);
  const observation=useRef(null);
  const scoringScope=snapshot?.mode==='single_event'&&snapshot.courtScorers?.length&&tab==='run'&&!stale
   ?socialScoringObservationScope(state):null;
@@ -284,9 +290,10 @@ function HostTrial({event,navigate,invoke}){
    if(!active)return;
    saveSnapshot(row);
    if(row.guestHandoff?.status==='ready')G(getURL(hostHref(row.guestHandoff.event)));
-   setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,name:row.state?.settings.name||row.title}));
+   setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,...row.setupDraft?.settings,name:row.setupDraft?.settings.name||row.state?.settings.name||row.title}));
    M(row.state?socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type):row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
-   if(row.state?.done)select('podium');
+   if(row.setupDraft)select('seeds');
+   else if(row.state?.done)select('podium');
    else if(row.state&&!row.state.current&&!row.state.rollingQualification&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
   return ()=>{active=false;};
@@ -323,15 +330,17 @@ function HostTrial({event,navigate,invoke}){
    }
    saveSnapshot(row);
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
-   if(['setup','reset_rehearsal','finish','advance_scored_wave'].includes(action))I({});
+   if(['setup','create_saved_draw','reset_rehearsal','finish','advance_scored_wave'].includes(action))I({});
    if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
    if(row.state?.done)select('podium');
    else if(row.state?.pendingKnockout)select('run');
    if(action==='publish_knockout')select('run');
-   if(['setup','update_timing','finish','publish_knockout'].includes(action)&&row.state&&!row.state.done&&!row.state.pendingKnockout)
+   if(['setup','create_saved_draw','update_timing','finish','publish_knockout'].includes(action)&&row.state&&!row.state.done&&!row.state.pendingKnockout)
     M(socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type));
    if(action==='update_timing')N('Timing saved. The draw is unchanged.');
-   if(action==='setup')select('draw');
+   if(action==='save_event_setup')select('seeds');
+   if(action==='setup'||action==='create_saved_draw')select('draw');
+   if(action==='reset_rehearsal')select('setup');
    if(action==='start'){
     T(Date.now());
     const endAt=row.state?.current?.endAt;
@@ -355,9 +364,9 @@ function HostTrial({event,navigate,invoke}){
  const name=state?.settings.name||snapshot?.title||'Social Tournival';
  const editSetup=!state||(!state.current&&!state.rollingQualification&&state.index===0);
  const resultsBoard=useMemo(()=>state?.done?socialPlayerProjection(state,name):null,[state,name]);
- const tabs=resultsBoard?[...hostTabs,{key:'podium',label:'Results'}]:state?hostTabs:hostTabs.filter(x=>x.key!=='seeds');
+ const tabs=resultsBoard?[...hostTabs,{key:'podium',label:'Results'}]:state?hostTabs:hostTabs.filter(x=>x.key==='setup'||(setupDraft&&x.key==='seeds'));
  const helpTimed=(editSetup&&(tab==='setup'||!state)?form.format:state?.settings.format)==='timed';
- const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
+ const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false,!!setupDraft);
  const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={tabs} activeTab={tab} onTab={select}>
   {snapshot&&<div className="mb-3"><DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:helpTimed,servingTie:helpTimed,pause:helpTimed,endEarly:helpTimed,scorePerCourt:true,podium:true,playerLink:true}}/></div>}
@@ -385,11 +394,15 @@ function HostTrial({event,navigate,invoke}){
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
    {resultsBoard&&tab==='podium'&&<SocialResults board={resultsBoard} allMatchesOnly/>}
-   {(!state||tab==='setup')&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
-    preview={preview} onError={setError} onSubmit={()=>call('setup',{settings:form})} onSaveTiming={state?()=>call('update_timing',{timing:Object.fromEntries(SOCIAL_TIMING_KEYS.filter(k=>Object.hasOwn(form,k)).map(k=>[k,form[k]]))}):undefined}/>}
+   {(tab==='setup'||(!state&&!setupDraft))&&editSetup&&<Setup form={form} set={(key,value)=>setForm(old=>({...old,[key]:value}))} busy={saving}
+    preview={preview} onError={setError} onSubmit={()=>call('save_event_setup',{settings:form})} editingDraw={!!snapshot.state} onSaveTiming={state?()=>call('update_timing',{timing:Object.fromEntries(SOCIAL_TIMING_KEYS.filter(k=>Object.hasOwn(form,k)).map(k=>[k,form[k]]))}):undefined}/>}
    {state&&tab==='setup'&&!editSetup&&<section className={box}><h2 className="font-bold">Saved event setup</h2><p>{name} · {state.effectiveCourts} courts · {FORMATS[state.settings.format]}{state.settings.playoffFormat==='compass'?' · Compass':''}</p><p>Event setup is locked after play starts.</p></section>}
    {state&&<div hidden={tab!=='draw'}><SocialQualificationDraw state={state} saving={saving} save={allocations=>call('edit_qualification',{allocations})} goLive={()=>select('run')}/></div>}
-   {state&&<div hidden={tab!=='seeds'}><SocialSeedSetup key={JSON.stringify([event,state.ids.map(id=>[id,state.guests[id]])])} state={state} saving={saving} act={call}/></div>}
+   {(draftSeeds||state)&&<div hidden={tab!=='seeds'}><SocialSeedSetup key={JSON.stringify([event,!!draftSeeds,(draftSeeds||state).ids.map(id=>[id,(draftSeeds||state).guests[id]])])}
+    state={draftSeeds||state} saving={saving} act={call} onCreate={draftSeeds?withoutSeeds=>{
+     const replacing=!!snapshot.state;
+     if(!replacing||window.confirm('Replace this unstarted draw? Saved court edits would be replaced.'))void call('create_saved_draw',{withoutSeeds,replaceConfirmed:replacing});
+    }:undefined}/></div>}
    {state&&tab==='run'&&state.pendingKnockout&&needsSocialKnockoutRebuild(state)&&<section className={box}>
     <h2 className="text-xl font-black">Review knockout draft</h2>
     <p>This unpublished draft used an unconfirmed seed order. Rebuild it from standings to preserve results and use verified qualification only.</p>
@@ -422,7 +435,7 @@ function HostTrial({event,navigate,invoke}){
       :<Button disabled={saving} onClick={()=>call('issue_player')}>Generate player link</Button>}
    </section>}
    {snapshot.mode==='single_event'&&snapshot.manager&&snapshot.hasHost&&<Button variant="outline" onClick={()=>{if(window.confirm('End this guest’s host access and revoke their player link?'))void call('revoke_host');}}>Revoke guest access</Button>}
-   {snapshot.mode==='rehearsal'&&snapshot.manager&&state&&<Button variant="outline" onClick={()=>{if(window.confirm('Reset only this private rehearsal and remove its practice scores?'))void call('reset_rehearsal',{confirmed:true});}}>Reset private rehearsal</Button>}
+   {snapshot.mode==='rehearsal'&&snapshot.manager&&(state||setupDraft)&&<Button variant="outline" onClick={()=>{if(window.confirm('Reset only this private rehearsal and remove its practice scores?'))void call('reset_rehearsal',{confirmed:true});}}>Reset private rehearsal</Button>}
    {notice&&<p role="status">{notice}</p>}
   </fieldset>}
   {!event&&<Button variant="link" onClick={()=>navigate(base)}>Back to trial start</Button>}

@@ -3,7 +3,7 @@ import {Button} from '@/components/ui/button';
 import TournivalSeedOrder from '@/components/tournival/TournivalSeedOrder';
 import {effectiveSocialSeedMode,socialSeedsConfirmed} from '@/lib/socialTournivalExperience.mjs';
 
-export default function SocialSeedSetup({state,saving,act}){
+export default function SocialSeedSetup({state,saving,act,onCreate}){
  const confirmed=socialSeedsConfirmed(state);
  const [draft,D]=useState(null);
  const editable=!state.current&&!state.rollingQualification&&!state.done&&!state.pendingKnockout&&state.index===0;
@@ -28,6 +28,14 @@ export default function SocialSeedSetup({state,saving,act}){
    <Button variant={mode==='blend'?'default':'outline'} aria-pressed={mode==='blend'}
      disabled={!editable||saving||mode==='blend'||!confirmed||!!draft} onClick={()=>act('set_seed_mode',{mode:'blend'})}>75% original seeds · 25% standings</Button>
   </div>
+  {onCreate&&<div className="space-y-2 border-t pt-3">
+   <p>{confirmed?'Your seed order is saved. Create the draw when you’re ready.':'Save original seeds above, or continue with standings only.'}</p>
+   <div className="flex flex-wrap gap-2">
+    {confirmed?<Button type="button" className="min-h-11" disabled={saving||!!draft} onClick={()=>onCreate(false)}>Create the draw</Button>:
+     <Button type="button" className="min-h-11" disabled={saving||!!draft} onClick={()=>onCreate(true)}>Continue without seeds</Button>}
+    {draft&&<Button type="button" variant="outline" disabled={saving} onClick={()=>D(null)}>Discard unsaved seed changes</Button>}
+   </div>
+  </div>}
   {!editable&&<p>Original seeds and the pairing rule cannot be changed after play starts.</p>}
  </section>;
 }
