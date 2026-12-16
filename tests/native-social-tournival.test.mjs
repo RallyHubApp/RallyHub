@@ -317,3 +317,38 @@ test('Social Compass shares all four main Tournival court paths and publishes on
  assert.equal(clone.body.defaults.playoffFormat,'compass');
  assert.equal(clone.body.state,null);
 });
+
+test('setup and seed order stay private and separate until creating or replacing the draw',async()=>{
+ const f=makeSocialTrialFixture(),ask=(user,body)=>f.handle({user,body});
+ let snap=(await ask(owner,{action:'create_rehearsal'})).body;
+ const event=snap.event;
+ const post=async(action,extras={})=>{
+  const r=await ask(owner,{event,action,revision:snap.revision,...extras});
+  if(r.status===200)snap=r.body;
+  return r;
+ };
+ assert.equal((await post('save_event_setup',{settings:DEFAULT_SOCIAL})).status,200);
+ assert.equal(snap.state,null);
+ assert.equal((await ask(owner,{action:'player_preview',event})).body.board.waves.length,0);
+ assert.equal((await ask(allowed,{action:'load',event})).status,404);
+ assert.equal((await post('create_saved_draw')).status,422);
+ assert.equal((await post('start')).status,422);
+ const order=DEFAULT_SOCIAL.names.split('\n').map((_,i)=>event+':guest-'+(i+1)).reverse();
+ assert.equal((await post('confirm_seed_order',{order,reviewed:order,confirmed:true})).status,200);
+ assert.equal((await post('set_seed_mode',{mode:'blend'})).status,200);
+ assert.equal((await ask(owner,{action:'load',event})).body.setupDraft.mode,'blend');
+ assert.equal((await post('create_saved_draw')).status,200);
+ assert.deepEqual(snap.state.originalSeedOrder,order);
+ assert.equal(snap.state.settings.seedMode,'blend');
+ assert.equal(snap.setupDraft,null);
+ const old=snap.state;
+ const settings={...DEFAULT_SOCIAL,names:DEFAULT_SOCIAL.names.replace('Alex','Replacement')};
+ assert.equal((await post('save_event_setup',{settings})).status,200);
+ assert.deepEqual(snap.state,old);
+ assert.equal(snap.setupDraft.order,null);
+ assert.equal((await post('create_saved_draw',{withoutSeeds:true})).status,422);
+ assert.equal((await post('create_saved_draw',{withoutSeeds:true,replaceConfirmed:true})).status,200);
+ assert.equal(snap.state.settings.seedMode,'standings');
+ assert.ok(Object.values(snap.state.guests).includes('Replacement'));
+ assert.equal(snap.state.originalSeedOrder,undefined);
+});

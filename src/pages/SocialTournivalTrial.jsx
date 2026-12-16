@@ -30,7 +30,7 @@ const hostHref=id=>base+'/host/'+id;
 const playerHref=id=>base+'/player/'+id;
 const windows=new Intl.Collator('en-IE',{sensitivity:'base'});
 const defaults={...DEFAULT_SOCIAL,name:'Christmas Social Tournival'};
-const hostTabs=[{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'setup',label:'Event Setup'},{key:'seeds',label:'Seed Order'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
+const hostTabs=[{key:'setup',label:'Event Setup'},{key:'seeds',label:'Seed Order'},{key:'draw',label:'Draw'},{key:'run',label:'Live Scoring'},{key:'standings',label:'Standings'},{key:'knockout',label:'Knockout'}];
 const box='rounded-2xl border bg-card p-4 space-y-3';
 const errText=e=>e?.response?.data?.error||e?.message||'Cannot open the rehearsal.';
 const accessDenied=e=>[401,403,404].includes(e?.response?.status||e?.status);
@@ -234,7 +234,7 @@ function HostTrial({event,navigate,invoke}){
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
  const [copiedPreview,setCopiedPreview]=useState(null);
- const lock=useRef(false),audio=useRef(null),setupDraft=snapshot?.setupDraft,state=setupDraft?null:snapshot?.state;
+ const lock=useRef(false),audio=useRef(null),setupDraft=snapshot?.event===event?snapshot.setupDraft:null,state=setupDraft?null:snapshot?.state;
  const draftSeeds=useMemo(()=>{
   if(!setupDraft)return null;
   const {id,ids,guests,settings}=makeSocialSetup(setupDraft.settings,event);
@@ -338,8 +338,10 @@ function HostTrial({event,navigate,invoke}){
    if(['setup','create_saved_draw','update_timing','finish','publish_knockout'].includes(action)&&row.state&&!row.state.done&&!row.state.pendingKnockout)
     M(socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type));
    if(action==='update_timing')N('Timing saved. The draw is unchanged.');
-   if(action==='save_event_setup')select('seeds');
-   if(action==='setup'||action==='create_saved_draw')select('draw');
+   if(action==='save_event_setup'||action==='create_saved_draw'){
+    select(action==='save_event_setup'?'seeds':'draw');
+    requestAnimationFrame(()=>window.scrollTo(0,0));
+   }else if(action==='setup')select('draw');
    if(action==='reset_rehearsal')select('setup');
    if(action==='start'){
     T(Date.now());

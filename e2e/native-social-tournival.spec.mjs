@@ -27,6 +27,41 @@ const prepare=async (context,role,fixture,net,artwork=true)=>{
  });
 };
 
+async function unseededDraw(page){
+ await page.getByRole('button',{name:'Continue to Seed Order',exact:true}).click();
+ await page.getByRole('button',{name:'Continue without seeds',exact:true}).click();
+}
+
+test('seeded draw follows Setup and persisted Seed Order on mobile',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Create the draw',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Continue to Seed Order',exact:true}).click();
+ const seed=page.getByRole('textbox',{name:'Seed number for Sam',exact:true});
+ await expect(seed).toHaveValue('10');
+ await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toHaveCount(0);
+ expect([...f.rows.values()][0].state_json).toBe('');
+ await seed.fill('1');
+ await page.getByRole('button',{name:'Save seed order',exact:true}).click();
+ const blend=page.getByRole('button',{name:'75% original seeds · 25% standings',exact:true});
+ await blend.click();
+ await expect(blend).toHaveAttribute('aria-pressed','true');
+ expect([...f.rows.values()][0].state_json).toBe('');
+ await page.reload();
+ await expect(seed).toHaveValue('1');
+ await expect(blend).toHaveAttribute('aria-pressed','true');
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toBeVisible();
+ const state=JSON.parse([...f.rows.values()][0].state_json);
+ expect(state.guests[state.originalSeedOrder[0]]).toBe('Sam');
+ expect(state.settings.seedMode).toBe('blend');
+ expect(state.waves).toHaveLength(5);
+ expect(net).toEqual([]);
+});
+
 test('phone host can copy the private rehearsal player link without publishing',async({page,context,browser})=>{
  const f=makeSocialTrialFixture(),net=[];
  await prepare(context,'owner',f,net);
@@ -34,7 +69,7 @@ test('phone host can copy the private rehearsal player link without publishing',
  await page.setViewportSize({width:360,height:800});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await expect(page.getByRole("heading",{name:"Qualification draw",exact:true})).toBeVisible();
  await page.goto(page.url());
  const links=page.getByRole('region',{name:'Rehearsal player link',exact:true});
@@ -81,7 +116,7 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
   await expect(page.getByText('Estimated to fit the booking, with 28 min spare.',{exact:true})).toBeVisible();
  };
  await forecast();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toBeVisible();
  const savedDraw=JSON.stringify([...f.rows.values()]);
  await page.getByRole('button',{name:'Event Setup',exact:true}).click();
@@ -195,7 +230,7 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await expect(guest.getByText('Host access is limited to this event.',{exact:true})).toBeVisible();
  await expect(guest.getByRole('button',{name:'Create event-only host link'})).toHaveCount(0);
  await guest.getByRole('textbox',{name:'Player names, one per line'}).fill(Array.from({length:10},(_,i)=>'Guest '+(i+1)).join('\n'));
- await guest.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(guest);
  await guest.getByText('Host help',{exact:true}).click();
  await expect(guest.getByText('Live competition.',{exact:true})).toBeVisible();
  await guest.getByRole('button',{name:'Generate player link',exact:true}).click();
@@ -313,7 +348,7 @@ test('the starting host schedules three beeps, Start round, then the countdown a
  await page.clock.install({time:new Date('2026-12-11T16:55:00Z')});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
  await expect(page.getByRole('timer')).toContainText('10:00 · ready');
  await page.getByRole('button',{name:'Reduce next wave by one minute'}).click();
@@ -345,7 +380,7 @@ test('mobile Social timer pause, reload, resume and early end preserve draft sco
  const at=new Date('2026-12-11T16:55:00Z'); await page.clock.install({time:at});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
  await page.getByRole('button',{name:'Start this wave',exact:true}).click();
  await page.getByRole('button',{name:'Pause timer',exact:true}).click();
@@ -380,7 +415,7 @@ test('Social seed order shows current numbers and saves a single change without 
  await page.setViewportSize({width:390,height:900});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  const saved=JSON.parse([...f.rows.values()][0].state_json);
  await page.getByRole('button',{name:'Seed Order',exact:true}).click();
  const blend=page.getByRole('button',{name:'75% original seeds · 25% standings',exact:true});
@@ -435,7 +470,7 @@ test('Social scorecards share two-digit typing, paste and clear behaviour withou
  await page.setViewportSize({width:390,height:900});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
  const a=page.getByRole('textbox',{name:'Court 1 Team A score',exact:true});
  await expect(a).toHaveCount(0);
@@ -472,7 +507,7 @@ test('Social draw highlights newly repeated partners and opponents across waves 
  await page.setViewportSize({width:390,height:900});
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  const panel=page.getByRole('region',{name:'Qualification draw',exact:true});
  await expect(panel).toBeVisible();
  const initial=JSON.parse([...f.rows.values()][0].state_json);
@@ -534,7 +569,7 @@ test('two authorised accounts save different courts, preserve partial results, a
  await prepare(context,'owner',f,net);
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
  await page.getByRole('button',{name:'Start this wave',exact:true}).click();
  const [record]=[...f.rows.values()];
@@ -583,7 +618,7 @@ test('straight final shows neutral gold and silver only in the same host and pla
  await page.goto('/social-tournival');
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
  await page.getByRole('combobox',{name:'Knockout',exact:true}).selectOption('2');
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
  const preview=await Promise.all([context.waitForEvent('page'),page.getByRole('link',{name:'Open player preview',exact:true}).click()]).then(a=>a[0]);
  const score=async()=>{
@@ -625,7 +660,7 @@ test('Social mobile host can look back from an active wave without changing its 
  const guide=page.getByRole('region',{name:'Host journey',exact:true});
  await expect(guide.getByRole('button',{name:/^1\. Event setup/})).toHaveAttribute('aria-current','step');
  await expect(guide.getByRole('button',{name:/^6\. Podium/})).toBeDisabled();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await expect(guide.getByRole('button',{name:/^3\. Draw/})).toHaveAttribute('aria-current','step');
  await expect(guide.getByRole('button',{name:/^2\. Seed order .*skipped/})).toBeEnabled();
  const revision=()=>[...f.rows.values()][0].revision;
@@ -686,7 +721,7 @@ test('fair wave choice and per-wave waiting are visible before Create on mobile'
  await page.getByText('Planning assumptions',{exact:true}).click();
  await page.getByLabel('Semi-final / quarter-final estimate (minutes)').fill('12');
  await expect(page.getByText('15 min per qualifying wave · 12 min per early knockout wave · 22 min per medal wave · estimate only',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(page);
  await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Qualification 4',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Qualification 5',exact:true})).toHaveCount(0);
@@ -815,7 +850,7 @@ test('Social only offers Compass for four courts and sixteen players, and matche
  };
  for(const [players,courts,inUse] of [[10,2,2],[12,3,3],[16,3,3]]){
   await expect(await open(players,courts)).toHaveJSProperty('disabled',true);
-  await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+  await unseededDraw(page);
   await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
   await expect(page.getByRole('region',{name:'Live scoring'}).locator('[data-testid^="trial-court-"]')).toHaveCount(inUse);
   const local=await context.newPage(),path=await page.getByRole('link',{name:'Open player preview',exact:true}).getAttribute('href');
@@ -843,7 +878,7 @@ test('Social only offers Compass for four courts and sixteen players, and matche
  await live.getByLabel('Booked courts').fill('4');
  await live.getByLabel('Qualifying games per player').fill('2');
  await live.getByRole('combobox',{name:'Knockout',exact:true}).selectOption('compass');
- await live.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(live);
  const issued=live.waitForResponse(r=>r.url().endsWith('/__social_native_fixture')&&r.request().postDataJSON().action==='issue_player');
  await live.getByRole('button',{name:'Generate player link',exact:true}).click();
  const {playerToken}=await (await issued).json();
@@ -1025,7 +1060,7 @@ test('responsive visual rehearsal, setup through podium',async({browser})=>{
   await capture(host,heading(host,'Set up your event'),'Setup · '+device,setupTiles);
  }
  await host.setViewportSize({width:360,height:800});
- await host.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await unseededDraw(host);
  await heading(host,'Qualification draw').waitFor();
  await capture(host,heading(host,'Qualification draw'),'Host · editable draw',hostTiles);
  await hostTab('Seed Order').click();
