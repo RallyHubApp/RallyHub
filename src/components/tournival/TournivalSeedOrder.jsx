@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 
 const validSeed=(value,max)=>value===''||(/^[0-9]+$/.test(value)&&Number(value)>=1&&Number(value)<=max);
 
-function SeedNumberInput({ name, position, max, onMove, onValidity }) {
+function SeedNumberInput({ name, position, max, onMove, onValidity, compact }) {
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState(false);
   const commit = () => {
@@ -24,9 +24,9 @@ function SeedNumberInput({ name, position, max, onMove, onValidity }) {
     onMove(next - 1);
   };
   return <label className="flex flex-col items-center whitespace-nowrap text-[10px] font-medium">
-    Seed no.
+    <span className={compact?'sr-only':undefined}>Seed no.</span>
     <input type="text" inputMode="numeric" autoComplete="off"
-      className="h-9 w-12 rounded border bg-background text-center text-base"
+      className={cn("rounded border bg-background text-center text-base",compact?"h-11 w-11":"h-9 w-12")}
       aria-label={'Seed number for ' + name} aria-invalid={error}
       placeholder="—" value={draft ?? position}
       onFocus={e => e.currentTarget.select()}
@@ -56,6 +56,7 @@ export default function TournivalSeedOrder({
   manualAssigned,
   manuallyReady=true,
   quickSave=false,
+  compactRows=false,
 }) {
   const [invalidSeeds, setInvalidSeeds]=useState({});
   const movePlayer = (from, to) => {
@@ -76,7 +77,7 @@ export default function TournivalSeedOrder({
   };
 
   return (
-    <div className="glass rounded-xl p-5 space-y-4">
+    <div className={cn("glass rounded-xl space-y-4",compactRows?"p-2 sm:p-5":"p-5")}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -118,25 +119,28 @@ export default function TournivalSeedOrder({
                       ref={dragProvided.innerRef}
                       {...dragProvided.draggableProps}
                       className={cn(
-                        'grid grid-cols-[auto_auto_minmax(0,1fr)] sm:flex sm:items-center gap-2 rounded-lg border border-border bg-secondary/60 px-2 py-2 transition-all',
+                        'rounded-lg border border-border bg-secondary/60 px-2 transition-all',
+                        compactRows
+                          ? 'flex items-center gap-1 py-1 sm:gap-2 sm:py-2'
+                          : 'grid grid-cols-[auto_auto_minmax(0,1fr)] sm:flex sm:items-center gap-2 py-2',
                         snapshot.isDragging && 'border-primary bg-primary/10 shadow-lg'
                       )}
                     >
-                      <div {...dragProvided.dragHandleProps} className={cn('text-muted-foreground', (locked || confirming || !isAdmin) && 'opacity-30')}>
+                      <div {...dragProvided.dragHandleProps} className={cn('text-muted-foreground',compactRows&&'shrink-0 flex min-h-11 w-6 items-center justify-center',(locked || confirming || !isAdmin) && 'opacity-30')}>
                         <GripVertical className="w-4 h-4" />
                       </div>
-                      <div className="w-8 text-center text-xs font-bold text-primary">{manualAssigned&&!manualAssigned.has(player.id)?'—':'#'+(index+1)}</div>
+                      <div className={cn("text-center text-xs font-bold text-primary",compactRows?"w-7 shrink-0":"w-8")}>{manualAssigned&&!manualAssigned.has(player.id)?'—':'#'+(index+1)}</div>
                       <div className="hidden sm:flex w-7 h-7 rounded-full bg-primary/10 items-center justify-center text-xs font-bold text-primary shrink-0">
                         {(player.full_name || '?')[0]}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-foreground break-words">{personDisplayName(player.full_name)}</p>
+                        <p className={cn("text-sm font-medium text-foreground break-words",compactRows&&"leading-tight")}>{personDisplayName(player.full_name)}</p>
                         <p className="hidden sm:block text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>
                       </div>
-                      {isAdmin && !locked && !confirming && <div className="col-start-3 flex items-center justify-end gap-1 shrink-0">
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
-                        {manualAssigned ? <SeedNumberInput name={player.full_name}
+                      {isAdmin && !locked && !confirming && <div className={cn("flex items-center justify-end shrink-0",compactRows?"gap-0 sm:gap-1":"col-start-3 gap-1")}>
+                        <Button type="button" variant="ghost" size="icon" className={compactRows?"h-11 w-9":"h-8 w-8"} aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>
+                        <Button type="button" variant="ghost" size="icon" className={compactRows?"h-11 w-9":"h-8 w-8"} aria-label={'Move '+player.full_name+' down'} disabled={index===orderedPlayers.length-1} onClick={()=>movePlayer(index,index+1)}><ChevronDown className="w-4 h-4"/></Button>
+                        {manualAssigned ? <SeedNumberInput name={player.full_name} compact={compactRows}
                           position={manualAssigned.has(player.id)?index+1:''}
                           max={orderedPlayers.length} onMove={to=>movePlayer(index,to)}
                           onValidity={quickSave?valid=>setInvalidSeeds(prev=>({...prev,[player.id]:!valid})):undefined}/> :

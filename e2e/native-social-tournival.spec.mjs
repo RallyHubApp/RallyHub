@@ -42,6 +42,23 @@ test('seeded draw follows Setup and persisted Seed Order on mobile',async({page,
  await page.getByRole('button',{name:'Continue to Seed Order',exact:true}).click();
  const seed=page.getByRole('textbox',{name:'Seed number for Sam',exact:true});
  await expect(seed).toHaveValue('10');
+ for(const width of [320,360,393,800,1440]){
+  await page.setViewportSize({width,height:800});
+  const rows=page.getByTestId('seed-order-list').locator('[data-rfd-draggable-id]');
+  await expect(rows).toHaveCount(10);
+  const alignment=await rows.evaluateAll(elements=>elements.map(row=>{
+   const name=row.querySelector('p'),controls=[...row.querySelectorAll('button,input')];
+   const box=row.getBoundingClientRect();
+   const center=e=>{const b=e.getBoundingClientRect();return b.top+b.height/2;};
+   return controls.length===3&&box.right<=innerWidth+1&&controls.every(el=>{
+    const b=el.getBoundingClientRect();
+    return Math.abs(center(el)-center(name))<=6&&b.right<=box.right&&b.height>=44;
+   });
+  }));
+  expect(alignment,'aligned seed rows at '+width+'px').toEqual(Array(10).fill(true));
+ }
+ await page.setViewportSize({width:360,height:800});
+
  await expect(page.getByRole('heading',{name:'Qualification draw',exact:true})).toHaveCount(0);
  expect([...f.rows.values()][0].state_json).toBe('');
  await seed.fill('1');
