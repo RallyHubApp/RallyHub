@@ -6,15 +6,21 @@ const fail=(code,message)=>Object.assign(new Error(message),{code});
 
 async function entireScopedRead(read,scope,belongs) {
   const size=100, limit=25, complete=[], seen=new Set();
+  const cursors=new Set();
+  let cursor;
   for(let page=0;page<limit;page++){
-    const rows=await read(scope,{limit:size,offset:page*size,sort:'id'});
-    if(!Array.isArray(rows) || rows.length>size) throw fail('INCOMPLETE','The master list could not be verified.');
+    const result=await read(scope,{limit:size,sort:'-created_date',...(cursor?{cursor}:{})});
+    const rows=result?.items;
+    if(!Array.isArray(rows) || rows.length>size || typeof result.has_more!=='boolean') throw fail('INCOMPLETE','The master list could not be verified.');
     for(const row of rows) {
       if(!belongs(row,scope) || !validId(row?.id) || seen.has(row.id)) throw fail('INCOMPLETE','The master list could not be verified.');
       seen.add(row.id);
       complete.push(row);
     }
-    if(rows.length<size)return complete;
+    if(!result.has_more)return complete;
+    cursor=result.next_cursor;
+    if(typeof cursor!=='string' || !cursor || cursors.has(cursor) || !rows.length) throw fail('INCOMPLETE','The master list could not be verified.');
+    cursors.add(cursor);
   }
   throw fail('INCOMPLETE','The master list could not be verified.');
 }
