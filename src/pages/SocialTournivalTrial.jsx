@@ -445,7 +445,7 @@ function PlayerTrial({event,token,invoke}){
  const scoresReady=board?.currentIndex!=null&&board.waves[board.currentIndex]?.courts.every(m=>m.result);
  const stage=board?.medals.length?'results':board?.waves.some(w=>w.courts.some(m=>m.stage))?'knockout':'live';
  useEffect(()=>{if(stage!=='live')T(stage);},[stage]);
- return <BrandedPlayerFrame brand={brand} wide title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults} standings={!!board?.players.length}>
+ return <BrandedPlayerFrame brand={brand} wide hideEmptyInfoTabs title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults} standings={!!board?.players.length}>
   <ErrorLine value={err}/>
   {!board&&!err&&<p role="status">Opening fixtures…</p>}
   {board&&<>
