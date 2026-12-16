@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assignSocialRollingCourts,acceptSocialRollingResult,buildSocialRollingQueue} from '../../src/lib/socialRollingQualification.mjs';
+import {socialPlayerProjection} from '../../src/lib/socialTournivalTrialService.mjs';
 import {verifyCourtIntegrity} from '../../src/lib/tournivalScheduler.js';
 const m=(id,round,players)=>({id,round,order:0,teamA:players.slice(0,2),teamB:players.slice(2),status:'waiting',court:null,revision:0});
 const initial=()=>[
@@ -41,12 +42,14 @@ import {startSocialRollingQualification,scoreSocialRollingQualification} from '.
 test('rolling state bridge validates scoring and drains to the standard knockout once',()=>{
  const setup=makeSocialSetup({...DEFAULT_SOCIAL,names:Array.from({length:16},(_,i)=>'Player '+(i+1)).join('\n'),courts:4,games:4,knockoutPairs:8,format:'first_11_by1'},'bridge-test');
  let state=startSocialRollingQualification(setup,1),calls=0;
+ const actualById=new Map(), plannedById=new Map(setup.waves.flatMap(w=>w.courts).map(m=>[m.id,m.court]));
  const input=m=>({matchId:m.id,court:m.court,revision:m.revision});
  const first=state.rollingQualification.matches.find(m=>m.status==='playing');
  assert.throws(()=>scoreSocialRollingQualification(state,input(first),{a:10,b:9},2));
  while(state.rollingQualification){
   const match=state.rollingQualification.matches.find(m=>m.status==='playing');
   assert.ok(match,'a nonempty queue always has an eligible match');
+  actualById.set(match.id,match.court);
   state=scoreSocialRollingQualification(state,input(match),{a:11,b:8},++calls+2);
   assert.ok(calls<=16,'exactly sixteen qualification matches are planned');
  }
@@ -54,6 +57,13 @@ test('rolling state bridge validates scoring and drains to the standard knockout
  assert.equal(state.index,4);
  assert.equal(Object.keys(state.results).length,4);
  assert.ok(state.pendingKnockout);
+ assert.ok([...actualById].some(([id,court])=>plannedById.get(id)!==court),'regression must exercise a reassigned court');
+ assert.deepEqual(state.rounds,setup.rounds,'standings continue to refer to planned courts');
+ for(const wave of socialPlayerProjection(state,'rehearsal').waves)for(const match of wave.courts){
+  assert.equal(match.court,actualById.get(match.id));
+  assert.equal(state.results[Number(wave.title.split(' ').at(-1))][plannedById.get(match.id)].scoreA,match.result.scoreA);
+ }
+
  assert.throws(()=>scoreSocialRollingQualification(state,input(first),{a:11,b:8},30));
 });
 
