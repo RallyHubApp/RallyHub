@@ -12,7 +12,7 @@ import ClubManagementBoard from '@/components/ccc/ClubManagementBoard';
 
 const sections=[
  {id:'people',name:'People',description:'Membership, guests, players and club access',links:[['Membership applications','/app/membership'],['Guest booking approvals','/app/guest-bookings'],['Players','/app/players'],['Waiting list','/app/waiting-list']]},
- {id:'activities',name:'Activities',description:'Plan and manage club sessions, clinics and events',links:[['Existing events','/app/events'],['Tournaments','/app/tournaments'],['Session bookings','/app/guest-bookings']]},
+ {id:'activities',name:'Activities',description:'Plan and manage club sessions, clinics and events',links:[['Existing events','/app/events'],['Club Calendar','/app/play'],['Tournaments','/app/tournaments'],['Session bookings','/app/guest-bookings']]},
  {id:'operations',name:'Operations',description:'Host check-in, activity health and finance review',links:[['Guest attendance','/app/guest-bookings'],['Finance summary','/app/finance'],['Club analytics','/app/analytics']]},
  {id:'management',name:'Management',description:'Approved communications, administration and controls',links:[['Communications Centre','/app/communications'],['Tournival communications','/app/communications?source=tournival&tab=Audiences'],['Event communications','/app/communications?source=events&tab=Compose'],['Membership communications','/app/communications?source=membership&tab=Compose'],['Session communications','/app/communications?source=sessions&tab=Compose'],['Guest communications','/app/communications?source=guests&tab=Compose'],['KOTC communications','/app/communications?source=kotc&tab=Compose'],['Administration','/app/admin'],['Learning resources','/app/learn/manage']]}
 ];
