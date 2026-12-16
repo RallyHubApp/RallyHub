@@ -1,0 +1,90 @@
+// Journey 4 domain rules. Pure reducer: no provider calls, timers, storage or outbound sends.
+const consumes = new Set(['payment_due', 'confirmed', 'offered', 'payment_review']);
+const canRespond = new Set(['invited', 'declined', 'cancelled', 'expired']);
+const active = (row, now) => consumes.has(row.status) &&
+  (!['payment_due','offered'].includes(row.status) || row.expiresAt > now);
+const rank = (a,b) => a.queueOrder-b.queueOrder;
+const scoped = (s, a) => a.tenantId === s.tenantId && a.clubId === s.clubId && a.sessionId === s.id;
+export function capacityView(s, now) {
+  const rows = Object.values(s.rows);
+  const booked = rows.filter(r=>r.status==='confirmed').length;
+  const held = rows.filter(r=>r.status!=='confirmed' && active(r,now)).length;
+  return {booked, held, capacity:s.capacity, available:Math.max(0,s.capacity-booked-held),
+    waiting:rows.filter(r=>r.status==='waiting').length};
+}
+export function changeSession(s, a) {
+  if (!scoped(s,a)) throw Error('Session is not available');
+  if (!Number.isSafeInteger(a.now) || a.now < (s.updatedAt ?? 0)) throw Error('Invalid event time');
+  if (!a.operationId || !Number.isSafeInteger(s.capacity) || s.capacity < 1 ||
+      !Number.isSafeInteger(s.feeMinor) || s.feeMinor < 0 ||
+      !Number.isSafeInteger(s.holdMs) || s.holdMs < 1 || !Number.isSafeInteger(s.startsAt)) throw Error('Invalid session command');
+  const service = ['open_invitations','expire','verified_payment','reconcile_unpaid'].includes(a.type);
+  if (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
+      !s.eligiblePersonIds.includes(a.personId)) throw Error('Session is not available');
+  if (s.processed.includes(a.operationId)) return s;
+  if (a.expectedRevision!==s.revision) throw Error('Session changed; read and retry');
+  if (a.now>=s.startsAt && !['verified_payment','reconcile_unpaid','expire','cancel'].includes(a.type)) throw Error('Session already started');
+  const next=structuredClone(s), rows=next.rows;
+  const row=Object.hasOwn(rows,a.personId)?rows[a.personId]:null;
+  const notice=(personId,kind,instance)=>{const key=JSON.stringify([s.id,personId,kind,instance]);
+    if(!next.outbox.some(n=>n.key===key))next.outbox.push({key,personId,kind,sessionId:s.id});};
+  // A checkout already in flight must be reconciled before reselling its seat.
+  const expire=()=>{for(const r of Object.values(rows)) if(['offered','payment_due'].includes(r.status)&&r.expiresAt<=a.now)
+    r.status=r.status==='payment_due'?'payment_review':'expired';};
+  const promote=()=>{if(a.now>=s.startsAt)return;
+    const queue=Object.values(rows).filter(r=>r.status==='waiting'&&next.eligiblePersonIds.includes(r.personId)).sort(rank);
+    let available=capacityView(next,a.now).available;
+    for(const r of queue.slice(0,available)){r.status='offered';r.expiresAt=Math.min(a.now+s.holdMs,s.startsAt);
+      notice(r.personId,'waitlist_place_available',r.queueOrder);}};
+  const complete=(r,instance)=>{r.status='confirmed';r.expiresAt=null;notice(r.personId,'booking_confirmation',instance);};
+  const accept=r=>{r.acceptOperationId=a.operationId;
+    if(s.feeMinor>0){r.status='payment_due';r.expiresAt=Math.min(a.now+s.holdMs,s.startsAt);}
+    else complete(r,a.operationId);};
+  expire();promote();
+  switch(a.type){
+    case 'open_invitations':
+      for(const id of next.eligiblePersonIds){if(!Object.hasOwn(rows,id)){
+        Object.defineProperty(rows,id,{value:{personId:id,status:'invited'},enumerable:true,writable:true,configurable:true});
+        notice(id,'weekly_invitation','initial');}}
+      break;
+    case 'accept':
+      if(!row)throw Error('Invitation not found');
+      if(row.status==='offered') accept(row);
+      else if(canRespond.has(row.status)&&row.paymentReference==null){
+        if(capacityView(next,a.now).available>0)accept(row);
+        else {row.status='waiting';row.queueOrder=++next.queueSequence;}
+      }else throw Error('Response cannot be changed');
+      break;
+    case 'decline':
+      if(!row||!['invited','waiting','offered'].includes(row.status))throw Error('Invitation cannot be declined');
+      row.status='declined';row.expiresAt=null;break;
+    case 'cancel':
+      if(!row||!['confirmed','waiting','offered','payment_due','payment_review'].includes(row.status))throw Error('Booking not found');
+      if(['payment_due','payment_review'].includes(row.status)){row.status='payment_review';row.cancelRequested=true;}
+      else {row.status='cancelled';row.expiresAt=null;if(row.paymentReference)notice(row.personId,'paid_cancellation_review',row.paymentReference);}
+      break;
+    case 'verified_payment':
+      if(!row||!['payment_due','payment_review'].includes(row.status)||!a.reference||
+        a.paymentOperationId!==row.acceptOperationId||a.amountMinor!==s.feeMinor||a.currency!==s.currency||
+        Object.values(rows).some(r=>r.paymentReference===a.reference))throw Error('Payment requires reconciliation');
+      if(row.status!=='payment_due'||row.cancelRequested||a.now>=s.startsAt){
+        row.paymentReference=a.reference; row.status='payment_review';notice(row.personId,'payment_review',a.reference);
+      }else {row.paymentReference=a.reference;complete(row,a.reference);}
+      break;
+    case 'reconcile_unpaid':
+      if(!row||row.status!=='payment_review'||row.paymentReference||a.paymentOperationId!==row.acceptOperationId)throw Error('Payment requires reconciliation');
+      row.status=row.cancelRequested?'cancelled':'expired';row.cancelRequested=false; row.expiresAt=null;break;
+    case 'expire': break;
+    default: throw Error('Unsupported session action');
+  }
+  promote();next.processed.push(a.operationId);next.revision++;next.updatedAt=a.now;return next;
+}
+
+export function changeDraftAudience(group, command, activeMemberPersonIds) {
+  if(group.active!==false||command.tenantId!==group.tenantId||command.clubId!==group.clubId||
+     command.groupId!==group.id||command.expectedRevision!==group.revision)throw Error('Draft subgroup has changed or is not available');
+  const add=new Set(command.add??[]), remove=new Set(command.remove??[]), master=new Set(activeMemberPersonIds);
+  if([...add].some(id=>!master.has(id)||remove.has(id)))throw Error('Review subgroup additions');
+  return {...group, personIds:[...new Set([...group.personIds.filter(id=>!remove.has(id)),...add])],revision:group.revision+1};
+}
+
