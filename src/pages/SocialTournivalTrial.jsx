@@ -46,7 +46,7 @@ const labelFor=(state,ids)=>ids.map(id=>state.guests[id]).join(' & ');
 const modeLabel=(minute,now)=>{const s=Math.max(0,Math.ceil((minute-now)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
 
 function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
- const num=(title,key,min,max,fallback='')=><label className="grid gap-1">{title}<Input type="number" min={min} max={max} value={form[key]??fallback} onChange={e=>set(key,e.target.value)}/></label>;
+ const num=(title,key,min,max,fallback='')=><label className="grid min-w-0 grid-cols-1 gap-1">{title}<Input className="min-w-0" type="number" min={min} max={max} value={form[key]??fallback} onChange={e=>set(key,e.target.value)}/></label>;
  const info=preview&&forecastSocial(preview), players=form.names.split(/\n/).filter(n=>n.trim()).length;
  let nextStageIndex=info?.qualificationWaves??0;
  const stageMinutes=(first,count)=>info.lengths.slice(first,first+count).reduce((sum,m)=>sum+m,0);
@@ -87,24 +87,24 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming}){
    set('names',names.join('\n'));onError('');
   }catch(e){onError(errText(e));}
  };
- return <section className={box}>
+ return <section className={box+' min-w-0'} data-testid="social-event-setup">
    <h2 className="text-xl font-black">Set up your event</h2>
-   <div className="grid gap-3 sm:grid-cols-2">
+   <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
     <label className="grid gap-1">Event name<Input value={form.name} maxLength={90} onChange={e=>set('name',e.target.value)}/></label>
     {num('Booked courts','courts',2,4)}
-    <label className="grid gap-1">Plan qualification by<select className="h-10 rounded border bg-background px-2" value={byWaves?'waves':'games'} onChange={e=>chooseBasis(e.target.value)}>
+    <label className="grid gap-1">Plan qualification by<select className="h-11 w-full min-w-0 max-w-full rounded border bg-background px-2 text-base" value={byWaves?'waves':'games'} onChange={e=>chooseBasis(e.target.value)}>
      <option value="games">Games per player</option><option value="waves">Qualification waves</option>
     </select></label>
-    {byWaves?<><label className="grid gap-1">Qualification waves<select className="h-10 rounded border bg-background px-2" value={waveValid?form.qualificationWaves:''} onChange={e=>set('qualificationWaves',e.target.value)}>
+    {byWaves?<><label className="grid gap-1">Qualification waves<select className="h-11 w-full min-w-0 max-w-full rounded border bg-background px-2 text-base" value={waveValid?form.qualificationWaves:''} onChange={e=>set('qualificationWaves',e.target.value)}>
      <option value="">Choose fair waves</option>{options.map(o=><option key={o.waves} value={o.waves}>{o.waves} waves · {o.games} games each{preview?' · '+forecastSocial({...preview,rounds:Array(o.waves).fill(null),waves:[]}).total+' min est.':''}</option>)}
     </select></label><p className="text-sm">Only counts that give every player equal games are shown. Change courts or player count for other options.</p></>:num('Qualifying games per player','games',2,6)}
-    <label className="grid gap-1">Knockout<select className="h-10 rounded border bg-background px-2" value={compassSelected?'compass':form.knockoutPairs} onChange={e=>chooseKnockout(e.target.value)}>
+    <label className="grid gap-1">Knockout<select className="h-11 w-full min-w-0 max-w-full rounded border bg-background px-2 text-base" value={compassSelected?'compass':form.knockoutPairs} onChange={e=>chooseKnockout(e.target.value)}>
      <option value="2">Straight final</option><option value="4">Semi-finals, gold and bronze</option><option value="8" disabled={players<16}>Quarter-finals, semi-finals, gold and bronze (16 players)</option>
      <option value="compass" disabled={!compassAvailable}>Compass · everyone keeps playing (16 players, 4 courts)</option>
     </select></label>
     {compassSelected&&!compassAvailable&&<p role="status" className="text-sm">Compass needs 16 players and four courts. Change the setup or choose standard knockouts.</p>}
     {shownKnockout&&<p className="text-sm">Choose a knockout with enough players. Semi-finals need 8; quarter-finals need 16.</p>}
-    <label className="grid gap-1">Scoring<select className="h-10 rounded border bg-background px-2" value={form.format} onChange={e=>set('format',e.target.value)}>{Object.entries(FORMATS).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
+    <label className="grid gap-1">Scoring<select className="h-11 w-full min-w-0 max-w-full rounded border bg-background px-2 text-base" value={form.format} onChange={e=>set('format',e.target.value)}>{Object.entries(FORMATS).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select></label>
     {form.format==='timed'?<>
      {num('Minutes per timed qualifying wave','minutes',2,60)}
      {num('Timed semi-final / quarter-final wave (minutes)','semiMinutes',2,60,form.minutes)}
@@ -326,19 +326,19 @@ function HostTrial({event,navigate,invoke}){
  const tabs=resultsBoard?[...hostTabs,{key:'podium',label:'Results'}]:state?hostTabs:hostTabs.filter(x=>x.key!=='seeds');
  const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
  const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
- return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={tabs} activeTab={tab} onTab={select}>
+ return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={tabs} activeTab={tab} onTab={select}>
   {snapshot?.mode==='rehearsal'&&<p className="mb-3 rounded-lg border p-3 text-sm">Private rehearsal · RallyHub only. Scores are not shared.</p>}
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
   {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
-  {snapshot&&<TournivalHostJourney labels={socialJourneySteps} current={journey.current} viewing={journey.viewing}
+  {snapshot&&<TournivalHostJourney compact labels={socialJourneySteps} current={journey.current} viewing={journey.viewing}
    finished={journey.finished} canVisit={journey.canVisit} isComplete={journey.complete} isSkipped={journey.skipped} onVisit={visit}>
    <p className="text-sm font-medium">{journey.next}</p>
    {journey.current===3&&<Button type="button" size="sm" variant="outline" className="mt-2 min-h-11" onClick={()=>visit(4)}>Open Live Scoring</Button>}
   </TournivalHostJourney>}
   {snapshot&&state&&<DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:state.settings.format==='timed',servingTie:state.settings.format==='timed',pause:state.settings.format==='timed',endEarly:state.settings.format==='timed',scorePerCourt:true,podium:true,playerLink:true}}/>}
   {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
-  {snapshot&&<fieldset disabled={saving||stale} className="space-y-4">
+  {snapshot&&<fieldset disabled={saving||stale} className="min-w-0 w-full space-y-4">
    <nav aria-label="Event links" className="flex flex-wrap gap-2">
     {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
@@ -445,7 +445,7 @@ function PlayerTrial({event,token,invoke}){
  const scoresReady=board?.currentIndex!=null&&board.waves[board.currentIndex]?.courts.every(m=>m.result);
  const stage=board?.medals.length?'results':board?.waves.some(w=>w.courts.some(m=>m.stage))?'knockout':'live';
  useEffect(()=>{if(stage!=='live')T(stage);},[stage]);
- return <BrandedPlayerFrame brand={brand} title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults} standings={!!board?.players.length}>
+ return <BrandedPlayerFrame brand={brand} wide title="Social Tournival" event={{name:board?.title||'Player view'}} stage={stage} activeTab={tab} onTab={T} hasResults={hasResults} standings={!!board?.players.length}>
   <ErrorLine value={err}/>
   {!board&&!err&&<p role="status">Opening fixtures…</p>}
   {board&&<>
@@ -531,7 +531,7 @@ function StartTrial({navigate,invoke}){
    </section>
   </>}
  </BrandedHostFrame>;
- return <BrandedHostFrame brand={brand} title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
+ return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
   <SocialHostApproval invoke={invoke}/>
   <section className={box}><h2 className="text-xl font-black">Create a private rehearsal</h2>
    <p>Run a RallyHub-branded Social Tournival using sample names. Nothing is added to Clare Pickleball.</p>
