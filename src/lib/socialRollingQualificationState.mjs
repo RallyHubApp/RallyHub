@@ -26,7 +26,12 @@ export function scoreSocialRollingQualification(state,expected,score,at) {
   }));
   next=finishSocialWave(startSocialWave(next,null,rollingQualification.openedAt),scores);
  }
- return next;
+ // History should show the physical court, while score keys and the
+ // immutable qualification rounds above still use their planned courts.
+ return {...next,waves:next.waves.map(w=>w.type==='qualification'?{...w,courts:w.courts.map(m=>{
+  const completed=byMatch.get(m.id);
+  return completed?{...m,court:completed.completedCourt}:m;
+ })}:w)};
 }
 
 export function setSocialRollingClosing(state,closing,at) {

@@ -4,7 +4,7 @@ import {Button} from '@/components/ui/button';
 import {cn} from '@/lib/utils';
 import {tournivalJourneySteps} from '@/lib/tournivalHostJourney.mjs';
 
-export default function TournivalHostJourney({current,viewing,finished,onVisit,children,labels=tournivalJourneySteps,canVisit,isComplete,isSkipped}){
+export default function TournivalHostJourney({current,viewing,finished,onVisit,children,labels=tournivalJourneySteps,canVisit,isComplete,isSkipped,compact=false}){
  const reviewing=viewing!==current;
  const custom=labels!==tournivalJourneySteps;
  const visitable=canVisit||((n)=>n<=current);
@@ -16,7 +16,7 @@ export default function TournivalHostJourney({current,viewing,finished,onVisit,c
       {reviewing?'Reviewing step '+viewing+' · current step '+current:finished?(custom?'All steps complete':'All four steps complete'):'Step '+current+' of '+labels.length}
     </p>
    </div>
-   <ol className={cn("grid grid-cols-2 gap-1.5",custom?"sm:grid-cols-3 lg:grid-cols-6":"sm:grid-cols-4")}>
+   <ol className={cn("grid gap-1.5",compact?"grid-cols-3":"grid-cols-2",custom?"sm:grid-cols-3 lg:grid-cols-6":"sm:grid-cols-4")}>
     {labels.map((title,i)=>{
       const number=i+1,done=complete(number),active=number===current&&!finished,selected=number===viewing;
       const status=isSkipped?.(number)?'Optional · skipped':done?'Complete':active?'Current':custom&&visitable(number)?'Available':'Not ready';
@@ -26,8 +26,8 @@ export default function TournivalHostJourney({current,viewing,finished,onVisit,c
          onClick={()=>onVisit(number)}
          className={cn('flex min-h-11 w-full items-center gap-1.5 rounded-md border px-2 py-1 text-left text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 sm:text-sm',selected?'border-primary bg-primary/10':'border-border bg-background')}>
         <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-muted text-[11px]">{number}</span>
-        <span className="min-w-0 flex-1">{title}</span>
-        {done&&<Check aria-hidden="true" size={14} className="shrink-0 text-emerald-700 dark:text-emerald-400"/>}
+        <span className="min-w-0 flex-1 break-words">{title}</span>
+        {done&&<Check aria-hidden="true" size={14} className={cn("shrink-0 text-emerald-700 dark:text-emerald-400",compact&&"hidden sm:block")}/>}
        </button>
       </li>;
     })}

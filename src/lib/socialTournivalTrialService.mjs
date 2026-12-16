@@ -45,6 +45,11 @@ const snapshot=(row,user,state=parse(row),now=Date.now())=>({
  courtScorers:courtGrants(row).filter(g=>g.expirationMs>now).map(({court,email,expirationMs})=>({court,email,expirationMs})),
  hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,playerLinkActive:!!row.player_hash&&row.player_expiration_ms>now,defaults:row.setup_json?JSON.parse(row.setup_json):null,state,
 });
+export function socialScoringObservationScope(state){
+ if(!state||state.done||state.pendingKnockout)return null;
+ if(state.rollingQualification)return 'rolling:'+state.rollingQualification.openedAt;
+ return state.current?'wave:'+state.index+':'+state.current.startedAt:null;
+}
 export function socialPlayerProjection(state,title){
  const empty={title,currentIndex:null,players:[],waves:[],standings:[],medals:[]};
  if(!state)return empty;
@@ -189,6 +194,16 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    const reservation=owner(row,user)&&row.rehearsal&&state?.guestHandoff;
    const target=reservation?await handoffTarget(reservation):null;
    return result(200,{...snapshot(row,user,state,stamp),repeatHosting:approval==='approved',...(reservation?{guestHandoff:target?{status:'ready',event:target.event_slug}:{status:'pending'}}:{})});
+  }
+  if(action==='observe_scores'){
+   // This read is scoped by the same authorised host check above; only
+   // return changed snapshots for an active scoring view on this event.
+   if(row.rehearsal||!courtGrants(row).some(g=>g.expirationMs>stamp))return missing();
+   if(!Number.isSafeInteger(body.revision)||body.revision<0||typeof body.scope!=='string')return result(400,{error:'Provide the current scoring revision.'});
+   const scope=socialScoringObservationScope(state);
+   if(!scope||scope!==body.scope||row.revision<=body.revision)return result(200,{unchanged:true});
+   const latest=snapshot(row,user,state,stamp);
+   return result(200,{...latest,repeatHosting:approval==='approved'});
   }
   if(action==='player_preview')return result(200,{board:socialPlayerProjection(state,row.title)});
   if(action==='create_guest_event'){
