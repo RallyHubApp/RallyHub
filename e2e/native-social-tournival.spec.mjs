@@ -866,3 +866,66 @@ test('Social only offers Compass for four courts and sixteen players, and matche
  await playerContext.close();
  expect(net).toEqual([]);
 });
+
+test('live court scorer refreshes the open host and player without overwriting another score draft or excessive reads',async({browser})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ const host=await browser.newContext(),scorer=await browser.newContext(),player=await browser.newContext();
+ await prepare(host,'allowed',f,net);await prepare(scorer,'stranger',f,net);await prepare(player,'none',f,net);
+ const h=await host.newPage(),s=await scorer.newPage(),p=await player.newPage();
+ await h.clock.install();
+ await h.clock.pauseAt(new Date(Date.now()+1000));
+ let observations=0,hostNavigations=0,playerNavigations=0;
+ const observing=r=>r.url().endsWith('/__social_native_fixture')&&r.request().postDataJSON()?.action==='observe_scores';
+ h.on('request',req=>{if(req.url().endsWith('/__social_native_fixture')&&req.postDataJSON()?.action==='observe_scores')observations++;});
+ const ask=(body,user=allowed)=>f.handle({user,body});
+ await ask({action:'host_approval',email:allowed.email,decision:'approved'},owner);
+ let snap=(await ask({action:'new_tournament',title:'Observer probe'})).body;
+ const event=snap.event;
+ const call=async(action,extras={})=>{const r=await ask({action,event,revision:snap.revision,...extras});expect(r.status).toBe(200);snap=r.body;return r.body;};
+ const names=Array.from({length:10},(_,i)=>'Test '+(i+1)).join('\n');
+ await call('setup',{settings:{name:'Observer probe',names,courts:2,games:4,knockoutPairs:4,format:'timed',minutes:2}});
+ await call('appoint_scorer',{court:1,email:stranger.email});
+ const token=(await call('issue_player')).playerToken;
+ await h.goto('/social-tournival/host/'+event);
+ await h.getByRole('button',{name:'Open Live Scoring',exact:true}).first().click();
+ await h.clock.runFor(12000);
+ expect(observations).toBe(0); // ready but not playing
+ await h.getByRole('button',{name:'Start this wave',exact:true}).click();
+ const courtTwo=h.getByRole('textbox',{name:'Court 2 Team A score',exact:true});
+ await expect(courtTwo).toBeVisible();
+ await courtTwo.fill('12');
+ f.advance(121000);
+ await p.goto(origin+'/social-tournival/player/shared#'+token);
+ await expect(p.getByRole('region',{name:'Qualification 1',exact:true})).toBeVisible();
+ h.on('framenavigated',frame=>{if(frame===h.mainFrame())hostNavigations++;});
+ p.on('framenavigated',frame=>{if(frame===p.mainFrame())playerNavigations++;});
+ await s.goto('/social-tournival/score/'+event);
+ await s.getByRole('textbox').nth(0).fill('11');
+ await s.getByRole('textbox').nth(1).fill('7');
+ await s.getByRole('button',{name:'Save final score'}).click();
+ await expect(s.getByRole('status')).toHaveText('Saved: 11–7');
+ await expect(p.getByText('11–7',{exact:true})).toBeVisible();
+ await h.bringToFront();
+ await h.clock.runFor(11000);
+ expect(observations).toBe(0);
+ let observed=h.waitForResponse(observing);
+ await h.clock.runFor(1500);
+ expect((await (await observed).json()).revision).toBeGreaterThan(snap.revision);
+ await expect(h.getByText('Court 1 saved: 11–7',{exact:true})).toBeVisible();
+ await expect(courtTwo).toHaveValue('12');
+ // Repeat four conditional reads during the next 48 virtual seconds.
+ for(let i=0;i<4;i++){
+  observed=h.waitForResponse(observing);
+  await h.clock.runFor(12500);
+  expect(await (await observed).json()).toEqual({unchanged:true});
+ }
+ expect(observations).toBe(5);
+ expect(hostNavigations).toBe(0);
+ expect(playerNavigations).toBe(0);
+ await h.getByRole('button',{name:'Draw',exact:true}).click();
+ await h.clock.runFor(13000);
+ expect(observations).toBe(5);
+ await h.getByRole('button',{name:'Live Scoring',exact:true}).click();
+ await expect(courtTwo).toHaveValue('12');
+ await host.close();await scorer.close();await player.close();
+});
