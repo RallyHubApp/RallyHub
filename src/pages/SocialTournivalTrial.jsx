@@ -423,7 +423,7 @@ function dataForPlayer(board,pid,stage){
  const pairs=(m,i)=>({seed:i+1,player1:{id:m.players[i*2],name:m.teams[i]?.[0]},player2:{id:m.players[i*2+1],name:m.teams[i]?.[1]}});
  const all=board.waves.flatMap((w,i)=>w.courts.map(m=>{
   const underway=i===board.currentIndex;
-  return {...m,round:i+1,teamA:m.players.slice(0,2),teamB:m.players.slice(2),court:underway?m.court:null,
+  return {...m,round:i+1,teamA:m.players.slice(0,2),teamB:m.players.slice(2),court:underway||(m.stage&&i===board.nextIndex)?m.court:null,
    completedCourt:m.result?m.court:null,actualMatchStartedAt:underway?1:undefined,status:m.result?'completed':underway?'playing':'pending'};
  }));
  const qualifiers=all.filter(m=>!m.stage),bracket=all.filter(m=>m.stage).map(m=>({...m,pair1:pairs(m,0),pair2:pairs(m,1)}));
