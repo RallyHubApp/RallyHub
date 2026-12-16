@@ -667,14 +667,41 @@ export default function AdminPanel() {
     }
   };
 
-  const reviewDirectoryClaim = async (claimId, decision) => {
+  const [routeDirectoryAccount,setRouteDirectoryAccount]=useState(null);
+  const [socialApprovalRows,setSocialApprovalRows]=useState({});
+  const socialApprovalsInFlight=useRef(new Set());
+  const approveSocialForAccount=async account=>{
+    if(socialApprovalsInFlight.current.has(account.id))return;
+    socialApprovalsInFlight.current.add(account.id);
+    const setRow=value=>setSocialApprovalRows(old=>({...old,[account.id]:value}));
+    setRow({busy:true});
+    try{
+      const res=await base44.functions.invoke('socialTournivalTrial',{action:'host_approval',email:account.email,decision:'approved'});
+      if(res.data?.decision!=='approved'||res.data?.email!==account.email.trim().toLowerCase())throw new Error(res.data?.error||'Social Host approval was not confirmed.');
+      setRow({approved:true});
+    }catch(error){setRow({error:error?.response?.data?.error||error.message||'Social Host approval failed.'});}
+    finally{socialApprovalsInFlight.current.delete(account.id);}
+  };
+  const loadAccountDirectoryClaims=async account=>{
+    setRouteDirectoryAccount({account,loading:true});
+    try{
+      const res=await base44.functions.invoke('directoryClaim',{action:'pending_account_claims',accountId:account.id});
+      const data=unwrapDirectoryResult(res);
+      if(data.success!==true||!Array.isArray(data.claims))throw new Error('Directory claims could not be checked.');
+      setRouteDirectoryAccount(current=>current?.account.id===account.id?{account,claims:data.claims}:current);
+    }catch(error){
+      setRouteDirectoryAccount(current=>current?.account.id===account.id?{account,error:directoryErrorText(error,'Directory claims could not be checked.')}:current);
+    }
+  };
+
+  const reviewDirectoryClaim = async (claimId, decision, expectedClaimantUserId) => {
     const key='claim:'+claimId;
     if(directoryReviewsInFlight.current.has(key))return;
     directoryReviewsInFlight.current.add(key);
     setReviewingDirectoryClaim(claimId);
     const toastId = toast.loading(decision === 'approved' ? 'Approving Directory claim…' : 'Rejecting Directory claim…');
     try {
-      const res = await base44.functions.invoke('directoryClaim', { action: 'review', claimId, decision });
+      const res = await base44.functions.invoke('directoryClaim', { action: 'review', claimId, decision, ...(expectedClaimantUserId?{expectedClaimantUserId}:{}) });
       if(unwrapDirectoryResult(res).success!==true)throw new Error('Directory claim was not confirmed.');
       recordDirectoryDecision('claims',claimId,decision);
 
@@ -684,8 +711,10 @@ export default function AdminPanel() {
       } else {
         toast.success('Directory claim rejected', { id: toastId });
       }
+      return true;
     } catch (error) {
       toast.error(directoryErrorText(error,error?.response?.data?.error||error.message||'Could not update Directory claim.'),{id:toastId});
+      return false;
     } finally {
       directoryReviewsInFlight.current.delete(key);
       setReviewingDirectoryClaim(null);
@@ -2978,11 +3007,34 @@ Brian`;
         {/* ── ACCOUNTS & APPROVALS: single member-access workbench ── */}
         <TabsContent value="linking" className="mt-4">
           <h2 className="mb-3 text-lg font-bold">RallyHub Accounts & Approvals</h2>
+          <Dialog open={!!routeDirectoryAccount} onOpenChange={open=>{if(!open&&!reviewingDirectoryClaim)setRouteDirectoryAccount(null);}}>
+            <DialogContent className="max-h-[85vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Directory access for {routeDirectoryAccount?.account.full_name||routeDirectoryAccount?.account.email}</DialogTitle>
+                <DialogDescription>Review a claim for a specific listing. This does not grant club membership or Social Host access.</DialogDescription>
+              </DialogHeader>
+              {routeDirectoryAccount?.loading && <p role="status">Checking this account’s listing claims…</p>}
+              {routeDirectoryAccount?.error && <div><p role="alert">{routeDirectoryAccount.error}</p><Button variant="outline" onClick={()=>loadAccountDirectoryClaims(routeDirectoryAccount.account)}>Retry</Button></div>}
+              {routeDirectoryAccount?.claims?.length===0 && <p>No pending listing claim for this account. Ask them to claim the relevant listing before approving Directory access.</p>}
+              {routeDirectoryAccount?.claims?.map(claim=><section key={claim.id} className="space-y-2 rounded-lg border p-3">
+                <h3 className="font-semibold">{claim.listingName}</h3>
+                <p className="break-words text-sm">{claim.claimantName} · {claim.claimantRole || 'Role not supplied'} · {claim.claimantEmail}</p>
+                <p className="text-sm">{claim.identityConfirmed?'Private identity confirmed by Super Admin.':`Known contact matches: email ${claim.emailMatch?'yes':'no'}, name ${claim.nameMatch?'yes':'no'}, mobile ${claim.phoneMatch?'yes':'no'}.`}</p>
+                {!claim.identityComplete && <p className="text-sm">The claimant needs to provide their own full name and a valid mobile number.</p>}
+                {claim.approved?<p role="status">Directory access approved for this listing.</p>:<Button type="button"
+                  disabled={!claim.identityComplete||!!reviewingDirectoryClaim} onClick={async()=>{
+                    const account=routeDirectoryAccount.account;
+                    if(!window.confirm('Approve Directory access for '+account.email+' on '+claim.listingName+'? The normal welcome email may be sent.'))return;
+                    if(await reviewDirectoryClaim(claim.id,'approved',account.id))setRouteDirectoryAccount(current=>current?.account.id===account.id?{...current,claims:current.claims.map(item=>item.id===claim.id?{...item,approved:true}:item)}:current);
+                  }}>{reviewingDirectoryClaim===claim.id?'Approving…':'Approve this listing only'}</Button>}
+              </section>)}
+            </DialogContent>
+          </Dialog>
           <div className="space-y-3">
             <div className="glass rounded-lg p-3 flex items-start gap-2">
               <Clock className="w-4 h-4 text-yellow-400 mt-0.5 shrink-0" />
               <p className="text-xs text-muted-foreground">
-                <strong className="text-foreground">One RallyHub account, separate permissions.</strong> The pending list below is for club access, not all of RallyHub. For a Social Tournival host, use Review Social Host access on their row. For a Directory owner or editor, review the claim for their listing separately.
+                <strong className="text-foreground">One RallyHub account, separate permissions.</strong> The pending list below is for club access, not all of RallyHub. Choose club or Social Host access on the row. For Directory access, review the account’s claim for a specific listing.
               </p>
             </div>
             {user?.role === 'admin' && <nav aria-label="Other approval areas" className="flex flex-wrap gap-2">
@@ -3027,9 +3079,11 @@ Brian`;
                             </div>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
-                            {user?.role === 'admin' && u.email && <Button asChild size="sm" variant="outline" className="min-h-9 text-xs">
-                              <Link to="/social-tournival" state={{socialHostEmail:u.email}}>Review Social Host access</Link>
+                            {user?.role === 'admin' && u.email && <Button type="button" size="sm" variant="outline" className="min-h-9 text-xs"
+                              disabled={socialApprovalRows[u.id]?.busy||socialApprovalRows[u.id]?.approved} onClick={()=>approveSocialForAccount(u)}>
+                              {socialApprovalRows[u.id]?.approved?'Social Host approved':socialApprovalRows[u.id]?.busy?'Approving Social Host…':'Approve Social Host'}
                             </Button>}
+                            {canAccessDirectoryAdmin && <Button type="button" size="sm" variant="outline" className="min-h-9 text-xs" onClick={()=>loadAccountDirectoryClaims(u)}>Review Directory access</Button>}
                             {section !== 'approved' && !candidate && (
                               <Button size="sm" className="h-7 text-xs bg-primary text-primary-foreground hover:bg-primary/90 gap-1"
                                 disabled={!!updatingApproval || !!connectingMemberAccount}
@@ -3057,6 +3111,8 @@ Brian`;
                           </div>
                         </div>
 
+                        {socialApprovalRows[u.id]?.approved && <p role="status" className="text-sm font-medium">Social Host access approved. Club and Directory access unchanged.</p>}
+                        {socialApprovalRows[u.id]?.error && <p role="alert" className="text-sm text-destructive">{socialApprovalRows[u.id].error}</p>}
                         {u.approval_status === 'approved' && (
                           <div className={`text-xs rounded-md border px-3 py-2 ${fullyConnected ? 'border-green-500/30 bg-green-500/5 text-green-700 dark:text-green-300' : 'border-amber-400/30 bg-amber-500/5 text-amber-800 dark:text-amber-200'}`}>
                             {fullyConnected ? '✓ Approved and connected to Clare Pickleball. This account has an active Club access grant.' : '⚠ Account marked Approved but Club access is not complete. Use Connect membership below, or review the member’s existing record.'}

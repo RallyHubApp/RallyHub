@@ -677,6 +677,20 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = body.action || 'submit';
 
+    if (action === 'pending_account_claims') {
+      if (!authorisedDirectorySuperAdmin(user)) return Response.json({ error: 'Directory super-admin access required' }, { status: 403 });
+      const accountId = typeof body.accountId === 'string' ? body.accountId : '';
+      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(accountId)) return Response.json({ error: 'Choose a RallyHub account.' }, { status: 400 });
+      const rows = await base44.asServiceRole.entities.DirectoryClaim.filter({ claimant_user_id: accountId, status: 'pending' }, '-created_date', 25);
+      return Response.json({ success: true, claims: rows.map(claim => ({
+        id: claim.id, listingName: claim.listing_name_snapshot || claim.listing_slug,
+        claimantName: claim.claimant_name, claimantEmail: claim.claimant_email, claimantRole: claim.claimant_role,
+        identityComplete: looksLikePersonalFullName(claim.claimant_name) && looksLikeUsableMobile(claim.claimant_phone),
+        identityConfirmed: Boolean(claim.identity_admin_confirmed_at),
+        emailMatch: Boolean(claim.email_match), nameMatch: Boolean(claim.name_match), phoneMatch: Boolean(claim.phone_match),
+      })) });
+    }
+
     if (action === 'pending_admin_count' || action === 'pending_admin_queue') {
       if (!authorisedDirectorySuperAdmin(user)) return Response.json({ error: 'Directory super-admin access required' }, { status: 403 });
       const {DirectoryClaim,DirectoryListingRequest,DirectoryClaimInvitation}=base44.asServiceRole.entities;
@@ -2169,6 +2183,10 @@ Deno.serve(async (req) => {
       const claims = await base44.asServiceRole.entities.DirectoryClaim.filter({ id: claimId });
       const claim = claims[0];
       if (!claim) return Response.json({ error: 'Claim not found' }, { status: 404 });
+      if (body.expectedClaimantUserId !== undefined &&
+          (body.expectedClaimantUserId !== claim.claimant_user_id || claim.status !== 'pending')) {
+        return Response.json({ error: 'This listing claim changed. Review the current claim before making a decision.' }, { status: 409 });
+      }
       if (decision === 'approved' && claim.status === 'approved') {
         const existingAccess = await base44.asServiceRole.entities.DirectoryListingAccess.filter({
           listing_slug: claim.listing_slug,
