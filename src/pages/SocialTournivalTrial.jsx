@@ -380,7 +380,7 @@ function HostTrial({event,navigate,invoke}){
   {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
   {snapshot&&<fieldset disabled={saving||stale} className="min-w-0 w-full space-y-4">
    <nav aria-label="Event links" className="flex flex-wrap gap-2">
-    {state&&snapshot.mode!=='rehearsal'&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>
+    {state&&snapshot.mode!=='rehearsal'&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
    {resultsBoard&&tab==='podium'&&<SocialResults board={resultsBoard} allMatchesOnly/>}
