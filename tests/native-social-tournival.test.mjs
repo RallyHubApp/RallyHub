@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSocialTrialFixture,owner,allowed,stranger} from './fixtures/nativeSocialTrials.mjs';
+import {currentSocialHostIds} from '../src/lib/socialTournivalTrialService.mjs';
 import {DEFAULT_SOCIAL} from '../src/lib/socialTournivalExperience.mjs';
 async function exercise(fixture){
  const ask=(user,body)=>fixture.handle({user,body});
@@ -351,4 +352,25 @@ test('setup and seed order stay private and separate until creating or replacing
  assert.equal(snap.state.settings.seedMode,'standings');
  assert.ok(Object.values(snap.state.guests).includes('Replacement'));
  assert.equal(snap.state.originalSeedOrder,undefined);
+});
+
+test('Social approval register and revoke are admin-only and retain only current grants',async()=>{
+ const f=makeSocialTrialFixture(),ask=(user,body)=>f.handle({user,body});
+ const list={action:'list_host_approvals'};
+ assert.equal((await ask(null,list)).status,401);
+ assert.equal((await ask(allowed,list)).status,404);
+ assert.deepEqual((await ask(owner,list)).body.hosts,[]);
+ assert.equal((await ask(owner,{action:'host_approval',email:allowed.email,decision:'approved'})).status,200);
+ assert.deepEqual((await ask(owner,list)).body.hosts,[{id:allowed.id,name:allowed.email,email:allowed.email}]);
+ const event=(await ask(allowed,{action:'new_tournament',title:'Private test'})).body.event;
+ assert.equal((await ask(owner,{action:'host_approval',email:allowed.email,decision:'revoked'})).status,200);
+ assert.deepEqual((await ask(owner,list)).body.hosts,[]);
+ assert.equal((await ask(allowed,{action:'load',event})).status,404);
+ assert.deepEqual(currentSocialHostIds([
+  {account_id:'a',decision:'approved',created_date:'2026-12-10'},
+  {account_id:'b',decision:'approved',created_date:'2026-12-11'},
+  {account_id:'a',decision:'revoked',created_date:'2026-12-11'},
+  {account_id:'a',decision:'approved',created_date:'2026-12-12'},
+  {account_id:'b',decision:'revoked',created_date:'2026-12-11'},
+ ]),['a']);
 });

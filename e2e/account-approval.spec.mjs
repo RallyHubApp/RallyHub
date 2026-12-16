@@ -39,10 +39,11 @@ for(const mobile of [false,true])test('approval failure, retry, queue removal an
  expect(calls.filter(x=>x==='adminUserTools:list_users')).toHaveLength(1);
 });
 
-test('pending account offers separate Social review without changing club access',async({page})=>{
+test('pending account grants and revokes scoped access without leaving the tab',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  const account={id:'host-test',email:'social-only@example.test',full_name:'Social Only',role:'user',approval_status:'pending'};
- const writes=[];
+ const writes=[],reads=[];
+ let socialApproved=false;
  await page.addInitScript(()=>localStorage.setItem('base44_access_token','approval-test'));
  await page.route('**/api/apps/**',async route=>{
   const req=route.request(),path=new URL(req.url()).pathname;
@@ -54,9 +55,19 @@ test('pending account offers separate Social review without changing club access
    if(name==='adminUserTools'&&body.action==='list_users')return json({users:[account]});
    if(name==='adminUserTools'&&body.action==='set_approval')writes.push({name,body});
    if(name==='directoryAdminAccess')return json({authorised:true});
-   if(name==='socialTournivalTrial'&&body.action==='my_tournaments')return json({admin:true,approved:false,events:[]});
+   if(name==='directoryClaim'&&body.action==='pending_account_claims'){
+    reads.push(body);
+    return json({success:true,claims:[
+     {id:'claim-1',listingName:'Example Club',claimantName:account.full_name,claimantEmail:account.email,identityComplete:true,emailMatch:true,nameMatch:true,phoneMatch:true},
+     {id:'claim-2',listingName:'Unverified Club',claimantName:account.full_name,claimantEmail:account.email,identityComplete:false},
+    ]});
+   }
+   if(name==='directoryClaim'&&body.action==='review'){
+    writes.push({name,body});return json({success:true,status:'approved'});
+   }
+   if(name==='socialTournivalTrial'&&body.action==='list_host_approvals')return json({hosts:socialApproved?[{id:account.id,email:account.email,name:account.full_name}]:[]});
    if(name==='socialTournivalTrial'&&body.action==='host_approval'){
-    writes.push({name,body});
+    writes.push({name,body});socialApproved=body.decision==='approved';
     return json({email:body.email,decision:body.decision});
    }
    if(name==='securityContext')return json({success:true,context:null});
@@ -66,18 +77,36 @@ test('pending account offers separate Social review without changing club access
   return json({});
  });
  await page.goto('/app/admin?tab=approvals');
- await expect(page.getByText('⏳ Pending club access',{exact:true})).toBeVisible({timeout:15000});
+ const original=page.url();
+ const pending=page.getByText('⏳ Pending club access',{exact:true});
+ await expect(pending).toBeVisible({timeout:15000});
  await expect(page.getByRole('button',{name:'Approve club access',exact:true})).toBeVisible();
  await expect(page.getByRole('link',{name:'Directory approvals',exact:true})).toBeVisible();
- await page.getByRole('link',{name:'Review Social Host access',exact:true}).click();
- await expect(page.getByRole('heading',{name:'RallyHub Social Host approval',exact:true})).toBeVisible({timeout:15000});
- expect(new URL(page.url()).search).toBe('');
- await expect(page.getByRole('textbox',{name:'RallyHub sign-in email',exact:true})).toHaveValue(account.email);
- expect(writes).toEqual([]);
+ expect(reads).toEqual([]);
  await page.getByRole('button',{name:'Approve Social Host',exact:true}).click();
- await expect(page.getByRole('status')).toContainText('approved');
+ await expect(page.getByText('Social Host access approved. Club and Directory access unchanged.',{exact:true})).toBeVisible();
+ expect(page.url()).toBe(original);
  expect(writes).toEqual([{name:'socialTournivalTrial',body:{action:'host_approval',email:account.email,decision:'approved'}}]);
- await page.getByRole('link',{name:'Back to Accounts & Approvals',exact:true}).click();
- await expect(page.getByText('⏳ Pending club access',{exact:true})).toBeVisible();
- expect(writes).toHaveLength(1);
+ await page.getByRole('button',{name:'Approved Social Hosts',exact:true}).click();
+ const list=page.getByRole('region',{name:'Approved Social Hosts',exact:true});
+ await expect(list.getByText(account.email,{exact:true})).toBeVisible();
+ page.once('dialog',dialog=>dialog.accept());
+ await list.getByRole('button',{name:'Revoke Social Host access',exact:true}).click();
+ await expect(list.getByText('No approved Social Hosts.',{exact:true})).toBeVisible();
+ expect(writes[1]).toEqual({name:'socialTournivalTrial',body:{action:'host_approval',email:account.email,decision:'revoked'}});
+ await page.getByRole('button',{name:'Review Directory access',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Directory access for Social Only',exact:true});
+ await expect(dialog.getByRole('heading',{name:'Example Club',exact:true})).toBeVisible();
+ expect(reads).toEqual([{action:'pending_account_claims',accountId:account.id}]);
+ expect(writes).toHaveLength(2);
+ const approve=dialog.getByRole('button',{name:'Approve this listing only',exact:true});
+ await expect(approve.nth(1)).toBeDisabled();
+ page.once('dialog',dialog=>dialog.accept());
+ await approve.first().click();
+ await expect(dialog.getByText('Directory access approved for this listing.',{exact:true})).toBeVisible();
+ expect(writes[2]).toEqual({name:'directoryClaim',body:{action:'review',claimId:'claim-1',decision:'approved',expectedClaimantUserId:account.id}});
+ await page.keyboard.press('Escape');
+ await expect(pending).toBeVisible();
+ expect(page.url()).toBe(original);
+ expect(writes).toHaveLength(3);
 });

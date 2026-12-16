@@ -11,6 +11,7 @@ export function makeSocialTrialFixture({dropGuestInsert=false}={}){
   clock:()=>time,findEvent:slug=>find(slug),
   findApproval:async account=>approvals.get(account)||null,
   writeApproval:async(account,decision)=>approvals.set(account,decision),
+  listApprovedHosts:async()=>[allowed,stranger].filter(account=>approvals.get(account.id)==='approved'),
   listHosted:async id=>structuredClone([...rows.values()].filter(row=>row.host_user_id===id)),
   findPlayerEvent:hash=>{lookup++;return structuredClone([...rows.values()].find(x=>x.player_hash===hash)||null);},
   insert:row=>{if(dropGuestInsert&&!row.rehearsal)throw Error('Ambiguous guest insert');rows.set(row.event_slug,structuredClone(row));return structuredClone(row);},
