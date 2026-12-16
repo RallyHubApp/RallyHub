@@ -135,7 +135,7 @@ export default function TournivalSeedOrder({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className={cn("text-sm font-medium text-foreground break-words",compactRows&&"leading-tight")}>{personDisplayName(player.full_name)}</p>
-                        <p className="hidden sm:block text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>
+                        {!compactRows&&<p className="hidden sm:block text-[10px] text-muted-foreground">Current ranking: {player.skill_rating || 'Unrated'}</p>}
                       </div>
                       {isAdmin && !locked && !confirming && <div className={cn("flex items-center justify-end shrink-0",compactRows?"gap-0 sm:gap-1":"col-start-3 gap-1")}>
                         <Button type="button" variant="ghost" size="icon" className={compactRows?"h-11 w-9":"h-8 w-8"} aria-label={'Move '+player.full_name+' up'} disabled={index===0} onClick={()=>movePlayer(index,index-1)}><ChevronUp className="w-4 h-4"/></Button>

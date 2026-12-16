@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import ExcelJS from 'exceljs';
 import {makeSocialTrialFixture,owner,allowed,stranger} from '../tests/fixtures/nativeSocialTrials.mjs';
 const origin='http://127.0.0.1:5189';
 const prepare=async (context,role,fixture,net,artwork=true)=>{
@@ -76,6 +77,42 @@ test('seeded draw follows Setup and persisted Seed Order on mobile',async({page,
  expect(state.guests[state.originalSeedOrder[0]]).toBe('Sam');
  expect(state.settings.seedMode).toBe('blend');
  expect(state.waves).toHaveLength(5);
+ expect(net).toEqual([]);
+});
+
+test('downloaded Excel roster template imports full display names to Seed Order',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByText('Host help',{exact:true}).click();
+ await expect(page.getByText('Import names from Excel:',{exact:true})).toBeVisible();
+ await page.getByText('Host help',{exact:true}).click();
+ const down=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Download Excel template',exact:true}).click();
+ const download=await down;
+ expect(download.suggestedFilename()).toBe('Social-Tournival-Players.xlsx');
+ const book=new ExcelJS.Workbook();
+ await book.xlsx.readFile(await download.path());
+ const sheet=book.worksheets[0];
+ expect(sheet.getCell('A1').text).toBe('Name');
+ expect(sheet.rowCount).toBe(1);
+ expect(book.worksheets[1].name).toBe('Instructions');
+ const names=['Alex Murphy','Bríd O’Connell','Casey Ryan','Dara Walsh','Ellis Kelly','Frankie Byrne','Jamie Smith','Morgan Lee','Riley Doyle','Sam Burke'];
+ names.forEach((name,i)=>{sheet.getCell('A'+(i+2)).value=name;sheet.getCell('B'+(i+2)).value='Not a player';});
+ const upload=page.getByLabel('Load names from Excel (.xlsx)',{exact:true});
+ const roster=page.getByLabel('Player names, one per line',{exact:true});
+ const buffer=Buffer.from(await book.xlsx.writeBuffer());
+ await upload.setInputFiles({name:'players.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+ await expect(roster).toHaveValue(names.join('\n'));
+ await upload.setInputFiles({name:'legacy.xls',mimeType:'application/vnd.ms-excel',buffer});
+ await expect(page.getByText(/Use an .xlsx file/)).toBeVisible();
+ await expect(roster).toHaveValue(names.join('\n'));
+ await page.getByRole('button',{name:'Continue to Seed Order',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'Seed number for Bríd O’Connell',exact:true})).toHaveValue('2');
+ await expect(page.getByRole('textbox',{name:'Seed number for Sam Burke',exact:true})).toHaveValue('10');
+ expect([...f.rows.values()][0].state_json).toBe('');
  expect(net).toEqual([]);
 });
 

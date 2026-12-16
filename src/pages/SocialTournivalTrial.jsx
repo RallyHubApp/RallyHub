@@ -70,12 +70,42 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming,editingDraw}
   set('qualificationBasis',value);
   if(value==='waves')set('qualificationWaves',preview?.rounds.length??'');
  };
+ const newWorkbook=async()=>{
+  const {Workbook,default:excel}=await import('exceljs');
+  return new (Workbook||excel.Workbook)();
+ };
+ const downloadTemplate=async()=>{
+  try{
+   const workbook=await newWorkbook();
+   const sheet=workbook.addWorksheet('Players');
+   sheet.getColumn(1).width=36;
+   sheet.getCell('A1').value='Name';
+   sheet.getRow(1).font={bold:true};
+   const guide=workbook.addWorksheet('Instructions');
+   guide.getColumn(1).width=88;
+   guide.addRows([
+    ['Social Tournival: Excel player template'],
+    ['On the Players sheet, leave the Name heading in A1.'],
+    ['Starting in A2, enter one full display name per row, such as Alex Murphy.'],
+    ['Put the whole name in column A. Do not split first and last names into columns.'],
+    ['Enter 8 to 16 different names, then save as .xlsx and upload it in Event Setup.'],
+   ]);
+   guide.getRow(1).font={bold:true};
+   const data=await workbook.xlsx.writeBuffer();
+   const url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+   const link=document.createElement('a');
+   link.href=url;link.download='Social-Tournival-Players.xlsx';
+   document.body.appendChild(link);
+   link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),30_000);
+   onError('');
+  }catch(e){onError(errText(e));}
+ };
  const spreadsheet=async file=>{
   if(!file)return;
   try{
    if(file.size>500000||!/\.xlsx$/i.test(file.name))throw Error('Use an .xlsx file under 500 KB with names in the first column.');
-   const {Workbook,default:excel}=await import('exceljs');
-   const workbook=new (Workbook||excel.Workbook)();await workbook.xlsx.load(await file.arrayBuffer());
+   const workbook=await newWorkbook();await workbook.xlsx.load(await file.arrayBuffer());
    const sheet=workbook.worksheets[0];if(!sheet)throw Error('No worksheet found.');
    const names=[];
    for(let i=1;i<=Math.min(sheet.rowCount,50);i++){
@@ -83,7 +113,9 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming,editingDraw}
     if(!name||(!names.length&&/^(?:name|player|full name|player name)$/i.test(name)))continue;
     names.push(name);
    }
-   if(names.length<8||names.length>16)throw Error('Put 8 to 16 different player names in the first column.');
+   if(names.length<8||names.length>16)throw Error('Put 8 to 16 different player names in column A of the first sheet.');
+   if(new Set(names.map(name=>name.toLowerCase())).size!==names.length)throw Error('Each player needs a different display name. Check column A for duplicates.');
+   if(names.some(name=>name.length>40))throw Error('Keep each display name to 40 characters or fewer.');
    set('names',names.join('\n'));onError('');
   }catch(e){onError(errText(e));}
  };
@@ -119,7 +151,11 @@ function Setup({form,set,busy,preview,onSubmit,onError,onSaveTiming,editingDraw}
    </div>
    <p className="text-sm">Next, review Seed Order. You can save original seeds for the optional 75/25 knockout pairing rule or continue with standings only.</p>
    <label className="grid gap-1">Player names, one per line<Textarea rows={6} value={form.names} maxLength={800} onChange={e=>set('names',e.target.value)}/></label>
-   <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
+   <div className="space-y-2">
+    <label className="grid gap-1">Load names from Excel (.xlsx)<Input type="file" accept=".xlsx" aria-describedby="social-excel-format" onChange={e=>spreadsheet(e.target.files?.[0])}/></label>
+    <p id="social-excel-format" className="text-sm text-muted-foreground">In column A of the first sheet, enter 8–16 different names, one full display name per row, e.g. Alex Murphy. Don’t split first and last names. A Name heading is optional. Use .xlsx, not .xls.</p>
+    <Button type="button" className="min-h-11" variant="outline" onClick={()=>void downloadTemplate()}>Download Excel template</Button>
+   </div>
    <p className="text-sm text-muted-foreground">Names stay in this event. Nothing is imported into a club roster.</p>
    <details><summary className="cursor-pointer">Planning assumptions</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">
     {num('Setup, nets and warm-up (minutes)','prep',0,45)}{num('Changeover and score entry (minutes)','changeover',0,15)}

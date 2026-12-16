@@ -20,6 +20,7 @@ export default function DelegatedHostHelp({ mode, rehearsal = false, controls = 
           <li>Confirm the result once, then return to the host screen. If a number is wrong after confirming, tell the lead host rather than entering the result again.</li>
         </ol> : <ol className="list-decimal space-y-2 pl-5">
           {mode === 'social' && <li><strong>Set up the event:</strong> Add the players, choose the courts, scoring format and number of qualifying games, and check the time estimate. Continue to Seed Order. Save the original seeds or continue without them, then review the court cards and bench before live scoring.</li>}
+          {mode === 'social' && <li><strong>Import names from Excel:</strong> Download the template in Event Setup or use your own .xlsx file. Put 8–16 different names in column A of the first sheet. Enter one full display name per row, e.g. Alex Murphy, not first and last names in separate columns. A Name heading is optional.</li>}
           <li><strong>Before play:</strong> Check the current round, the {courtLabel} and all four names. Call players up and give them time to reach their court.
             {sharedTimer && ' When all active courts are ready, start the shared timer once. Use the hall announcement or PA so everyone hears the start and the whistle.'}</li>
           {pause && <li><strong>Pause:</strong> If play must stop, use Pause and tell the courts. Resume only once everyone is ready.</li>}
