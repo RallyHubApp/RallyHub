@@ -4,6 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import GlassCard from '@/components/shared/GlassCard';
+import MemberSessionsRehearsal from '@/components/ccc/MemberSessionsRehearsal';
 import { directoryCalendarItems, filterDirectoryCalendar, directoryCalendarClubs } from '@/lib/memberCalendar.mjs';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, List, MapPin, Map as MapIcon } from 'lucide-react';
 import { getClub } from '@/data/directorySeed';
@@ -147,7 +148,15 @@ function MonthView({ items }) {
   );
 }
 
-export default function MemberPlay({ previewData = null }) {
+export default function MemberPlay(props) {
+  if(import.meta.env.DEV && props.rehearsalClient) {
+    return <main className="mx-auto max-w-6xl space-y-3 p-4"><h1 className="text-2xl font-bold">Play &amp; Calendar</h1>
+      <MemberSessionsRehearsal client={props.rehearsalClient} role="member"/></main>;
+  }
+  return <MemberCalendar {...props}/>;
+}
+
+function MemberCalendar({ previewData = null }) {
   const [view, setView] = useState('schedule');
   const [scope, setScope] = useState('club');
   const [organiser, setOrganiser] = useState('');

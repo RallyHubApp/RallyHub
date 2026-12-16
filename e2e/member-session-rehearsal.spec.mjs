@@ -40,7 +40,7 @@ function fixture(){
        return r.fulfill({json:result()});
      }catch(e){return r.fulfill({status:409,json:{}});}
    });
-   const page=await ctx.newPage();await page.goto(routePath);return page;
+   const page=await ctx.newPage();await page.goto(role==='admin'?routePath+'?view=command-centre':routePath);return page;
   }
  };
 }
@@ -51,8 +51,12 @@ test('member and admin share capacity and vacancy state, with no background poll
  const admin=await f.context(browser,'admin',null,{width:1250,height:850});
  const member=await f.context(browser,'member','p17',{width:390,height:844});
  const waiting=await f.context(browser,'member','p18',{width:390,height:844});
- await expect(admin.getByRole('heading',{name:'Club Command Centre rehearsal'})).toBeVisible();
+ await expect(admin.getByRole('heading',{name:'Club Command Centre',exact:true})).toBeVisible();
  await expect(member.getByRole('heading',{name:'My Sessions'})).toBeVisible();
+ const denied=await f.context(browser,'member','p17',{width:390,height:844});
+ await denied.goto(routePath+'?view=command-centre');
+ await expect(denied.getByRole('alert')).toContainText('unavailable for this account');
+ await expect(denied.getByText('Test member p0')).toHaveCount(0);
  await expect(member.getByText('Ennistymon · Wednesday 7pm')).toBeVisible();
  await expect(member.getByText('Ennistymon · Wednesday 8pm')).toBeVisible();
  await expect(member.getByText('St Joseph’s · Monday 8:30pm')).toHaveCount(0);
@@ -73,7 +77,7 @@ test('member and admin share capacity and vacancy state, with no background poll
  await focus(admin);await expect(card(admin).getByText('17 of 18 booked · 1 reserved · 0 waiting')).toBeVisible();
  expect(f.notices().filter(n=>n.event==='promoted').map(n=>n.recipients)).toEqual([['test-p18']]);
  expect(f.callCount.respond).toBe(4);
- expect(f.callCount.snapshot).toBeLessThan(12);
+ expect(f.callCount.snapshot).toBeLessThan(15);
 });
 test('two member sessions racing for the last place cannot create two holds',async({browser})=>{
  const f=fixture(), viewport={width:390,height:844};

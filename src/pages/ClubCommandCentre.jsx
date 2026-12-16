@@ -9,6 +9,7 @@ import ClubHostWorkspace from '@/components/ccc/ClubHostWorkspace';
 import ClubPeopleBoard from '@/components/ccc/ClubPeopleBoard';
 import ClubGuestBookingCRM from '@/components/ccc/ClubGuestBookingCRM';
 import ClubManagementBoard from '@/components/ccc/ClubManagementBoard';
+import MemberSessionsRehearsal from '@/components/ccc/MemberSessionsRehearsal';
 
 const sections=[
  {id:'people',name:'People',description:'Membership, guests, players and club access',links:[['Membership applications','/app/membership'],['Guest booking approvals','/app/guest-bookings'],['Players','/app/players'],['Waiting list','/app/waiting-list']]},
@@ -17,7 +18,15 @@ const sections=[
  {id:'management',name:'Management',description:'Approved communications, administration and controls',links:[['Communications Centre','/app/communications'],['Tournival communications','/app/communications?source=tournival&tab=Audiences'],['Event communications','/app/communications?source=events&tab=Compose'],['Membership communications','/app/communications?source=membership&tab=Compose'],['Session communications','/app/communications?source=sessions&tab=Compose'],['Guest communications','/app/communications?source=guests&tab=Compose'],['KOTC communications','/app/communications?source=kotc&tab=Compose'],['Administration','/app/admin'],['Learning resources','/app/learn/manage']]}
 ];
 /** Native CCC workspace. Links preserve the existing authoritative workflows. */
-export default function ClubCommandCentre(){
+export default function ClubCommandCentre(props){
+ if(import.meta.env.DEV && props.rehearsalClient) {
+  return <main className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6"><h1 className="text-2xl font-bold">Club Command Centre</h1>
+   <MemberSessionsRehearsal client={props.rehearsalClient} role="admin"/></main>;
+ }
+ return <LiveClubCommandCentre/>;
+}
+
+function LiveClubCommandCentre(){
  const {user}=useAuth();
  const [eventSetup,setEventSetup]=useState(null);
  const [params,setParams]=useSearchParams();
