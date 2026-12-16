@@ -11,10 +11,11 @@ export default function MemberSessionsRehearsal({client,role}) {
   useEffect(()=>{
     let active=true;
     const load=()=>{if(!busy.current)client.snapshot().then(next=>{if(active)setModel(next);}).catch(()=>{
-      if(active)setStatus('Rehearsal information unavailable.');
+      if(active)setStatus('Rehearsal information unavailable. Open it again from the same browser profile.');
     });};
     load(); window.addEventListener('focus',load);
-    return ()=>{active=false;window.removeEventListener('focus',load);};
+    const unsubscribe=client.subscribe?.(load);
+    return ()=>{active=false;unsubscribe?.();window.removeEventListener('focus',load);};
   },[client]);
   const respond=async(row,type)=>{
     if(busy.current)return;

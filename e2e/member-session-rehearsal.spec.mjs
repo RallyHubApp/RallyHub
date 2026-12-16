@@ -104,3 +104,27 @@ test('two member sessions racing for the last place cannot create two holds',asy
  await expect(card(loser).getByText('On waiting list')).toBeVisible();
  await expect(card(loser).getByText('17 of 18 booked · 1 reserved · 1 waiting')).toBeVisible();
 });
+
+test('Yellow admin opens two dummy player tabs on one saved fixture with no further login',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1024,height:810}});
+ const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+ await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+ const oneP=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 1'}).click();const one=await oneP;
+ const twoP=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 2'}).click();const two=await twoP;
+ await one.setViewportSize({width:390,height:844});await two.setViewportSize({width:390,height:844});
+ await expect(one.getByRole('heading',{name:'My Sessions · Yellow rehearsal'})).toBeVisible();
+ await expect(one.getByText('Ennistymon · Wednesday 7pm')).toBeVisible();
+ await expect(one.getByText('St Joseph’s · Monday 8:30pm')).toHaveCount(0);
+ await expect(one.getByText('Rehearsal player 1 · Booked')).toHaveCount(0);
+ await card(one).getByRole('button',{name:'Book and pay'}).click();
+ await expect(card(admin).getByText('17 of 18 booked · 1 reserved · 0 waiting')).toBeVisible();
+ await card(one).getByRole('button',{name:'Complete test payment'}).click();
+ await expect(card(two).getByText('18 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
+ await card(two).getByRole('button',{name:'Join waiting list'}).click();
+ await expect(card(admin).getByText('18 of 18 booked · 0 reserved · 1 waiting')).toBeVisible();
+ await card(one).getByRole('button',{name:'Cancel booking'}).click();
+ await expect(card(two).getByRole('button',{name:'Claim place'})).toBeVisible();
+ await expect(card(admin).getByText('Dummy player 2 · Place offered')).toBeVisible();
+ const other=await browser.newContext();const forwarded=await other.newPage();await forwarded.goto(two.url());
+ await expect(forwarded.getByRole('status')).toContainText('same browser profile');
+});

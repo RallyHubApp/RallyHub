@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import GlassCard from '@/components/shared/GlassCard';
 import MemberSessionsRehearsal from '@/components/ccc/MemberSessionsRehearsal';
+import {YellowMemberBookingPlayer} from '@/components/ccc/YellowMemberBooking';
 import { directoryCalendarItems, filterDirectoryCalendar, directoryCalendarClubs } from '@/lib/memberCalendar.mjs';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, List, MapPin, Map as MapIcon } from 'lucide-react';
 import { getClub } from '@/data/directorySeed';
@@ -152,6 +153,10 @@ export default function MemberPlay(props) {
   if(import.meta.env.DEV && props.rehearsalClient) {
     return <main className="mx-auto max-w-6xl space-y-3 p-4"><h1 className="text-2xl font-bold">Play &amp; Calendar</h1>
       <MemberSessionsRehearsal client={props.rehearsalClient} role="member"/></main>;
+  }
+  if(import.meta.env.DEV && typeof window!=='undefined'){
+    const q=new URLSearchParams(location.search);
+    if(q.has('booking-rehearsal'))return <YellowMemberBookingPlayer room={q.get('booking-rehearsal')} personId={q.get('player')}/>;
   }
   return <MemberCalendar {...props}/>;
 }
