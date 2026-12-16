@@ -1,6 +1,7 @@
 import React,{useMemo,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import MemberSessionsRehearsal from './MemberSessionsRehearsal';
+import YellowSessionGroupPreview from './YellowSessionGroupPreview';
 import {startYellowBooking,yellowBookingClient,yellowBookingPlayers} from '@/lib/ccc/yellowBookingBrowserStore.mjs';
 
 const adminPath='/app/club-command-centre';
@@ -27,7 +28,7 @@ export function YellowMemberBookingAdmin({initialRoom='',baseAdmin=adminPath,bas
    </div>
    {error&&<p role="alert">{error}</p>}
   </section>
-  {client&&<MemberSessionsRehearsal key={room} client={client} role="admin"/>}
+  {client&&<><YellowSessionGroupPreview/><MemberSessionsRehearsal key={room} client={client} role="admin"/></>}
  </main>;
 }
 export function YellowMemberBookingPlayer({room,personId}) {
