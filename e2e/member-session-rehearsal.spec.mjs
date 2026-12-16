@@ -115,7 +115,7 @@ test('Yellow admin opens two dummy player tabs on one saved fixture with no furt
  const matching=admin.getByRole('region',{name:'Session group preview'});
  await matching.getByRole('button',{name:'Compare practice invite lists'}).click();
  for(const [label,value] of [['Source sessions','2'],['Matched people','2'],['Needs review','1'],['Repeat invites counted once','1']]){
-  await expect(matching.locator('div').filter({has:matching.getByText(label,{exact:true})}).locator('dd')).toHaveText(value);
+  await expect(matching.getByText(label,{exact:true}).locator('..').locator('dd')).toHaveText(value);
  }
  await expect(one.getByRole('region',{name:'Session group preview'})).toHaveCount(0);
  await expect(two.getByRole('button',{name:'Compare practice invite lists'})).toHaveCount(0);
