@@ -866,3 +866,187 @@ test('Social only offers Compass for four courts and sixteen players, and matche
  await playerContext.close();
  expect(net).toEqual([]);
 });
+
+test('live court scorer refreshes the open host and player without overwriting another score draft or excessive reads',async({browser})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ const host=await browser.newContext(),scorer=await browser.newContext(),player=await browser.newContext();
+ await prepare(host,'allowed',f,net);await prepare(scorer,'stranger',f,net);await prepare(player,'none',f,net);
+ const h=await host.newPage(),s=await scorer.newPage(),p=await player.newPage();
+ await h.clock.install();
+ await h.clock.pauseAt(new Date(Date.now()+1000));
+ let observations=0,hostNavigations=0,playerNavigations=0;
+ const observing=r=>r.url().endsWith('/__social_native_fixture')&&r.request().postDataJSON()?.action==='observe_scores';
+ h.on('request',req=>{if(req.url().endsWith('/__social_native_fixture')&&req.postDataJSON()?.action==='observe_scores')observations++;});
+ const ask=(body,user=allowed)=>f.handle({user,body});
+ await ask({action:'host_approval',email:allowed.email,decision:'approved'},owner);
+ let snap=(await ask({action:'new_tournament',title:'Observer probe'})).body;
+ const event=snap.event;
+ const call=async(action,extras={})=>{const r=await ask({action,event,revision:snap.revision,...extras});expect(r.status).toBe(200);snap=r.body;return r.body;};
+ const names=Array.from({length:10},(_,i)=>'Test '+(i+1)).join('\n');
+ await call('setup',{settings:{name:'Observer probe',names,courts:2,games:4,knockoutPairs:4,format:'timed',minutes:2}});
+ await call('appoint_scorer',{court:1,email:stranger.email});
+ const token=(await call('issue_player')).playerToken;
+ await h.goto('/social-tournival/host/'+event);
+ await h.getByRole('button',{name:'Open Live Scoring',exact:true}).first().click();
+ await h.clock.runFor(12000);
+ expect(observations).toBe(0); // ready but not playing
+ await h.getByRole('button',{name:'Start this wave',exact:true}).click();
+ const courtTwo=h.getByRole('textbox',{name:'Court 2 Team A score',exact:true});
+ await expect(courtTwo).toBeVisible();
+ await courtTwo.fill('12');
+ f.advance(121000);
+ await p.goto(origin+'/social-tournival/player/shared#'+token);
+ await expect(p.getByRole('region',{name:'Qualification 1',exact:true})).toBeVisible();
+ h.on('framenavigated',frame=>{if(frame===h.mainFrame())hostNavigations++;});
+ p.on('framenavigated',frame=>{if(frame===p.mainFrame())playerNavigations++;});
+ await s.goto('/social-tournival/score/'+event);
+ await s.getByRole('textbox').nth(0).fill('11');
+ await s.getByRole('textbox').nth(1).fill('7');
+ await s.getByRole('button',{name:'Save final score'}).click();
+ await expect(s.getByRole('status')).toHaveText('Saved: 11–7');
+ await expect(p.getByText('11–7',{exact:true})).toBeVisible();
+ await h.bringToFront();
+ await h.clock.runFor(11000);
+ expect(observations).toBe(0);
+ let observed=h.waitForResponse(observing);
+ await h.clock.runFor(1500);
+ expect((await (await observed).json()).revision).toBeGreaterThan(snap.revision);
+ await expect(h.getByText('Court 1 saved: 11–7',{exact:true})).toBeVisible();
+ await expect(courtTwo).toHaveValue('12');
+ // Repeat four conditional reads during the next 48 virtual seconds.
+ for(let i=0;i<4;i++){
+  observed=h.waitForResponse(observing);
+  await h.clock.runFor(12500);
+  expect(await (await observed).json()).toEqual({unchanged:true});
+ }
+ expect(observations).toBe(5);
+ expect(hostNavigations).toBe(0);
+ expect(playerNavigations).toBe(0);
+ await h.getByRole('button',{name:'Draw',exact:true}).click();
+ await h.clock.runFor(13000);
+ expect(observations).toBe(5);
+ await h.getByRole('button',{name:'Live Scoring',exact:true}).click();
+ await expect(courtTwo).toHaveValue('12');
+ await host.close();await scorer.close();await player.close();
+});
+
+const vw=[['phone',360,800],['tablet',800,1024],['desktop',1440,900]];
+async function pack(browser,name,tiles){
+ if(!process.env.SOCIAL_VISUAL_SETS)return;
+ const page=await browser.newPage({viewport:{width:950,height:700}});
+ await page.setContent('<body style="font:17px sans-serif"><div style="width:930px;display:grid;grid-template-columns:repeat(3,300px);gap:8px;align-items:start">'+tiles.map(([label,img])=>'<div><b>'+label+'</b><br><img style="max-width:295px;max-height:520px;object-fit:contain;object-position:top left" src="data:image/jpeg;base64,'+img+'"></div>').join('')+'</div>');
+ await page.screenshot({path:'/tmp/social-review-'+name+'.jpg',type:'jpeg',quality:44,fullPage:true});
+ await page.close();
+}
+async function capture(page,target,label,tiles){
+ await expect(target).toBeVisible();
+ await target.evaluate(el=>window.scrollBy(0,el.getBoundingClientRect().top-105));
+ const metrics=await page.evaluate(()=>({width:innerWidth,viewportOverflow:document.documentElement.scrollWidth-innerWidth,visibleText:document.querySelector('main')?.innerText.length}));
+ expect(metrics.viewportOverflow,label).toBeLessThanOrEqual(1);
+ if(process.env.SOCIAL_VISUAL_SETS)tiles.push([label,(await page.screenshot({type:'jpeg',quality:38,animations:'disabled'})).toString('base64')]);
+}
+test('responsive visual rehearsal, setup through podium',async({browser})=>{
+ test.setTimeout(105000);
+ const f=makeSocialTrialFixture(),net=[],r=async(user,body)=>f.handle({user,body});
+ expect((await r(owner,{action:'host_approval',email:allowed.email,decision:'approved'})).status).toBe(200);
+ const newEvent=await r(allowed,{action:'new_tournament',title:'December Social RallyHub Championship and Placement Playoffs'});
+ expect(newEvent.status).toBe(201);
+ const {event}=newEvent.body;
+ const hc=await browser.newContext(),pc=await browser.newContext();
+ await prepare(hc,'allowed',f,net);await prepare(pc,'none',f,net);
+ const host=await hc.newPage(), player=await pc.newPage();
+ const setupTiles=[], hostTiles=[], playerTiles=[], courtTiles=[];
+ let simTime=Date.parse('2026-12-11T16:55:00Z');
+ await host.clock.setFixedTime(new Date(simTime));
+ const hostTab=name=>host.getByRole('navigation',{name:'Session host navigation'}).getByRole('button',{name,exact:true});
+ const playerTab=name=>player.getByRole('navigation',{name:'Player session navigation'}).getByRole('button',{name,exact:true});
+ const heading=(page,name)=>page.getByRole('heading',{name,exact:true});
+ await host.setViewportSize({width:360,height:800});
+ await host.goto('/social-tournival/host/'+event);
+ const setup=host.getByTestId('social-event-setup');
+ await host.getByLabel('Player names, one per line').fill(Array.from({length:16},(_,i)=>'Sample Player '+(i+1)).join('\n'));
+ await host.getByLabel('Booked courts').fill('4');
+ await host.getByLabel('Qualifying games per player').fill('2');
+ await host.getByRole('combobox',{name:'Knockout',exact:true}).selectOption('compass');
+ await host.getByText('Planning assumptions',{exact:true}).click();
+ for(const [device,width,height] of vw){
+  await host.setViewportSize({width,height});
+  const clipped=await setup.locator('input,select,textarea').evaluateAll(nodes=>nodes.filter(el=>el.offsetWidth>0).map(e=>[e,e.getBoundingClientRect()]).filter(([e,b])=>b.right>innerWidth||b.left<0).map(([e,b])=>[e.labels?.[0]?.innerText,b.left,b.right]));
+  expect(clipped,device+' setup fields').toEqual([]);
+  const cols=await setup.getByLabel('Event name').evaluate(el=>getComputedStyle(el.parentElement.parentElement).gridTemplateColumns.split(' ').length);
+  expect(cols,device+' setup columns').toBe(device==='phone'?1:device==='tablet'?2:3);
+  await capture(host,heading(host,'Set up your event'),'Setup · '+device,setupTiles);
+ }
+ await host.setViewportSize({width:360,height:800});
+ await host.getByRole('button',{name:'Create the draw',exact:true}).click();
+ await heading(host,'Qualification draw').waitFor();
+ await capture(host,heading(host,'Qualification draw'),'Host · editable draw',hostTiles);
+ await hostTab('Seed Order').click();
+ await capture(host,heading(host,'Knockout seeding'),'Host · editable seeds',hostTiles);
+ await host.getByText('Host help',{exact:true}).click();
+ await capture(host,host.getByText('Host help',{exact:true}),'Host help · timed event',hostTiles);
+ await host.getByText('Host help',{exact:true}).click();
+ const issued=host.waitForResponse(resp=>resp.url().endsWith('/__social_native_fixture')&&resp.request().postDataJSON().action==='issue_player');
+ await host.getByRole('button',{name:'Generate player link',exact:true}).click();
+ const token=(await (await issued).json()).playerToken;
+ expect(token).toBeTruthy();
+ await player.setViewportSize({width:360,height:800});
+ await player.goto('/social-tournival/player/shared#'+token);
+ await capture(player,player.getByRole('region',{name:'Qualification 1',exact:true}),'Player · fixtures',playerTiles);
+ await hostTab('Live Scoring').click();
+ await capture(host,heading(host,'Qualification 1'),'Host · ready to start',hostTiles);
+ await host.getByRole('button',{name:'Start this wave',exact:true}).click();
+ await expect(host.getByText('Wave started on all listed courts.',{exact:true})).toBeVisible();
+ await capture(host,host.getByRole('timer'),'Host · timer running',hostTiles);
+ await playerTab('Live').click();
+ await capture(player,heading(player,'Courts'),'Player · courts in play',playerTiles);
+ for(const [device,width,height] of vw){
+  for(const screen of [host,player])await screen.setViewportSize({width,height});
+  const grid=host.getByRole('region',{name:'Live scoring'}).getByTestId('tournival-court-grid');
+  await expect(grid.locator('article')).toHaveCount(4);
+  const cols=await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  expect(cols,device+' live court columns').toBe(device==='phone'?1:device==='tablet'?2:4);
+  await capture(host,host.getByTestId('trial-court-1'),'Active courts · '+device,courtTiles);
+  const playerPanel=heading(player,'Courts').locator('..');
+  const playerFit=await playerPanel.locator('article').evaluateAll(cards=>cards.every(c=>c.getBoundingClientRect().right<=innerWidth));
+  expect(playerFit,device+' player court cards').toBe(true);
+ }
+ for(const screen of [host,player])await screen.setViewportSize({width:360,height:800});
+ const score=async()=>{
+  f.advance(10*60*1000);
+  simTime+=10*60*1000; await host.clock.setFixedTime(new Date(simTime));
+  for(let court=1;court<=4;court++){
+   await host.getByRole('textbox',{name:'Court '+court+' Team A score',exact:true}).fill('11');
+   await host.getByRole('textbox',{name:'Court '+court+' Team B score',exact:true}).fill('7');
+   await host.getByRole('button',{name:'Save score for Court '+court,exact:true}).click();
+   await expect(host.getByText('Court '+court+' saved: 11–7',{exact:true})).toBeVisible();
+  }
+ };
+ await score();
+ await capture(host,host.getByTestId('trial-court-1'),'Host · scores saved',hostTiles);
+ await host.getByRole('button',{name:'Next: confirm wave'}).click();
+ await playerTab('Standings').click();
+ await expect(player.getByRole('region',{name:'Qualification standings'}).getByText('Waiting for the first confirmed scores.')).toHaveCount(0,{timeout:10000});
+ await capture(player,heading(player,'Qualification standings'),'Player · standings with scores',playerTiles);
+ await host.getByRole('button',{name:'Start this wave',exact:true}).click();
+ await score();
+ await host.getByRole('button',{name:'Next: confirm wave'}).click();
+ await capture(host,heading(host,'Review knockout draft'),'Host · editable knockout',hostTiles);
+ await host.getByRole('button',{name:'Save & publish knockouts'}).click();
+ await capture(player,heading(player,'Knockout draw and results'),'Player · published knockouts',playerTiles);
+ await expect(player.getByText('Quarter-final 1 · Court 1',{exact:true})).toBeVisible();
+ for(const stage of ['Compass quarter-finals','Cup and Plate semi-finals','Compass placement finals']){
+  await heading(host,stage).waitFor();
+  await host.getByRole('button',{name:'Start this wave',exact:true}).click();
+  await score();
+  await host.getByRole('button',{name:'Next: confirm wave'}).click();
+ }
+ await capture(host,host.getByTestId('tournival-podium'),'Host · final podium',hostTiles);
+ await capture(player,player.getByTestId('tournival-podium'),'Player · final podium',playerTiles);
+ for(const n of ['My Event','Event Info','Venue & Contact'])await expect(playerTab(n)).toHaveCount(0);
+ await pack(browser,'setup',setupTiles);await pack(browser,'courts',courtTiles);
+ await pack(browser,'host-a',hostTiles.slice(0,4));await pack(browser,'host-b',hostTiles.slice(4));
+ await pack(browser,'player',playerTiles);
+ expect(net).toEqual([]);
+ await hc.close();await pc.close();
+});
