@@ -1,0 +1,77 @@
+import {test,expect} from '@playwright/test';
+import {capacityView,changeSession} from '../src/lib/ccc/memberSessionJourney.mjs';
+import {memberSessionCards,planMemberNotices} from '../src/lib/ccc/memberSessionReadModel.mjs';
+const actor=(personId)=>({type:'member',personId,tenantId:'rehearsal',clubId:'clare'});
+const users=Array.from({length:21},(_,i)=>'p'+i);
+const start=5000;
+function command(s,type,personId,opts={}){
+ return {tenantId:s.tenantId,clubId:s.clubId,sessionId:s.id,personId,type,now:100,
+   operationId:[type,personId,s.revision].join('-'),expectedRevision:s.revision,
+   actor:['open_invitations','verified_payment'].includes(type)?{type:'service'}:actor(personId),...opts};
+}
+const go=(s,type,p,opts)=>changeSession(s,command(s,type,p,opts));
+const seed=(id,title,people=users)=>go({id,title,tenantId:'rehearsal',clubId:'clare',capacity:18,feeMinor:700,currency:'EUR',holdMs:500,startsAt:start,eligiblePersonIds:people,rows:{},outbox:[],processed:[],queueSequence:0,revision:0},'open_invitations',null);
+const title='St Joseph’s · Monday 7pm';
+const routePath='/e2e/memberSessionRehearsal.html';
+function fixture(){
+ let s=seed('mon7',title);
+ const pay=(s,id,opts={})=>go(s,'verified_payment',id,{reference:'test-'+id,paymentOperationId:s.rows[id].acceptOperationId,amountMinor:700,currency:'EUR',...opts});
+ for(let i=0;i<17;i++){s=go(s,'accept','p'+i);s=pay(s,'p'+i);}
+ const sessions=[s,seed('mon830','St Joseph’s · Monday 8:30pm',['p20']),seed('wed7','Ennistymon · Wednesday 7pm',['p17','p18']),seed('wed8','Ennistymon · Wednesday 8pm',['p17','p18'])];
+ const known=users.map(personId=>({personId,userId:'test-'+personId,tenantId:'rehearsal',clubId:'clare',active:true,verified:true}));
+ const callCount={snapshot:0,respond:0};
+ return {sessions,notices:()=>planMemberNotices(sessions[0],known),callCount,
+  async context(browser,role,p,viewport){
+   const ctx=await browser.newContext({viewport});
+   await ctx.route('**/__journey4_rehearsal/*',async r=>{
+     const action=new URL(r.request().url()).pathname.split('/').pop();
+     const result=()=>role==='admin'?{role,sessions:sessions.map(s=>({id:s.id,title:s.title,...capacityView(s,100),
+       roster:Object.values(s.rows).filter(x=>['confirmed','offered','waiting','payment_due'].includes(x.status)).map(x=>({label:'Test member '+x.personId,status:x.status}))}))}
+       :{role,sessions:memberSessionCards(sessions,actor(p),100)};
+     try{
+       if(action==='snapshot'){callCount.snapshot++;return r.fulfill({json:result()});}
+       if(action!=='respond'||role!=='member')return r.fulfill({status:403,json:{}});
+       callCount.respond++;
+       const {id,type,revision,operationId}=r.request().postDataJSON();
+       const i=sessions.findIndex(s=>s.id===id&&s.eligiblePersonIds.includes(p));
+       if(i<0)return r.fulfill({status:404,json:{}});
+       const s=sessions[i],opts={expectedRevision:revision,operationId};
+       sessions[i]=type==='pay'?pay(s,p,opts):go(s,type,p,opts);
+       return r.fulfill({json:result()});
+     }catch(e){return r.fulfill({status:409,json:{}});}
+   });
+   const page=await ctx.newPage();await page.goto(routePath);return page;
+  }
+ };
+}
+const card=(p,name=title)=>p.getByRole('article').filter({has:p.getByRole('heading',{name,exact:true})});
+const focus=page=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+test('member and admin share capacity and vacancy state, with no background polling',async({browser})=>{
+ const f=fixture();
+ const admin=await f.context(browser,'admin',null,{width:1250,height:850});
+ const member=await f.context(browser,'member','p17',{width:390,height:844});
+ const waiting=await f.context(browser,'member','p18',{width:390,height:844});
+ await expect(admin.getByRole('heading',{name:'Club Command Centre rehearsal'})).toBeVisible();
+ await expect(member.getByRole('heading',{name:'My Sessions'})).toBeVisible();
+ await expect(member.getByText('Ennistymon · Wednesday 7pm')).toBeVisible();
+ await expect(member.getByText('Ennistymon · Wednesday 8pm')).toBeVisible();
+ await expect(member.getByText('St Joseph’s · Monday 8:30pm')).toHaveCount(0);
+ await expect(member.getByText('Test member p0')).toHaveCount(0);
+ await card(member).getByRole('button',{name:'Book and pay'}).click();
+ await expect(card(member).getByText('Payment required')).toBeVisible();
+ await focus(admin);await expect(card(admin).getByText('17 of 18 booked · 1 reserved · 0 waiting')).toBeVisible();
+ expect(f.notices().filter(n=>n.event==='confirmed'&&n.recipients[0]==='test-p17')).toHaveLength(0);
+ await card(member).getByRole('button',{name:'Complete test payment'}).click();
+ await expect(card(member).getByText('18 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
+ await focus(waiting); await expect(card(waiting).getByText('18 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
+ await card(waiting).getByRole('button',{name:'Book and pay'}).click();
+ await expect(card(waiting).getByText('On waiting list')).toBeVisible();
+ await focus(member); await expect(card(member).getByText('18 of 18 booked · 0 reserved · 1 waiting')).toBeVisible();
+ await card(member).getByRole('button',{name:'Cancel booking'}).click();
+ await expect(card(member).getByText('Cancelled',{exact:true})).toBeVisible();
+ await focus(waiting);await expect(card(waiting).getByRole('button',{name:'Claim place'})).toBeVisible();
+ await focus(admin);await expect(card(admin).getByText('17 of 18 booked · 1 reserved · 0 waiting')).toBeVisible();
+ expect(f.notices().filter(n=>n.event==='promoted').map(n=>n.recipients)).toEqual([['test-p18']]);
+ expect(f.callCount.respond).toBe(4);
+ expect(f.callCount.snapshot).toBeLessThan(12);
+});
