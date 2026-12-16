@@ -1,5 +1,5 @@
 import {startSocialRollingQualification,scoreSocialRollingQualification,setSocialRollingClosing,correctSocialRollingResult,finishSocialRollingEarly} from './socialRollingQualificationState.mjs';
-import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium,socialKnockoutStageTitle} from './socialTournivalExperience.mjs';
+import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium,socialKnockoutStageTitle,socialSeedsConfirmed} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
 const EVENT=/^[a-f0-9]{32}$/;
@@ -19,6 +19,14 @@ const eventTitle=(x)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=9
 const bytes=(n)=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
 export const hashSocialPlayer=async token=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,'0')).join('');
 const parse=row=>row.state_json?JSON.parse(row.state_json):null;
+const readSetup=row=>row.setup_json?JSON.parse(row.setup_json):null;
+const savedSetup=row=>readSetup(row)?.draft??null;
+function seedDraft(row,draft){
+ const generated=makeSocialSetup(draft.settings,row.event_slug);
+ const state={id:generated.id,ids:generated.ids,guests:generated.guests,index:0,settings:generated.settings};
+ const seeds=draft.order?confirmSocialSeeds(state,draft.order,draft.order,true):state;
+ return changeSocialSeedMode(seeds,draft.mode??'standings');
+}
 const courtGrants=row=>row.court_grants_json?JSON.parse(row.court_grants_json):[];
 function rollingCourt(state,court){
  return state?.rollingQualification?.matches.find(m=>m.status==='playing'&&m.court===court);
@@ -43,7 +51,7 @@ const snapshot=(row,user,state=parse(row),now=Date.now())=>({
  event:row.event_slug,title:row.title,revision:row.revision,
  mode:row.rehearsal?'rehearsal':'single_event',manager:owner(row,user),
  courtScorers:courtGrants(row).filter(g=>g.expirationMs>now).map(({court,email,expirationMs})=>({court,email,expirationMs})),
- hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,playerLinkActive:!!row.player_hash&&row.player_expiration_ms>now,defaults:row.setup_json?JSON.parse(row.setup_json):null,state,
+ hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,playerLinkActive:!!row.player_hash&&row.player_expiration_ms>now,defaults:readSetup(row)?.settings??readSetup(row),setupDraft:savedSetup(row),state,
 });
 export function socialScoringObservationScope(state){
  if(!state||state.done||state.pendingKnockout)return null;
@@ -140,7 +148,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
     const source=await findEvent(body.fromEvent);
     if(!active(source,stamp)||source.rehearsal!==false||source.host_user_id!==user.id)return missing();
     const state=parse(source);
-    const settings=state?.settings||(source.setup_json?JSON.parse(source.setup_json):{});
+    const settings=state?.settings||savedSetup(source)?.settings||readSetup(source)||{};
     defaults=Object.fromEntries(props.filter(k=>!['names','name','seedMode'].includes(k)&&Object.hasOwn(settings,k)).map(k=>[k,settings[k]]));
     if(body.copyPlayers===true)defaults.names=state?.ids?.map(id=>state.guests[id]).join('\n')||settings.names||'';
    }
@@ -236,6 +244,9 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   }
   if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
   if(state?.rollingQualification&&['setup','update_timing','confirm_seed_order','set_seed_mode','edit_qualification','start','end_qualification','finish','save_court','correct_court','advance_scored_wave'].includes(action))return conflict();
+  const draft=savedSetup(row);
+  if(draft&&!['save_event_setup','confirm_seed_order','set_seed_mode','create_saved_draw','reset_rehearsal','revoke_host'].includes(action))
+   return result(422,{error:'Finish Seed Order and create the draw first.'});
   let patch,next=state,token;
   try{
    if(action==='appoint_scorer'||action==='remove_scorer'){
@@ -252,15 +263,36 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
      grants.push({court,accountId:account.id,email,expirationMs:Math.min(row.expiration_ms,row.host_expiration_ms>0?row.host_expiration_ms:row.expiration_ms,stamp+DAY)});
     }
     patch={court_grants_json:JSON.stringify(grants)};
+   }else if(action==='save_event_setup'){
+    if(state&&(state.current||state.index!==0||state.rollingQualification||state.done))return conflict();
+    const settings=sanitizeSetup(body.settings,row.title);
+    const generated=makeSocialSetup(settings,row.event_slug);
+    const previous=draft?seedDraft(row,draft):state;
+    const keep=previous&&socialSeedsConfirmed({...generated,originalSeedOrder:previous.originalSeedOrder,confirmedSeedRoster:previous.confirmedSeedRoster});
+    patch={setup_json:JSON.stringify({settings,draft:{settings,order:keep?previous.originalSeedOrder:null,mode:keep?previous.settings.seedMode:'standings'}})};
+   }else if(action==='create_saved_draw'){
+    if(!draft||state&&(state.current||state.index!==0||state.rollingQualification||state.done))return conflict();
+    const seeds=seedDraft(row,draft);
+    if(!socialSeedsConfirmed(seeds)&&body.withoutSeeds!==true)return result(422,{error:'Save Seed Order or choose Continue without seeds.'});
+    if(state&&body.replaceConfirmed!==true)return result(422,{error:'Confirm before replacing your existing draw.'});
+    const generated=makeSocialSetup(draft.settings,row.event_slug);
+    next=body.withoutSeeds===true?generated:{...generated,originalSeedOrder:seeds.originalSeedOrder,confirmedSeedRoster:seeds.confirmedSeedRoster,settings:{...generated.settings,seedMode:seeds.settings.seedMode}};
+    patch={state_json:JSON.stringify(next),setup_json:JSON.stringify(draft.settings)};
    }else if(action==='setup'){
     if(state&&(state.current||state.index!==0))return conflict();
     next=makeSocialSetup(sanitizeSetup(body.settings,row.title),row.event_slug);
    }else if(action==='update_timing'){
     next=updateSocialTiming(state,body.timing);
    }else if(action==='confirm_seed_order'){
-    next=confirmSocialSeeds(state,body.order,body.reviewed,body.confirmed);
+    if(draft){
+     const seeds=confirmSocialSeeds(seedDraft(row,draft),body.order,body.reviewed,body.confirmed);
+     patch={setup_json:JSON.stringify({settings:draft.settings,draft:{...draft,order:seeds.originalSeedOrder}})};
+    }else next=confirmSocialSeeds(state,body.order,body.reviewed,body.confirmed);
    }else if(action==='set_seed_mode'){
-    next=changeSocialSeedMode(state,body.mode);
+    if(draft){
+     const seeds=changeSocialSeedMode(seedDraft(row,draft),body.mode);
+     patch={setup_json:JSON.stringify({settings:draft.settings,draft:{...draft,mode:seeds.settings.seedMode}})};
+    }else next=changeSocialSeedMode(state,body.mode);
    }else if(action==='rebuild_legacy_knockout'){
     next=rebuildSocialKnockoutFromStandings(state,body.confirmed);
    }else if(action==='edit_qualification'){
@@ -317,6 +349,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    }else if(action==='reset_rehearsal'){
     if(!owner(row,user)||row.rehearsal!==true||body.confirmed!==true)return missing();
     next=null;
+    if(draft)patch={state_json:'',setup_json:''};
    }else return result(400,{error:'Unknown Social Tournival action.'});
   }catch(e){return result(422,{error:String(e?.message||'Check the event input.').slice(0,200)});}
   patch={...patch,...(patch?{}:{state_json:next?JSON.stringify(next):''}),revision:row.revision+1};
