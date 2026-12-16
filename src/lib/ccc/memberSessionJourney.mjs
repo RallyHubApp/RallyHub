@@ -2,7 +2,7 @@
 const consumes = new Set(['payment_due', 'confirmed', 'offered', 'payment_review']);
 const canRespond = new Set(['invited', 'declined', 'cancelled', 'expired']);
 const active = (row, now) => consumes.has(row.status) &&
-  (!['payment_due','offered'].includes(row.status) || row.expiresAt > now);
+  (row.status !== 'offered' || row.expiresAt > now);
 const rank = (a,b) => a.queueOrder-b.queueOrder;
 const scoped = (s, a) => a.tenantId === s.tenantId && a.clubId === s.clubId && a.sessionId === s.id;
 export function capacityView(s, now) {
