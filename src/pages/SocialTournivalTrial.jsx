@@ -367,7 +367,7 @@ function HostTrial({event,navigate,invoke}){
     <Button variant="outline" className="min-h-11" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>
    </div>}
    {state&&<p role="status">{copiedPreview?.event===event?copiedPreview.message:''}</p>}
-  </section>
+  </section>}
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
   {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
