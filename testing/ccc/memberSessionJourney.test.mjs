@@ -80,3 +80,21 @@ test('same-day Ennistymon sessions can use the same cleaned group with independe
  assert.equal(late.rows.p2.status,'invited');assert.equal(late.rows.p1,undefined);
 });
 
+
+import {memberSessionCards,planMemberNotices} from '../../src/lib/ccc/memberSessionReadModel.mjs';
+test('member calendar only returns own eligible session cards and never exposes the roster',()=>{
+ const own=full(), other={...own,id:'thursday7',eligiblePersonIds:['p1']};
+ const cards=memberSessionCards([own,other,{...own,clubId:'other'}],{tenantId:'tenant',clubId:'clare',personId:'p0'},3);
+ assert.equal(cards.length,1);assert.equal(cards[0].booked,18);assert.equal(cards[0].status,'confirmed');
+ assert.equal(cards[0].rows,undefined);assert.equal(cards[0].eligiblePersonIds,undefined);
+});
+test('existing session notification planner targets only one verified account, with stable unsent intents',()=>{
+ const s=go(full(),'cancel','p2',3);
+ const match={tenantId:'tenant',clubId:'clare',personId:'p18',userId:'user18',active:true,verified:true};
+ assert.equal(planMemberNotices(s,[{...match,clubId:'other'},{...match,verified:false}]).length,0);
+ assert.equal(planMemberNotices(s,[match,{...match,userId:'ambiguous'}]).length,0);
+ const plans=planMemberNotices(s,[match]);assert.equal(plans.length,2);
+ const offer=plans.find(p=>p.event==='promoted');assert.deepEqual(offer.recipients,['user18']);
+ assert.equal(offer.deliveryState,'not_sent');
+ assert.equal(offer.idempotencyKey,planMemberNotices(s,[match]).find(p=>p.event==='promoted').idempotencyKey);
+});
