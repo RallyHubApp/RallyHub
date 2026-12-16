@@ -33,6 +33,36 @@ async function unseededDraw(page){
  await page.getByRole('button',{name:'Continue without seeds',exact:true}).click();
 }
 
+test('one visible admin copy link serves approved hosts without creating a rehearsal or event',async({browser,page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/social-tournival');
+ const share=page.getByRole('region',{name:'Share the host link',exact:true});
+ const copy=share.getByRole('button',{name:'Copy host link',exact:true});
+ await expect(copy).toBeInViewport();
+ await copy.click();
+ await expect(share.getByRole('status')).toHaveText('Host link copied. Nothing was sent.');
+ const link=await page.evaluate(()=>navigator.clipboard.readText());
+ expect(link).toBe('https://rallyhub.ie/social-tournival');
+ expect(f.rows.size).toBe(0);
+ const hc=await browser.newContext(),nc=await browser.newContext();
+ try{
+  expect((await f.handle({user:owner,body:{action:'host_approval',email:allowed.email,decision:'approved'}})).status).toBe(200);
+  await prepare(hc,'allowed',f,net);await prepare(nc,'stranger',f,net);
+  const approved=await hc.newPage(),unapproved=await nc.newPage();
+  const path=new URL(link).pathname;
+  await approved.goto(path);await unapproved.goto(path);
+  await expect(approved.getByRole('heading',{name:'My Social Tournaments',exact:true})).toBeVisible();
+  await expect(approved.getByRole('button',{name:'Create draft',exact:true})).toBeVisible();
+  await expect(approved.getByRole('button',{name:'Start private rehearsal',exact:true})).toHaveCount(0);
+  await expect(unapproved.getByText(/Social Host approval is required/)).toBeVisible();
+  await expect(unapproved.getByRole('button',{name:'Create draft',exact:true})).toHaveCount(0);
+  expect(f.rows.size).toBe(0);
+ }finally{await hc.close();await nc.close();}
+});
+
 test('seeded draw follows Setup and persisted Seed Order on mobile',async({page,context})=>{
  const f=makeSocialTrialFixture(),net=[];
  await prepare(context,'owner',f,net);

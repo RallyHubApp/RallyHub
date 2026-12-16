@@ -585,6 +585,23 @@ function SocialHostApproval({invoke}){
   {decision&&<p role="status">{decision.email} · {decision.decision.replaceAll('_',' ')}</p>}<ErrorLine value={error}/>
  </section>;
 }
+function ShareSocialHostLink(){
+ const [notice,setNotice]=useState('');
+ const link='https://rallyhub.ie/social-tournival';
+ const copy=async()=>{
+  try{await navigator.clipboard.writeText(link);setNotice('Host link copied. Nothing was sent.');}
+  catch{setNotice('Select and copy the address below.');}
+ };
+ return <section className={box+' mb-3'} aria-labelledby="share-social-host-title">
+  <h2 id="share-social-host-title" className="text-xl font-black">Share the host link</h2>
+  <p>This is the same link for every Social Tournival host. Approved hosts sign in and open their own tournaments. This link does not grant access or open your private rehearsal.</p>
+  <div className="flex flex-wrap items-center gap-2">
+   <Button type="button" className="min-h-11" onClick={()=>void copy()}>Copy host link</Button>
+   <Input readOnly value={link} aria-label="Social Tournival host link" className="min-w-0 w-full max-w-sm sm:w-80" onFocus={e=>e.currentTarget.select()}/>
+  </div>
+  {notice&&<p role="status">{notice}</p>}
+ </section>;
+}
 function StartTrial({navigate,invoke}){
  const location=useLocation();
  const [home,H]=useState(null),[homeError,HE]=useState(''),[title,T]=useState(''),[copy,C]=useState('blank');
@@ -624,6 +641,7 @@ function StartTrial({navigate,invoke}){
   </>}
  </BrandedHostFrame>;
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
+  <ShareSocialHostLink/>
   <SocialHostApproval invoke={invoke}/>
   <section className={box}><h2 className="text-xl font-black">Create a private rehearsal</h2>
    <p>Run a RallyHub-branded Social Tournival using sample names. Nothing is added to Clare Pickleball.</p>
