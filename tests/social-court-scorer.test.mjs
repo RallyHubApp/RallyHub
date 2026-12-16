@@ -17,6 +17,11 @@ test('only an assigned signed-in account may submit the matching final score aft
  assert.equal((await call(helper,'load')).status,404);
  assert.equal((await call(helper,'start')).status,404);
  assert.equal((await call(host,'start',{minutes:10})).status,200);
+ const currentRevision=row.revision,scope='wave:0:'+time;
+ assert.deepEqual((await call(host,'observe_scores',{scope})).body,{unchanged:true});
+ assert.equal((await call(other,'observe_scores',{scope})).status,404);
+ assert.equal((await call(helper,'observe_scores',{scope})).status,404);
+
  const read=(await call(helper,'scorer_load')).body.courtScore;
  assert.equal(read.court,1);assert.equal(read.canScore,false);assert.ok(read.match);
  assert.equal('state' in read,false);assert.equal('grants' in read,false);
@@ -25,6 +30,11 @@ test('only an assigned signed-in account may submit the matching final score aft
  time+=600001;
  assert.equal((await call(helper,'scorer_save',{...request,matchId:'different-court'})).status,409);
  const saved=await call(helper,'scorer_save',request);assert.equal(saved.status,200);assert.deepEqual(saved.body.courtScore.score,{a:8,b:6});
+ const fresh=await call(host,'observe_scores',{revision:currentRevision,scope});
+ assert.equal(fresh.body.revision,row.revision);
+ assert.equal(fresh.body.state.current.savedScores[read.match.id].scoreA,8);
+ assert.deepEqual((await call(host,'observe_scores',{revision:currentRevision,scope:'wave:2:1'})).body,{unchanged:true});
+
  assert.equal((await call(helper,'scorer_save',request)).status,409);
  approval='revoked';assert.equal((await call(helper,'scorer_load')).status,404);
  approval='approved';assert.equal((await call(host,'remove_scorer',{court:1})).status,200);
