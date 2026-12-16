@@ -669,16 +669,34 @@ export default function AdminPanel() {
 
   const [routeDirectoryAccount,setRouteDirectoryAccount]=useState(null);
   const [socialApprovalRows,setSocialApprovalRows]=useState({});
+  const [showApprovedSocialHosts,setShowApprovedSocialHosts]=useState(false);
+  const [approvedSocialHosts,setApprovedSocialHosts]=useState({hosts:null});
+  const socialListInFlight=useRef(false);
+  const loadApprovedSocialHosts=async()=>{
+    if(socialListInFlight.current)return;
+    socialListInFlight.current=true;
+    setApprovedSocialHosts(old=>({...old,busy:true,error:''}));
+    try{
+      const res=await base44.functions.invoke('socialTournivalTrial',{action:'list_host_approvals'});
+      if(!Array.isArray(res.data?.hosts))throw Error(res.data?.error||'Social Host approvals could not be loaded.');
+      setApprovedSocialHosts({hosts:res.data.hosts});
+    }catch(error){setApprovedSocialHosts(old=>({...old,busy:false,error:error?.response?.data?.error||error.message||'Social Host approvals could not be loaded.'}));}
+    finally{socialListInFlight.current=false;}
+  };
   const socialApprovalsInFlight=useRef(new Set());
-  const approveSocialForAccount=async account=>{
+  const updateSocialHostApproval=async(account,decision)=>{
     if(socialApprovalsInFlight.current.has(account.id))return;
     socialApprovalsInFlight.current.add(account.id);
     const setRow=value=>setSocialApprovalRows(old=>({...old,[account.id]:value}));
     setRow({busy:true});
     try{
-      const res=await base44.functions.invoke('socialTournivalTrial',{action:'host_approval',email:account.email,decision:'approved'});
-      if(res.data?.decision!=='approved'||res.data?.email!==account.email.trim().toLowerCase())throw new Error(res.data?.error||'Social Host approval was not confirmed.');
-      setRow({approved:true});
+      const res=await base44.functions.invoke('socialTournivalTrial',{action:'host_approval',email:account.email,decision});
+      if(res.data?.decision!==decision||res.data?.email!==account.email.trim().toLowerCase())throw new Error(res.data?.error||'Social Host access change was not confirmed.');
+      setRow({approved:decision==='approved',revoked:decision==='revoked'});
+      setApprovedSocialHosts(old=>old.hosts===null?old:{...old,hosts:decision==='approved'?
+        [...old.hosts.filter(host=>host.id!==account.id),{id:account.id,email:account.email,name:account.full_name||account.name||account.email}]:
+        old.hosts.filter(host=>host.id!==account.id)});
+      if(decision==='revoked')toast.success('Social Host access revoked. Club and Directory access unchanged.');
     }catch(error){setRow({error:error?.response?.data?.error||error.message||'Social Host approval failed.'});}
     finally{socialApprovalsInFlight.current.delete(account.id);}
   };
@@ -3041,6 +3059,26 @@ Brian`;
               <Button asChild size="sm" variant="outline"><Link to="/social-tournival">Social Tournival approvals</Link></Button>
               {canAccessDirectoryAdmin && <Button asChild size="sm" variant="outline"><Link to="/app/admin?tab=directory&focus=pending-actions">Directory approvals</Link></Button>}
             </nav>}
+            {user?.role === 'admin' && <section aria-label="Approved Social Hosts" className="space-y-2 rounded-lg border p-3">
+              <Button type="button" variant="outline" aria-expanded={showApprovedSocialHosts} onClick={()=>{
+                if(!showApprovedSocialHosts)void loadApprovedSocialHosts();
+                setShowApprovedSocialHosts(!showApprovedSocialHosts);
+              }}>Approved Social Hosts</Button>
+              {showApprovedSocialHosts&&<>
+                <p className="text-sm text-muted-foreground">These accounts can host Social Tournival events. Revoking here does not affect club or Directory access.</p>
+                {approvedSocialHosts.busy&&<p role="status">Loading approved Social Hosts…</p>}
+                {approvedSocialHosts.error&&<div><p role="alert">{approvedSocialHosts.error}</p><Button variant="outline" onClick={loadApprovedSocialHosts}>Retry</Button></div>}
+                {approvedSocialHosts.hosts?.length===0&&<p>No approved Social Hosts.</p>}
+                {approvedSocialHosts.hosts?.map(host=><div key={host.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2">
+                  <div className="min-w-0 break-words"><p className="font-medium">{host.name}</p><p className="text-sm text-muted-foreground">{host.email}</p></div>
+                  <Button type="button" variant="outline" disabled={!!socialApprovalRows[host.id]?.busy||approvedSocialHosts.busy}
+                    onClick={()=>{if(window.confirm('Revoke Social Host access for '+host.email+'? They will lose host access to their Social Tournival events.'))void updateSocialHostApproval(host,'revoked');}}>
+                    {socialApprovalRows[host.id]?.busy?'Revoking…':'Revoke Social Host access'}
+                  </Button>
+                  {socialApprovalRows[host.id]?.error&&<p role="alert">{socialApprovalRows[host.id].error}</p>}
+                </div>)}
+              </>}
+            </section>}
             {approvalFeedback && <p role="status" aria-live="polite" className={`rounded-lg border px-3 py-2 text-sm font-medium ${approvalFeedback.type === 'error' ? 'border-red-300 text-red-700' : approvalFeedback.type === 'success' ? 'border-green-300 text-green-700' : 'border-blue-300 text-blue-700'}`}>{approvalFeedback.text}</p>}
             {['pending', 'approved', 'rejected'].map(section => {
               const sectionUsers = platformApprovalUsers.filter(u => {
@@ -3080,7 +3118,7 @@ Brian`;
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             {user?.role === 'admin' && u.email && <Button type="button" size="sm" variant="outline" className="min-h-9 text-xs"
-                              disabled={socialApprovalRows[u.id]?.busy||socialApprovalRows[u.id]?.approved} onClick={()=>approveSocialForAccount(u)}>
+                              disabled={socialApprovalRows[u.id]?.busy||socialApprovalRows[u.id]?.approved} onClick={()=>updateSocialHostApproval(u,'approved')}>
                               {socialApprovalRows[u.id]?.approved?'Social Host approved':socialApprovalRows[u.id]?.busy?'Approving Social Host…':'Approve Social Host'}
                             </Button>}
                             {canAccessDirectoryAdmin && <Button type="button" size="sm" variant="outline" className="min-h-9 text-xs" onClick={()=>loadAccountDirectoryClaims(u)}>Review Directory access</Button>}
@@ -3112,6 +3150,7 @@ Brian`;
                         </div>
 
                         {socialApprovalRows[u.id]?.approved && <p role="status" className="text-sm font-medium">Social Host access approved. Club and Directory access unchanged.</p>}
+                        {socialApprovalRows[u.id]?.revoked && <p role="status" className="text-sm font-medium">Social Host access revoked. Club and Directory access unchanged.</p>}
                         {socialApprovalRows[u.id]?.error && <p role="alert" className="text-sm text-destructive">{socialApprovalRows[u.id].error}</p>}
                         {u.approval_status === 'approved' && (
                           <div className={`text-xs rounded-md border px-3 py-2 ${fullyConnected ? 'border-green-500/30 bg-green-500/5 text-green-700 dark:text-green-300' : 'border-amber-400/30 bg-amber-500/5 text-amber-800 dark:text-amber-200'}`}>

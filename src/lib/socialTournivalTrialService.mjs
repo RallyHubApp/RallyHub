@@ -2,6 +2,18 @@ import {startSocialRollingQualification,scoreSocialRollingQualification,setSocia
 import {DEFAULT_SOCIAL,updateSocialTiming,SOCIAL_TIMING_KEYS,makeSocialSetup,startSocialWave,adjustSocialClock,socialClockControl,confirmSocialSeeds,changeSocialSeedMode,rebuildSocialKnockoutFromStandings,editSocialQualification,earlySocialQualification,publishSocialKnockout,finishSocialWave,assertSocialCourtWave,saveSocialCourt,advanceSocialScoredWave,socialTable,socialPodium,socialKnockoutStageTitle,socialSeedsConfirmed} from './socialTournivalExperience.mjs';
 
 export const SOCIAL_TRIAL_KIND='rallyhub_social_tournival';
+export function currentSocialHostIds(history){
+ const latest=new Map();
+ for(const row of history){
+  if(typeof row.account_id!=='string'||typeof row.created_date!=='string')continue;
+  const previous=latest.get(row.account_id);
+  if(!previous||row.created_date>previous.created_date)latest.set(row.account_id,row);
+  else if(row.created_date===previous.created_date&&row.decision!==previous.decision)
+   latest.set(row.account_id,{...previous,decision:'revoked'});
+ }
+ return [...latest.values()].filter(row=>row.decision==='approved').map(row=>row.account_id);
+}
+
 const EVENT=/^[a-f0-9]{32}$/;
 const USER=/^[a-zA-Z0-9_-]{1,80}$/;
 const SECRET=/^[a-f0-9]{48}$/;
@@ -110,7 +122,7 @@ function waveScores(state,raw){
 
 // All trial access is from the verified account or a read-only player proof.
 // It does not consult club memberships, create Club/Player records or use payments/comms.
-export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,findApproval=async()=>null,writeApproval,listHosted,clock=Date.now}){
+export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfCurrent,findOneAccount,findApproval=async()=>null,writeApproval,listApprovedHosts=async()=>[],listHosted,clock=Date.now}){
  return async function handle({body,user}){
   if(!object(body)||typeof body.action!=='string')return result(400,{error:'Invalid Social Tournival action.'});
   const action=body.action,stamp=clock();
@@ -121,6 +133,11 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    return result(200,{board:socialPlayerProjection(parse(row),row.title)});
   }
   if(!user?.id||!USER.test(user.id))return result(401,{error:'Sign in to RallyHub.'});
+  if(action==='list_host_approvals'){
+   if(user.role!=='admin')return missing();
+   const hosts=await listApprovedHosts();
+   return result(200,{hosts:hosts.map(({id,email,full_name})=>({id,email,name:full_name||email}))});
+  }
   if(action==='host_approval'){
    if(user.role!=='admin')return missing();
    const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';

@@ -1,5 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.48';
-import {makeSocialTrialService,SOCIAL_TRIAL_KIND} from './core.js';
+import {makeSocialTrialService,SOCIAL_TRIAL_KIND,currentSocialHostIds} from './core.js';
 
 const headers={'cache-control':'private, no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
 const send=(status:number,body:unknown)=>Response.json(body,{status,headers});
@@ -39,6 +39,23 @@ Deno.serve(async(request)=>{
     return rows.length?(decision==='approved'?'approved':'revoked'):null;
    },
    writeApproval:(account_id:string,decision:string,decided_by:string)=>approvals().create({account_id,decision,decided_by}),
+   listApprovedHosts:async()=>{
+    const history:any[]=[];
+    for(let offset=0;;offset+=100){
+     if(offset>=5000)throw Error('Social Host approval history needs review.');
+     const page=await approvals().filter({},'-created_date',100,offset);
+     if(!Array.isArray(page))throw Error('Approval history unavailable.');
+     history.push(...page);
+     if(page.length<100)break;
+    }
+    const ids=currentSocialHostIds(history),hosts:any[]=[];
+    for(let offset=0;offset<ids.length;offset+=50){
+     const rows=await api.asServiceRole.entities.User.filter({id:{$in:ids.slice(offset,offset+50)}},undefined,50);
+     if(!Array.isArray(rows))throw Error('Approved host accounts unavailable.');
+     hosts.push(...rows.filter(row=>row.role!=='admin'&&row.email));
+    }
+    return hosts.sort((a,b)=>(a.full_name||a.email).localeCompare(b.full_name||b.email,'en-IE'));
+   },
    listHosted:(host_user_id:string,stamp:number)=>table().filter({trial_kind:SOCIAL_TRIAL_KIND,host_user_id,rehearsal:false,revoked:false,expiration_ms:{$gt:stamp}},'-created_date',100),
 
    findEvent:(slug:string)=>exact({event_slug:slug,revoked:false}),
