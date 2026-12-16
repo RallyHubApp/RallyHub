@@ -233,6 +233,7 @@ function HostTrial({event,navigate,invoke}){
  const [snapshot,saveSnapshot]=useState(null),[form,setForm]=useState(defaults),[tab,select]=useState('run'),[error,setError]=useState(''),[notice,N]=useState('');
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
+ const [copiedPreview,setCopiedPreview]=useState(null);
  const lock=useRef(false),audio=useRef(null),state=snapshot?.state;
  const observation=useRef(null);
  const scoringScope=snapshot?.mode==='single_event'&&snapshot.courtScorers?.length&&tab==='run'&&!stale
@@ -358,7 +359,15 @@ function HostTrial({event,navigate,invoke}){
  const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
  const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={tabs} activeTab={tab} onTab={select}>
-  {snapshot?.mode==='rehearsal'&&<p className="mb-3 rounded-lg border p-3 text-sm">Private rehearsal · RallyHub only. Scores are not shared.</p>}
+  {snapshot?.mode==='rehearsal'&&<section aria-label="Rehearsal player link" className="mb-3 space-y-2 rounded-lg border p-3 text-sm">
+   <p className="font-semibold">Private rehearsal · RallyHub only</p>
+   <p>Only people with rehearsal access can open this link. It doesn’t create a live player link.</p>
+   {state&&<div className="flex flex-wrap gap-2">
+    <Button type="button" className="min-h-11" onClick={async()=>{try{await navigator.clipboard.writeText(getURL(playerHref(event)));setCopiedPreview({event,message:'Rehearsal player link copied.'});}catch{setCopiedPreview({event,message:'Open the preview and copy its address.'});}}}>Copy player link</Button>
+    <Button variant="outline" className="min-h-11" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>
+   </div>}
+   {state&&<p role="status">{copiedPreview?.event===event?copiedPreview.message:''}</p>}
+  </section>
   <ErrorLine value={error}/>
   {stale&&<Button className="mt-2" variant="outline" onClick={()=>Q(n=>n+1)}>Reload this event</Button>}
   {!snapshot&&!error&&<p role="status">Opening Social Tournival…</p>}
@@ -371,7 +380,7 @@ function HostTrial({event,navigate,invoke}){
   {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
   {snapshot&&<fieldset disabled={saving||stale} className="min-w-0 w-full space-y-4">
    <nav aria-label="Event links" className="flex flex-wrap gap-2">
-    {state&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>}
+    {state&&snapshot.mode!=='rehearsal'&&<Button variant="outline" asChild><Link to={playerHref(event)} target="_blank" rel="noopener noreferrer">Open player preview</Link></Button>
     {!snapshot.manager&&<span className="self-center text-sm">Host access is limited to this event.</span>}
    </nav>
    {resultsBoard&&tab==='podium'&&<SocialResults board={resultsBoard} allMatchesOnly/>}
