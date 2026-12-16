@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {capacityView,changeSession} from '../src/lib/ccc/memberSessionJourney.mjs';
-import {memberSessionCards,planMemberNotices} from '../src/lib/ccc/memberSessionReadModel.mjs';
+import {planMemberNotices} from '../src/lib/ccc/memberSessionReadModel.mjs';
+import {createRehearsalBookingService} from '../src/lib/ccc/memberSessionRehearsalService.mjs';
 const actor=(personId)=>({type:'member',personId,tenantId:'rehearsal',clubId:'clare'});
 const users=Array.from({length:21},(_,i)=>'p'+i);
 const start=5000;
@@ -10,7 +11,7 @@ function command(s,type,personId,opts={}){
    actor:['open_invitations','verified_payment'].includes(type)?{type:'service'}:actor(personId),...opts};
 }
 const go=(s,type,p,opts)=>changeSession(s,command(s,type,p,opts));
-const seed=(id,title,people=users)=>go({id,title,tenantId:'rehearsal',clubId:'clare',capacity:18,feeMinor:700,currency:'EUR',holdMs:500,startsAt:start,eligiblePersonIds:people,rows:{},outbox:[],processed:[],queueSequence:0,revision:0},'open_invitations',null);
+const seed=(id,title,people=users)=>go({id,title,tenantId:'rehearsal',clubId:'clare',rehearsalId:'private-fixture',labels:Object.fromEntries(users.map(id=>[id,'Test member '+id])),capacity:18,feeMinor:700,currency:'EUR',holdMs:500,startsAt:start,eligiblePersonIds:people,rows:{},outbox:[],processed:[],queueSequence:0,revision:0},'open_invitations',null);
 const title='St Joseph’s · Monday 7pm';
 const routePath='/e2e/memberSessionRehearsal.html';
 function fixture(){
@@ -20,30 +21,40 @@ function fixture(){
  const sessions=[s,seed('mon830','St Joseph’s · Monday 8:30pm',['p20']),seed('wed7','Ennistymon · Wednesday 7pm',['p17','p18']),seed('wed8','Ennistymon · Wednesday 8pm',['p17','p18'])];
  const known=users.map(personId=>({personId,userId:'test-'+personId,tenantId:'rehearsal',clubId:'clare',active:true,verified:true}));
  const callCount={snapshot:0,respond:0};
+ const grant=(role,p)=>({mode:'yellow',tenantId:'rehearsal',clubId:'clare',rehearsalId:'private-fixture',role,accountId:'test-'+(p||role),personId:p});
+ const service=createRehearsalBookingService({clock:()=>100,resolveGrant:async token=>token, repository:{
+   purpose:'isolated-rehearsal',list:async()=>structuredClone(sessions),
+   get:async(_,id)=>structuredClone(sessions.find(s=>s.id===id)),
+   compareAndSwap:async(_,id,revision,next)=>{const i=sessions.findIndex(s=>s.id===id);
+     if(i<0||sessions[i].revision!==revision)return false;
+     sessions[i]=structuredClone(next);return true;}
+ }});
  return {sessions,notices:()=>planMemberNotices(sessions[0],known),callCount,
   async context(browser,role,p,viewport){
    const ctx=await browser.newContext({viewport});
    await ctx.route('**/__journey4_rehearsal/*',async r=>{
      const action=new URL(r.request().url()).pathname.split('/').pop();
-     const result=()=>role==='admin'?{role,sessions:sessions.map(s=>({id:s.id,title:s.title,...capacityView(s,100),
-       roster:Object.values(s.rows).filter(x=>['confirmed','offered','waiting','payment_due'].includes(x.status)).map(x=>({label:'Test member '+x.personId,status:x.status}))}))}
-       :{role,sessions:memberSessionCards(sessions,actor(p),100)};
+     const account=grant(role,p);
      try{
-       if(action==='snapshot'){callCount.snapshot++;return r.fulfill({json:result()});}
+       if(action==='snapshot'){callCount.snapshot++;return r.fulfill({json:await service.snapshot(account)});}
        if(action!=='respond'||role!=='member')return r.fulfill({status:403,json:{}});
        callCount.respond++;
-       const {id,type,revision,operationId}=r.request().postDataJSON();
-       const i=sessions.findIndex(s=>s.id===id&&s.eligiblePersonIds.includes(p));
-       if(i<0)return r.fulfill({status:404,json:{}});
-       const s=sessions[i],opts={expectedRevision:revision,operationId};
-       sessions[i]=type==='pay'?pay(s,p,opts):go(s,type,p,opts);
-       return r.fulfill({json:result()});
-     }catch(e){return r.fulfill({status:409,json:{}});}
+       const body=r.request().postDataJSON();
+       if(body.type==='pay'){
+         const s=sessions.find(s=>s.id===body.id&&s.eligiblePersonIds.includes(p));
+         if(!s||s.revision!==body.revision)return r.fulfill({status:409,json:{}});
+         await service.simulatePaidCheckout(grant('fixture_service'),{id:s.id,personId:p,reference:'test-'+p,
+           paymentOperationId:s.rows[p].acceptOperationId,amountMinor:700,currency:'EUR'});
+         return r.fulfill({json:await service.snapshot(account)});
+       }
+       return r.fulfill({json:await service.respond(account,body)});
+     }catch(e){return r.fulfill({status:e.status||409,json:{}});}
    });
    const page=await ctx.newPage();await page.goto(role==='admin'?routePath+'?view=command-centre':routePath);return page;
   }
  };
 }
+
 const card=(p,name=title)=>p.getByRole('article').filter({has:p.getByRole('heading',{name,exact:true})});
 const focus=page=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
 test('member and admin share capacity and vacancy state, with no background polling',async({browser})=>{
@@ -85,6 +96,7 @@ test('two member sessions racing for the last place cannot create two holds',asy
  await expect(card(one).getByText('17 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
  await expect(card(two).getByText('17 of 18 booked · 0 reserved · 0 waiting')).toBeVisible();
  await Promise.all([one,two].map(p=>card(p).getByRole('button',{name:'Book and pay'}).click()));
+ await expect.poll(()=>['p17','p18'].filter(p=>f.sessions[0].rows[p].status==='payment_due').length).toBe(1);
  const [winner,loser]=f.sessions[0].rows.p17.status==='payment_due'?[one,two]:[two,one];
  await expect(card(winner).getByText('Payment required')).toBeVisible();
  await expect(loser.getByRole('status')).toContainText('The session changed');

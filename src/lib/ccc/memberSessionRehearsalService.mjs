@@ -56,7 +56,8 @@ export function createRehearsalBookingService({repository,resolveGrant,clock=Dat
    const now=clock(),operationId=JSON.stringify(['member',g.accountId,body.operationId,body.type]);
    const next=await mutate(g,s,{type:body.type,personId:g.personId,expectedRevision:body.revision,
     tenantId:g.tenantId,clubId:g.clubId,sessionId:s.id,actor:{type:'member',personId:g.personId},now,operationId});
-   return readMember([next],g,now);
+   const rows=(await repository.list(g)).filter(other=>exact(other,g)&&other.id!==s.id);
+   return readMember([...rows,next],g,now);
   },
   async simulatePaidCheckout(context,{id,personId,reference,paymentOperationId,amountMinor,currency}){
    const g=await grant(context);

@@ -98,3 +98,9 @@ test('existing session notification planner targets only one verified account, w
  assert.equal(offer.deliveryState,'not_sent');
  assert.equal(offer.idempotencyKey,planMemberNotices(s,[match]).find(p=>p.event==='promoted').idempotencyKey);
 });
+test('availability does not advertise an expired but unreconciled paid hold',()=>{
+ const s=go({...seed(700),capacity:1},'open_invitations',null,1);
+ const pending=go(s,'accept','p0',2);
+ assert.equal(capacityView(pending,40).available,0);
+ assert.equal(capacityView(pending,40).held,1);
+});
