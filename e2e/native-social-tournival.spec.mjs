@@ -66,6 +66,12 @@ test('RallyHub Social Tournival admin and player views share all five waves, med
  await expect(page.getByAltText('RallyHub logo',{exact:true})).toBeVisible();
  await expect(page.getByAltText('Clare Pickleball logo',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ const earlyHelp=page.getByText('Host help',{exact:true});
+ await expect(earlyHelp).toBeInViewport();
+ await earlyHelp.click();
+ await expect(page.getByText('Set up the event:',{exact:true})).toBeVisible();
+ await expect(page.getByText('Yellow rehearsal.',{exact:true})).toBeVisible();
+ await earlyHelp.click();
  const forecast=async()=>{
   await expect(page.getByText('92 minutes total · finish around 15:32',{exact:true})).toBeVisible();
   await expect(page.getByText('50 min qualifying (5 waves) · 10 min semi-final (1 wave) · 10 min gold final + bronze (1 wave)',{exact:true})).toBeVisible();
@@ -994,6 +1000,16 @@ test('responsive visual rehearsal, setup through podium',async({browser})=>{
  const heading=(page,name)=>page.getByRole('heading',{name,exact:true});
  await host.setViewportSize({width:360,height:800});
  await host.goto('/social-tournival/host/'+event);
+ const earlyHelp=host.getByText('Host help',{exact:true});
+ for(const [device,width,height] of vw){
+  await host.setViewportSize({width,height});
+  await expect(earlyHelp,device+' help is visible before a draw').toBeInViewport();
+ }
+ await earlyHelp.click();
+ await expect(host.getByText('Live competition.',{exact:true})).toBeVisible();
+ await expect(host.getByText('Set up the event:',{exact:true})).toBeVisible();
+ await earlyHelp.click();
+ await host.setViewportSize({width:360,height:800});
  const setup=host.getByTestId('social-event-setup');
  await host.getByLabel('Player names, one per line').fill(Array.from({length:16},(_,i)=>'Sample Player '+(i+1)).join('\n'));
  await host.getByLabel('Booked courts').fill('4');

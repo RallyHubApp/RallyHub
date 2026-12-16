@@ -356,9 +356,11 @@ function HostTrial({event,navigate,invoke}){
  const editSetup=!state||(!state.current&&!state.rollingQualification&&state.index===0);
  const resultsBoard=useMemo(()=>state?.done?socialPlayerProjection(state,name):null,[state,name]);
  const tabs=resultsBoard?[...hostTabs,{key:'podium',label:'Results'}]:state?hostTabs:hostTabs.filter(x=>x.key!=='seeds');
+ const helpTimed=(editSetup&&(tab==='setup'||!state)?form.format:state?.settings.format)==='timed';
  const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false);
  const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={tabs} activeTab={tab} onTab={select}>
+  {snapshot&&<div className="mb-3"><DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:helpTimed,servingTie:helpTimed,pause:helpTimed,endEarly:helpTimed,scorePerCourt:true,podium:true,playerLink:true}}/></div>}
   {snapshot?.mode==='rehearsal'&&<section aria-label="Rehearsal player link" className="mb-3 space-y-2 rounded-lg border p-3 text-sm">
    <p className="font-semibold">Private rehearsal · RallyHub only</p>
    <p>Only people with rehearsal access can open this link. It doesn’t create a live player link.</p>
@@ -376,7 +378,6 @@ function HostTrial({event,navigate,invoke}){
    <p className="text-sm font-medium">{journey.next}</p>
    {journey.current===3&&<Button type="button" size="sm" variant="outline" className="mt-2 min-h-11" onClick={()=>visit(4)}>Open Live Scoring</Button>}
   </TournivalHostJourney>}
-  {snapshot&&state&&<DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:state.settings.format==='timed',servingTie:state.settings.format==='timed',pause:state.settings.format==='timed',endEarly:state.settings.format==='timed',scorePerCourt:true,podium:true,playerLink:true}}/>}
   {snapshot&&<CompetitionSafetyControl rehearsal={snapshot.mode==='rehearsal'} sessionLabel={name}/>}
   {snapshot&&<fieldset disabled={saving||stale} className="min-w-0 w-full space-y-4">
    <nav aria-label="Event links" className="flex flex-wrap gap-2">
