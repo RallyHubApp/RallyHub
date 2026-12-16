@@ -104,3 +104,21 @@ test('availability does not advertise an expired but unreconciled paid hold',()=
  assert.equal(capacityView(pending,40).available,0);
  assert.equal(capacityView(pending,40).held,1);
 });
+
+import {createRehearsalBookingService} from '../../src/lib/ccc/memberSessionRehearsalService.mjs';
+test('rehearsal adapter ignores claimed roles, club and payer; simulated checkout is service-only',async()=>{
+ const live={...seed(),rehearsalId:'private',updatedAt:1}, s=go(live,'open_invitations',null,1);
+ let current=s,writes=0;
+ const role={mode:'yellow',tenantId:'tenant',clubId:'clare',rehearsalId:'private',role:'member',accountId:'user0',personId:'p0'};
+ const repo={purpose:'isolated-rehearsal',get:async()=>structuredClone(current),
+  list:async()=>[current,{...current,id:'cross-club',clubId:'another'}],
+  compareAndSwap:async(_,id,revision,next)=>{if(current.id!==id||current.revision!==revision)return false;current=next;writes++;return true;}};
+ const f=createRehearsalBookingService({repository:repo,clock:()=>2,resolveGrant:async token=>token==='known'?role:null});
+ const op={id:s.id,type:'accept',revision:s.revision,operationId:'request-one',personId:'p8',tenantId:'another',role:'admin',now:99};
+ await assert.rejects(f.respond('missing',op),{status:403});
+ const result=await f.respond('known',op);
+ assert.equal(result.sessions.length,1);assert.equal(current.rows.p0.status,'confirmed');assert.equal(current.rows.p8.status,'invited');
+ await f.respond('known',op);assert.equal(writes,1);
+ await assert.rejects(f.simulatePaidCheckout('known',{id:s.id,personId:'p8',reference:'claimed-receipt'}),{status:403});
+ assert.throws(()=>createRehearsalBookingService({repository:{...repo,purpose:'live'}}),/isolated/);
+});
