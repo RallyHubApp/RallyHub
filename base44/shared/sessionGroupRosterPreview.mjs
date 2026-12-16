@@ -1,0 +1,68 @@
+import {planSessionGroupRoster} from './sessionGroupRosterPlan.mjs';
+
+const validId=v=>typeof v==='string' && /^[a-zA-Z0-9_-]{1,160}$/.test(v);
+const inScope=(row,{tenantId,clubId})=>row?.tenant_id===tenantId && row?.club_id===clubId;
+const fail=(code,message)=>Object.assign(new Error(message),{code});
+
+async function entireScopedRead(read,scope,belongs) {
+  const size=100, limit=25, complete=[], seen=new Set();
+  for(let page=0;page<limit;page++){
+    const rows=await read(scope,{limit:size,offset:page*size,sort:'id'});
+    if(!Array.isArray(rows) || rows.length>size) throw fail('INCOMPLETE','The master list could not be verified.');
+    for(const row of rows) {
+      if(!belongs(row,scope) || !validId(row?.id) || seen.has(row.id)) throw fail('INCOMPLETE','The master list could not be verified.');
+      seen.add(row.id);
+      complete.push(row);
+    }
+    if(rows.length<size)return complete;
+  }
+  throw fail('INCOMPLETE','The master list could not be verified.');
+}
+
+/**
+ * Yellow dry-run server orchestration. Read-only ports must use the same
+ * authenticated app/season context. Actor is created by the server, not a JSON body.
+ * Resolve scope and approved occurrence IDs before fetching invitations.
+ */
+export async function previewSessionGroupMatches({actor, selectors, readers}) {
+  if(actor?.authenticated!==true || actor?.superAdmin!==true || actor?.mode!=='yellow' ||
+    !validId(actor?.tenantId) || !validId(actor?.clubId) || !validId(actor?.season)) {
+    throw fail('FORBIDDEN','This preview is only available to Super Admin in Yellow.');
+  }
+  const scope={tenantId:actor.tenantId,clubId:actor.clubId,season:actor.season};
+  const {groupId, occurrenceIds}=selectors??{};
+  if(!validId(groupId) || !Array.isArray(occurrenceIds) || occurrenceIds.length<1 ||
+    occurrenceIds.length>2 || occurrenceIds.some(v=>!validId(v)) ||
+    new Set(occurrenceIds).size!==occurrenceIds.length) throw fail('INPUT','Choose a draft group and one or two distinct source sessions.');
+  const group=await readers.draftGroup(scope,groupId);
+  if(!inScope(group,scope) || group.id!==groupId || group.active!==false) throw fail('NOT_FOUND','Draft group is unavailable.');
+  const approved=await readers.sourceBindings(scope,group.id);
+  if(!Array.isArray(approved))throw fail('SOURCE','The source sessions have not been verified for this group.');
+  const bindings=occurrenceIds.map(oid=>{
+    const candidates=approved.filter(o=>inScope(o,scope) && o.group_id===group.id &&
+      o.occurrenceId===oid && validId(o.spondGroupId) && validId(o.spondEventId));
+    if(candidates.length!==1)throw fail('SOURCE','The source sessions have not been verified for this group.');
+    return candidates[0];
+  });
+  const occurrences=[];
+  for(const binding of bindings) {
+    const snapshot=await readers.confirmedInviteList(scope,binding);
+    if(snapshot?.distributionConfirmed!==true || snapshot.occurrenceId!==binding.occurrenceId ||
+      snapshot.eventId!==binding.spondEventId || snapshot.groupId!==binding.spondGroupId ||
+      !Array.isArray(snapshot.recipients) || snapshot.recipients.length>500) {
+      throw fail('SOURCE','The complete invite list could not be verified.');
+    }
+    occurrences.push({occurrenceId:snapshot.occurrenceId,groupId:snapshot.groupId,distributionConfirmed:true,recipients:snapshot.recipients});
+  }
+  // Budget passes sequentially; no per-recipient API calls, polling, writes or sends.
+  const memberships=await entireScopedRead(readers.memberships,scope,inScope);
+  const people=await entireScopedRead(readers.people,scope,(p,s)=>p.tenant_id===s.tenantId);
+  const links=await entireScopedRead(readers.identityLinks,scope,inScope);
+  const result=planSessionGroupRoster({scope,occurrences,memberships,people,links});
+  const reviewReasons={};
+  for(const {reason} of result.review)reviewReasons[reason]=(reviewReasons[reason]??0)+1;
+  return {draftGroupId:group.id,sourceCount:occurrences.length,
+    invitations:occurrences.reduce((n,o)=>n+o.recipients.length,0),
+    matchedPeople:result.personIds.length,needsReview:result.review.length,
+    duplicateInvitations:result.duplicates,reviewReasons};
+}
