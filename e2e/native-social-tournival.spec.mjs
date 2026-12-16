@@ -27,6 +27,35 @@ const prepare=async (context,role,fixture,net,artwork=true)=>{
  });
 };
 
+test('phone host can copy the private rehearsal player link without publishing',async({page,context,browser})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await prepare(context,'owner',f,net);
+ await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/social-tournival');
+ await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await page.getByRole('button',{name:'Create the draw',exact:true}).click();
+ const links=page.getByRole('region',{name:'Rehearsal player link',exact:true});
+ const copy=links.getByRole('button',{name:'Copy player link',exact:true});
+ await expect(copy).toBeInViewport();
+ const before=JSON.stringify([...f.rows.values()]);
+ const href=await links.getByRole('link',{name:'Open player preview',exact:true}).getAttribute('href');
+ await copy.click();
+ await expect(links.getByRole('status')).toHaveText('Rehearsal player link copied.');
+ const copied=await page.evaluate(()=>navigator.clipboard.readText());
+ expect(copied).toBe(new URL(href,origin).href);
+ expect(JSON.stringify([...f.rows.values()])).toBe(before);
+ await page.goto(copied);
+ await expect(page.getByRole('combobox',{name:'Choose your name'})).toBeVisible();
+ const guest=await browser.newContext();
+ try{
+  await prepare(guest,'none',f,net);
+  const viewer=await guest.newPage();await viewer.goto(copied);
+  await expect(viewer.getByRole('alert')).toBeVisible();
+  await expect(viewer.getByRole('combobox',{name:'Choose your name'})).toHaveCount(0);
+ }finally{await guest.close();}
+});
+
 test('RallyHub Social Tournival admin and player views share all five waves, medals, and a clean scoped handoff',async ({page,context,browser})=>{
  const f=makeSocialTrialFixture(),net=[];
  await prepare(context,'owner',f,net);
