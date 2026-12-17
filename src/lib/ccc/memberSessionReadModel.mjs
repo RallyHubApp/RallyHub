@@ -1,3 +1,4 @@
+import {hasExistingBooking} from './memberSessionAudience.mjs';
 import {capacityView} from './memberSessionJourney.mjs';
 import {sessionNotificationPlan} from './sessionNotificationPlan.js';
 
@@ -6,15 +7,17 @@ export function memberSessionCards(sessions, actor, now) {
   if(!actor?.personId || !actor.tenantId || !actor.clubId) return [];
   return sessions
     .filter(s=>s.tenantId===actor.tenantId && s.clubId===actor.clubId &&
-      s.startsAt>now && s.eligiblePersonIds.includes(actor.personId) && Object.hasOwn(s.rows,actor.personId))
+      s.startsAt>now && Object.hasOwn(s.rows,actor.personId) &&
+      (s.eligiblePersonIds.includes(actor.personId)||hasExistingBooking(s,actor.personId)))
     .sort((a,b)=>a.startsAt-b.startsAt)
     .map(s=>{
       const row=s.rows[actor.personId], capacity=capacityView(s,now);
+      const existingBookingOnly=!s.eligiblePersonIds.includes(actor.personId);
       const status=row.expiresAt<=now
         ? (row.status==='offered'?'expired':row.status==='payment_due'?'payment_review':row.status)
         : row.status;
       return {id:s.id,title:s.title,venue:s.venue,startsAt:s.startsAt,feeMinor:s.feeMinor,currency:s.currency,revision:s.revision,
-        ...capacity,status,offerExpiresAt:status==='offered'?row.expiresAt:null};
+        ...capacity,status,existingBookingOnly,cancelRequested:row.cancelRequested===true,offerExpiresAt:status==='offered'?row.expiresAt:null};
     });
 }
 

@@ -39,13 +39,13 @@ export default function MemberSessionsRehearsal({client,role}) {
    <div className="grid gap-3 lg:grid-cols-2">{model?.sessions.map(row=>{
     const actionMap={invited:[[row.available>0?(row.feeMinor>0?'Book and pay':'Book place'):'Join waiting list','accept'],['Decline','decline']],
       offered:[['Claim place','accept'],['Decline','decline']],payment_due:[['Complete test payment','pay'],['Cancel booking','cancel']],
-      confirmed:[['Cancel booking','cancel']],waiting:[['Leave waiting list','cancel']]};
+      confirmed:[['Cancel booking','cancel']],payment_review:row.cancelRequested?[]:[['Request cancellation','cancel']],waiting:[['Leave waiting list','cancel']]};
     return <GlassCard key={row.id} className="p-4"><article aria-label={row.title} className="space-y-2">
       <h3 className="text-base font-semibold">{row.title}</h3>
       <p className="text-sm">{row.booked} of {row.capacity} booked · {row.held} reserved · {row.waiting} waiting</p>
       {role==='admin'?<ul className="space-y-1 text-sm">{row.roster.map(r=><li key={r.label}>{r.label} · {labels[r.status]??r.status}</li>)}</ul>:
-       <><Badge variant="secondary">{labels[row.status]??row.status}</Badge><div className="flex flex-wrap gap-2">
-        {(actionMap[row.status]??[]).map(([label,type],i)=><Button key={type} className="min-h-11" variant={i?'outline':'default'}
+       <><Badge variant="secondary">{labels[row.status]??row.status}</Badge>{row.cancelRequested&&<p className="text-sm">Cancellation requested. The payment must be checked first.</p>}<div className="flex flex-wrap gap-2">
+        {(actionMap[row.status]??[]).filter(([,type])=>!row.existingBookingOnly||type==='cancel').map(([label,type],i)=><Button key={type} className="min-h-11" variant={i?'outline':'default'}
           disabled={pending} onClick={()=>respond(row,type)}>{label}</Button>)}
        </div></>}
      </article></GlassCard>;

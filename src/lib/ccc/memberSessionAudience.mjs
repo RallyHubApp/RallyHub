@@ -13,3 +13,10 @@ export function eligibleSessionPersonIds(session, groups) {
 export function projectSessionAudience(session, groups) {
   return {...session, eligiblePersonIds:eligibleSessionPersonIds(session,groups)};
 }
+
+const existingBookingStatuses = new Set(['confirmed','payment_due','payment_review']);
+
+export function hasExistingBooking(session, personId) {
+  return typeof personId === 'string' && Object.hasOwn(session?.rows ?? {}, personId) &&
+    existingBookingStatuses.has(session.rows[personId]?.status);
+}

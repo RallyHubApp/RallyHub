@@ -1,3 +1,5 @@
+import {hasExistingBooking} from './memberSessionAudience.mjs';
+
 // Journey 4 domain rules. Pure reducer: no provider calls, timers, storage or outbound sends.
 const consumes = new Set(['payment_due', 'confirmed', 'offered', 'payment_review']);
 const canRespond = new Set(['invited', 'declined', 'cancelled', 'expired']);
@@ -20,7 +22,8 @@ export function changeSession(s, a) {
       !Number.isSafeInteger(s.holdMs) || s.holdMs < 1 || !Number.isSafeInteger(s.startsAt)) throw Error('Invalid session command');
   const service = ['open_invitations','expire','verified_payment','reconcile_unpaid'].includes(a.type);
   if (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
-      !s.eligiblePersonIds.includes(a.personId)) throw Error('Session is not available');
+      (!s.eligiblePersonIds.includes(a.personId) && !(a.type==='cancel' && hasExistingBooking(s,a.personId))))
+    throw Error('Session is not available');
   if (s.processed.includes(a.operationId)) return s;
   if (a.expectedRevision!==s.revision) throw Error('Session changed; read and retry');
   if (a.now>=s.startsAt && !['verified_payment','reconcile_unpaid','expire','cancel'].includes(a.type)) throw Error('Session already started');

@@ -1,7 +1,7 @@
 import {capacityView,changeSession} from './memberSessionJourney.mjs';
 import {memberSessionCards,planMemberNotices} from './memberSessionReadModel.mjs';
 
-import {projectSessionAudience} from './memberSessionAudience.mjs';
+import {hasExistingBooking,projectSessionAudience} from './memberSessionAudience.mjs';
 
 const exact=(s,g)=>s.tenantId===g.tenantId&&s.clubId===g.clubId&&s.rehearsalId===g.rehearsalId;
 const memberActions=new Set(['accept','decline','cancel']);
@@ -62,7 +62,7 @@ export function createRehearsalBookingService({repository,resolveGrant,clock=Dat
    if(g.role!=='member'||!memberActions.has(body?.type)||!saneKey(body?.operationId)||
       !Number.isSafeInteger(body.revision))throw fail(403,'Member rehearsal action unavailable.');
    const s=await get(g,body.id);
-   if(!s.eligiblePersonIds.includes(g.personId))throw fail(404,'Rehearsal session unavailable.');
+   if(!s.eligiblePersonIds.includes(g.personId)&&!(body.type==='cancel'&&hasExistingBooking(s,g.personId)))throw fail(404,'Rehearsal session unavailable.');
    const now=clock(),operationId=JSON.stringify(['member',g.accountId,body.operationId,body.type]);
    const next=await mutate(g,s,{type:body.type,personId:g.personId,expectedRevision:body.revision,
     tenantId:g.tenantId,clubId:g.clubId,sessionId:s.id,actor:{type:'member',personId:g.personId},now,operationId});
