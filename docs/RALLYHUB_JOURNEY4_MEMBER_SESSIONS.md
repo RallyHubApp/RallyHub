@@ -49,3 +49,21 @@ This model uses existing page components and shared synthetic browser storage, s
 - Yellow fixture occurrence IDs are explicitly bound to a scoped active practice subgroup. The calendar read and booking write project from that same subgroup; an old cached invitation list no longer grants access when a bound subgroup does not include that identity. Missing, inactive, ambiguous and wrong-scope groups fail closed. The two practice Ennistymon sessions share one audience but not booking capacity. The isolated room fixture was versioned; start a fresh rehearsal for this change.
 - This remains fixture-only. Current practice groups are seeded when the room starts, not edited/imported from the real club. Tests cover a changed group denying new booking attempts without deleting a previous confirmed row. Before real rollout, separately prove the correct historical booking/cancellation path for a person removed from a group, and coordinate modifications atomically with authorisation at write time. Do not bind these practice room stores to active club groups.
 - No active subgroup, membership, RSVP, notice, checkout or production calendar changed.
+
+## 17 December: signed-in Spond occurrence audit (read only)
+From Home → Events, use Upcoming for the 17 December sessions and Event filter → Past for 14–16 December. Totals below sum attending, unanswered and declined in the occurrence UI; host counters and cancelled listings are excluded. These figures are time-specific observations, not proof of immutable recipient IDs or a machine-readable distribution.
+
+| Practice subgroup mapping | Exact date/time (Dublin) | Occurrence ID | Attending / unanswered / declined | Total |
+|---|---|---|---|---|
+| Doora-Barefield Monday 7pm | 2026-12-14 19:00 | 19C65E26A53F457F8962F408BA65F437 | 10 / 21 / 26 | 57 |
+| Doora-Barefield Monday 8:30pm | 2026-12-14 20:30 | E6726995BF4B4DEBB2A5656C6CB3E62A | 16 / 18 / 12 | 46 |
+| Doora-Barefield Thursday 7pm | 2026-12-17 19:00 | 325BD5C470294DF188811B82E221916C | 14 / 29 / 33 | 76 |
+| Doora-Barefield Thursday 8:30pm | 2026-12-17 20:30 | 13CCC1A733944AE59CDB8397A968DB26 | 14 / 21 / 17 | 52 |
+| Ennistymon Wednesday (shared) | 2026-12-16 19:00 | 3B2E140242944687A3AFD52C5E193AD6 | 9 / 30 / 23 | 62 |
+| Ennistymon Wednesday (shared) | 2026-12-16 20:00 | 1F4AF2AD500A4957A4CB6CC08648E85E | 13 / 30 / 19 | 62 |
+| Corofin Wednesday | 2026-12-16 11:30 | 6DF50537DD55411D9F9DD9C953370D3A | 10 / 27 / 21 | 58 |
+| Shannon Tuesday | 2026-12-15 11:00 | 386E4DBD65034D33A635E7692C2B6093 | 10 / 7 / 1 | 18 |
+
+- Monday 8:30pm and Thursday 8:30pm counts differ from the earlier audit (44 and 51), so don't treat a saved count as an access list. Ennistymon's two 62s alone cannot prove the union or its overlap. Confirm target occurrences and validate exact recipient identities before planning real changes; these historical samples are good test comparators, not authorisation to fill the live groups.
+- Corofin 23 Dec 11:30 displayed “Invite goes out 3 days in advance” without recipient status counts; do not treat not-yet-distributed future occurrences as authoritative empty lists. Cancelled Monday (21 Dec), Shannon (22 Dec) and prior Thursday placeholders were not substituted for active events.
+- Existing `spondIntegrationWorking` has an occurrence endpoint adapter for accepted/waitlisted player flows, not a verified exact invite distribution contract. The signed-in web UI demonstrates the status counts but does not prove that the private provider response contains `invitedMemberIds` or that its IDs/profile fields can be joined safely. No actual provider API payload/credentials or private contact identities were copied. No group, attendee, booking, invite or payment was changed.
