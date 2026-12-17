@@ -83,7 +83,7 @@ test('same-day Ennistymon sessions can use the same cleaned group with independe
 
 import {memberSessionCards,planMemberNotices} from '../../src/lib/ccc/memberSessionReadModel.mjs';
 test('member calendar only returns own eligible session cards and never exposes the roster',()=>{
- const own=full(), other={...own,id:'thursday7',eligiblePersonIds:['p1']};
+ const own=full(), other=go({...seed(),id:'thursday7',eligiblePersonIds:['p1']},'open_invitations',null,1);
  const cards=memberSessionCards([own,other,{...own,clubId:'other'}],{tenantId:'tenant',clubId:'clare',personId:'p0'},3);
  assert.equal(cards.length,1);assert.equal(cards[0].booked,18);assert.equal(cards[0].status,'confirmed');
  assert.equal(cards[0].rows,undefined);assert.equal(cards[0].eligiblePersonIds,undefined);
