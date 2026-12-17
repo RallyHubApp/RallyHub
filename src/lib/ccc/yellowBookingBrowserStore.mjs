@@ -1,3 +1,4 @@
+import {planDueRehearsalSessionChanges} from './memberSessionDueSweep.mjs';
 import {changeRehearsalNoticeOutbox} from './memberNoticeOutboxRehearsal.mjs';
 import {planDueRehearsalInvitations} from './memberWeeklyInvitationRehearsal.mjs';
 import {changeSession} from './memberSessionJourney.mjs';
@@ -5,15 +6,15 @@ import {eligibleSessionPersonIds} from './memberSessionAudience.mjs';
 import {createRehearsalBookingService} from './memberSessionRehearsalService.mjs';
 import {changeYellowGroup,yellowGroupEditorModel} from './yellowSessionGroupEditor.mjs';
 
-export const yellowBookingPlayers=[{id:'p17',name:'Dummy player 1'},{id:'p18',name:'Dummy player 2'}];
-const prefix='rallyhub:yellow-member-bookings:v4:';
+export const yellowBookingPlayers=[{id:'p17',name:'Dummy player 1'},{id:'p18',name:'Dummy player 2'},{id:'p19',name:'Dummy player 3'}];
+const prefix='rallyhub:yellow-member-bookings:v5:';
 const scope={tenantId:'yellow-fixture',clubId:'clare-fixture'};
 const roomPattern=/^[a-f0-9-]{36}$/;
 const key=room=>prefix+room;
-const all=Array.from({length:19},(_,i)=>'p'+i);
+const all=Array.from({length:20},(_,i)=>'p'+i);
 const labels=Object.fromEntries(all.map((id,i)=>[id,i<17?'Rehearsal player '+(i+1):yellowBookingPlayers[i-17].name]));
 function initialSessions(room,time){
- const groups=Object.entries({mon7:all,mon830:['p0'],thu7:[],thu830:[],ennistymon:['p17','p18'],corofin:[],shannon:[]}).map(([id,personIds])=>(
+ const groups=Object.entries({mon7:all.slice(0,19),mon830:['p0'],thu7:[],thu830:[],ennistymon:['p17','p18'],corofin:[],shannon:[]}).map(([id,personIds])=>(
   {...scope,rehearsalId:room,id,active:true,personIds}));
  const init=(id,title,invitationGroupId,feeMinor,offset)=>{
   const s={...scope,rehearsalId:room,id,title,labels,capacity:18,feeMinor,currency:'EUR',holdMs:180000,
@@ -56,7 +57,7 @@ export function startYellowBooking(){
 export function scanYellowWeeklyInvites(room){
  return navigator.locks.request(key(room),()=>{
   const state=readRoom(room), scopes={...scope,mode:'yellow',rehearsalId:room};
-  const now=Date.now();
+  const now=Date.now()+(state.clockOffsetMs??0);
   const members=all.map(personId=>({...scopes,personId,accountId:'fictional:'+personId,active:true,verified:true}));
   const sessions=state.sessions.map(s=>({...s,invitationState:'scheduled',inviteAt:state.expiresAt-7200000}));
   const plans=planDueRehearsalInvitations({sessions,members,groups:state.groups},scopes,now);
@@ -113,13 +114,22 @@ export function yellowBookingClient(room,role,personId){
    state.sessions[index]=next;localStorage.setItem(key(room),JSON.stringify(state));return true;
   })};
  const grant=(kind,id)=>({...scope,mode:'yellow',rehearsalId:room,role:kind,personId:id,accountId:'fictional:'+String(id||kind)});
- const service=createRehearsalBookingService({repository,resolveGrant:async grant=>grant});
+ const service=createRehearsalBookingService({repository,resolveGrant:async grant=>grant,clock:()=>Date.now()+(readRoom(room).clockOffsetMs??0)});
  const account=grant(role,personId), simulator=grant('fixture_service');
  return {snapshot:()=>service.snapshot(account),subscribe:callback=>subscribeRoom(room,callback),
   ...(role==='admin'?{
    groups:async()=>yellowGroupEditorModel(readRoom(room),labels),
+   advanceWaitlistClock:()=>navigator.locks.request(key(room),()=>{
+    const state=readRoom(room), offset=(state.clockOffsetMs??0)+181000;
+    const plans=planDueRehearsalSessionChanges(state,{...scope,mode:'yellow',rehearsalId:room},Date.now()+offset);
+    const updates=new Map(plans.map(plan=>[plan.sessionId,plan.next]));
+    localStorage.setItem(key(room),JSON.stringify({...state,clockOffsetMs:offset,sessions:state.sessions.map(s=>updates.get(s.id)??s)}));
+    window.dispatchEvent(new CustomEvent('rallyhub:yellow-booking-room',{detail:room}));
+    return plans.reduce((t,p)=>({expired:t.expired+p.expired,offered:t.offered+p.offered,paymentReview:t.paymentReview+p.paymentReview}),
+      {expired:0,offered:0,paymentReview:0});
+   }),
    changeGroup:command=>navigator.locks.request(key(room),()=>{
-    const state=readRoom(room), next=changeYellowGroup(state,command,{...scope,rehearsalId:room,labels,now:Date.now()});
+    const state=readRoom(room), next=changeYellowGroup(state,command,{...scope,rehearsalId:room,labels,now:Date.now()+(state.clockOffsetMs??0)});
     if(next!==state){
      localStorage.setItem(key(room),JSON.stringify(next));
      window.dispatchEvent(new CustomEvent('rallyhub:yellow-booking-room',{detail:room}));

@@ -28,6 +28,22 @@ function WeeklyInviteRehearsal({room}){
    </dl>}
   </section>;
 }
+function WaitlistTimingRehearsal({client}){
+ const [result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function advance(){
+  setBusy(true);setError('');setResult(null);
+  try{setResult(await client.advanceWaitlistClock());}
+  catch(e){setError(e.message);}
+  finally{setBusy(false);}
+ }
+ return <section aria-label="Waitlist timing rehearsal" className="space-y-2 rounded-xl border p-4">
+  <h2 className="text-lg font-bold">Test waiting list expiry</h2>
+  <p className="text-sm">Advance practice time to check that an unclaimed place goes to the next eligible person. An unresolved payment keeps its place reserved.</p>
+  <Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={advance}>{busy?'Checking places…':'Advance practice clock 3 minutes'}</Button>
+  {result&&<p role="status">{result.expired} offers expired · {result.offered} places offered · {result.paymentReview} payments need review. No messages sent.</p>}
+  {error&&<p role="alert">{error}</p>}
+ </section>;
+}
 export function YellowMemberBookingAdmin({initialRoom='',baseAdmin=adminPath,basePlayer=playerPath}) {
  const [room,setRoom]=useState(initialRoom),[error,setError]=useState('');
  const client=useMemo(()=>room?yellowBookingClient(room,'admin'):null,[room]);
@@ -50,7 +66,7 @@ export function YellowMemberBookingAdmin({initialRoom='',baseAdmin=adminPath,bas
    </div>
    {error&&<p role="alert">{error}</p>}
   </section>
-  {client&&<><WeeklyInviteRehearsal key={room} room={room}/><YellowSessionGroupPreview/><YellowSessionGroupEditor key={room} client={client}/><MemberSessionsRehearsal key={room} client={client} role="admin"/></>}
+  {client&&<><WeeklyInviteRehearsal key={room} room={room}/><YellowSessionGroupPreview/><YellowSessionGroupEditor key={room} client={client}/><WaitlistTimingRehearsal key={room+'-waitlist'} client={client}/><MemberSessionsRehearsal key={room} client={client} role="admin"/></>}
  </main>;
 }
 export function YellowMemberBookingPlayer({room,personId}) {
