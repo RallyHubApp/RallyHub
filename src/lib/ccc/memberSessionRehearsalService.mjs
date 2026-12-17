@@ -1,6 +1,8 @@
 import {capacityView,changeSession} from './memberSessionJourney.mjs';
 import {memberSessionCards,planMemberNotices} from './memberSessionReadModel.mjs';
 
+import {projectSessionAudience} from './memberSessionAudience.mjs';
+
 const exact=(s,g)=>s.tenantId===g.tenantId&&s.clubId===g.clubId&&s.rehearsalId===g.rehearsalId;
 const memberActions=new Set(['accept','decline','cancel']);
 const saneKey=v=>typeof v==='string'&&/^[\w-]{1,100}$/.test(v);
@@ -20,11 +22,19 @@ export function createRehearsalBookingService({repository,resolveGrant,clock=Dat
      (g.role==='member'&&!g.personId))throw fail(403,'Rehearsal access required.');
   return g;
  };
+ const applyAudience=(s,groups)=>s.invitationGroupId
+  ? projectSessionAudience(s,groups)
+  : s;
+ const audience=g=>repository.listGroups?.(g)??[];
+ const list=async g=>{
+  const [rows,groups]=await Promise.all([repository.list(g),audience(g)]);
+  return rows.filter(s=>exact(s,g)).map(s=>applyAudience(s,groups));
+ };
  const get=async(g,id)=>{
   if(!saneKey(id))throw fail(404,'Rehearsal session unavailable.');
   const s=await repository.get(g,id);
   if(!s||!exact(s,g)||s.id!==id)throw fail(404,'Rehearsal session unavailable.');
-  return s;
+  return applyAudience(s,await audience(g));
  };
  const mutate=async(g,s,a)=>{
   const next=changeSession(s,a);
@@ -40,7 +50,7 @@ export function createRehearsalBookingService({repository,resolveGrant,clock=Dat
   async snapshot(context){
    const g=await grant(context);
    if(g.role==='fixture_service')throw fail(403,'Browser rehearsal access required.');
-   const rows=(await repository.list(g)).filter(s=>exact(s,g));
+   const rows=await list(g);
    const now=clock();
    if(g.role==='member')return readMember(rows,g,now);
    return {role:'admin',sessions:rows.map(s=>({id:s.id,title:s.title,...capacityView(s,now),
@@ -56,7 +66,7 @@ export function createRehearsalBookingService({repository,resolveGrant,clock=Dat
    const now=clock(),operationId=JSON.stringify(['member',g.accountId,body.operationId,body.type]);
    const next=await mutate(g,s,{type:body.type,personId:g.personId,expectedRevision:body.revision,
     tenantId:g.tenantId,clubId:g.clubId,sessionId:s.id,actor:{type:'member',personId:g.personId},now,operationId});
-   const rows=(await repository.list(g)).filter(other=>exact(other,g)&&other.id!==s.id);
+   const rows=(await list(g)).filter(other=>other.id!==s.id);
    return readMember([...rows,next],g,now);
   },
   async simulatePaidCheckout(context,{id,personId,reference,paymentOperationId,amountMinor,currency}){
