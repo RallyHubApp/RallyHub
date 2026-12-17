@@ -126,6 +126,12 @@ test('Yellow admin opens two dummy player tabs on one saved fixture with no furt
  await expect(one.getByText('Ennistymon · Wednesday 7pm')).toBeVisible();
  await expect(one.getByText('St Joseph’s · Monday 8:30pm')).toHaveCount(0);
  await expect(one.getByText('Rehearsal player 1 · Booked')).toHaveCount(0);
+ await expect(two.getByText('Ennistymon · Wednesday 8pm')).toBeVisible();
+ await expect(two.getByText('St Joseph’s · Monday 8:30pm')).toHaveCount(0);
+ await card(one,'Ennistymon · Wednesday 7pm').getByRole('button',{name:'Book place'}).click();
+ await expect(card(admin,'Ennistymon · Wednesday 7pm').getByText('1 of 18 booked')).toBeVisible();
+ await expect(card(admin,'Ennistymon · Wednesday 8pm').getByText('0 of 18 booked')).toBeVisible();
+
  await card(one).getByRole('button',{name:'Book and pay'}).click();
  await expect(card(admin).getByText('17 of 18 booked · 1 reserved · 0 waiting')).toBeVisible();
  await card(one).getByRole('button',{name:'Complete test payment'}).click();

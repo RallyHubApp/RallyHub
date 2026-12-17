@@ -37,7 +37,7 @@ export default function MemberSessionsRehearsal({client,role}) {
    <h2 className="text-xl font-bold">{role==='admin'?'Session booking and waiting list':'My Sessions'}</h2>
    <p role="status" aria-live="polite" className="text-sm">{status||(!model?'Loading rehearsal sessions…':'')}</p>
    <div className="grid gap-3 lg:grid-cols-2">{model?.sessions.map(row=>{
-    const actionMap={invited:[[row.available>0?'Book and pay':'Join waiting list','accept'],['Decline','decline']],
+    const actionMap={invited:[[row.available>0?(row.feeMinor>0?'Book and pay':'Book place'):'Join waiting list','accept'],['Decline','decline']],
       offered:[['Claim place','accept'],['Decline','decline']],payment_due:[['Complete test payment','pay'],['Cancel booking','cancel']],
       confirmed:[['Cancel booking','cancel']],waiting:[['Leave waiting list','cancel']]};
     return <GlassCard key={row.id} className="p-4"><article aria-label={row.title} className="space-y-2">
