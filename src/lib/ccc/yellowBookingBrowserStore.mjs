@@ -1,3 +1,4 @@
+import {changeRehearsalNoticeOutbox} from './memberNoticeOutboxRehearsal.mjs';
 import {planDueRehearsalInvitations} from './memberWeeklyInvitationRehearsal.mjs';
 import {changeSession} from './memberSessionJourney.mjs';
 import {eligibleSessionPersonIds} from './memberSessionAudience.mjs';
@@ -54,11 +55,38 @@ export function scanYellowWeeklyInvites(room){
   const members=all.map(personId=>({...scopes,personId,accountId:'fictional:'+personId,active:true,verified:true}));
   const sessions=state.sessions.map(s=>({...s,invitationState:'scheduled',inviteAt:state.expiresAt-7200000}));
   const plans=planDueRehearsalInvitations({sessions,members,groups:state.groups},scopes,now);
-  const known=new Set(state.weeklySimulatedKeys??[]);
-  let added=0;
-  for(const plan of plans)if(!known.has(plan.idempotencyKey)){known.add(plan.idempotencyKey);added++;}
-  if(added)localStorage.setItem(key(room),JSON.stringify({...state,weeklySimulatedKeys:[...known]}));
-  return {eligible:plans.length,simulated:added,duplicates:plans.length-added};
+  const legacy=new Set(state.weeklySimulatedKeys??[]);
+  let ledger=state.weeklyNoticeOutbox??{scope:scopes,revision:0,items:[]};
+  const command=(type,idempotencyKey,details={})=>{
+   const update=changeRehearsalNoticeOutbox(ledger,{type,key:idempotencyKey,scope:scopes,revision:ledger.revision,...details});
+   ledger=update.state;
+   return update.changed;
+  };
+  const save=()=>localStorage.setItem(key(room),JSON.stringify({...state,weeklyNoticeOutbox:ledger}));
+  const receipts=[];
+  let blocked=0;
+  for(const plan of plans){
+   const id=plan.idempotencyKey;
+   if(legacy.has(id))continue;
+   const existing=ledger.items.find(i=>i.key===id);
+   if(existing?.status==='simulated_accepted')continue;
+   command('queue',id);
+   const deliveryRef=crypto.randomUUID();
+   if(!command('claim',id,{deliveryRef})){blocked++;continue;}
+   const entry=ledger.items.find(i=>i.key===id);
+   receipts.push({id,attempt:entry.attempt,deliveryRef});
+  }
+  // Save claims before simulated acceptance. If a rehearsal is closed here,
+  // the next scan cannot blindly issue a second attempt.
+  if(receipts.length){
+   save();
+   for(const {id,attempt,deliveryRef} of receipts){
+    if(!command('record_receipt',id,{attempt,deliveryRef,proof:'simulator_acceptance',receiptId:crypto.randomUUID()}))
+     throw Error('A practice receipt needs review.');
+   }
+   save();
+  }
+  return {eligible:plans.length,simulated:receipts.length,duplicates:plans.length-receipts.length-blocked,blocked};
  });
 }
 export function yellowBookingClient(room,role,personId){

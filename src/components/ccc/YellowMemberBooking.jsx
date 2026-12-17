@@ -23,6 +23,7 @@ function WeeklyInviteRehearsal({room}){
     <div><dt>Eligible invitations</dt><dd className="font-semibold">{result.eligible}</dd></div>
     <div><dt>Simulated this run</dt><dd className="font-semibold">{result.simulated}</dd></div>
     <div><dt>Already simulated</dt><dd className="font-semibold">{result.duplicates}</dd></div>
+    {result.blocked>0&&<div><dt>Needs delivery review</dt><dd className="font-semibold">{result.blocked}</dd></div>}
    </dl>}
   </section>;
 }
