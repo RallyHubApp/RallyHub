@@ -60,7 +60,7 @@ export function createVerifiedMemberSessionAdapter({ports,clock=Date.now}){
    const identity=await readIdentity(context);
    const snapshot=await view(identity);
    return memberSessionCards(snapshot.sessions.filter(current).map(row=>projectSessionAudience(row,snapshot.groups)),
-    identity,identity.now);
+    {...identity.scope,personId:identity.personId},identity.now);
   },
   async respond(context,body){
    if(!key(body?.id)||!key(body?.operationId)||!allowedCommand.has(body.type)||!Number.isSafeInteger(body.revision))
