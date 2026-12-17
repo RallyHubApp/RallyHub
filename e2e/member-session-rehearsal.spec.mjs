@@ -168,3 +168,32 @@ test('Yellow admin can rerun weekly practice invitations across refresh; dummy p
  await expect(player.getByRole('region',{name:'Weekly invitation rehearsal'})).toHaveCount(0);
  await expect(player.getByRole('button',{name:'Run practice invite scan'})).toHaveCount(0);
 });
+
+test('Yellow subgroup edits and undo update both shared session cards without deleting a booking',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+ await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+ const popup=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 1'}).click();
+ const player=await popup;
+ const editor=admin.getByRole('region',{name:'Practice subgroup editor'});
+ const wed7=card(player,'Ennistymon · Wednesday 7pm'),wed8=card(player,'Ennistymon · Wednesday 8pm');
+ await wed7.getByRole('button',{name:'Book place'}).click();
+ await expect(wed7.getByText('Booked',{exact:true})).toBeVisible();
+ await editor.getByLabel('Session group').selectOption('ennistymon');
+ await editor.getByLabel('Find a practice member').fill('dummy player 1');
+ await editor.getByRole('button',{name:'Remove Dummy player 1'}).click();
+ await editor.getByRole('button',{name:'Keep as is'}).click();
+ await expect(wed8).toBeVisible();
+ await editor.getByRole('button',{name:'Remove Dummy player 1'}).click();
+ await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+ await expect(wed8).toHaveCount(0);await expect(wed7.getByRole('button',{name:'Cancel booking'})).toBeVisible();
+ await expect(editor.getByText('Dummy player 1 removed.')).toBeVisible();
+ await admin.reload();await editor.getByLabel('Session group').selectOption('ennistymon');
+ await editor.getByRole('button',{name:'Undo last change'}).click();
+ await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+ await expect(wed8).toBeVisible();
+ await expect(wed7.getByText('Booked',{exact:true})).toBeVisible();
+ await expect(editor.getByText('Undid last change: Dummy player 1 added.')).toBeVisible();
+ await expect(player.getByRole('region',{name:'Practice subgroup editor'})).toHaveCount(0);
+ await context.close();
+});
