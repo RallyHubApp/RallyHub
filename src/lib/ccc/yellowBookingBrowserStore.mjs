@@ -3,16 +3,17 @@ import {planDueRehearsalInvitations} from './memberWeeklyInvitationRehearsal.mjs
 import {changeSession} from './memberSessionJourney.mjs';
 import {eligibleSessionPersonIds} from './memberSessionAudience.mjs';
 import {createRehearsalBookingService} from './memberSessionRehearsalService.mjs';
+import {changeYellowGroup,yellowGroupEditorModel} from './yellowSessionGroupEditor.mjs';
 
 export const yellowBookingPlayers=[{id:'p17',name:'Dummy player 1'},{id:'p18',name:'Dummy player 2'}];
-const prefix='rallyhub:yellow-member-bookings:v2:';
+const prefix='rallyhub:yellow-member-bookings:v3:';
 const scope={tenantId:'yellow-fixture',clubId:'clare-fixture'};
 const roomPattern=/^[a-f0-9-]{36}$/;
 const key=room=>prefix+room;
 const all=Array.from({length:19},(_,i)=>'p'+i);
 const labels=Object.fromEntries(all.map((id,i)=>[id,i<17?'Rehearsal player '+(i+1):yellowBookingPlayers[i-17].name]));
 function initialSessions(room,time){
- const groups=Object.entries({mon7:all,mon830:['p0'],ennistymon:['p17','p18']}).map(([id,personIds])=>(
+ const groups=Object.entries({mon7:all,mon830:['p0'],thu7:[],thu830:[],ennistymon:['p17','p18'],corofin:[],shannon:[]}).map(([id,personIds])=>(
   {...scope,rehearsalId:room,id,active:true,personIds}));
  const init=(id,title,invitationGroupId,feeMinor,offset)=>{
   const s={...scope,rehearsalId:room,id,title,labels,capacity:18,feeMinor,currency:'EUR',holdMs:180000,
@@ -89,6 +90,13 @@ export function scanYellowWeeklyInvites(room){
   return {eligible:plans.length,simulated:receipts.length,duplicates:plans.length-receipts.length-blocked,blocked};
  });
 }
+function subscribeRoom(room,callback){
+ const storage=e=>{if(e.key===key(room))callback();};
+ const local=e=>{if(e.detail===room)callback();};
+ window.addEventListener('storage',storage);
+ window.addEventListener('rallyhub:yellow-booking-room',local);
+ return ()=>{window.removeEventListener('storage',storage);window.removeEventListener('rallyhub:yellow-booking-room',local);};
+}
 export function yellowBookingClient(room,role,personId){
  if(!['admin','member'].includes(role)||(role==='member'&&!yellowBookingPlayers.some(p=>p.id===personId)))throw Error('Choose a dummy player.');
  const repository={purpose:'isolated-rehearsal',
@@ -103,10 +111,18 @@ export function yellowBookingClient(room,role,personId){
  const grant=(kind,id)=>({...scope,mode:'yellow',rehearsalId:room,role:kind,personId:id,accountId:'fictional:'+String(id||kind)});
  const service=createRehearsalBookingService({repository,resolveGrant:async grant=>grant});
  const account=grant(role,personId), simulator=grant('fixture_service');
- return {snapshot:()=>service.snapshot(account),subscribe(callback){
-   const handler=e=>{if(e.key===key(room))callback();};
-   window.addEventListener('storage',handler);return()=>window.removeEventListener('storage',handler);
-  },respond:async body=>{
+ return {snapshot:()=>service.snapshot(account),subscribe:callback=>subscribeRoom(room,callback),
+  ...(role==='admin'?{
+   groups:async()=>yellowGroupEditorModel(readRoom(room),labels),
+   changeGroup:command=>navigator.locks.request(key(room),()=>{
+    const state=readRoom(room), next=changeYellowGroup(state,command,{...scope,rehearsalId:room,labels,now:Date.now()});
+    if(next!==state){
+     localStorage.setItem(key(room),JSON.stringify(next));
+     window.dispatchEvent(new CustomEvent('rallyhub:yellow-booking-room',{detail:room}));
+    }
+    return yellowGroupEditorModel(next,labels);
+   })
+  }:{}),respond:async body=>{
    if(role!=='member')throw Error('Use a dummy player link to respond.');
    if(body.type!=='pay')return service.respond(account,body);
    const item=await repository.get(account,body.id);
