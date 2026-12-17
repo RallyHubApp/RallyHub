@@ -202,3 +202,33 @@ test('Yellow subgroup edits and undo update both shared session cards without de
  await expect(player.getByRole('region',{name:'Practice subgroup editor'})).toHaveCount(0);
  await context.close();
 });
+
+test('Yellow clock expires an unclaimed offer and gives it to the next waiting member',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+ try{
+  await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+  async function player(n){
+   const event=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player '+n}).click();return event;
+  }
+  const one=await player(1), two=await player(2), three=await player(3);
+  const a=card(one), b=card(two), c=card(three);
+  const editor=admin.getByRole('region',{name:'Practice subgroup editor'});
+  await editor.getByLabel('Find a practice member').fill('dummy player 3');
+  await editor.getByRole('button',{name:'Add Dummy player 3'}).click();
+  await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+  await a.getByRole('button',{name:'Book and pay'}).click();
+  await a.getByRole('button',{name:'Complete test payment'}).click();
+  await b.getByRole('button',{name:'Join waiting list'}).click();
+  await c.getByRole('button',{name:'Join waiting list'}).click();
+  await a.getByRole('button',{name:'Cancel booking'}).click();
+  await expect(b.getByRole('button',{name:'Claim place'})).toBeVisible();
+  await expect(c.getByText('On waiting list')).toBeVisible();
+  const clock=admin.getByRole('region',{name:'Waitlist timing rehearsal'});
+  await clock.getByRole('button',{name:'Advance practice clock 3 minutes'}).click();
+  await expect(clock.getByRole('status')).toContainText('1 offers expired · 1 places offered');
+  await expect(b.getByText('Offer expired')).toBeVisible();
+  await expect(c.getByRole('button',{name:'Claim place'})).toBeVisible();
+  await expect(c.getByText('17 of 18 booked · 1 reserved · 0 waiting')).toBeVisible();
+ } finally{await context.close();}
+});

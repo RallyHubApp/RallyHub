@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import GlassCard from '@/components/shared/GlassCard';
 
 const labels={invited:'Invited', waiting:'On waiting list', offered:'Place offered', confirmed:'Booked',
-  cancelled:'Cancelled', payment_due:'Payment required', payment_review:'Payment under review', declined:'Declined'};
+  cancelled:'Cancelled', expired:'Offer expired', payment_due:'Payment required', payment_review:'Payment under review', declined:'Declined'};
 export default function MemberSessionsRehearsal({client,role}) {
   const [model,setModel]=useState(null), [status,setStatus]=useState(''), [pending,setPending]=useState(false);
   const busy=useRef(false);
@@ -38,6 +38,7 @@ export default function MemberSessionsRehearsal({client,role}) {
    <p role="status" aria-live="polite" className="text-sm">{status||(!model?'Loading rehearsal sessions…':'')}</p>
    <div className="grid gap-3 lg:grid-cols-2">{model?.sessions.map(row=>{
     const actionMap={invited:[[row.available>0?(row.feeMinor>0?'Book and pay':'Book place'):'Join waiting list','accept'],['Decline','decline']],
+      expired:[[row.available>0?(row.feeMinor>0?'Book and pay':'Book place'):'Rejoin waiting list','accept']],
       offered:[['Claim place','accept'],['Decline','decline']],payment_due:[['Complete test payment','pay'],['Cancel booking','cancel']],
       confirmed:[['Cancel booking','cancel']],payment_review:row.cancelRequested?[]:[['Request cancellation','cancel']],waiting:[['Leave waiting list','cancel']]};
     return <GlassCard key={row.id} className="p-4"><article aria-label={row.title} className="space-y-2">
