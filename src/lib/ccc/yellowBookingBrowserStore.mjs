@@ -6,7 +6,7 @@ import {createRehearsalBookingService} from './memberSessionRehearsalService.mjs
 import {changeYellowGroup,yellowGroupEditorModel} from './yellowSessionGroupEditor.mjs';
 
 export const yellowBookingPlayers=[{id:'p17',name:'Dummy player 1'},{id:'p18',name:'Dummy player 2'}];
-const prefix='rallyhub:yellow-member-bookings:v3:';
+const prefix='rallyhub:yellow-member-bookings:v4:';
 const scope={tenantId:'yellow-fixture',clubId:'clare-fixture'};
 const roomPattern=/^[a-f0-9-]{36}$/;
 const key=room=>prefix+room;
@@ -31,7 +31,11 @@ function initialSessions(room,time){
  }
  return {groups,sessions:[first,init('mon830','St Joseph’s · Monday 8:30pm','mon830',700,9000000),
   init('wed7','Ennistymon · Wednesday 7pm','ennistymon',0,10800000),
-  init('wed8','Ennistymon · Wednesday 8pm','ennistymon',0,14400000)]};
+  init('wed8','Ennistymon · Wednesday 8pm','ennistymon',0,14400000),
+  init('thu7','St Joseph’s · Thursday 7pm','thu7',700,18000000),
+  init('thu830','St Joseph’s · Thursday 8:30pm','thu830',700,23400000),
+  init('corofin','Corofin · Wednesday','corofin',0,28800000),
+  init('shannon','Shannon · Tuesday','shannon',0,32400000)]};
 }
 function readRoom(room){
  if(!roomPattern.test(room||''))throw Error('Open the dummy player from the Yellow admin screen.');

@@ -29,8 +29,15 @@ export function changeYellowGroup(state,command,fixture){
  const nextGroup={...group,personIds:nextPresent?[...group.personIds,personId]:group.personIds.filter(id=>id!==personId),editRevision:revision+1};
  const nextGroups=groups.map(g=>g===group?nextGroup:g);
  return {...state,groups:nextGroups,groupHistory:[...history,{groupId:group.id,personId,present:nextPresent,type:command.type,revision:revision+1,recordedAt:fixture.now}].slice(-60),
-  sessions:state.sessions.map(s=>s.invitationGroupId===group.id&&sameScope(s,group)
-    ? {...projectSessionAudience(s,nextGroups),revision:s.revision+1}:s)};
+  sessions:state.sessions.map(s=>{
+   if(s.invitationGroupId!==group.id||!sameScope(s,group))return s;
+   const projected=projectSessionAudience(s,nextGroups);
+   // Late-added members can use the current invitation in app. Delivery
+   // remains a separate scheduled action; existing rows are never reopened.
+   const rows=nextPresent&&s.startsAt>fixture.now&&!Object.hasOwn(s.rows,personId)
+     ? {...s.rows,[personId]:{personId,status:'invited'}}:s.rows;
+   return {...projected,rows,revision:s.revision+1};
+  })};
 }
 
 export function yellowGroupEditorModel(state,labels){

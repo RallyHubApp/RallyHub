@@ -194,6 +194,11 @@ test('Yellow subgroup edits and undo update both shared session cards without de
  await expect(wed8).toBeVisible();
  await expect(wed7.getByText('Booked',{exact:true})).toBeVisible();
  await expect(editor.getByText('Undid last change: Dummy player 1 added.')).toBeVisible();
+ await editor.getByLabel('Session group').selectOption('shannon');
+ await editor.getByLabel('Find a practice member').fill('dummy player 1');
+ await editor.getByRole('button',{name:'Add Dummy player 1'}).click();
+ await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+ await expect(card(player,'Shannon · Tuesday').getByRole('button',{name:'Book place'})).toBeVisible();
  await expect(player.getByRole('region',{name:'Practice subgroup editor'})).toHaveCount(0);
  await context.close();
 });

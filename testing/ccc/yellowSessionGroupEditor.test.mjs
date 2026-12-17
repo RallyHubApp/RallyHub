@@ -29,3 +29,13 @@ test('rejects unknown people, duplicate and foreign group bindings and does not 
  assert.throws(()=>edit(original,{}, {...fixture,clubId:'other'}),/unavailable/);
  assert.throws(()=>edit({...original,groups:[...original.groups,original.groups[0]]}),/unavailable/);
 });
+
+test('late addition opens the in-app invitation for every future bound session without sending',()=>{
+ const original=seed();original.sessions[2]={...original.sessions[2],startsAt:400};
+ const next=edit(original,{groupId:'mon7',type:'add'});
+ assert.deepEqual(next.sessions[2].rows.p1,{personId:'p1',status:'invited'});
+ assert.strictEqual(next.sessions[2].outbox,original.sessions[2].outbox);
+ assert.equal(next.sessions[0].rows.p1.status,'confirmed');
+ const past=seed();past.sessions[2].startsAt=99;
+ assert.equal(edit(past,{groupId:'mon7',type:'add'}).sessions[2].rows.p1,undefined);
+});
