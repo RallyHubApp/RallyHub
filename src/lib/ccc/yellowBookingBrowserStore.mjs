@@ -1,3 +1,4 @@
+import {planDueRehearsalInvitations} from './memberWeeklyInvitationRehearsal.mjs';
 import {changeSession} from './memberSessionJourney.mjs';
 import {eligibleSessionPersonIds} from './memberSessionAudience.mjs';
 import {createRehearsalBookingService} from './memberSessionRehearsalService.mjs';
@@ -43,6 +44,22 @@ export function startYellowBooking(){
  const room=crypto.randomUUID(), time=Date.now();
  localStorage.setItem(key(room),JSON.stringify({room,expiresAt:time+7200000,...initialSessions(room,time)}));
  return room;
+}
+// Uses one locked read of the existing synthetic rehearsal room. Only stable
+// fixture keys are stored and only aggregate counts cross the UI boundary.
+export function scanYellowWeeklyInvites(room){
+ return navigator.locks.request(key(room),()=>{
+  const state=readRoom(room), scopes={...scope,mode:'yellow',rehearsalId:room};
+  const now=Date.now();
+  const members=all.map(personId=>({...scopes,personId,accountId:'fictional:'+personId,active:true,verified:true}));
+  const sessions=state.sessions.map(s=>({...s,invitationState:'scheduled',inviteAt:state.expiresAt-7200000}));
+  const plans=planDueRehearsalInvitations({sessions,members,groups:state.groups},scopes,now);
+  const known=new Set(state.weeklySimulatedKeys??[]);
+  let added=0;
+  for(const plan of plans)if(!known.has(plan.idempotencyKey)){known.add(plan.idempotencyKey);added++;}
+  if(added)localStorage.setItem(key(room),JSON.stringify({...state,weeklySimulatedKeys:[...known]}));
+  return {eligible:plans.length,simulated:added,duplicates:plans.length-added};
+ });
 }
 export function yellowBookingClient(room,role,personId){
  if(!['admin','member'].includes(role)||(role==='member'&&!yellowBookingPlayers.some(p=>p.id===personId)))throw Error('Choose a dummy player.');

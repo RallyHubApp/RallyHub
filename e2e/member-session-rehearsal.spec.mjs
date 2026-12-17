@@ -144,3 +144,27 @@ test('Yellow admin opens two dummy player tabs on one saved fixture with no furt
  const other=await browser.newContext();const forwarded=await other.newPage();await forwarded.goto(two.url());
  await expect(forwarded.getByRole('status')).toContainText('same browser profile');
 });
+
+test('Yellow admin can rerun weekly practice invitations across refresh; dummy players see no scan',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+ const scan=admin.getByRole('region',{name:'Weekly invitation rehearsal'});
+ await expect(scan).toHaveCount(0);
+ await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+ const popup=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 1'}).click();
+ const player=await popup;
+ const run=scan.getByRole('button',{name:'Run practice invite scan'});
+ const count=(label)=>scan.getByText(label,{exact:true}).locator('..').locator('dd');
+ await run.click();
+ await expect(count('Eligible invitations')).toHaveText('24');
+ await expect(count('Simulated this run')).toHaveText('24');
+ await expect(count('Already simulated')).toHaveText('0');
+ await admin.reload();
+ await run.click();
+ await expect(count('Eligible invitations')).toHaveText('24');
+ await expect(count('Simulated this run')).toHaveText('0');
+ await expect(count('Already simulated')).toHaveText('24');
+ await expect(scan.getByText('fictional:',{exact:false})).toHaveCount(0);
+ await expect(player.getByRole('region',{name:'Weekly invitation rehearsal'})).toHaveCount(0);
+ await expect(player.getByRole('button',{name:'Run practice invite scan'})).toHaveCount(0);
+});

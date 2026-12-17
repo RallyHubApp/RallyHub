@@ -2,10 +2,30 @@ import React,{useMemo,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import MemberSessionsRehearsal from './MemberSessionsRehearsal';
 import YellowSessionGroupPreview from './YellowSessionGroupPreview';
-import {startYellowBooking,yellowBookingClient,yellowBookingPlayers} from '@/lib/ccc/yellowBookingBrowserStore.mjs';
+import {scanYellowWeeklyInvites,startYellowBooking,yellowBookingClient,yellowBookingPlayers} from '@/lib/ccc/yellowBookingBrowserStore.mjs';
 
 const adminPath='/app/club-command-centre';
 const playerPath='/app/play';
+function WeeklyInviteRehearsal({room}){
+ const [result,setResult]=useState(null), [busy,setBusy]=useState(false), [error,setError]=useState('');
+ async function run(){
+  setBusy(true);setError('');
+  try{setResult(await scanYellowWeeklyInvites(room));}
+  catch{setResult(null);setError('The test scan could not run. Start a fresh rehearsal and try again.');}
+  finally{setBusy(false);}
+ }
+ return <section className="space-y-3 rounded-xl border p-4" aria-label="Weekly invitation rehearsal">
+   <h2 className="text-lg font-bold">Test weekly invitations</h2>
+   <p className="text-sm">Uses practice sessions only. Run twice to check that no invitation is repeated. Nothing is sent to members.</p>
+   <Button variant="outline" type="button" className="min-h-11" disabled={busy} onClick={run}>{busy?'Checking practice sessions…':'Run practice invite scan'}</Button>
+   {error&&<p role="alert">{error}</p>}
+   {result&&<dl className="grid gap-2 text-sm sm:grid-cols-3" aria-live="polite">
+    <div><dt>Eligible invitations</dt><dd className="font-semibold">{result.eligible}</dd></div>
+    <div><dt>Simulated this run</dt><dd className="font-semibold">{result.simulated}</dd></div>
+    <div><dt>Already simulated</dt><dd className="font-semibold">{result.duplicates}</dd></div>
+   </dl>}
+  </section>;
+}
 export function YellowMemberBookingAdmin({initialRoom='',baseAdmin=adminPath,basePlayer=playerPath}) {
  const [room,setRoom]=useState(initialRoom),[error,setError]=useState('');
  const client=useMemo(()=>room?yellowBookingClient(room,'admin'):null,[room]);
@@ -28,7 +48,7 @@ export function YellowMemberBookingAdmin({initialRoom='',baseAdmin=adminPath,bas
    </div>
    {error&&<p role="alert">{error}</p>}
   </section>
-  {client&&<><YellowSessionGroupPreview/><MemberSessionsRehearsal key={room} client={client} role="admin"/></>}
+  {client&&<><WeeklyInviteRehearsal key={room} room={room}/><YellowSessionGroupPreview/><MemberSessionsRehearsal key={room} client={client} role="admin"/></>}
  </main>;
 }
 export function YellowMemberBookingPlayer({room,personId}) {
