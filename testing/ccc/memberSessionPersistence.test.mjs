@@ -196,3 +196,51 @@ test('targeted official notices and member discussion are separate, scoped and p
  assert.equal((await centre(scope,session,notice)).status,'review_required');
  assert.equal((await a.call('a',{action:'session_comments',sessionId:'s1'})).status,404);
 });
+test('one volunteer place is not overbooked; browser-facing member data omits other volunteers',async t=>{
+ const {connection}=setup(t);let a=connection();const b=connection();a.store.initialize(scope,seed);
+ const task=(type,revision,operationId,taskId='nets')=>({action:'session_change_task',sessionId:'s1',type,revision,operationId,taskId,title:'Set up nets',capacity:1});
+ assert.equal((await a.call('outsider',task('create',1,'nets'))).status,404);
+ assert.equal((await (await a.call('host',task('create',1,'nets'))).json()).status,'saved');
+ const first=await Promise.all([a.call('a',task('join',2,'a-volunteer')),b.call('b',task('join',2,'b-volunteer'))]);
+ assert.deepEqual(first.map(r=>r.status).sort(),[200,409]);
+ const one=first[0].status===200?'a':'b',other=one==='a'?'b':'a';
+ assert.equal((await (await b.call(other,task('join',3,'retry'))).json()).status,'task_full');
+ a.shutdown();a=connection();
+ const read={action:'session_tasks',sessionId:'s1'};
+ const member=(await (await a.call(other,read)).json()).tasks[0];
+ const host=(await (await a.call('host',read)).json()).tasks[0];
+ assert.equal(member.filled,1);assert.equal(member.joined,false);
+ assert.equal(Object.hasOwn(member,'volunteers'),false);
+ assert.deepEqual(host.volunteers,[{personId:one,name:'Practice '+one}]);
+ assert.equal((await (await a.call(one,task('release',3,'release'))).json()).status,'saved');
+ assert.equal((await (await a.call(other,task('join',4,'other-join'))).json()).status,'saved');
+ assert.equal((await (await a.call('host',task('close',5,'host-closes'))).json()).status,'saved');
+ assert.equal((await (await a.call('host',read)).json()).tasks[0].closed,true);
+});
+test('sporting preview stages current checked-in names and canonical Player IDs internally; no draft writes',async t=>{
+ const {connection}=setup(t);let a=connection();
+ const ids=['a','b','c','d','e'], rows={}, attendance={}, members={}, accountMap={...accounts};
+ for(const id of ids){
+  const access={...scoped,id:'access-'+id,user_id:id,person_id:id,status:'active',relationship_type:'member',permission_bundle:'member'};
+  members[id]={access,person:{id,tenant_id:'tenant',full_name:'Practice '+id},membership:{
+   ...scoped,id:'m-'+id,membership_season:'2027',person_id:id,membership_status:'paid_active',relationship_type:'member'}};
+  accountMap[id]={active:true,role:'member'};
+  rows[id]={personId:id,status:'confirmed',paymentReference:'ref-'+id};
+  attendance[id]={status:id==='e'?'no_show':'present',by:'host',at:10};
+ }
+ const sportsPlayers=ids.map(id=>({...scoped,id:'player-'+id,person_id:id,status:'Active',relationship_type:'member',relationship_status:'active'}));
+ a.store.initialize(scope,{...seed,accounts:accountMap,members,sessions:[{...s1,capacity:8,rows,attendance}],
+  groups:[{...seed.groups[0],personIds:ids}],sportLinks:{s1:{...scoped,activity_id:'s1',approved:true,format:'kotc',
+   target_id:'private-draft',target_status:'Draft',title:'KOTC practice'}},sportsPlayers});
+ const get={action:'sport_roster',sessionId:'s1'},stage={action:'sport_stage_roster',sessionId:'s1',revision:1};
+ assert.equal((await a.call('b',get)).status,404);
+ assert.equal((await a.call('outsider',stage)).status,404);
+ const response=await(await a.call('host',get)).json();
+ assert.equal(response.status,'ready');assert.equal(response.preview.count,4);
+ assert.doesNotMatch(JSON.stringify(response),/private-draft|player-a|ref-a|Practice e/);
+ assert.equal((await (await a.call('host',stage)).json()).status,'staged');
+ a.shutdown();a=connection();
+ assert.equal((await (await a.call('host',stage)).json()).status,'already_staged');
+ await a.call('host',{action:'host_attendance',sessionId:'s1',personId:'a',revision:1,operationId:'undo-attend',attendanceStatus:'unmarked'});
+ assert.equal((await (await a.call('host',get)).json()).status,'not_enough_players');
+});

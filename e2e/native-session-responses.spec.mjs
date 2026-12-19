@@ -77,6 +77,15 @@ test('assigned host and independent member browser share one persisted occurrenc
   await h.getByText('Session discussion',{exact:true}).click();
   await expect(h.getByText('I can bring an extra paddle.',{exact:true})).toBeVisible();
   await expect(h.getByText('Bring an extra paddle if you have one.',{exact:true})).toHaveCount(0);
+  await h.getByText('Volunteer tasks',{exact:true}).click();
+  await h.getByRole('textbox',{name:'Task name',exact:true}).fill('Set up the nets');
+  await h.getByRole('button',{name:'Add volunteer task'}).click();
+  await expect(h.getByText('Set up the nets',{exact:true})).toBeVisible();
+  await m.getByText('Volunteer tasks',{exact:true}).click();
+  await m.getByRole('button',{name:'Volunteer',exact:true}).click();
+  await expect(m.getByText('1 of 1 places filled · You volunteered',{exact:true})).toBeVisible();
+  await h.getByRole('button',{name:'Refresh tasks'}).click();
+  await expect(h.getByText('Volunteers: Demo Player',{exact:true})).toBeVisible();
   expect(await h.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
  }finally{
   await host.close();await member.close();raw.close();rmSync(dir,{recursive:true,force:true});
