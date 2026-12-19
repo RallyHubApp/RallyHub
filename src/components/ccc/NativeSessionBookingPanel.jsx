@@ -39,14 +39,18 @@ function HostSessionMessage({roster,request,refresh}){
  const [status,setStatus]=useState('');
  const [busy,setBusy]=useState(false);
  const lock=useRef(false);
+ const attempt=useRef(null);
  async function queue(event){
   event.preventDefault();
   if(lock.current||!messageText.trim()||!roster.messageAudiences[audience])return;
   lock.current=true;setBusy(true);setStatus('');
+  const signature=JSON.stringify([kind,audience,messageText.trim()]);
+  if(attempt.current?.signature!==signature)attempt.current={signature,id:crypto.randomUUID()};
   try{
-   const result=await request({action:'host_queue_message',sessionId:roster.id,revision:roster.revision,operationId:crypto.randomUUID(),
+   const result=await request({action:'host_queue_message',sessionId:roster.id,revision:roster.revision,operationId:attempt.current.id,
     kind,audience,messageText});
    if(result?.success!==true)throw Error('Queue outcome unverified.');
+   attempt.current=null;
    if(result.status==='queued'){
     setText('');setStatus(result.count+' queued for Comms Centre. Not sent.');
    }else if(result.status==='already_queued'){
@@ -82,6 +86,7 @@ function SessionDiscussion({sessionId,request}){
  const [status,setStatus]=useState('');
  const [busy,setBusy]=useState(false);
  const pending=useRef(false);
+ const attempt=useRef(null);
  async function load(){
   const result=await request({action:'session_comments',sessionId});
   if(result?.success!==true||!Array.isArray(result.comments))throw Error('Discussion unavailable.');
@@ -94,10 +99,12 @@ function SessionDiscussion({sessionId,request}){
   event.preventDefault();
   if(!message.trim()||pending.current)return;
   pending.current=true;setBusy(true);setStatus('');
+  const trimmed=message.trim();
+  if(attempt.current?.text!==trimmed)attempt.current={text:trimmed,id:crypto.randomUUID()};
   try{
-   const result=await request({action:'session_post_comment',sessionId,text:message,operationId:crypto.randomUUID()});
+   const result=await request({action:'session_post_comment',sessionId,text:trimmed,operationId:attempt.current.id});
    if(result?.success!==true||!['saved','already_saved'].includes(result.status))throw Error('Comment not verified.');
-   setMessage('');await load();
+   attempt.current=null;setMessage('');await load();
   }catch{setStatus('Could not confirm the comment. Refresh before trying again.');}
   finally{setBusy(false);pending.current=false}
  }

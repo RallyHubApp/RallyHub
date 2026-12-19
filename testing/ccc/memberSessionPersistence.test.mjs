@@ -167,3 +167,32 @@ test('host one-off invitation stays on that occurrence; check-in and no-show nev
  assert.equal(roster.rows.find(row=>row.personId==='b').attendanceStatus,'no_show');
  assert.doesNotMatch(JSON.stringify(roster),/private@example|host-correct|invite-b/);
 });
+test('targeted official notices and member discussion are separate, scoped and persistent',async t=>{
+ const {connection,clock}=setup(t);let a=connection();
+ a.store.initialize(scope,seed);
+ const official={action:'host_queue_message',sessionId:'s1',revision:1,operationId:'announcement',
+  audience:'selected',selected:['a','outsider'],kind:'announcement',messageText:'Bring your paddle.'};
+ const post=(id,text)=>({action:'session_post_comment',sessionId:'s1',operationId:id,text});
+ assert.equal((await a.call('b',official)).status,404);
+ assert.equal((await a.call('outsider',post('no','not allowed'))).status,404);
+ const res=await a.call('host',official);assert.equal((await res.json()).count,1);
+ assert.equal((await (await a.call('host',official)).json()).status,'already_queued');
+ assert.equal((await (await a.call('b',post('comment','I can bring two.'))).json()).status,'saved');
+ assert.equal((await (await a.call('b',post('comment','I can bring two.'))).json()).status,'already_saved');
+ a.shutdown();a=connection();
+ const read=await a.call('a',{action:'session_comments',sessionId:'s1'});
+ assert.deepEqual((await read.json()).comments,[{id:1,displayName:'Practice b',text:'I can bring two.',at:20}]);
+ const snapshot=await a.store.memberPorts(scope,'a').readSessionBundle(scope,{sessionId:'s1'});
+ const session={...snapshot.sessions[0],eligiblePersonIds:['a','b']};
+ const [notice]=session.outbox;
+ assert.equal(notice.personId,'a');assert.equal(notice.kind,'host_targeted_announcement');
+ const centre=createMemberSessionCentreHandoff({clock,claimQueue:a.store.claimCentreIntent,
+  resolveMember:async(_,person)=>({...scoped,active:true,verified:true,user_id:person,person_id:person}),
+  resolveHost:async()=>null,findApprovedTemplates:async(_,purpose)=>[{...scoped,id:'template',brand_kit_id:'kit',
+   module:'MemberSessions',purpose,status:'approved',owner_scope:'tenant',approved_at:'now',approved_by_user_id:'admin'}],
+  confirmApprovedBrand:async()=>true});
+ assert.equal((await centre(scope,session,notice)).status,'queued');
+ a.store.revokeFixtureAccount(scope,'a');
+ assert.equal((await centre(scope,session,notice)).status,'review_required');
+ assert.equal((await a.call('a',{action:'session_comments',sessionId:'s1'})).status,404);
+});
