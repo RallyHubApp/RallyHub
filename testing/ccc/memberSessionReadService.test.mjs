@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createMemberSessionReadActions} from '../../base44/shared/memberSessionReadActions.mjs';
 import {createMemberSessionReadService} from '../../base44/shared/memberSessionReadService.mjs';
 const now=Date.parse('2027-01-04T17:00:00Z');
 const f={tenant_id:'tenant',club_id:'club'};
@@ -27,7 +28,8 @@ function setup(id='member',modify=()=>{}){
  const entities=Object.fromEntries(Object.entries(data).map(([name,rows])=>[name,{async filter(q,_sort,limit){
    calls.push(name);return structuredClone(rows.filter(row=>matches(row,q)).slice(0,limit));
  }}]));
- return {calls,service:createMemberSessionReadService({sdk:{auth:{me:async()=>user},asServiceRole:{entities}},config,clock:()=>now})};
+ const dependencies={sdk:{auth:{me:async()=>user},asServiceRole:{entities}},config,clock:()=>now};
+ return {calls,service:createMemberSessionReadService(dependencies),action:createMemberSessionReadActions(dependencies)};
 }
 test('real server SDK-shaped member and host paths project the same capacity and exclude private fields',async()=>{
  const member=setup(),host=setup('host');
@@ -63,4 +65,16 @@ test('existing booking stays visible after verified group removal; stale schedul
  assert.equal(card.existingBookingOnly,true);
  const stale=setup('host',d=>{d.ClubActivity[0].revision++});
  await assert.rejects(stale.service.hostRoster('s1'),/needs review/);
+});
+
+test('screen routes use private projections, ignore extra scope, deny writes and hide internal errors',async()=>{
+ const member=setup();
+ const request=await member.action({action:'my_sessions',tenantId:'ignored',personId:'p2'});
+ assert.equal(request.status,200);
+ const result=await request.json();assert.equal(result.sessions[0].status,'confirmed');
+ assert.equal((await member.action({action:'cancel',activityId:'s1'})).status,400);
+ const unassigned=await setup('other').action({action:'host_roster',activityId:'s1'});
+ assert.equal(unassigned.status,404);
+ const host=await setup('host').action({action:'host_roster',activityId:'s1'});
+ assert.equal((await host.json()).roster.booked,1);
 });
