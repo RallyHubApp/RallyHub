@@ -76,7 +76,8 @@ export function memberSessionHostRoster({activity,privateRow,session},actor,name
  const sessionFromRecord=activityMemberSession(activity,actor,privateRow);
  if(sessionFromRecord.revision!==session.revision)throw invalid();
  const rows=Object.values(sessionFromRecord.rows).map(row=>({personId:row.personId,
-  displayName:names.get(row.personId)||'Name unavailable',status:row.status}));
+  displayName:names.get(row.personId)||'Name unavailable',status:row.status,
+  paid:row.status==='confirmed'&&sessionFromRecord.feeMinor>0&&typeof row.paymentReference==='string'&&row.paymentReference.length>0}));
  rows.sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
  return {id:sessionFromRecord.id,revision:sessionFromRecord.revision,...capacityView(sessionFromRecord,now),rows};
 }
