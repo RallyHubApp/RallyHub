@@ -22,8 +22,10 @@ export function changeSession(s, a) {
       !Number.isSafeInteger(s.feeMinor) || s.feeMinor < 0 ||
       !Number.isSafeInteger(s.holdMs) || s.holdMs < 1 || !Number.isSafeInteger(s.startsAt)) throw Error('Invalid session command');
   const service = ['open_invitations','remind_unanswered','expire','verified_payment','reconcile_unpaid'].includes(a.type);
-  if (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
-      (!s.eligiblePersonIds.includes(a.personId) && !(a.type==='cancel' && hasExistingBooking(s,a.personId))))
+  const hostCancel=a.type==='cancel'&&a.actor?.type==='authorised_host'&&typeof a.actor.accountId==='string'&&
+    typeof a.actor.reason==='string'&&a.actor.reason.trim().length>=5&&hasExistingBooking(s,a.personId);
+  if (!hostCancel && (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
+      (!s.eligiblePersonIds.includes(a.personId) && !(a.type==='cancel' && hasExistingBooking(s,a.personId)))))
     throw Error('Session is not available');
   if (s.processed.includes(a.operationId)) return s;
   if (a.expectedRevision!==s.revision) throw Error('Session changed; read and retry');
@@ -97,6 +99,12 @@ export function changeSession(s, a) {
       row.status=row.cancelRequested?'cancelled':'expired';row.cancelRequested=false; row.expiresAt=null;break;
     case 'expire': break;
     default: throw Error('Unsupported session action');
+  }
+  if(hostCancel){
+    next.hostOverrides??=[];
+    next.hostOverrides.push({type:'cancel_at_member_request',personId:a.personId,by:a.actor.accountId,
+     reason:a.actor.reason,at:a.now,operationId:a.operationId});
+    notice(a.personId,'booking_cancelled_by_host',a.operationId,{pendingPaymentReview:rows[a.personId].status==='payment_review'});
   }
   const placesOffered=promote();
   if(paidCancelled)notice(paidCancelled.personId,'host_paid_cancellation',a.operationId,{

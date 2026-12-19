@@ -30,6 +30,15 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
     return result(200,{success:true,...outcome});
    }
+   if(['host_guest_requests','host_stage_guest','host_cancel_booking'].includes(body?.action)){
+    const {sessionId,guestRequestId,revision,operationId,personId,confirmAtMemberRequest,reason}=body;
+    const outcome=body.action==='host_cancel_booking'?store.hostCancelBooking(scope,who.accountId,{
+     sessionId,revision,operationId,personId,confirmAtMemberRequest,reason,
+    }):store.guestHandoff(scope,who.accountId,{sessionId,guestRequestId,revision,type:body.action==='host_guest_requests'?'read':'stage'});
+    if(outcome.status==='not_available')return result(404,{success:false,error:'Session action is not available.'});
+    if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
+    return result(200,{success:true,...outcome});
+   }
    if(body?.action==='rallyhub_poll'){
     const {source,sourceId,type,title,options,multiple,resultsVisibility,closesAt,operationId,pollId,revision,ballotRevision,selected}=body;
     const outcome=store.pollAction(scope,who.accountId,{type:source,id:source==='Club'?scope.clubId:sourceId},{

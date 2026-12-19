@@ -1,3 +1,4 @@
+import {prepareSessionGuestHandoff} from './memberSessionGuestHandoff.mjs';
 import {applyRallyHubPollAction} from './rallyHubPolls.mjs';
 import {changeVolunteerTasks,projectVolunteerTasks} from './memberSessionVolunteer.mjs';
 import {prepareSessionSportingHandoff} from './memberSessionSportingHandoff.mjs';
@@ -5,7 +6,7 @@ import {addSessionComment,discussionAvailable,hostNoticeTargets,HOST_NOTICE_AUDI
 import {applyMemberSessionHostOperation,sessionAttendanceStatus} from './memberSessionHostOperations.mjs';
 import {prepareManualSessionRefund} from './memberSessionRefundReview.mjs';
 import {planMemberInvitationSchedule} from './memberSessionInvitationSchedule.mjs';
-import {capacityView} from '../../src/lib/ccc/memberSessionJourney.mjs';
+import {capacityView,changeSession} from '../../src/lib/ccc/memberSessionJourney.mjs';
 import {projectSessionAudience} from '../../src/lib/ccc/memberSessionAudience.mjs';
 
 const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
@@ -97,7 +98,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    // Initialization is service-owned, non-destructive and unique per scope.
    return backend.transact(room(scope),current=>current?no(false):{next:{
     scope:copy(scope),revision:0,accounts:copy(seed.accounts),members:copy(seed.members),sessions:copy(seed.sessions),
-    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],refundReviews:{},sportLinks:copy(seed.sportLinks??{}),sportsPlayers:copy(seed.sportsPlayers??[]),sportHandoffs:{},polls:{},
+    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],refundReviews:{},sportLinks:copy(seed.sportLinks??{}),sportsPlayers:copy(seed.sportsPlayers??[]),sportHandoffs:{},polls:{},guestConfig:copy(seed.guestConfig??{}),guestHandoffs:{},
    },value:true});
   },
   // Composition layer supplies the platform-verified user, never request JSON.
@@ -317,6 +318,49 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes(output);
    });
   },
+  guestHandoff(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId), auth=object(s.accounts,accountId);
+    if(!hostAccess(s,accountId,row)||auth.canManageGuests!==true)return no({status:'not_available'});
+    const config=object(s.guestConfig,row.id);
+    if(!config?.policy||!Array.isArray(config.requests))return no({status:'not_available'});
+    const now=clock();
+    const available=config.requests.map(request=>{
+     const {handoff,status}=prepareSessionGuestHandoff({scope,session:row,policy:config.policy,link:config.link,request,now});
+     return {request,preview:{id:request.id,name:String(request.full_name??'Guest').trim().slice(0,100),status},handoff};
+    }).filter(e=>e.preview.status!=='request_not_eligible');
+    if(input.type==='read')return no({status:'ok',revision:row.revision,rows:available.map(e=>e.preview)});
+    if(input.type!=='stage'||row.revision!==input.revision)return no({status:'conflict'});
+    const entry=available.find(e=>e.request.id===input.guestRequestId);
+    if(!entry||!entry.handoff)return no({status:entry?.preview.status??'not_available'});
+    const key=JSON.stringify([row.id,entry.request.id]);
+    if(object(s.guestHandoffs,key))return no({status:'already_staged'});
+    s.guestHandoffs[key]={...entry.handoff,preparedAt:now,preparedBy:accountId};
+    return yes({status:'staged'});
+   });
+  },
+  hostCancelBooking(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId,input?.personId,input?.operationId].every(token)||
+      input.confirmAtMemberRequest!==true||typeof input.reason!=='string')return {status:'not_available'};
+   const reason=input.reason.trim().replace(/[ -]/g,'').slice(0,200);
+   if(reason.length<5)return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId), auth=object(s.accounts,accountId);
+    if(!hostAccess(s,accountId,row)||auth.canManageBookings!==true||!row.active||row.cancelled)return no({status:'not_available'});
+    const operationId=JSON.stringify(['host-cancel',accountId,input.operationId]);
+    if(row.processed.includes(operationId))return no({status:'already_saved'});
+    if(input.revision!==row.revision)return no({status:'conflict'});
+    const booking=object(row.rows,input.personId);
+    if(!booking||!['confirmed','payment_due','payment_review'].includes(booking.status)||booking.cancelRequested)
+     return no({status:'not_available'});
+    const projected=projectSessionAudience(source(s,row),s.groups);
+    const next=changeSession(projected,{...scope,sessionId:row.id,personId:input.personId,now:clock(),
+     type:'cancel',operationId,expectedRevision:row.revision,actor:{type:'authorised_host',accountId,reason}});
+    s.sessions=s.sessions.map(r=>r.id===row.id?stored(next):r);
+    return yes({status:next.rows[input.personId].cancelRequested?'payment_review':'cancelled'});
+   });
+  },
   async claimCentreIntent(scope,intent){
    return change(scope,s=>{
     const row=find(s,intent.sourceId);
@@ -406,7 +450,9 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    };
    const projected=projectSessionAudience(source(s,row),s.groups);
    const messageAudiences=Object.fromEntries(HOST_NOTICE_AUDIENCES.map(key=>[key,hostNoticeTargets(projected,key,[],now).length]));
-   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,discussionAvailable:true,volunteerAvailable:true,pollsAvailable:true,
+   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,
+    guestHandoffAvailable:object(s.accounts,accountId)?.canManageGuests===true&&!!object(s.guestConfig,row.id),
+    canCancelAtMemberRequest:object(s.accounts,accountId)?.canManageBookings===true&&row.active&&!row.cancelled,discussionAvailable:true,volunteerAvailable:true,pollsAvailable:true,
     sportRosterAvailable:object(s.sportLinks,row.id)?.approved===true,canQueueMessage:row.active&&!row.cancelled&&now<row.startsAt,
     canInvite:row.active===true&&!row.cancelled&&['scheduled','registration_open'].includes(row.status)&&row.startsAt>now,
     canMarkAttendance:row.active===true&&!row.cancelled&&now>=row.startsAt-30*60000,canMarkNoShow:now>=row.startsAt};

@@ -9,6 +9,7 @@ const purposes={
  booking_confirmation:'member_session_confirmation',
  waitlist_place_available:'member_session_waitlist_offer',
  host_paid_cancellation:'member_session_host_cancellation',
+ booking_cancelled_by_host:'member_session_booking_cancelled_by_host',
 };
 function decodeNotice(n,s){
  try{
@@ -24,6 +25,8 @@ function validMemberNotice(n,s,k,now){
   case 'host_targeted_reminder':case 'host_targeted_announcement':
    return s.startsAt>now&&typeof n.messageText==='string'&&n.messageText.length>0&&n.messageText.length<=750&&
     hostNoticeTargets(s,n.audience,[n.personId],now).includes(n.personId);
+  case 'booking_cancelled_by_host':
+   return row.status==='cancelled'||row.status==='payment_review'&&row.cancelRequested===true;
   case 'weekly_invitation':case 'unanswered_reminder':return row.status==='invited'&&s.startsAt>now&&s.eligiblePersonIds.includes(n.personId);
   case 'waitlist_place_available':return row.status==='offered'&&row.queueOrder===k[3]&&row.expiresAt>now&&s.eligiblePersonIds.includes(n.personId);
   case 'booking_confirmation':return row.status==='confirmed'&&k[3]===(s.feeMinor>0?row.paymentReference:row.acceptOperationId);
@@ -56,7 +59,8 @@ export function createMemberSessionCentreHandoff({resolveMember,resolveHost,find
      await confirmApprovedBrand(scope,t.brand_kit_id)!==true)return {status:'template_required'};
   const url=hostNotice?'/app/club-command-centre':'/app/play';
   const fields={session_title:String(session.title??'Club session').slice(0,120),session_starts_at:new Date(session.startsAt).toISOString(),
-   session_url:url,...(notice.kind.startsWith('host_targeted_')?{message_text:notice.messageText}:{}),...(hostNotice?{places_offered:notice.placesOffered}:{})};
+   session_url:url,...(notice.kind==='booking_cancelled_by_host'?{payment_under_review:notice.pendingPaymentReview===true}:{}),
+   ...(notice.kind.startsWith('host_targeted_')?{message_text:notice.messageText}:{}),...(hostNotice?{places_offered:notice.placesOffered}:{})};
   // Keep the source notice key server-side. The recipient only gets the
   // approved fields, never another person's ID, contact, or payment reference.
   const queued=await claimQueue(scope,{
