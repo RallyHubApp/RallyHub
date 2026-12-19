@@ -3,7 +3,6 @@ import {useQuery} from '@tanstack/react-query';
 import {base44} from '@/api/base44Client';
 import {findSessionResponses,groupSessionResponses} from '@/lib/ccc/nativeSessionResponses.mjs';
 import {Button} from '@/components/ui/button';
-import RallyHubQuickPolls from '@/components/communications/RallyHubQuickPolls';
 
 import {availableSessionResponses} from '@/lib/ccc/nativeSessionActions.mjs';
 
@@ -255,7 +254,6 @@ function HostResponses({roster,request,refresh}){
    </div>
   </details>}
   {roster.canQueueMessage&&roster.messageAudiences&&<HostSessionMessage roster={roster} request={request} refresh={refresh}/>}
-  {roster.pollsAvailable&&<RallyHubQuickPolls source="MemberSessions" sourceId={roster.id} request={request} manager/>}
   {roster.volunteerAvailable&&<SessionVolunteers host sessionId={roster.id} request={request} refreshRoster={refresh}/>}
   {roster.sportRosterAvailable&&<SessionSportingRoster sessionId={roster.id} request={request}/>}
   {roster.discussionAvailable&&<SessionDiscussion sessionId={roster.id} request={request}/>}
@@ -399,7 +397,6 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
    <ul className="space-y-2">{sessions.map(s=><li key={s.id} className="rounded-lg border p-3">
     <strong>{s.title}</strong><p className="text-sm">{time.format(s.startsAt)}</p>
     <p className="text-sm">{s.paid?'Booked & paid':label(s.status)} · {capacity(s)}</p>
-    {s.pollsAvailable&&<RallyHubQuickPolls source="MemberSessions" sourceId={s.id} request={request}/>}
     {s.volunteerAvailable&&<SessionVolunteers sessionId={s.id} request={request} refreshRoster={query.refetch}/>}
     {s.discussionAvailable&&<SessionDiscussion sessionId={s.id} request={request}/>}
     <MemberResponse row={s} request={request} refresh={query.refetch}/>

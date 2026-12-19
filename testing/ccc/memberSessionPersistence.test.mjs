@@ -244,55 +244,6 @@ test('sporting preview stages current checked-in names and canonical Player IDs 
  await a.call('host',{action:'host_attendance',sessionId:'s1',personId:'a',revision:1,operationId:'undo-attend',attendanceStatus:'unmarked'});
  assert.equal((await (await a.call('host',get)).json()).status,'not_enough_players');
 });
-test('shared club and session polls persist and remain isolated by tenant and club with identical IDs',async t=>{
- const {connection,runtime}=setup(t);let a=connection();
- a.store.initialize(scope,{...seed,accounts:{...seed.accounts,admin:{role:'admin',active:true}}});
- const poll=(type,props={})=>({action:'rallyhub_poll',source:'MemberSessions',sourceId:'s1',type,...props});
- const create={operationId:'poll1',title:'Which time suits?',options:['Early','Late'],multiple:false,resultsVisibility:'after_vote',closesAt:60};
- assert.equal((await a.call('b',poll('create',create))).status,404);
- assert.equal((await a.call('outsider',poll('create',create))).status,404);
- const res=await a.call('host',poll('create',create));assert.equal((await res.json()).status,'saved');
- assert.deepEqual((await (await a.call('b',poll('list'))).json()).polls,[]);
- assert.equal((await (await a.call('host',poll('open',{pollId:'poll1',revision:0,operationId:'open'}))).json()).poll.status,'open');
- const prior=(await (await a.call('a',poll('list'))).json()).polls[0];
- assert.equal(Object.hasOwn(prior,'results'),false);
- const votes=await Promise.all([
-  a.call('a',poll('vote',{pollId:'poll1',operationId:'a-first',ballotRevision:0,selected:['o1']})),
-  a.call('b',poll('vote',{pollId:'poll1',operationId:'b-first',ballotRevision:0,selected:['o1']})),
- ]);
- assert.deepEqual(votes.map(r=>r.status),[200,200]);
- const update=poll('vote',{pollId:'poll1',operationId:'a-change',ballotRevision:1,selected:['o2']});
- const changed=(await (await a.call('a',update)).json()).poll;
- assert.deepEqual(changed.results,{voters:2,counts:[{id:'o1',votes:1},{id:'o2',votes:1}]});
- assert.equal((await (await a.call('a',update)).json()).status,'already_saved');
- assert.equal((await a.call('a',poll('vote',{pollId:'poll1',operationId:'stale',ballotRevision:1,selected:['o2']}))).status,409);
- a.shutdown();a=connection();
- const saved=(await (await a.call('a',poll('list'))).json()).polls[0];assert.deepEqual(saved.selected,['o2']);
- assert.doesNotMatch(JSON.stringify(saved),/recipient_person_ids|personId|ballots|created_by|submitted_at/);
- const club={source:'Club',sourceId:'ignore-client-club'};
- assert.equal((await (await a.call('admin',poll('create',{...create,...club,operationId:'club-poll',multiple:true,resultsVisibility:'closed_only'}))).json()).status,'saved');
- assert.equal((await (await a.call('admin',poll('open',{...club,pollId:'club-poll',operationId:'club-open',revision:0}))).json()).status,'saved');
- const both=await a.call('a',poll('vote',{...club,pollId:'club-poll',operationId:'club-vote',ballotRevision:0,selected:['o1','o2']}));
- assert.deepEqual((await both.json()).poll.selected,['o1','o2']);
- // Same poll/person/club IDs in a different sport tenant do not return data.
- const other={...scope,tenantId:'tennis-tenant'}, scoped2={...scoped,tenant_id:other.tenantId};
- const otherSeed={...seed,sessions:[],groups:[],members:{a:{
-  person:{id:'a',tenant_id:other.tenantId},access:{...seed.members.a.access,...scoped2},
-  membership:{...seed.members.a.membership,...scoped2}}}};
- a.store.initialize(other,otherSeed);
- assert.deepEqual(a.store.pollAction(other,'a',{type:'Club',id:other.clubId},{type:'list'}).polls,[]);
- assert.equal(a.store.pollAction(other,'a',{type:'Club',id:other.clubId},{type:'vote',pollId:'club-poll',
-  operationId:'wrong-tenant',ballotRevision:0,selected:['o1']}).status,'not_available');
- const sister={...scope,clubId:'sister-club'}, sisterFields={...scoped,club_id:sister.clubId};
- a.store.initialize(sister,{...seed,groups:[],sessions:[],members:{a:{
-  person:seed.members.a.person,access:{...seed.members.a.access,...sisterFields},membership:{...seed.members.a.membership,...sisterFields},
- }}});
- assert.deepEqual(a.store.pollAction(sister,'a',{type:'Club',id:sister.clubId},{type:'list'}).polls,[]);
- runtime.now=60;assert.equal((await (await a.call('a',poll('list'))).json()).polls[0].status,'closed');
- assert.equal((await a.call('a',poll('vote',{pollId:'poll1',operationId:'late',ballotRevision:2,selected:[]}))).status,404);
- assert.equal(a.store.revokeFixtureAccount(scope,'a'),true);
- assert.equal((await a.call('a',poll('list'))).status,404);
-});
 test('host override records a confirmed member request and releases the next eligible FIFO place',async t=>{
  const {connection}=setup(t);const a=connection();
  a.store.initialize(scope,{...seed,accounts:{...accounts,host:{...accounts.host,canManageBookings:true}},sessions:[{

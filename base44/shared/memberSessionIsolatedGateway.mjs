@@ -39,15 +39,6 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
     return result(200,{success:true,...outcome});
    }
-   if(body?.action==='rallyhub_poll'){
-    const {source,sourceId,type,title,options,multiple,resultsVisibility,closesAt,operationId,pollId,revision,ballotRevision,selected}=body;
-    const outcome=store.pollAction(scope,who.accountId,{type:source,id:source==='Club'?scope.clubId:sourceId},{
-     type,title,options,multiple,resultsVisibility,closesAt,operationId,pollId,revision,ballotRevision,selected,
-    });
-    if(outcome.status==='not_available')return result(404,{success:false,error:'Poll is not available.'});
-    if(outcome.status==='conflict')return result(409,{success:false,error:'The poll changed. Check the latest details.'});
-    return result(200,{success:true,...outcome});
-   }
    if(['session_tasks','session_change_task','sport_roster','sport_stage_roster'].includes(body?.action)){
     const {sessionId,revision,operationId,type,taskId,title,capacity}=body;
     const outcome=body.action.startsWith('sport_')?store.sportingRoster(scope,who.accountId,{
@@ -77,7 +68,7 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
    }
    const api=createVerifiedMemberSessionAdapter({ports:store.memberPorts(scope,who.accountId),clock,startCheckout});
    if(body?.action==='my_sessions'){
-    const sessions=(await api.calendar()).map(s=>({...s,pollsAvailable:!s.existingBookingOnly,volunteerAvailable:!s.existingBookingOnly&&
+    const sessions=(await api.calendar()).map(s=>({...s,volunteerAvailable:!s.existingBookingOnly&&
      ['invited','confirmed','waiting','offered','payment_due','payment_review','declined'].includes(s.status),discussionAvailable:!s.existingBookingOnly&&
      ['invited','confirmed','waiting','offered','payment_due','payment_review','declined'].includes(s.status),checkoutAvailable:typeof startCheckout==='function'&&s.status==='payment_due'&&
      !s.existingBookingOnly&&!s.cancelRequested&&Number.isSafeInteger(s.paymentExpiresAt)}));
