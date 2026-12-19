@@ -1,5 +1,4 @@
-import {applyRallyHubPollAction} from './rallyHubPolls.mjs';
-import {applyRallyHubSurveyAction} from './rallyHubSurvey.mjs';
+import {applyRallyHubQuestionnaire} from './rallyHubQuestionnaire.mjs';
 
 const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
 const res=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -19,9 +18,9 @@ export function createRallyHubFeedbackGateway({scope,authorize,backend,clock=Dat
    if(bodyText.length>12000)return res(413,{success:false});
    let body;
    try{body=JSON.parse(bodyText)}catch{return res(400,{success:false})}
-   const [bucket,apply]=body?.action==='rallyhub_poll'?['polls',applyRallyHubPollAction]:
-     body?.action==='rallyhub_survey'?['surveys',applyRallyHubSurveyAction]:[];
-   if(!apply)return res(400,{success:false});
+   const kind=body?.action==='rallyhub_poll'?'poll':body?.action==='rallyhub_survey'?'survey':null;
+   if(!kind)return res(400,{success:false});
+   const bucket=kind+'s';
    const auth=await authorize(request,scope);
    if(auth?.authenticated!==true||auth.tenantId!==scope.tenantId||auth.clubId!==scope.clubId||!token(auth.accountId)||
       !Array.isArray(auth.audiencePersonIds))return res(403,{success:false,error:'Verified club access is required.'});
@@ -30,7 +29,7 @@ export function createRallyHubFeedbackGateway({scope,authorize,backend,clock=Dat
    const gate={accountId:auth.accountId,personId:canVote?auth.personId:null,eligible,canManage:auth.canManageFeedback===true,canVote};
    const output=backend.transact(ref,state=>{
     const data=state??{polls:{},surveys:{}};
-    const {next,...value}=apply(data[bucket],{scope,place,gate,input:body,now:clock()});
+    const {next,...value}=applyRallyHubQuestionnaire(data[bucket],{scope,place,gate,input:body,now:clock(),kind});
     return next?{next:{...data,[bucket]:{...data[bucket],[next.id]:next}},value}:{value};
    });
    if(output.status==='not_available')return res(404,{success:false,error:'This item is not available.'});
