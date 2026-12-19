@@ -250,10 +250,25 @@ test('Yellow integrated practice shares booking, simulated confirmation and next
   await a.getByRole('button',{name:'Accept',exact:true}).click();
   await expect(a.getByText('Payment due',{exact:true})).toBeVisible();
   await expect(a.getByText('Booked & paid',{exact:true})).toHaveCount(0);
+  const comms=admin.getByRole('region',{name:'Comms Centre practice confirmations'});
+  const ownNotices=one.getByRole('region',{name:'My practice confirmations'});
+  const otherNotices=two.getByRole('region',{name:'My practice confirmations'});
+  await expect(comms.getByText('No practice confirmations yet.')).toBeVisible();
+  await expect(ownNotices.getByText('No practice confirmations yet.')).toBeVisible();
   await a.getByRole('button',{name:'Complete practice payment'}).click();
   await expect(a.getByText('Booked & paid',{exact:true})).toBeVisible();
   await expect(a.getByText('Practice payment confirmed. No money moved.')).toBeVisible();
   await expect(a.getByText(/Practice payment receipt · €7.00/)).toBeVisible();
+  await expect(comms.getByText('Queued',{exact:true})).toBeVisible();
+  await expect(comms.getByText('To: Dummy player 1')).toBeVisible();
+  await expect(ownNotices.getByText('No practice confirmations yet.')).toBeVisible();
+  await comms.getByRole('button',{name:'Simulate confirmation delivery'}).click();
+  await expect(comms.getByText('1 simulated · 0 no longer due')).toBeVisible();
+  await expect(ownNotices.getByText('Practice receipt · €7.00')).toBeVisible();
+  await expect(otherNotices.getByText('No practice confirmations yet.')).toBeVisible();
+  await comms.getByRole('button',{name:'Simulate confirmation delivery'}).click();
+  await expect(comms.getByText('0 simulated · 0 no longer due')).toBeVisible();
+  await expect(ownNotices.getByRole('listitem')).toHaveCount(1);
   await b.getByRole('button',{name:'Accept',exact:true}).click();
   await expect(b.getByText('Waitlisted',{exact:true})).toBeVisible();
   await a.getByRole('button',{name:'Cancel booking'}).click();
@@ -292,6 +307,11 @@ test('Yellow super admin changes bookings and waiting list without faking paymen
   await change('book_without_payment');await expect(session.getByText('Booked',{exact:true})).toBeVisible();
   await expect(session.getByText('Booked by an organiser. No payment required.')).toBeVisible();
   await expect(session.getByText(/payment receipt/i)).toHaveCount(0);
+  const comms=admin.getByRole('region',{name:'Comms Centre practice confirmations'});
+  await expect(comms.getByText('Booked · payment waived')).toBeVisible();
+  await expect(comms.getByText(/Practice receipt/)).toHaveCount(0);
+  await comms.getByRole('button',{name:'Simulate confirmation delivery'}).click();
+  await expect(player.getByRole('region',{name:'My practice confirmations'}).getByText('Booked · payment waived')).toBeVisible();
   await change('decline');await expect(session.getByText('Declined',{exact:true})).toBeVisible();
   await expect(player.getByText('Booking overrides')).toHaveCount(0);
  }finally{await context.close();}
