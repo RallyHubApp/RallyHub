@@ -38,7 +38,7 @@ function memory(){
 }
 test('bundled hosted entry permits only service initialization of free synthetic sessions',async()=>{
  const room=new Room(memory());
- assert.deepEqual(Room.callable,['initialize','booking']);
+ assert.deepEqual(Room.callable,['initialize','booking','bookingFromTrustedServer']);
  await assert.rejects(room.initialize(seed(),account('host')),{status:403});
  const candidate=seed();
  candidate.sessions[0].feeMinor=700;
@@ -51,6 +51,9 @@ test('bundled hosted entry permits only service initialization of free synthetic
  const unknown=await room.booking({action:'my_sessions'},account('unknown'));
  assert.equal(unknown.status,403);
  assert.equal(unknown.body.sessions,undefined);
+ await assert.rejects(room.bookingFromTrustedServer({verifiedUserId:'host',input:{action:'host_roster',activityId:sessionId}},account('a')),{status:403});
+ const scoped=await room.bookingFromTrustedServer({verifiedUserId:'a',input:{action:'my_sessions'}},svc);
+ assert.equal(scoped.body.sessions.length,1);
 });
 test('actor callable uses platform identity and preserves the single winner on restart',async()=>{
  const storage=memory(), room=new Room(storage);

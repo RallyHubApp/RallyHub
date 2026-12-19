@@ -20,7 +20,7 @@ function size(value){
  try{return new TextEncoder().encode(JSON.stringify(value)).length;}catch{return Infinity;}
 }
 export default class YellowSessionRoom extends Actor {
- static callable=['initialize','booking'];
+ static callable=['initialize','booking','bookingFromTrustedServer'];
  #room;
  #privateRoom(){
   return (this.#room??=createMemberSessionPrivateRoom({storage:this.storage,scope}));
@@ -36,6 +36,13 @@ export default class YellowSessionRoom extends Actor {
      seed.guestConfig!=null||seed.sportLinks!=null||seed.sportsPlayers!=null||seed.policies!=null)
    return reject(400,'Use a small free-session rehearsal fixture.');
   return await this.#privateRoom().initialize(seed,identity);
+ }
+ // Only the app server calls this after its platform auth middleware. No
+ // identity from the request body may be forwarded as verifiedUserId.
+ async bookingFromTrustedServer(args,{identity}){
+  if(identity?.type!=='service'||!/^[a-zA-Z0-9_-]{1,160}$/.test(args?.verifiedUserId??''))
+   return reject(403,'Verified server request required.');
+  return this.booking(args.input,{identity:{type:'authenticated',userId:args.verifiedUserId}});
  }
  async booking(input,{identity}){
   if(identity?.type!=='authenticated')return reject(403,'Sign in for rehearsal.');
