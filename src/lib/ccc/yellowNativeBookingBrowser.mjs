@@ -4,6 +4,8 @@ import {createMemberSessionTransactionalStore} from '../../../base44/shared/memb
 import {createMemberSessionCheckout} from '../../../base44/shared/memberSessionCheckout.mjs';
 import {createMemberSessionPaymentSettlement} from '../../../base44/shared/memberSessionPaymentSettlement.mjs';
 
+import {createYellowConfirmationPreview} from './yellowConfirmationPreview.mjs';
+
 const eventName='rallyhub:yellow-native-booking';
 const storageKey=room=>'rallyhub:yellow-native-booking:v1:'+room;
 export function subscribeYellowNative(room,callback){
@@ -22,9 +24,10 @@ export function yellowNativeRequest(room,accountId){
   const result=await navigator.locks.request(lock,async()=>{
    yellowNativeFixture(room);
    const read=()=>JSON.parse(localStorage.getItem(key));
+   const save=next=>{localStorage.setItem(key,JSON.stringify(next));changed=true;};
    const store=createMemberSessionTransactionalStore({read,transact:(_,update)=>{
     const {value,next}=update(read());
-    if(next){localStorage.setItem(key,JSON.stringify(next));changed=true;}
+    if(next)save(next);
     return value;
    }},{clock});
    if(!read())store.initialize(scope,seed());
@@ -42,10 +45,21 @@ export function yellowNativeRequest(room,accountId){
    const dispatch=async input=>(await handle(new Request('https://practice.invalid/booking',{
     method:'POST',body:JSON.stringify(input),
    }))).json();
+   const notices=createYellowConfirmationPreview({scope,clock,read,save,claimQueue:store.claimCentreIntent,
+    practiceIds:yellowBookingPlayers.map(p=>p.id)});
+   if(body.action==='practice_confirmations'||body.action==='practice_simulate_confirmations'){
+    const host=accountId==='practice_admin';
+    if(body.action==='practice_simulate_confirmations'&&!host)return {success:false};
+    if(host)await notices.prepare();
+    const counts=body.action==='practice_simulate_confirmations'?notices.simulate(accountId):null;
+    return {success:true,rows:notices.view(accountId,host),counts};
+   }
    if(body.action!=='practice_checkout'){
     // The sample URL is never returned, navigated to, or shown in the UI.
     if(body.action==='checkout')return {success:false};
-    return dispatch(body);
+    const outcome=await dispatch(body);
+    if(outcome.success&&['respond','host_override_booking'].includes(body.action))await notices.prepare();
+    return outcome;
    }
    if(accountId==='practice_admin')return {success:false};
    const checkout=await dispatch({action:'checkout',id:body.id,revision:body.revision});
@@ -59,6 +73,7 @@ export function yellowNativeRequest(room,accountId){
       merchant_code:payment.merchantAccountId,amount:payment.amountMinor/100,currency:payment.currency},
     })});
    const proof=await settle(scope,payment.id);
+   if(['booking_confirmed','already_recorded'].includes(proof.status))await notices.prepare();
    return {success:['booking_confirmed','already_recorded'].includes(proof.status)};
   });
   // Other tabs see the storage event; consumers here refetch after local writes.

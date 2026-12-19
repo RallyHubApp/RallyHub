@@ -1,5 +1,5 @@
-import React,{useMemo,useState} from 'react';
-import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import React,{useEffect,useMemo,useState} from 'react';
+import {QueryClient,QueryClientProvider,useQuery} from '@tanstack/react-query';
 import NativeSessionBookingPanel from './NativeSessionBookingPanel';
 import {subscribeYellowNative,yellowNativeRequest} from '@/lib/ccc/yellowNativeBookingBrowser.mjs';
 import {Button} from '@/components/ui/button';
@@ -13,6 +13,40 @@ const playerPath='/app/play';
 const practiceSessions={mon7:'St Joseph’s · Monday 7pm',mon830:'St Joseph’s · Monday 8:30pm',
  wed7:'Ennistymon · Wednesday 7pm',wed8:'Ennistymon · Wednesday 8pm',thu7:'St Joseph’s · Thursday 7pm',
  thu830:'St Joseph’s · Thursday 8:30pm',corofin:'Corofin · Wednesday',shannon:'Shannon · Tuesday'};
+function PracticeConfirmations({request,subscribe,host}){
+ const [report,setReport]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const query=useQuery({queryKey:['yellow-practice-confirmations',host],retry:false,queryFn:async()=>{
+  const result=await request({action:'practice_confirmations'});
+  if(!result.success)throw Error('Practice confirmations not available.');
+  return result.rows;
+ }});
+ const {refetch}=query;
+ useEffect(()=>subscribe(()=>{void refetch({cancelRefetch:false});}),[subscribe,refetch]);
+ async function simulate(){
+  setBusy(true);setError(false);
+  try{
+   const result=await request({action:'practice_simulate_confirmations'});
+   if(!result.success)throw Error('Could not simulate.');
+   setReport(result.counts);
+  }catch{setError(true);}
+  finally{await refetch();setBusy(false);}
+ }
+ const title=host?'Comms Centre practice confirmations':'My practice confirmations';
+ return <section aria-label={title} className="space-y-3 rounded-xl border border-sky-300 bg-sky-50 p-4 text-sky-950">
+  <h2 className="text-lg font-bold">{title}</h2>
+  <p className="text-sm">{host?'Queued practice confirmations are not delivered until you run the simulation. No emails or messages are sent.':'Only simulated confirmations addressed to this dummy player are shown.'}</p>
+  {host&&<Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={simulate}>Simulate confirmation delivery</Button>}
+  {report&&<p role="status">{report.delivered} simulated · {report.suppressed} no longer due</p>}
+  {(error||query.isError)&&<p role="alert">Could not verify the practice confirmations.</p>}
+  {query.isSuccess&&!query.data.length&&<p className="text-sm">No practice confirmations yet.</p>}
+  {!!query.data?.length&&<ul className="grid gap-2 lg:grid-cols-2">{query.data.map((n,i)=><li className="min-w-0 rounded-lg border border-sky-200 bg-white p-3" key={n.sessionId+':'+i}>
+   <p className="font-semibold">{n.heading}</p><p>{n.title}</p>
+   {n.to&&<p className="text-sm">To: {n.to}</p>}
+   {n.payment&&<p className="text-sm">Practice receipt · {n.payment.amount}</p>}
+   <p className="text-sm">{{simulated_delivery:'Simulated delivery',queued:'Queued',suppressed:'No longer due'}[n.status]}</p>
+  </li>)}</ul>}
+ </section>;
+}
 function NativePractice({room,player}){
  const [cache]=useState(()=>new QueryClient());
  const [session,setSession]=useState('mon7');
@@ -27,6 +61,7 @@ function NativePractice({room,player}){
    </select></label>}
   <NativeSessionBookingPanel role={player?'member':'host'} tenantId="yellow-fixture" clubId="clare-fixture"
    viewerId={room+':'+account} activityId={player?undefined:session} request={request} subscribe={subscribe} practice/>
+  <PracticeConfirmations request={request} subscribe={subscribe} host={!player}/>
  </QueryClientProvider>;
 }
 function WeeklyInviteRehearsal({room}){
