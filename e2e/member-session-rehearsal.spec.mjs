@@ -347,3 +347,35 @@ test('integrated host edits one shared subgroup; both session cards follow witho
   for(const w of [360,768,1440]){await admin.setViewportSize({width:w,height:800});expect(await admin.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);}
  }finally{await context.close();}
 });
+
+test('integrated weekly scan opens an invite only to the scheduled subgroup and does not repeat it',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ try{
+  const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+  await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+  await admin.getByRole('button',{name:'Open integrated host and player practice'}).click();
+  async function player(n){const popup=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player '+n}).click();return popup;}
+  const one=await player(1), two=await player(2);
+  const a=one.getByRole('listitem').filter({hasText:'Shannon · Tuesday'}), b=two.getByRole('listitem').filter({hasText:'Shannon · Tuesday'});
+  const editor=admin.getByRole('region',{name:'Practice subgroup editor'});
+  await editor.getByLabel('Session group').selectOption('shannon');
+  await editor.getByLabel('Find a practice member').fill('dummy player 1');
+  await editor.getByRole('button',{name:'Add Dummy player 1'}).click();
+  await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+  await expect(editor.getByText('Practice subgroup saved. No invitation sent.')).toBeVisible();
+  await expect(a).toHaveCount(0);await expect(b).toHaveCount(0);
+  const scheduler=admin.getByRole('region',{name:'Integrated weekly invitations'});
+  const scan=scheduler.getByRole('button',{name:'Run integrated invite scan'});
+  await scan.click();await expect(scheduler.getByRole('status')).toContainText('1 new invitations');
+  await expect(a.getByRole('button',{name:'Accept',exact:true})).toBeVisible();
+  await expect(b).toHaveCount(0);
+  await scan.click();await expect(scheduler.getByRole('status')).toContainText('0 new invitations');
+  const clock=admin.getByRole('region',{name:'Waitlist timing rehearsal'});
+  await clock.getByRole('button',{name:'Advance practice clock 3 minutes'}).click();
+  await expect(clock.getByRole('status')).toContainText('No messages sent');
+  await scan.click();await expect(scheduler.getByRole('status')).toContainText('1 reminders prepared');
+  await scan.click();await expect(scheduler.getByRole('status')).toContainText('0 reminders prepared');
+  await a.getByRole('button',{name:'Accept',exact:true}).click();
+  await expect(a.getByText('Booked',{exact:true})).toBeVisible();
+ }finally{await context.close();}
+});

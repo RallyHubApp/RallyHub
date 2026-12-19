@@ -164,7 +164,9 @@ export function yellowNativeFixture(room){
      membership:{...scoped,id:'membership-'+p,person_id:p,membership_season:'practice',membership_status:'paid_active',relationship_type:'member'},
      access:{...scoped,id:'access-'+p,user_id:p,person_id:p,status:'active',permission_bundle:'member',relationship_type:'member'},
     }])),
-    groups,sessions:sessions.map(s=>({...s,active:true,status:'registration_open',hostUserId:'practice_admin'})),
+    groups,sessions:sessions.map(s=>({...s,active:true,status:s.id==='shannon'?'scheduled':'registration_open',activityRevision:1,hostUserId:'practice_admin'})),
+    policies:{shannon:{...nativeScope,sessionId:'shannon',activityRevision:1,approved:true,
+     opensAt:state.expiresAt-7200000,reminderEnabled:true,remindAt:state.expiresAt-7200000+120000}},
     merchant:{...nativeScope,provider:'sumup',merchantAccountId:'practice-merchant',credentialSecretName:'SYNTHETIC_NO_SECRET'},
    };
   }};

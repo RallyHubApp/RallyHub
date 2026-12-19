@@ -34,11 +34,12 @@ export function yellowNativeRequest(room,accountId){
     return value;
    }},{clock});
    if(!read())store.initialize(scope,seed());
-   if(['practice_groups','practice_change_group','practice_advance_clock'].includes(body.action)){
+   if(['practice_groups','practice_change_group','practice_advance_clock','practice_run_invitations'].includes(body.action)){
     const state=read();
     if(accountId!=='practice_admin'||state.accounts[accountId]?.active!==true||state.accounts[accountId]?.role!=='admin')
      return {success:false,error:'Practice host access is required.'};
     const labels=Object.fromEntries(Object.values(state.members).map(g=>[g.person.id,g.person.full_name]));
+    if(body.action==='practice_run_invitations')return {success:true,counts:store.runDueInvitations(scope)};
     if(body.action==='practice_groups')return {success:true,model:yellowGroupEditorModel(state,labels)};
     if(body.action==='practice_change_group'){
      try{

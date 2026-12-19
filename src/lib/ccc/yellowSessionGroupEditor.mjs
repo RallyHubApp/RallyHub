@@ -34,7 +34,7 @@ export function changeYellowGroup(state,command,fixture){
    const projected=projectSessionAudience(s,nextGroups);
    // Late-added members can use the current invitation in app. Delivery
    // remains a separate scheduled action; existing rows are never reopened.
-   const rows=nextPresent&&s.startsAt>fixture.now&&!Object.hasOwn(s.rows,personId)
+   const rows=nextPresent&&(s.status!=='scheduled'||s.processed.includes(JSON.stringify(['native-session',s.id,'open'])))&&s.startsAt>fixture.now&&!Object.hasOwn(s.rows,personId)
      ? {...s.rows,[personId]:{personId,status:'invited'}}:s.rows;
    return {...projected,rows,revision:s.revision+1};
   })};

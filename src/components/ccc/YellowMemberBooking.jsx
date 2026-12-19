@@ -61,10 +61,11 @@ function NativePractice({room,player}){
   };
   return {subscribe,groups:()=>run({action:'practice_groups'},'model'),
    changeGroup:command=>run({action:'practice_change_group',command},'model'),
+   scanInvites:()=>run({action:'practice_run_invitations'},'counts'),
    advanceWaitlistClock:()=>run({action:'practice_advance_clock'},'counts')};
  },[request,subscribe]);
  const links=player?[['roster','My sessions'],['confirmations','Confirmations']]:
-  [['roster','Session roster'],['groups','Session groups'],['waitlist','Waiting list test'],['confirmations','Confirmations']];
+  [['roster','Session roster'],['groups','Session groups'],['waitlist','Waiting list test'],['weekly','Weekly invites'],['confirmations','Confirmations']];
  return <QueryClientProvider client={cache}>
   <p className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-950">Integrated practice · Dummy players only. Payments and messages are simulated.</p>
   <nav aria-label="Practice workspace" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -81,12 +82,29 @@ function NativePractice({room,player}){
   </div>
   {!player&&<>
    <div id="practice-groups" className="scroll-mt-4"><YellowSessionGroupEditor client={hostTools}/></div>
+   <div id="practice-weekly" className="scroll-mt-4"><IntegratedInvitePractice client={hostTools}/></div>
    <div id="practice-waitlist" className="scroll-mt-4"><WaitlistTimingRehearsal client={hostTools}/></div>
   </>}
   <div id="practice-confirmations" className="scroll-mt-4">
    <PracticeConfirmations request={request} subscribe={subscribe} host={!player}/>
   </div>
  </QueryClientProvider>;
+}
+function IntegratedInvitePractice({client}){
+ const [report,setReport]=useState(null), [busy,setBusy]=useState(false),[error,setError]=useState(false);
+ async function scan(){
+  setBusy(true);setError(false);
+  try{setReport(await client.scanInvites());}
+  catch{setError(true);}
+  finally{setBusy(false);}
+ }
+ return <section aria-label="Integrated weekly invitations" className="space-y-3 rounded-xl border border-sky-300 bg-sky-50 p-4 text-sky-950">
+  <h2 className="text-lg font-bold">Weekly invitations</h2>
+  <p className="text-sm">Shannon is the scheduled example. Add a dummy member to its group, then run the scan to open the invitation in My Sessions. Nothing is sent.</p>
+  <Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={scan}>Run integrated invite scan</Button>
+  {report&&<p role="status">{report.invitations} new invitations · {report.reminders} reminders prepared</p>}
+  {error&&<p role="alert">Could not verify the practice scan.</p>}
+ </section>;
 }
 function WeeklyInviteRehearsal({room}){
  const [result,setResult]=useState(null), [busy,setBusy]=useState(false), [error,setError]=useState('');
