@@ -126,7 +126,7 @@ test('assigned host and independent member browser share one persisted occurrenc
 
 for(const late of [false,true])test('paid browser flow: '+(late?'late cancellation cannot be refunded':'host can request manual review'),async({browser})=>{
  const [{mkdtempSync,rmSync},{tmpdir},{join},{openTransactionalScopeSqlite},{createMemberSessionTransactionalStore},
-  {createMemberSessionIsolatedGateway},{createMemberSessionCheckout},{createMemberSessionPaymentSettlement}]=await Promise.all([
+  {createMemberSessionIsolatedGateway},{createMemberSessionCheckout,createSumUpMemberCheckoutTransport},{createMemberSessionPaymentSettlement}]=await Promise.all([
   import('node:fs'),import('node:os'),import('node:path'),import('../testing/transactionalScopeSqlite.mjs'),
   import('../base44/shared/memberSessionTransactionalStore.mjs'),import('../base44/shared/memberSessionIsolatedGateway.mjs'),
   import('../base44/shared/memberSessionCheckout.mjs'),import('../base44/shared/memberSessionPaymentSettlement.mjs'),
@@ -152,10 +152,21 @@ for(const late of [false,true])test('paid browser flow: '+(late?'late cancellati
   const url='https://checkout.sumup.com/pay/private-token';
   const proof={id:'checkout-id',checkout_reference:'test-reference',merchant_code:'merchant',amount:5.5,currency:'EUR',status:'PENDING',hosted_checkout_url:url};
   let creations=0, recoveries=0;
+  const createProviderCheckout=createSumUpMemberCheckoutTransport({
+   readSecret:async()=> 'synthetic-only',clock,fetchImpl:async(providerUrl,request)=>{
+    expect(providerUrl).toBe('https://api.sumup.com/v0.1/checkouts');
+    const posted=JSON.parse(request.body);
+    expect(posted.checkout_reference).toBe(proof.checkout_reference);
+    expect(posted.valid_until).toBe(new Date(time+180000).toISOString());
+    proof.valid_until=posted.valid_until;
+    creations++;
+    throw Error('Simulated lost provider response');
+   }
+  });
   const startCheckout=createMemberSessionCheckout({repository:store.checkoutRepository,resolveAccount:store.resolveAccount,
    trustedReturnOrigin:'https://yellow.example.test',redirectUrl:'https://yellow.example.test/app/play',clock,
    makeReference:()=> 'test-reference',lookupByReference:async()=>{recoveries++;return [proof]},
-   createCheckout:async()=>{creations++;throw Error('Simulated lost provider response');}});
+   createCheckout:createProviderCheckout});
   const settle=createMemberSessionPaymentSettlement({loadCheckout:store.loadCheckout,commit:store.commitSettlement,
    resolveAccount:store.resolveAccount,clock,retrievePayment:async()=>({provider:'sumup',merchantAccountId:'merchant',normalizedStatus:'paid',
     transactionId:'verified-ref',raw:{...proof,status:'PAID'}})});

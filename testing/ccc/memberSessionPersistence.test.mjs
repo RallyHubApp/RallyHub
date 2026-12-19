@@ -143,17 +143,28 @@ test('host manual refund request survives restart and has no provider refund sid
 test('host one-off invitation stays on that occurrence; check-in and no-show never modify RSVP or capacity',async t=>{
  const {connection,runtime}=setup(t);
  let a=connection();
- const s2={...s1,id:'s2',title:'Other session',rows:{}};
- const primary={...s1,feeMinor:0,rows:{a:{personId:'a',status:'invited'}}};
- a.store.initialize(scope,{...seed,groups:[{...seed.groups[0],personIds:['a']}],sessions:[primary,s2]});
+ const primary={...s1,title:'Doora-Barefield Monday 19:00',feeMinor:0,rows:{a:{personId:'a',status:'invited'}}};
+ const late={...primary,id:'late',title:'Doora-Barefield Monday 20:30',invitationGroupId:'late-group',
+  startsAt:primary.startsAt+90*60000,rows:{b:{personId:'b',status:'invited'}}};
+ const nextMonday={...primary,id:'next-monday',title:'Doora-Barefield next Monday 19:00',
+  startsAt:primary.startsAt+7*86400000};
+ a.store.initialize(scope,{...seed,groups:[{...seed.groups[0],personIds:['a']},
+  {...seed.groups[0],id:'late-group',personIds:['b']}],sessions:[primary,late,nextMonday]});
  const hostInvite={action:'host_invite_member',sessionId:'s1',personId:'b',revision:1,operationId:'invite-b'};
- assert.deepEqual((await (await a.call('b',{action:'my_sessions'})).json()).sessions,[]);
+ const visible=async id=>(await (await a.call(id,{action:'my_sessions'})).json()).sessions.map(r=>r.id).sort();
+ assert.deepEqual(await visible('b'),['late']);
+ assert.deepEqual(await visible('a'),['next-monday','s1']);
+ assert.equal((await a.call('b',{action:'host_roster',activityId:'s1'})).status,404);
+ assert.equal((await a.call('b',{...update('accept',1,'next-week'),id:'next-monday'})).status,404);
  assert.equal((await a.call('outsider',hostInvite)).status,404);
  assert.equal((await a.call('host',{...hostInvite,personId:'another-club'})).status,404);
  assert.equal((await (await a.call('host',hostInvite)).json()).status,'saved');
  assert.equal((await (await a.call('host',hostInvite)).json()).status,'already_saved');
  a.shutdown();a=connection();
- assert.deepEqual((await (await a.call('b',{action:'my_sessions'})).json()).sessions.map(r=>r.id),['s1']);
+ assert.deepEqual(await visible('b'),['late','s1']);
+ assert.deepEqual(await visible('a'),['next-monday','s1']);
+ assert.equal((await a.call('b',{action:'host_roster',activityId:'s1'})).status,404);
+ assert.equal((await a.call('b',{...update('accept',1,'next-week'),id:'next-monday'})).status,404);
  assert.equal((await a.call('b',update('accept',2,'b-accept'))).status,200);
  const attend=(status,revision,op)=>({action:'host_attendance',sessionId:'s1',personId:'b',revision,operationId:op,attendanceStatus:status});
  assert.equal((await a.call('host',attend('no_show',3,'too-early'))).status,404);
