@@ -212,6 +212,83 @@ function SessionSportingRoster({sessionId,request}){
   {status&&<p role="status" className="text-sm">{status}</p>}
  </details>;
 }
+const guestLabels={
+ ready_for_guest_review:'Ready for guest review',
+ requires_exact_guest_link:'Needs a link to this exact session',
+ requires_shared_capacity:'Needs verified shared booking capacity',
+ requires_policy_review:'Guest policy needs review',
+ session_full:'This session is full',
+ not_available:'Guest review unavailable',
+};
+
+function HostGuestReview({sessionId,request}){
+ const [view,setView]=useState(null), [message,setMessage]=useState(''), [busy,setBusy]=useState(false);
+ const lock=useRef(false);
+ async function load(){
+  const data=await request({action:'host_guest_requests',sessionId});
+  if(data?.success!==true||!Array.isArray(data.rows))throw Error('Guest requests unavailable.');
+  setView(data);
+ }
+ async function refresh(){
+  try{setMessage('');await load()}catch{setView(null);setMessage('Unable to verify guest requests.');}
+ }
+ async function stage(id){
+  if(lock.current||!view||view.rows.find(r=>r.id===id)?.status!=='ready_for_guest_review')return;
+  lock.current=true;setBusy(true);setMessage('');
+  try{
+   const data=await request({action:'host_stage_guest',sessionId,guestRequestId:id,revision:view.revision});
+   if(data?.success!==true)throw Error('Guest review not verified.');
+   setMessage(['staged','already_staged'].includes(data.status)?'Guest review prepared. No seat has been held and no invitation has been sent.':
+    guestLabels[data.status]||'Guest review could not be prepared.');
+  }catch{setMessage('Could not verify the guest review. Refresh before trying again.');}
+  finally{try{await load()}catch{}finally{lock.current=false;setBusy(false)}}
+ }
+ return <details className="rounded-lg border p-3" onToggle={e=>{if(e.currentTarget.open)void refresh();}}>
+  <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Guest requests</summary>
+  <div className="space-y-2">
+   <p className="text-sm">Review only. Guests still go through the normal approval, consent and payment checks.</p>
+   <Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={refresh}>Refresh guest requests</Button>
+   {view?.rows.length===0&&<p className="text-sm">No matching guest requests.</p>}
+   {view?.rows.map(r=><div key={r.id} className="rounded border p-2 text-sm space-y-1">
+    <strong>{r.name}</strong><p>{guestLabels[r.status]||'Needs review'}</p>
+    {r.status==='ready_for_guest_review'&&<Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={()=>stage(r.id)}>Prepare guest review</Button>}
+   </div>)}
+   {message&&<p role="status" className="text-sm">{message}</p>}
+  </div>
+ </details>;
+}
+function HostRequestedCancellation({row,roster,request,refresh}){
+ const [reason,setReason]=useState(''),[asked,setAsked]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const lock=useRef(false),attempt=useRef(null);
+ async function cancel(event){
+  event.preventDefault();
+  if(lock.current||!asked||reason.trim().length<5)return;
+  lock.current=true;setBusy(true);setMessage('');
+  const key=reason.trim();
+  if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()};
+  try{
+   const data=await request({action:'host_cancel_booking',sessionId:roster.id,personId:row.personId,revision:roster.revision,
+    operationId:attempt.current.id,confirmAtMemberRequest:true,reason:key});
+   if(data?.success!==true)throw Error('Cancellation not verified.');
+   attempt.current=null;setReason('');setAsked(false);
+   setMessage(data.status==='payment_review'?'Cancellation requested. The payment must be checked before the seat can be released.':
+    data.status==='already_saved'?'Cancellation already recorded.':'Cancellation recorded. No refund was issued.');
+  }catch{setMessage('Could not verify the cancellation. Check the latest roster before trying again.');}
+  finally{try{await refresh()}finally{lock.current=false;setBusy(false)}}
+ }
+ return <details className="w-full rounded border p-2">
+  <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Cancel at member’s request</summary>
+  <form className="space-y-2" onSubmit={cancel}>
+   <p className="text-sm">For a cancellation the member already asked for. This does not issue a refund.</p>
+   <label className="block text-sm">Cancellation reason<input value={reason} onChange={e=>setReason(e.target.value)}
+    maxLength={200} required minLength={5} className="mt-1 min-h-11 w-full rounded border bg-background px-2"/></label>
+   <label className="flex items-center gap-2 text-sm min-h-11"><input type="checkbox" checked={asked}
+    onChange={e=>setAsked(e.target.checked)}/>The member asked me to cancel</label>
+   <Button type="submit" className="min-h-11" variant="destructive" disabled={busy||!asked||reason.trim().length<5}>Record cancellation</Button>
+   {message&&<p role="status" className="text-sm">{message}</p>}
+  </form>
+ </details>;
+}
 function HostResponses({roster,request,refresh}){
  const [selection,setSelection]=useState('all');
  const [search,setSearch]=useState('');
@@ -254,6 +331,7 @@ function HostResponses({roster,request,refresh}){
    </div>
   </details>}
   {roster.canQueueMessage&&roster.messageAudiences&&<HostSessionMessage roster={roster} request={request} refresh={refresh}/>}
+  {roster.guestHandoffAvailable&&<HostGuestReview sessionId={roster.id} request={request}/>}
   {roster.volunteerAvailable&&<SessionVolunteers host sessionId={roster.id} request={request} refreshRoster={refresh}/>}
   {roster.sportRosterAvailable&&<SessionSportingRoster sessionId={roster.id} request={request}/>}
   {roster.discussionAvailable&&<SessionDiscussion sessionId={roster.id} request={request}/>}
@@ -294,6 +372,8 @@ function HostResponses({roster,request,refresh}){
     {refundLabel[r.refundState]&&<span className="text-sm">{refundLabel[r.refundState]}</span>}
     {r.refundState==='can_request'&&<Button type="button" className="min-h-11" variant="outline"
      disabled={saving} onClick={()=>submit('request_refund_review',r.personId)}>Request manual refund review</Button>}
+    {roster.canCancelAtMemberRequest&&['confirmed','payment_due','payment_review'].includes(r.status)&&!r.cancelRequested&&
+     <HostRequestedCancellation row={r} roster={roster} request={request} refresh={refresh}/>}
    </li>)}
   </ul>}
  </>;

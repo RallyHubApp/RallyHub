@@ -318,7 +318,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
   hostCancelBooking(scope,accountId,input){
    if(scope?.mode!=='yellow'||![accountId,input?.sessionId,input?.personId,input?.operationId].every(token)||
       input.confirmAtMemberRequest!==true||typeof input.reason!=='string')return {status:'not_available'};
-   const reason=input.reason.trim().replace(/[ -]/g,'').slice(0,200);
+   const reason=input.reason.trim().replace(/[\x00-\x1F\x7F]/g,'').slice(0,200);
    if(reason.length<5)return {status:'not_available'};
    return change(scope,s=>{
     const row=find(s,input.sessionId), auth=object(s.accounts,accountId);
@@ -403,7 +403,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
      reviewed?.eligible?(object(s.refundReviews,reviewed.request.idempotencyKey)?'queued':'can_request'):null;
     return {
      status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
-     personId:r.personId,attendanceStatus:sessionAttendanceStatus(row,r.personId),paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
+     personId:r.personId,cancelRequested:r.cancelRequested===true,attendanceStatus:sessionAttendanceStatus(row,r.personId),paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
      refundState,
     };
    }).sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
