@@ -4,6 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import GlassCard from '@/components/shared/GlassCard';
+import NativeSessionBookingPanel from '@/components/ccc/NativeSessionBookingPanel';
 import MemberSessionsRehearsal from '@/components/ccc/MemberSessionsRehearsal';
 import {YellowMemberBookingPlayer} from '@/components/ccc/YellowMemberBooking';
 import { directoryCalendarItems, filterDirectoryCalendar, directoryCalendarClubs } from '@/lib/memberCalendar.mjs';
@@ -244,6 +245,11 @@ function MemberCalendar({ previewData = null }) {
           </button>
         ))}
       </div>
+
+      {!isDirectory && !previewData && play?.nativeSessionBooking?.enabled === true &&
+        play.nativeSessionBooking.tenantId && play.nativeSessionBooking.clubId && play.nativeSessionBooking.viewerId &&
+        <NativeSessionBookingPanel role="member" tenantId={play.nativeSessionBooking.tenantId}
+          clubId={play.nativeSessionBooking.clubId} viewerId={play.nativeSessionBooking.viewerId} />}
 
       {!isDirectory && play?.spond?.status === 'connected' && (
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
