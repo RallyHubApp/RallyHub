@@ -283,6 +283,11 @@ test('shared club and session polls persist and remain isolated by tenant and cl
  assert.deepEqual(a.store.pollAction(other,'a',{type:'Club',id:other.clubId},{type:'list'}).polls,[]);
  assert.equal(a.store.pollAction(other,'a',{type:'Club',id:other.clubId},{type:'vote',pollId:'club-poll',
   operationId:'wrong-tenant',ballotRevision:0,selected:['o1']}).status,'not_available');
+ const sister={...scope,clubId:'sister-club'}, sisterFields={...scoped,club_id:sister.clubId};
+ a.store.initialize(sister,{...seed,groups:[],sessions:[],members:{a:{
+  person:seed.members.a.person,access:{...seed.members.a.access,...sisterFields},membership:{...seed.members.a.membership,...sisterFields},
+ }}});
+ assert.deepEqual(a.store.pollAction(sister,'a',{type:'Club',id:sister.clubId},{type:'list'}).polls,[]);
  runtime.now=60;assert.equal((await (await a.call('a',poll('list'))).json()).polls[0].status,'closed');
  assert.equal((await a.call('a',poll('vote',{pollId:'poll1',operationId:'late',ballotRevision:2,selected:[]}))).status,404);
  assert.equal(a.store.revokeFixtureAccount(scope,'a'),true);
