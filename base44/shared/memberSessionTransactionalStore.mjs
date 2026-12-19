@@ -290,7 +290,18 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     .map(m=>({personId:m.person.id,displayName:m.person.full_name||'Name unavailable'}))
     .sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
    const now=clock();
-   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,inviteCandidates,
+   const paymentRows=Object.values(s.payments).filter(p=>p.sessionId===row.id);
+   const report={
+    confirmed:rows.filter(r=>r.status==='confirmed').length,
+    present:rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='present').length,
+    noShow:rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='no_show').length,
+    paymentPending:rows.filter(r=>r.status==='payment_due').length,
+    paymentReview:rows.filter(r=>r.status==='payment_review').length,
+    verifiedPayments:paymentRows.filter(p=>p.status==='paid').length,
+    paidCancellations:rows.filter(r=>r.status==='cancelled'&&['host_review','not_refundable_within_24h'].includes(
+      object(row.rows,r.personId)?.refundDisposition)).length,
+   };
+   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,
     canInvite:row.active===true&&!row.cancelled&&['scheduled','registration_open'].includes(row.status)&&row.startsAt>now,
     canMarkAttendance:row.active===true&&!row.cancelled&&now>=row.startsAt-30*60000,canMarkNoShow:now>=row.startsAt};
   },

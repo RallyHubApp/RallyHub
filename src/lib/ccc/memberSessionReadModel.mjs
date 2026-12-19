@@ -17,7 +17,7 @@ export function memberSessionCards(sessions, actor, now) {
         ? (row.status==='offered'?'expired':row.status==='payment_due'?'payment_review':row.status)
         : row.status;
       return {id:s.id,title:s.title,venue:s.venue,startsAt:s.startsAt,feeMinor:s.feeMinor,currency:s.currency,revision:s.revision,
-        ...capacity,status,existingBookingOnly,
+        ...capacity,status,existingBookingOnly,paid:status==='confirmed'&&s.feeMinor>0&&typeof row.paymentReference==='string'&&!!row.paymentReference,
         paymentExpiresAt:status==='payment_due'&&Number.isSafeInteger(row.expiresAt)?row.expiresAt:null,
         refundDisposition:status==='cancelled'&&['host_review','not_refundable_within_24h'].includes(row.refundDisposition)?row.refundDisposition:null,
         canReaccept:status==='cancelled'&&!row.paymentReference,

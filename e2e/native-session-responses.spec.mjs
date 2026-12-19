@@ -70,3 +70,78 @@ test('assigned host and independent member browser share one persisted occurrenc
   await host.close();await member.close();raw.close();rmSync(dir,{recursive:true,force:true});
  }
 });
+
+for(const late of [false,true])test('paid browser flow: '+(late?'late cancellation cannot be refunded':'host can request manual review'),async({browser})=>{
+ const [{mkdtempSync,rmSync},{tmpdir},{join},{openMemberSessionSqliteBackend},{createMemberSessionTransactionalStore},
+  {createMemberSessionIsolatedGateway},{createMemberSessionCheckout},{createMemberSessionPaymentSettlement}]=await Promise.all([
+  import('node:fs'),import('node:os'),import('node:path'),import('../testing/ccc/memberSessionSqliteBackend.mjs'),
+  import('../base44/shared/memberSessionTransactionalStore.mjs'),import('../base44/shared/memberSessionIsolatedGateway.mjs'),
+  import('../base44/shared/memberSessionCheckout.mjs'),import('../base44/shared/memberSessionPaymentSettlement.mjs'),
+ ]);
+ const dir=mkdtempSync(join(tmpdir(),'rh-paid-browser-')),raw=openMemberSessionSqliteBackend(join(dir,'fixture.sqlite'));
+ const hc=await browser.newContext({viewport:{width:360,height:720}});
+ const mc=await browser.newContext({viewport:{width:390,height:800}});
+ try{
+  const time=Date.now(), scope={tenantId:'practice',clubId:'practice',rehearsalId:'private',season:'2027',mode:'yellow'};
+  const f={tenant_id:'practice',club_id:'practice'}, clock=()=>time;
+  const store=createMemberSessionTransactionalStore(raw,{clock,uuid:()=> 'payment-test'});
+  store.initialize(scope,{
+   accounts:{host:{role:'host',active:true,canRefundSession:true},member:{role:'member',active:true}},
+   members:{member:{person:{id:'member',tenant_id:'practice',full_name:'Demo Player'},
+    access:{...f,id:'m-access',user_id:'member',person_id:'member',status:'active',relationship_type:'member',permission_bundle:'member'},
+    membership:{...f,id:'m-membership',membership_season:'2027',person_id:'member',membership_status:'paid_active',relationship_type:'member'}}},
+   groups:[{...scope,id:'group',active:true,personIds:['member']}],
+   merchant:{...scope,provider:'sumup',merchantAccountId:'merchant',credentialSecretName:'TEST_ONLY'},
+   sessions:[{...scope,id:'fixture-session',title:'Monday paid practice',hostUserId:'host',invitationGroupId:'group',active:true,status:'registration_open',
+    startsAt:time+(late?1:25)*3600000,updatedAt:time-2000,capacity:18,feeMinor:550,currency:'EUR',holdMs:180000,
+    rows:{member:{personId:'member',status:'invited'}},outbox:[],processed:[],queueSequence:0,revision:0}],
+  });
+  const url='https://checkout.sumup.com/pay/private-token';
+  const proof={id:'checkout-id',checkout_reference:'test-reference',merchant_code:'merchant',amount:5.5,currency:'EUR',status:'PENDING',hosted_checkout_url:url};
+  let creations=0, recoveries=0;
+  const startCheckout=createMemberSessionCheckout({repository:store.checkoutRepository,resolveAccount:store.resolveAccount,
+   trustedReturnOrigin:'https://yellow.example.test',redirectUrl:'https://yellow.example.test/app/play',clock,
+   makeReference:()=> 'test-reference',lookupByReference:async()=>{recoveries++;return [proof]},
+   createCheckout:async()=>{creations++;throw Error('Simulated lost provider response');}});
+  const settle=createMemberSessionPaymentSettlement({loadCheckout:store.loadCheckout,commit:store.commitSettlement,
+   resolveAccount:store.resolveAccount,clock,retrievePayment:async()=>({provider:'sumup',merchantAccountId:'merchant',normalizedStatus:'paid',
+    transactionId:'verified-ref',raw:{...proof,status:'PAID'}})});
+  for(const [context,accountId] of [[hc,'host'],[mc,'member']]){
+   const gateway=createMemberSessionIsolatedGateway({scope,clock,store,startCheckout,
+    authenticate:async()=>({authenticated:true,accountId,tenantId:scope.tenantId,clubId:scope.clubId})});
+   await context.route('**/__yellow_session_role_gateway__',async route=>{
+    const incoming=route.request(), res=await gateway(new Request(incoming.url(),{method:'POST',body:incoming.postData()}));
+    await route.fulfill({status:res.status,contentType:'application/json',body:await res.text()});
+   });
+   await context.route('https://checkout.sumup.com/**',r=>r.abort());
+  }
+  const h=await hc.newPage(),m=await mc.newPage();
+  await Promise.all([h.goto('/e2e/nativeSessionResponsesHarness.html?role=host'),m.goto('/e2e/nativeSessionResponsesHarness.html?role=member')]);
+  await m.getByRole('button',{name:'Accept',exact:true}).click();
+  await m.getByRole('button',{name:'Get payment link'}).click();
+  await expect(m.getByRole('status')).toContainText('No verified payment link yet');
+  await m.getByRole('button',{name:'Get payment link'}).click();
+  await expect(m.getByRole('link',{name:'Open SumUp checkout'})).toHaveAttribute('href',url);
+  expect(creations).toBe(1);expect(recoveries).toBe(1);
+  await expect(m.getByText('Booked & paid · 1 of 18 booked',{exact:true})).toHaveCount(0);
+  expect((await settle(scope,'payment-test')).status).toBe('booking_confirmed');
+  await m.getByRole('button',{name:'Check payment status'}).click();
+  await expect(m.getByText('Booked & paid · 1 of 18 booked',{exact:true})).toBeVisible();
+  await m.getByRole('button',{name:'Cancel booking',exact:true}).click();
+  await m.getByRole('button',{name:'Confirm cancellation'}).click();
+  await expect(m.getByText('Cancelled · 0 of 18 booked',{exact:true})).toBeVisible();
+  await h.getByRole('button',{name:'Refresh'}).click();
+  if(late){
+   await expect(h.getByText('No refund: cancelled within 24 hours')).toBeVisible();
+   await expect(m.getByText('No refund: cancelled within 24 hours')).toBeVisible();
+   await expect(h.getByRole('button',{name:'Request manual refund review'})).toHaveCount(0);
+  }else{
+   await h.getByRole('button',{name:'Request manual refund review'}).click();
+   await expect(h.getByText('Manual refund review requested',{exact:true})).toBeVisible();
+   await expect(m.getByRole('button',{name:'Request manual refund review'})).toHaveCount(0);
+  }
+  expect((await store.loadCheckout(scope,'payment-test')).payment.status).toBe('paid');
+ }finally{
+  await hc.close();await mc.close();raw.close();rmSync(dir,{recursive:true,force:true});
+ }
+});

@@ -63,6 +63,15 @@ function HostResponses({roster,request,refresh}){
    Attendance: {roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='present').length} checked in
    {' · '}{roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='no_show').length} no-show
   </p>}
+  {roster.report&&<details className="rounded-lg border p-3">
+   <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Attendance and payment summary</summary>
+   <div className="grid gap-1 text-sm sm:grid-cols-2">
+    <span>Booked: {roster.report.confirmed}</span><span>Checked in: {roster.report.present}</span>
+    <span>No-shows: {roster.report.noShow}</span><span>Verified payments: {roster.report.verifiedPayments}</span>
+    <span>Payment pending: {roster.report.paymentPending}</span><span>Payment under review: {roster.report.paymentReview}</span>
+    <span>Paid cancellations: {roster.report.paidCancellations}</span>
+   </div>
+  </details>}
   {roster.canInvite===true&&Array.isArray(roster.inviteCandidates)&&roster.inviteCandidates.length>0&&
    <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
     <label className="min-w-0 flex-auto text-sm font-medium">Invite a club member
@@ -202,7 +211,7 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
   {!query.isError&&query.isSuccess&&!host&&(sessions.length===0?<p>No upcoming member sessions to show.</p>:
    <ul className="space-y-2">{sessions.map(s=><li key={s.id} className="rounded-lg border p-3">
     <strong>{s.title}</strong><p className="text-sm">{time.format(s.startsAt)}</p>
-    <p className="text-sm">{label(s.status)} · {capacity(s)}</p>
+    <p className="text-sm">{s.paid?'Booked & paid':label(s.status)} · {capacity(s)}</p>
     <MemberResponse row={s} request={request} refresh={query.refetch}/>
     {s.existingBookingOnly&&<p className="text-sm">Your existing booking is still on record.</p>}
    </li>)}</ul>)}
