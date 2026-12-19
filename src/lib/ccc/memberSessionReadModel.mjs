@@ -34,3 +34,23 @@ export function planMemberNotices(s, verifiedMembers) {
       startsAt:s.localScheduleLabel,memberUserIds:[matches[0].userId]}),idempotencyKey:notice.key}];
   });
 }
+
+/** Resolved assigned hosts are supplied by CCC on the server. Nothing here
+ * dispatches or discloses the cancelled player's details to other invitees. */
+export function planSessionHostNotices(s,verifiedHosts){
+ if(!s.hostUserId||!Array.isArray(verifiedHosts))return [];
+ const matching=verifiedHosts.filter(h=>h.userId===s.hostUserId&&h.tenantId===s.tenantId&&
+  h.clubId===s.clubId&&h.sessionId===s.id&&h.active===true&&h.verified===true);
+ if(matching.length!==1)return [];
+ return s.outbox.flatMap(n=>{
+  if(n.kind!=='host_paid_cancellation'||n.sessionId!==s.id)return [];
+  const subject=String(s.title||'Club session').slice(0,120);
+  return [{
+   event:'host_booking_cancelled',sessionId:s.id,recipients:[s.hostUserId],
+   channels:{inApp:true,push:true,emailFallback:true},deliveryState:'not_sent',idempotencyKey:n.key,
+   payload:{title:'Paid booking cancelled · '+subject,
+    body:n.placesOffered>0?'The next eligible player was offered the place.':'No waiting-list offer was recorded for this cancellation.',
+    url:'/app?section=club-command-centre',tag:'rallyhub-session-host-cancel-'+s.id},
+  }];
+ });
+}

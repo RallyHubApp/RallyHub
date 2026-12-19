@@ -27,7 +27,7 @@ export function activityMemberSession(activity,scope,privateRow){
  if(saved.outbox.some(n=>n.sessionId!==activity.id))throw invalid();
  return {...structuredClone(saved),id:activity.id,tenantId:scope.tenantId,clubId:scope.clubId,
    active:true,status:activity.status,capacity:activity.capacity,startsAt,
-   title:activity.title,venue:activity.venue_id,activityRevision:activity.revision};
+   title:activity.title,venue:activity.venue_id,hostUserId:activity.host_user_id,activityRevision:activity.revision};
 }
 
 /**

@@ -1,3 +1,4 @@
+import {paidCancellationDisposition} from './memberSessionCancellationPolicy.mjs';
 import {hasExistingBooking} from './memberSessionAudience.mjs';
 
 // Journey 4 domain rules. Pure reducer: no provider calls, timers, storage or outbound sends.
@@ -29,20 +30,23 @@ export function changeSession(s, a) {
   if (a.now>=s.startsAt && !['verified_payment','reconcile_unpaid','expire','cancel'].includes(a.type)) throw Error('Session already started');
   const next=structuredClone(s), rows=next.rows;
   const row=Object.hasOwn(rows,a.personId)?rows[a.personId]:null;
-  const notice=(personId,kind,instance)=>{const key=JSON.stringify([s.id,personId,kind,instance]);
-    if(!next.outbox.some(n=>n.key===key))next.outbox.push({key,personId,kind,sessionId:s.id});};
+  const notice=(personId,kind,instance,details={})=>{const key=JSON.stringify([s.id,personId,kind,instance]);
+    if(!next.outbox.some(n=>n.key===key))next.outbox.push({key,personId,kind,sessionId:s.id,...details});};
   // A checkout already in flight must be reconciled before reselling its seat.
   const expire=()=>{for(const r of Object.values(rows)) if(['offered','payment_due'].includes(r.status)&&r.expiresAt<=a.now)
     r.status=r.status==='payment_due'?'payment_review':'expired';};
-  const promote=()=>{if(a.now>=s.startsAt)return;
+  const promote=()=>{if(a.now>=s.startsAt)return 0;
     const queue=Object.values(rows).filter(r=>r.status==='waiting'&&next.eligiblePersonIds.includes(r.personId)).sort(rank);
     let available=capacityView(next,a.now).available;
-    for(const r of queue.slice(0,available)){r.status='offered';r.expiresAt=Math.min(a.now+s.holdMs,s.startsAt);
-      notice(r.personId,'waitlist_place_available',r.queueOrder);}};
+    const offered=queue.slice(0,available);
+    for(const r of offered){r.status='offered';r.expiresAt=Math.min(a.now+s.holdMs,s.startsAt);
+      notice(r.personId,'waitlist_place_available',r.queueOrder);}
+    return offered.length;};
   const complete=(r,instance)=>{r.status='confirmed';r.expiresAt=null;notice(r.personId,'booking_confirmation',instance);};
   const accept=r=>{r.acceptOperationId=a.operationId;
     if(s.feeMinor>0){r.status='payment_due';r.expiresAt=Math.min(a.now+s.holdMs,s.startsAt);}
     else complete(r,a.operationId);};
+  let paidCancelled=null;
   expire();promote();
   switch(a.type){
     case 'open_invitations':
@@ -64,7 +68,16 @@ export function changeSession(s, a) {
     case 'cancel':
       if(!row||!['confirmed','waiting','offered','payment_due','payment_review'].includes(row.status))throw Error('Booking not found');
       if(['payment_due','payment_review'].includes(row.status)){row.status='payment_review';row.cancelRequested=true;}
-      else {row.status='cancelled';row.expiresAt=null;if(row.paymentReference)notice(row.personId,'paid_cancellation_review',row.paymentReference);}
+      else {
+        const paid=row.status==='confirmed'&&s.feeMinor>0&&typeof row.paymentReference==='string'&&row.paymentReference.length>0;
+        row.status='cancelled';row.expiresAt=null;
+        if(paid){
+          row.cancelledAt=a.now;
+          row.refundDisposition=paidCancellationDisposition(s.startsAt,a.now);
+          if(row.refundDisposition==='host_review')notice(row.personId,'paid_cancellation_review',row.paymentReference);
+          paidCancelled=row;
+        }
+      }
       break;
     case 'verified_payment':
       if(!row||!['payment_due','payment_review'].includes(row.status)||!a.reference||
@@ -80,7 +93,11 @@ export function changeSession(s, a) {
     case 'expire': break;
     default: throw Error('Unsupported session action');
   }
-  promote();next.processed.push(a.operationId);next.revision++;next.updatedAt=a.now;return next;
+  const placesOffered=promote();
+  if(paidCancelled)notice(paidCancelled.personId,'host_paid_cancellation',a.operationId,{
+    placesOffered,refundDisposition:paidCancelled.refundDisposition,
+  });
+  next.processed.push(a.operationId);next.revision++;next.updatedAt=a.now;return next;
 }
 
 export function changeDraftAudience(group, command, activeMemberPersonIds) {
