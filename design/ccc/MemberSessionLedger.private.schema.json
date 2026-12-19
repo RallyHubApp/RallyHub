@@ -7,6 +7,7 @@
     "activity_id": { "type": "string" },
     "activity_revision": { "type": "integer" },
     "revision": { "type": "integer" },
+    "setup_signature": { "type": "string" },
     "booking_state": { "type": "object" }
   },
   "required": ["tenant_id", "club_id", "activity_id", "activity_revision", "revision", "booking_state"],
