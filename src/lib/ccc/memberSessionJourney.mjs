@@ -95,7 +95,7 @@ export function changeSession(s, a) {
   }
   const placesOffered=promote();
   if(paidCancelled)notice(paidCancelled.personId,'host_paid_cancellation',a.operationId,{
-    placesOffered,refundDisposition:paidCancelled.refundDisposition,
+    placesOffered,sessionRevision:s.revision+1,refundDisposition:paidCancelled.refundDisposition,
   });
   next.processed.push(a.operationId);next.revision++;next.updatedAt=a.now;return next;
 }

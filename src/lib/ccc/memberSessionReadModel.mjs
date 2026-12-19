@@ -50,7 +50,7 @@ export function planSessionHostNotices(s,verifiedHosts){
    channels:{inApp:true,push:true,emailFallback:true},deliveryState:'not_sent',idempotencyKey:n.key,
    payload:{title:'Paid booking cancelled · '+subject,
     body:n.placesOffered>0?'The next eligible player was offered the place.':'No waiting-list offer was recorded for this cancellation.',
-    url:'/app?section=club-command-centre',tag:'rallyhub-session-host-cancel-'+s.id},
+    url:'/app?section=club-command-centre',tag:'rallyhub-session-host-cancel-'+s.id+'-'+n.sessionRevision},
   }];
  });
 }
