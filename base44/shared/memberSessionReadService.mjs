@@ -39,15 +39,20 @@ export function createMemberSessionReadService({sdk,config,clock=Date.now}){
  }
  async function sessionBundle(){
   const now=clock(), f=scopeFilter(scope);
-  const ledgers=bounded(await entities.MemberSessionLedger.filter(f,'-created_date',maxRows));
-  if(ledgers.some(x=>!scoped(x,scope)||!token(x.activity_id))||
+  // Calendar reads only the next four weeks; historic ledgers cannot
+  // exhaust the result limit or make this screen scan all prior seasons.
+  const activities=bounded(await entities.ClubActivity.filter({...f,type:'session',status:{$in:allowed},
+   starts_at:{$gt:new Date(now).toISOString(),$lte:new Date(now+28*86400000).toISOString()}},'starts_at',maxRows));
+  if(activities.some(a=>!scoped(a,scope)||!token(a.id))||
+     new Set(activities.map(a=>a.id)).size!==activities.length)throw incomplete();
+  const activityIds=new Set(activities.map(a=>a.id));
+  const ledgers=activityIds.size?bounded(await entities.MemberSessionLedger.filter({...f,activity_id:{$in:[...activityIds]}},
+   '-created_date',maxRows)):[];
+  if(ledgers.some(x=>!scoped(x,scope)||!activityIds.has(x.activity_id))||
      new Set(ledgers.map(x=>x.activity_id)).size!==ledgers.length)throw incomplete();
-  if(ledgers.length===0)return {sessions:[],groups:[],complete:true,mark:'read-only'};
-  const activities=bounded(await entities.ClubActivity.filter({...f,id:{$in:ledgers.map(l=>l.activity_id)},
-   type:'session',status:{$in:allowed},starts_at:{$gt:new Date(now).toISOString()}},'starts_at',maxRows));
   const byActivity=new Map(ledgers.map(l=>[l.activity_id,l]));
-  if(activities.some(a=>!scoped(a,scope)||!byActivity.has(a.id)))throw incomplete();
-  const sessions=activities.map(a=>({...activityMemberSession(a,scope,byActivity.get(a.id)),rehearsalId:scope.rehearsalId}));
+  const sessions=activities.filter(a=>byActivity.has(a.id)).map(a=>(
+   {...activityMemberSession(a,scope,byActivity.get(a.id)),rehearsalId:scope.rehearsalId}));
   const ids=[...new Set(sessions.map(s=>s.invitationGroupId))];
   const groups=ids.length?bounded(await entities.SessionInvitationGroup.filter({...f,id:{$in:ids}},'-created_date',maxRows)):[];
   if(groups.some(g=>!scoped(g,scope)||!ids.includes(g.id)))throw incomplete();

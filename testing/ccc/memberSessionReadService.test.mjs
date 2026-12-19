@@ -4,7 +4,7 @@ import {createMemberSessionReadService} from '../../base44/shared/memberSessionR
 const now=Date.parse('2027-01-04T17:00:00Z');
 const f={tenant_id:'tenant',club_id:'club'};
 const config={mode:'yellow',tenantId:'tenant',clubId:'club',season:'2027',rehearsalId:'private'};
-const matches=(row,query)=>Object.entries(query).every(([k,v])=>v?.$in?v.$in.includes(row[k]):v?.$gt?row[k]>v.$gt:row[k]===v);
+const matches=(row,query)=>Object.entries(query).every(([k,v])=>v?.$in?v.$in.includes(row[k]):v?.$gt?row[k]>v.$gt&&(!v.$lte||row[k]<=v.$lte):row[k]===v);
 function setup(id='member',modify=()=>{}){
  const data={
   ClubActivity:[{...f,id:'s1',type:'session',status:'registration_open',title:'Monday session',venue_id:'hall',
