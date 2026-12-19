@@ -56,7 +56,7 @@ export function createMemberSessionActivityStore(entity){
       type:'session',status:activity.status,revision:current.activityRevision},
     {$set:{configuration:{...activity.configuration,[FIELD]:state},revision:current.activityRevision+1}});
    // Follow existing CCC SDK response contract; never retry an uncertain write.
-   return (result?.modified_count??result?.nModified??0)===1;
+   return result?.updated===1;
   },
  };
 }
