@@ -17,8 +17,8 @@ const absoluteRedirect=(value,origin)=>{
  try{const u=new URL(value);return u.protocol==='https:'&&u.origin===origin&&!u.username&&!u.password&&!u.hash?u.toString():null}catch{return null}
 };
 
-/** The hosted checkout egress is the existing guest-session createCheckout
- * helper, injected rather than imported into a managed function. Repositories
+/** Hosted checkout egress is injected. Only the member-session adapter below
+ * binds provider-side expiry to the committed seat hold. Repositories
  * must atomically recheck identity, group, session, hold and merchant while
  * uniquely claiming by member/session/acceptOperationId. A timed-out POST
  * keeps its claim. Not finding it on the first lookup never permits a new POST.
@@ -61,7 +61,8 @@ export function createMemberSessionCheckout({repository,resolveAccount,createChe
   if(claim.outcome==='claimed'&&saved.checkoutReference===reference){
    try{
     checkout=await createCheckout({provider:'sumup',account,amount:intent.amountMinor/100,currency:intent.currency,
-     reference:saved.checkoutReference,description:'RallyHub session booking',redirectUrl:redirect,returnUrl:callback});
+     reference:saved.checkoutReference,description:'RallyHub session booking',redirectUrl:redirect,returnUrl:callback,
+     holdUntil:saved.holdUntil});
    }catch{return response('review_required')}
   }else if(claim.outcome==='existing'){
    // An identical request must not repeat the external creation side effect.
@@ -69,7 +70,8 @@ export function createMemberSessionCheckout({repository,resolveAccount,createChe
    try{found=await lookupByReference(account,saved.checkoutReference)}catch{return response('review_required')}
    if(!Array.isArray(found)||found.length!==1)return response('review_required');
    const [raw]=found;
-   if(raw.checkout_reference!==saved.checkoutReference||raw.merchant_code!==intent.merchantAccountId||
+   if(!raw||raw.checkout_reference!==saved.checkoutReference||raw.merchant_code!==intent.merchantAccountId||
+      (raw.status==='PENDING'&&Date.parse(raw.valid_until)!==intent.holdUntil)||
       raw.currency!==intent.currency||typeof raw.amount!=='number'||Math.abs(raw.amount*100-intent.amountMinor)>1e-6)
     return response('review_required');
    checkout={provider:'sumup',checkoutId:raw.id,checkoutUrl:raw.hosted_checkout_url,reference:raw.checkout_reference,
@@ -103,5 +105,39 @@ export function createSumUpReferenceLookup({readSecret,fetchImpl=fetch}){
   const body=await response.json();
   if(!Array.isArray(body)||body.length>1)throw Error('Checkout reference needs review.');
   return body;
+ };
+}
+
+// Member-session-only transport. This does not change the live guest checkout
+// helper. A timed-out POST is deliberately not retried by this transport.
+export function createSumUpMemberCheckoutTransport({readSecret,fetchImpl=fetch,clock=Date.now}){
+ return async function create(input){
+  const {account,reference,amount,currency,holdUntil,description,redirectUrl,returnUrl}=input??{};
+  if(input?.provider!=='sumup'||account?.provider!=='sumup'||
+     !token(account.merchantAccountId)||!token(account.credentialSecretName)||!ref(reference)||
+     !Number.isFinite(amount)||amount<=0||Math.abs(amount*100-Math.round(amount*100))>1e-6||
+     !['EUR','GBP'].includes(currency)||!Number.isSafeInteger(holdUntil)||
+     holdUntil<=clock()||holdUntil>8.64e15)throw Error('Checkout unavailable.');
+  const credential=await readSecret(account.credentialSecretName);
+  if(typeof credential!=='string'||!credential||holdUntil<=clock())throw Error('Checkout unavailable.');
+  const validUntil=new Date(holdUntil).toISOString();
+  const response=await fetchImpl('https://api.sumup.com/v0.1/checkouts',{
+   method:'POST',redirect:'error',
+   headers:{Authorization:'Bearer '+credential,'Content-Type':'application/json'},
+   body:JSON.stringify({merchant_code:account.merchantAccountId,checkout_reference:reference,amount,currency,
+    description,redirect_url:redirectUrl,return_url:returnUrl,valid_until:validUntil,hosted_checkout:{enabled:true}})
+  });
+  if(!response.ok)throw Error('Checkout requires reconciliation.');
+  const raw=await response.json();
+  if(raw?.merchant_code!==account.merchantAccountId||raw.checkout_reference!==reference||raw.currency!==currency||
+     typeof raw.amount!=='number'||Math.abs(raw.amount*100-amount*100)>1e-6||
+     !token(raw.id)||!['PENDING','PAID'].includes(raw.status))
+   throw Error('Checkout response requires reconciliation.');
+  // Never expose a newly created pending URL for a second or longer window.
+  // An ambiguous response is recovered via the already saved exact reference.
+  if(raw.status==='PENDING'&&Date.parse(raw.valid_until)!==holdUntil)
+   throw Error('Checkout expiry requires reconciliation.');
+  return {provider:'sumup',merchantAccountId:raw.merchant_code,checkoutId:raw.id,
+   checkoutUrl:raw.hosted_checkout_url,providerStatus:raw.status,reference:raw.checkout_reference};
  };
 }

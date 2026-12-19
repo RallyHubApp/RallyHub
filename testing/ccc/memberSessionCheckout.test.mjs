@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMemberSessionCheckout,createSumUpReferenceLookup} from '../../base44/shared/memberSessionCheckout.mjs';
+import {createMemberSessionCheckout,createSumUpReferenceLookup,createSumUpMemberCheckoutTransport} from '../../base44/shared/memberSessionCheckout.mjs';
 import {createMemberSessionPaymentSettlement} from '../../base44/shared/memberSessionPaymentSettlement.mjs';
 
 const scope={tenantId:'tenant',clubId:'club',rehearsalId:'private',mode:'yellow'};
 const hostUrl='https://checkout.sumup.com/pay/private-token';
-const raw={id:'checkout',checkout_reference:'test-reference',merchant_code:'merchant',amount:5.5,currency:'EUR',status:'PENDING',hosted_checkout_url:hostUrl};
+const raw={id:'checkout',checkout_reference:'test-reference',merchant_code:'merchant',amount:5.5,currency:'EUR',status:'PENDING',hosted_checkout_url:hostUrl,valid_until:new Date(100).toISOString()};
 function setup(){
  const f={now:20,account:{...scope,provider:'sumup',merchantAccountId:'merchant',credentialSecretName:'TEST_ONLY'},
   creations:0,lookups:0,referenceCalls:0,recorded:0,reply:null,canExpose:true,skew:false,fail:false};
@@ -33,7 +33,7 @@ function setup(){
   clock:()=>f.now,makeReference:()=>++f.referenceCalls===1?'test-reference':'unused-reference',
   createCheckout:async c=>{
    assert.equal(f.payment.status,'creating');assert.equal(c.reference,f.payment.checkoutReference);
-   assert.equal(c.amount,5.5);assert.equal(c.account.credentialSecretName,'TEST_ONLY');
+   assert.equal(c.amount,5.5);assert.equal(c.holdUntil,100);assert.equal(c.account.credentialSecretName,'TEST_ONLY');
    f.creations++;if(f.gate)await f.gate;
    if(f.fail)throw Error('response lost');
    return {provider:'sumup',checkoutId:'checkout',checkoutUrl:f.link??hostUrl,reference:c.reference,
@@ -75,7 +75,7 @@ test('forged destinations, stale holds, changed access, and mismatched merchants
   assert.notEqual((await f.start()).status,'checkout_ready');
  }
  const f=setup();f.fail=true;await f.start();
- for(const reply of [[{...raw,amount:6}],[{...raw,merchant_code:'other'}],[{...raw,checkout_reference:'wrong'}],[raw,raw]]){
+ for(const reply of [[{...raw,amount:6}],[{...raw,merchant_code:'other'}],[{...raw,checkout_reference:'wrong'}],[{...raw,valid_until:new Date(101).toISOString()}],[raw,raw]]){
   f.reply=reply;
   assert.equal((await f.start()).status,'review_required');
  }
@@ -105,4 +105,29 @@ test('exact reference lookup uses only the configured merchant credential withou
  assert.equal(calls,1);
  await assert.rejects(lookup(f.account,'extra?invalid'));
  assert.equal(calls,1);
+});
+
+
+test('member-only SumUp request gives the provider the exact held-seat expiry',async()=>{
+ const f=setup();let calls=0;
+ const input={provider:'sumup',account:f.account,reference:'test-reference',amount:5.5,currency:'EUR',
+  holdUntil:100,redirectUrl:'https://yellow.example.test/app/play'};
+ let reply=raw;
+ const post=createSumUpMemberCheckoutTransport({clock:()=>f.now,readSecret:async(name)=>{
+  assert.equal(name,'TEST_ONLY');return 'fixture';
+ },fetchImpl:async(url,request)=>{
+  calls++;assert.equal(url,'https://api.sumup.com/v0.1/checkouts');
+  assert.equal(request.method,'POST');assert.equal(request.redirect,'error');
+  const body=JSON.parse(request.body);
+  assert.equal(body.valid_until,new Date(100).toISOString());
+  assert.equal(body.checkout_reference,'test-reference');
+  assert.deepEqual(body.hosted_checkout,{enabled:true});
+  return Response.json(reply,{status:201});
+ }});
+ assert.equal((await post(input)).checkoutId,'checkout');
+ reply={...raw,valid_until:undefined};
+ await assert.rejects(post(input),/expiry/);
+ f.now=100;
+ await assert.rejects(post(input),/unavailable/);
+ assert.equal(calls,2);
 });
