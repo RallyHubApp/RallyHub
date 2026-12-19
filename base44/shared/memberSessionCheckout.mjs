@@ -31,7 +31,7 @@ export function createMemberSessionCheckout({repository,resolveAccount,createChe
  if(!redirect||callback===null)throw Error('A trusted Yellow return destination is required.');
  return async function startCheckout({identity,session,snapshotMark}){
   const scope=identity?.scope, now=clock(), personId=identity?.personId;
-  if(scope?.mode&&scope.mode!=='yellow')return response('unavailable');
+  if(scope?.mode!=='yellow')return response('unavailable');
   if(![scope?.tenantId,scope?.clubId,scope?.rehearsalId,identity?.accountId,personId,session?.id].every(token)||
      ![identity.actorMark,identity.accessMark,identity.masterMark,snapshotMark].every(x=>typeof x==='string'&&x.length>0)||
      session.tenantId!==scope.tenantId||session.clubId!==scope.clubId||session.rehearsalId!==scope.rehearsalId||

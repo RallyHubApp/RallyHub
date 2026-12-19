@@ -72,7 +72,7 @@ export function createVerifiedMemberSessionAdapter({ports,clock=Date.now,startCh
    const session=projectSessionAudience(row,snapshot.groups);
    if(!session.eligiblePersonIds.includes(identity.personId))throw unavailable();
    if(session.revision!==body.revision)throw conflict();
-   return startCheckout({identity,session,snapshotMark:snapshot.mark});
+   return startCheckout({identity:{...identity,scope:{...identity.scope,mode:'yellow'}},session,snapshotMark:snapshot.mark});
   },
   async respond(context,body){
    if(!key(body?.id)||!key(body?.operationId)||!allowedCommand.has(body.type)||!Number.isSafeInteger(body.revision))
