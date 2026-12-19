@@ -66,12 +66,12 @@ test('assigned host and independent member browser share one persisted occurrenc
   await expect(m.getByText('Booked · 1 of 18 booked',{exact:true})).toBeVisible();
   await expect(m.getByLabel('Attendance for Demo Player')).toHaveCount(0);
   await h.getByText('Message invitees',{exact:true}).click();
-  await h.getByLabel('Audience',{exact:true}).selectOption('booked');
-  await h.getByLabel('Message',{exact:true}).fill('Bring an extra paddle if you have one.');
+  await h.getByRole('combobox',{name:'Audience',exact:true}).selectOption({value:'booked'});
+  await h.getByRole('textbox',{name:'Message',exact:true}).fill('Bring an extra paddle if you have one.');
   await h.getByRole('button',{name:'Queue in Comms Centre'}).click();
   await expect(h.getByText('1 queued for Comms Centre. Not sent.',{exact:true})).toBeVisible();
   await m.getByText('Session discussion',{exact:true}).click();
-  await m.getByLabel('Comment',{exact:true}).fill('I can bring an extra paddle.');
+  await m.getByRole('textbox',{name:'Comment',exact:true}).fill('I can bring an extra paddle.');
   await m.getByRole('button',{name:'Post comment'}).click();
   await expect(m.getByText('I can bring an extra paddle.',{exact:true})).toBeVisible();
   await h.getByText('Session discussion',{exact:true}).click();
