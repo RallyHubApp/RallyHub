@@ -43,12 +43,16 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
  };
  function activeMasterIds(s){
   const valid=new Set(), duplicates=new Set();
+  const now=clock();
   for(const [id,g] of Object.entries(s.members)){
-   const a=object(s.accounts,id), p=g?.person, m=g?.membership;
+   const a=object(s.accounts,id), p=g?.person, m=g?.membership, grant=g?.access;
    if(!a?.active||a.role!=='member'||!p||!token(p.id)||p.tenant_id!==s.scope.tenantId||
       (p.linked_user_id!=null&&p.linked_user_id!==id)||!scoped(m,s.scope)||m.person_id!==p.id||
       m.membership_season!==s.scope.season||m.membership_status!=='paid_active'||m.relationship_type!=='member'||
-      m.include_in_rallyhub===false)continue;
+      m.include_in_rallyhub===false||!scoped(grant,s.scope)||grant.status!=='active'||
+      grant.user_id!==id||grant.person_id!==p.id||grant.relationship_type!=='member'||grant.permission_bundle!=='member'||
+      (grant.starts_at!=null&&!(Date.parse(grant.starts_at)<=now))||
+      (grant.ends_at!=null&&!(Date.parse(grant.ends_at)>now)))continue;
    if(valid.has(p.id))duplicates.add(p.id);
    valid.add(p.id);
   }
