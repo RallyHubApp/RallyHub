@@ -438,10 +438,14 @@ test('My Club calendar opens the same eligible booking, keeps Directory separate
   await expect(booking).toBeFocused();
   await booking.getByRole('button',{name:'Accept',exact:true}).click();
   await expect(booking.getByText('Booked',{exact:true})).toBeVisible();
-  await expect(one.getByRole('heading',{name:'Ennistymon · Wednesday 7pm'}).locator('../..').getByText('Booked',{exact:true})).toBeVisible();
+  await expect(one.getByRole('group',{name:'Calendar item: Ennistymon · Wednesday 7pm'}).getByText('Booked',{exact:true})).toBeVisible();
   await calendar.getByRole('button',{name:'Directory Events'}).click();
   await expect(one.getByText('Practice Directory Open Day')).toBeVisible();
   await expect(book).toHaveCount(0);await expect(booking).toHaveCount(0);
+  await one.getByLabel('Event date').fill('2027-01-04');
+  await expect(one.getByText('Practice Directory Open Day')).toHaveCount(0);
+  await one.getByRole('button',{name:'Clear filters'}).click();
+  await expect(one.getByText('Practice Directory Open Day')).toBeVisible();
   await calendar.getByRole('button',{name:'My Club'}).click();
   await expect(book).toBeVisible();
   await three.goto(three.url().split('#')[0]+'#booking-wed7');

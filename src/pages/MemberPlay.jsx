@@ -162,7 +162,7 @@ export default function MemberPlay(props) {
   return <MemberCalendar {...props}/>;
 }
 
-const practiceDirectory=[{id:'sample-public-event',title:'Practice Directory Open Day',start:'2027-01-03T11:00:00Z',source:'directory'}];
+const practiceDirectory=[{id:'sample-public-event',title:'Practice Directory Open Day',start:'2027-01-03T11:00:00Z',startDay:'2027-01-03',endDay:'2027-01-03',organiserId:'practice-directory',organiser:'Practice organiser',source:'directory'}];
 function MemberCalendar({ previewData = null, practiceBooking = null }) {
   const [view, setView] = useState('schedule');
   const [scope, setScope] = useState('club');
@@ -286,7 +286,7 @@ function MemberCalendar({ previewData = null, practiceBooking = null }) {
         <div className="space-y-3">
           {items.length === 0 && <GlassCard className="text-center py-10"><CalendarDays className="w-8 h-8 mx-auto text-muted-foreground mb-2" /><p className="font-semibold">Nothing upcoming yet</p><p className="text-xs text-muted-foreground mt-1">{isDirectory ? 'No published events match these filters.' : 'Published club events, invited sessions and entered competitions will appear here.'}</p></GlassCard>}
           {items.map(item => (
-            <GlassCard key={item.id} className={`p-4 sm:p-5 ${item.source==='club_event'?'border-primary/30 ring-1 ring-primary/10':''}`}>
+            <GlassCard key={item.id} role={item.bookingAnchor?'group':undefined} aria-label={item.bookingAnchor?'Calendar item: '+item.title:undefined} className={`p-4 sm:p-5 ${item.source==='club_event'?'border-primary/30 ring-1 ring-primary/10':''}`}>
               <div className="flex items-start gap-3 sm:gap-4">
                 <div className="w-12 h-14 rounded-xl bg-primary/10 flex flex-col items-center justify-center shrink-0">
                   <span className="text-[9px] uppercase text-muted-foreground">{formatDate(item.start, { month: 'short' })}</span>
@@ -304,7 +304,7 @@ function MemberCalendar({ previewData = null, practiceBooking = null }) {
                     {(item.bookingAnchor?item.response_status:responseLabel(item.response_status)) && <Badge className="bg-primary/15 text-primary text-xs">{item.bookingAnchor?item.response_status:responseLabel(item.response_status)}</Badge>}
                     {!isDirectory&&!practiceBooking&&!item.bookingAnchor && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => addToCalendar(item)}><Download className="w-3.5 h-3.5" /> Add to calendar</Button>}
                     {!isDirectory&&item.bookingAnchor&&<a href={'#'+item.bookingAnchor} aria-label={'Open booking for '+item.title}
-                      onClick={event=>{event.preventDefault();history.replaceState(null,'','#'+item.bookingAnchor);openBooking(item.bookingAnchor);}}
+                      onClick={event=>{event.preventDefault();history.replaceState(history.state,'','#'+item.bookingAnchor);openBooking(item.bookingAnchor);}}
                       className="inline-flex min-h-11 items-center rounded-md border border-primary px-3 text-sm font-semibold">Open booking</a>}
                     {item.venueMapUrl && <a href={item.venueMapUrl} target="_blank" rel="noreferrer"><Button variant="ghost" size="sm" className="h-8 text-xs">Directions</Button></a>}
                     {item.player_link_url && <a href={item.player_link_url}><Button size="sm" className="h-8 text-xs">Open Player Link</Button></a>}
