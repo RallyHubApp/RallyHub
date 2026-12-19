@@ -140,6 +140,9 @@ for(const late of [false,true])test('paid browser flow: '+(late?'late cancellati
    await expect(h.getByText('Manual refund review requested',{exact:true})).toBeVisible();
    await expect(m.getByRole('button',{name:'Request manual refund review'})).toHaveCount(0);
   }
+  await h.getByText('Attendance and payment summary',{exact:true}).click();
+  await expect(h.getByText('Verified payments: 1',{exact:true})).toBeVisible();
+  await expect(h.getByText('Paid cancellations: 1',{exact:true})).toBeVisible();
   expect((await store.loadCheckout(scope,'payment-test')).payment.status).toBe('paid');
  }finally{
   await hc.close();await mc.close();raw.close();rmSync(dir,{recursive:true,force:true});
