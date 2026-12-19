@@ -22,13 +22,42 @@ const responseTone={
  neutral:'border-border text-foreground',
 };
 
-function HostResponses({roster}){
+function HostResponses({roster,request,refresh}){
  const [selection,setSelection]=useState('all');
  const [search,setSearch]=useState('');
  const groups=groupSessionResponses(roster.rows);
  const rows=findSessionResponses(groups,selection,search);
+ const [invitee,setInvitee]=useState('');
+ const [saving,setSaving]=useState(false);
+ const [message,setMessage]=useState('');
+ const lock=useRef(false);
+ async function submit(action,personId,attendanceStatus){
+  if(lock.current||!personId)return;
+  lock.current=true;setSaving(true);setMessage('');
+  try{
+   const result=await request({action,sessionId:roster.id,personId,attendanceStatus,
+    revision:roster.revision,operationId:crypto.randomUUID()});
+   if(result?.success!==true)throw Error('Host action could not be verified.');
+   const notice=action==='host_invite_member';
+   if(notice)setInvitee('');
+   setMessage(result.status==='already_invited'?'That member is already on this roster.':
+    notice?'Invitation added for this session.':'Attendance saved.');
+  }catch{setMessage('Could not verify the change. Check the refreshed roster.');}
+  finally{try{await refresh()}finally{lock.current=false;setSaving(false)}}
+ }
  return <>
   <p className="text-sm">{capacity(roster)} · {roster.waiting} waiting</p>
+  {roster.canInvite===true&&Array.isArray(roster.inviteCandidates)&&roster.inviteCandidates.length>0&&
+   <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
+    <label className="min-w-0 flex-auto text-sm font-medium">Invite a club member
+     <select value={invitee} onChange={event=>setInvitee(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-2">
+      <option value="">Choose a member</option>
+      {roster.inviteCandidates.map(r=><option key={r.personId} value={r.personId}>{r.displayName}</option>)}
+     </select>
+    </label>
+    <Button type="button" className="min-h-11" disabled={saving||!invitee} onClick={()=>submit('host_invite_member',invitee)}>Invite to this session</Button>
+   </div>}
+  {(saving||message)&&<p role="status" className="text-sm">{saving?'Updating the roster…':message}</p>}
   <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by response">
    {[...groups.filter(g=>g.rows.length||g.key!=='other'),{key:'all',label:'All',tone:'neutral',rows:roster.rows}].map(g=>
     <button type="button" key={g.key} aria-pressed={selection===g.key} onClick={()=>setSelection(g.key)}
@@ -41,7 +70,17 @@ function HostResponses({roster}){
   </label>
   {!rows.length?<p>No matching responses.</p>:<ul className="divide-y">
    {rows.map(r=><li key={r.personId} className="flex flex-wrap justify-between gap-2 py-2">
-    <strong>{r.displayName}</strong><span>{r.paid?'Booked & paid':r.status==='invited'?'Not answered':label(r.status)}</span>
+    <strong>{r.displayName}</strong>
+    {roster.canMarkAttendance===true&&r.status==='confirmed'&&<label className="text-sm">
+     <span className="sr-only">Attendance for {r.displayName}</span>
+     <select value={r.attendanceStatus||'unmarked'} disabled={saving}
+      onChange={event=>submit('host_attendance',r.personId,event.target.value)}
+      className="min-h-11 rounded-lg border bg-background px-2">
+      <option value="unmarked">Not checked in</option><option value="present">Present</option>
+      {(roster.canMarkNoShow===true||r.attendanceStatus==='no_show')&&<option value="no_show">No-show</option>}
+     </select>
+    </label>}
+    <span>{r.paid?'Booked & paid':r.status==='invited'?'Not answered':label(r.status)}</span>
    </li>)}
   </ul>}
  </>;
@@ -121,6 +160,6 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
     <MemberResponse row={s} request={request} refresh={query.refetch}/>
     {s.existingBookingOnly&&<p className="text-sm">Your existing booking is still on record.</p>}
    </li>)}</ul>)}
-  {!query.isError&&roster&&<HostResponses key={activityId} roster={roster} />}
+  {!query.isError&&roster&&<HostResponses key={activityId} roster={roster} request={request} refresh={query.refetch} />}
  </section>;
 }
