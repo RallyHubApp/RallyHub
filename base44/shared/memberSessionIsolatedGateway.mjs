@@ -59,6 +59,12 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
     return result(200,{success:true,...outcome});
    }
+   if(body?.action==='host_override_booking'){
+    const {sessionId,personId,revision,operationId,decision,reason}=body;
+    const outcome=store.overrideBooking(scope,who.accountId,{sessionId,personId,revision,operationId,decision,reason});
+    const status=outcome.status==='conflict'?409:outcome.status==='not_available'?404:200;
+    return result(status,{success:status===200,...outcome});
+   }
    if(body?.action==='request_refund_review'){
     const {sessionId,personId,revision}=body;
     const review=store.queueRefundReview(scope,who.accountId,{sessionId,personId,revision});

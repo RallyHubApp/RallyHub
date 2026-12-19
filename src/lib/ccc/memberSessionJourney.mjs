@@ -24,7 +24,9 @@ export function changeSession(s, a) {
   const service = ['open_invitations','remind_unanswered','expire','verified_payment','reconcile_unpaid'].includes(a.type);
   const hostCancel=a.type==='cancel'&&a.actor?.type==='authorised_host'&&typeof a.actor.accountId==='string'&&
     typeof a.actor.reason==='string'&&a.actor.reason.trim().length>=5&&hasExistingBooking(s,a.personId);
-  if (!hostCancel && (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
+  const override=a.type==='operator_override'&&a.actor?.type==='authorised_operator'&&typeof a.actor.accountId==='string'&&
+    typeof a.actor.reason==='string'&&a.actor.reason.trim().length>=5&&s.eligiblePersonIds.includes(a.personId);
+  if (!hostCancel && !override && (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
       (!s.eligiblePersonIds.includes(a.personId) && !(a.type==='cancel' && hasExistingBooking(s,a.personId)))))
     throw Error('Session is not available');
   if (s.processed.includes(a.operationId)) return s;
@@ -49,7 +51,7 @@ export function changeSession(s, a) {
     if(s.feeMinor>0){r.status='payment_due';r.expiresAt=Math.min(a.now+s.holdMs,s.startsAt);}
     else complete(r,a.operationId);};
   let paidCancelled=null;
-  expire();promote();
+  expire();if(!override)promote();
   switch(a.type){
     case 'open_invitations':
       for(const id of next.eligiblePersonIds){if(!Object.hasOwn(rows,id)){
@@ -69,6 +71,26 @@ export function changeSession(s, a) {
         else {row.status='waiting';row.queueOrder=++next.queueSequence;}
       }else throw Error('Response cannot be changed');
       break;
+    case 'operator_override': {
+      if(!['book_without_payment','decline','add_to_waitlist','remove_from_waitlist'].includes(a.decision))throw Error('Choose a roster action');
+      if(row?.paymentReference||['payment_due','payment_review'].includes(row?.status))throw Error('Resolve payment first');
+      const target=row??{personId:a.personId,status:'invited'};
+      if(a.decision==='book_without_payment'){
+        if(target.status==='confirmed'||(target.status!=='offered'&&capacityView(next,a.now).available<1))throw Error('No place available');
+        target.acceptOperationId=a.operationId;target.paymentWaived=s.feeMinor>0;
+        complete(target,a.operationId);
+      }else{
+        if(a.decision==='remove_from_waitlist'&&!['waiting','offered'].includes(target.status))throw Error('Not on waiting list');
+        if(a.decision==='add_to_waitlist'&&['waiting','offered'].includes(target.status))throw Error('Already on waiting list');
+        target.status=a.decision==='add_to_waitlist'?'waiting':'declined';
+        if(target.status==='waiting')target.queueOrder=++next.queueSequence;
+        delete target.paymentWaived;target.expiresAt=null;
+      }
+      Object.defineProperty(rows,a.personId,{value:target,enumerable:true,writable:true,configurable:true});
+      next.hostOverrides??=[];
+      next.hostOverrides.push({type:a.decision,personId:a.personId,by:a.actor.accountId,reason:a.actor.reason,at:a.now,operationId:a.operationId});
+      break;
+    }
     case 'decline':
       if(!row||!['invited','waiting','offered'].includes(row.status))throw Error('Invitation cannot be declined');
       row.status='declined';row.expiresAt=null;break;
@@ -92,7 +114,11 @@ export function changeSession(s, a) {
         Object.values(rows).some(r=>r.paymentReference===a.reference))throw Error('Payment requires reconciliation');
       if(row.status!=='payment_due'||row.cancelRequested||a.now>=s.startsAt){
         row.paymentReference=a.reference; row.status='payment_review';notice(row.personId,'payment_review',a.reference);
-      }else {row.paymentReference=a.reference;complete(row,a.reference);}
+      }else {
+        row.paymentReference=a.reference;
+        row.paymentReceipt={provider:'sumup',amountMinor:a.amountMinor,currency:a.currency,recordedAt:a.now};
+        complete(row,a.reference);
+      }
       break;
     case 'reconcile_unpaid':
       if(!row||row.status!=='payment_review'||row.paymentReference||a.paymentOperationId!==row.acceptOperationId)throw Error('Payment requires reconciliation');

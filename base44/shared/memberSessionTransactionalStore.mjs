@@ -336,6 +336,27 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes({status:next.rows[input.personId].cancelRequested?'payment_review':'cancelled'});
    });
   },
+  overrideBooking(scope,accountId,{sessionId,personId,revision,operationId,decision,reason}){
+   if(scope?.mode!=='yellow'||![accountId,sessionId,personId,operationId].every(token)||typeof reason!=='string')return {status:'not_available'};
+   reason=reason.trim().replace(/[\x00-\x1F\x7F]/g,'').slice(0,200);
+   if(reason.length<5)return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,sessionId), auth=object(s.accounts,accountId);
+    if(!hostAccess(s,accountId,row)||!row.active||row.cancelled)return no({status:'not_available'});
+    if(auth.role!=='admin'&&!(auth.role==='host'&&decision==='book_without_payment'&&auth.canWaiveSessionPayment===true))return no({status:'not_available'});
+    if(!activeMasterIds(s).has(personId))return no({status:'not_available'});
+    const op=JSON.stringify(['operator-booking',accountId,operationId]);
+    if(row.processed.includes(op))return no({status:'already_saved'});
+    if(row.revision!==revision)return no({status:'conflict'});
+    try{
+     const prepared={...row,oneOffPersonIds:[...new Set([...(row.oneOffPersonIds??[]),personId])]};
+     const next=changeSession(projectSessionAudience(source(s,prepared),s.groups),{...scope,sessionId,personId,expectedRevision:revision,
+      operationId:op,now:clock(),type:'operator_override',decision,actor:{type:'authorised_operator',accountId,reason}});
+     s.sessions=s.sessions.map(r=>r.id===row.id?stored(next):r);
+     return yes({status:'saved'});
+    }catch(error){return no({status:{'Resolve payment first':'payment_review_required','No place available':'session_full'}[error.message]??'not_available'});}
+   });
+  },
   async claimCentreIntent(scope,intent){
    return change(scope,s=>{
     const row=find(s,intent.sourceId);
@@ -404,7 +425,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return {
      status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
      personId:r.personId,cancelRequested:r.cancelRequested===true,attendanceStatus:sessionAttendanceStatus(row,r.personId),paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
-     refundState,
+     refundState,paymentWaived:r.status==='confirmed'&&r.paymentWaived===true,
     };
    }).sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
    const existing=new Set(rows.map(r=>r.personId)), eligible=activeMasterIds(s);
@@ -425,7 +446,9 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    };
    const projected=projectSessionAudience(source(s,row),s.groups);
    const messageAudiences=Object.fromEntries(HOST_NOTICE_AUDIENCES.map(key=>[key,hostNoticeTargets(projected,key,[],now).length]));
-   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,
+   const operator=object(s.accounts,accountId);
+   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,
+    canOverrideBooking:operator.role==='admin',canWaivePayment:operator.role==='admin'||operator.canWaiveSessionPayment===true,inviteCandidates,messageAudiences,
     guestHandoffAvailable:object(s.accounts,accountId)?.canManageGuests===true&&!!object(s.guestConfig,row.id),
     canCancelAtMemberRequest:object(s.accounts,accountId)?.canManageBookings===true&&row.active&&!row.cancelled,discussionAvailable:true,volunteerAvailable:true,
     sportRosterAvailable:object(s.sportLinks,row.id)?.approved===true,canQueueMessage:row.active&&!row.cancelled&&now<row.startsAt,

@@ -18,6 +18,8 @@ export function memberSessionCards(sessions, actor, now) {
         : row.status;
       return {id:s.id,title:s.title,venue:s.venue,startsAt:s.startsAt,feeMinor:s.feeMinor,currency:s.currency,revision:s.revision,
         ...capacity,status,existingBookingOnly,paid:status==='confirmed'&&s.feeMinor>0&&typeof row.paymentReference==='string'&&!!row.paymentReference,
+        paymentWaived:status==='confirmed'&&row.paymentWaived===true,
+        paymentReceipt:row.paymentReceipt??null,
         paymentExpiresAt:status==='payment_due'&&Number.isSafeInteger(row.expiresAt)?row.expiresAt:null,
         refundDisposition:status==='cancelled'&&['host_review','not_refundable_within_24h'].includes(row.refundDisposition)?row.refundDisposition:null,
         canReaccept:status==='cancelled'&&!row.paymentReference,
