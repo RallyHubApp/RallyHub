@@ -121,3 +121,22 @@ test('a restarted scheduler prepares invitations and unanswered reminders exactl
  a.shutdown();a=connection();
  assert.deepEqual(a.store.runDueInvitations(scope),{updated:0,invitations:0,reminders:0});
 });
+test('host manual refund request survives restart and has no provider refund side effect',async t=>{
+ const {connection,clock}=setup(t);let a=connection();
+ a.store.initialize(scope,{...seed,accounts:{...accounts,host:{...accounts.host,canRefundSession:true}},
+  sessions:[{...s1,startsAt:2*86400000}]});
+ await a.call('a',update('accept',1,'accept'));
+ assert.equal((await (await a.call('a',{action:'checkout',id:'s1',revision:2})).json()).status,'checkout_ready');
+ const settle=createMemberSessionPaymentSettlement({loadCheckout:a.store.loadCheckout,resolveAccount:a.store.resolveAccount,
+  commit:a.store.commitSettlement,clock,retrievePayment:async()=>({provider:'sumup',normalizedStatus:'paid',merchantAccountId:'merchant',
+   transactionId:'verified-ref',raw:{id:'checkout-id',checkout_reference:'stable-reference',merchant_code:'merchant',amount:5.5,currency:'EUR'}})});
+ assert.equal((await settle(scope,'pay-record')).status,'booking_confirmed');
+ await a.call('a',update('cancel',3,'cancel'));
+ const request={action:'request_refund_review',sessionId:'s1',personId:'a',revision:4,amountMinor:4000,role:'admin'};
+ assert.equal((await a.call('b',request)).status,404);
+ assert.equal((await a.call('outsider',request)).status,404);
+ assert.equal((await (await a.call('host',request)).json()).status,'queued');
+ a.shutdown();a=connection();
+ assert.equal((await (await a.call('host',request)).json()).status,'already_queued');
+ assert.equal((await a.store.loadCheckout(scope,'pay-record')).payment.status,'paid');
+});

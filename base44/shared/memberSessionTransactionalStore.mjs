@@ -1,3 +1,4 @@
+import {prepareManualSessionRefund} from './memberSessionRefundReview.mjs';
 import {planMemberInvitationSchedule} from './memberSessionInvitationSchedule.mjs';
 import {capacityView} from '../../src/lib/ccc/memberSessionJourney.mjs';
 import {projectSessionAudience} from '../../src/lib/ccc/memberSessionAudience.mjs';
@@ -67,7 +68,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    // Initialization is service-owned, non-destructive and unique per scope.
    return backend.transact(room(scope),current=>current?no(false):{next:{
     scope:copy(scope),revision:0,accounts:copy(seed.accounts),members:copy(seed.members),sessions:copy(seed.sessions),
-    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],
+    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],refundReviews:{},
    },value:true});
   },
   // Composition layer supplies the platform-verified user, never request JSON.
@@ -202,6 +203,27 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     if(!row||row.revision!==intent.sourceRevision||!row.outbox.some(n=>n.key===intent.sourceNoticeKey))return no({status:'review_required'});
     if(s.queue.some(q=>q.sourceNoticeKey===intent.sourceNoticeKey))return no({status:'already_queued'});
     s.queue.push({...copy(intent),status:'queued'});
+    return yes({status:'queued'});
+   });
+  },
+  queueRefundReview(scope,accountId,{sessionId,personId,revision}){
+   if(scope?.mode!=='yellow'||![accountId,sessionId,personId].every(token)||!Number.isSafeInteger(revision))return {status:'not_available'};
+   return change(scope,s=>{
+    const author=object(s.accounts,accountId), row=find(s,sessionId);
+    if(!row||!author?.active||author.canRefundSession!==true||
+       !(author.role==='admin'||(author.role==='host'&&row.hostUserId===accountId)))return no({status:'not_available'});
+    if(row.revision!==revision)return no({status:'conflict'});
+    const booking=object(row.rows,personId);
+    const matches=Object.values(s.payments).filter(p=>p.sessionId===sessionId&&p.personId===personId&&
+     p.status==='paid'&&p.providerTransactionId&&p.providerTransactionId===booking?.paymentReference);
+    const p=matches.length===1?matches[0]:null;
+    const review=prepareManualSessionRefund({session:row,personId,
+     grant:{...scope,sessionId,authenticated:true,active:true,canRefundSession:true},
+     verifiedPayment:p?{...p,reference:p.providerTransactionId,verified:true}:null});
+    if(!review.eligible)return no({status:review.reason});
+    const key=review.request.idempotencyKey;
+    if(object(s.refundReviews,key))return no({status:'already_queued'});
+    s.refundReviews[key]={...review.request,requestedBy:accountId,requestedAt:clock(),status:'manual_review'};
     return yes({status:'queued'});
    });
   },

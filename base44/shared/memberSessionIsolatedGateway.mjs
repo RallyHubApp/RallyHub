@@ -22,6 +22,13 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     const roster=await store.readAssignedHost(scope,who.accountId,body.activityId);
     return roster?result(200,{success:true,roster}):result(404,{success:false,error:'Session is not available.'});
    }
+   if(body?.action==='request_refund_review'){
+    const {sessionId,personId,revision}=body;
+    const review=store.queueRefundReview(scope,who.accountId,{sessionId,personId,revision});
+    if(review.status==='not_available')return result(404,{success:false,error:'Session is not available.'});
+    if(review.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
+    return result(200,{success:true,...review});
+   }
    const api=createVerifiedMemberSessionAdapter({ports:store.memberPorts(scope,who.accountId),clock,startCheckout});
    if(body?.action==='my_sessions')return result(200,{success:true,sessions:await api.calendar()});
    if(body?.action==='respond'){
