@@ -304,6 +304,52 @@ function HostRequestedCancellation({row,roster,request,refresh}){
   </form>
  </details>;
 }
+const overrideLabels={book_without_payment:'Book without payment',decline:'Decline for member',add_to_waitlist:'Add to waiting list',remove_from_waitlist:'Remove from waiting list'};
+function BookingOverride({roster,request,refresh}){
+ const [person,setPerson]=useState(''),[decision,setDecision]=useState('book_without_payment'),[reason,setReason]=useState('');
+ const [message,setMessage]=useState('');
+ const [saving,setSaving]=useState(false);
+ const lock=useRef(false);
+ const candidates=[...roster.rows,...(roster.inviteCandidates??[])].sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE'));
+ async function submit(event){
+  event.preventDefault();
+  if(lock.current||!person||reason.trim().length<5)return;
+  lock.current=true;setSaving(true);setMessage('');
+  try{
+   const r=await request({action:'host_override_booking',sessionId:roster.id,personId:person,
+    decision,reason,revision:roster.revision,operationId:crypto.randomUUID()});
+   if(!r.success)throw Error('Not saved');
+   setMessage(({saved:'Override saved.',already_saved:'Override already saved.',session_full:'No free place. Change the roster before placing this member.',
+    payment_review_required:'This member has a payment on record. Use cancellation and payment review instead.'})[r.status]??'No change was made.');
+   if(r.status==='saved')setReason('');
+  }catch{setMessage('Override not verified. Check the refreshed roster.');}
+  finally{try{await refresh()}finally{setSaving(false);lock.current=false;}}
+ }
+ return <details className="rounded-lg border border-violet-300 bg-violet-50 p-3 text-violet-950">
+  <summary className="min-h-11 cursor-pointer py-2 font-semibold">Booking overrides</summary>
+  <form className="space-y-3" onSubmit={submit}>
+   <p className="text-sm">A manual place does not collect money or issue a payment receipt. Capacity and payment safeguards still apply.</p>
+   <div className="grid gap-3 sm:grid-cols-2">
+    <label className="min-w-0 text-sm font-medium">Member for override
+     <select className="mt-1 min-h-11 w-full rounded-md border bg-white px-2" value={person} onChange={e=>setPerson(e.target.value)}>
+      <option value="">Choose a member</option>{candidates.map(p=><option key={p.personId} value={p.personId}>{p.displayName}</option>)}
+     </select>
+    </label>
+    <label className="min-w-0 text-sm font-medium">Override action
+     <select className="mt-1 min-h-11 w-full rounded-md border bg-white px-2" value={decision} onChange={e=>setDecision(e.target.value)}>
+      {Object.entries(overrideLabels).filter(([id])=>roster.canOverrideBooking||id==='book_without_payment')
+       .map(([id,label])=><option key={id} value={id}>{label}</option>)}
+     </select>
+    </label>
+   </div>
+   <label className="block text-sm font-medium">Internal reason
+    <input className="mt-1 min-h-11 w-full rounded-md border bg-white px-2" maxLength={200} required minLength={5} value={reason} onChange={e=>setReason(e.target.value)}/>
+   </label>
+   <Button type="submit" className="min-h-11" disabled={saving||!person||reason.trim().length<5}>Save booking override</Button>
+   {message&&<p role="status" className="text-sm">{message}</p>}
+  </form>
+ </details>;
+}
 function HostResponses({roster,request,refresh}){
  const [selection,setSelection]=useState('all');
  const [search,setSearch]=useState('');
@@ -345,6 +391,7 @@ function HostResponses({roster,request,refresh}){
     <span>Paid cancellations: {roster.report.paidCancellations}</span>
    </div>
   </details>}
+  {(roster.canOverrideBooking||roster.canWaivePayment)&&<BookingOverride roster={roster} request={request} refresh={refresh}/> }
   {roster.canQueueMessage&&roster.messageAudiences&&<HostSessionMessage roster={roster} request={request} refresh={refresh}/>}
   {roster.guestHandoffAvailable&&<HostGuestReview sessionId={roster.id} request={request}/>}
   {roster.volunteerAvailable&&<SessionVolunteers host sessionId={roster.id} request={request} refreshRoster={refresh}/>}
@@ -383,7 +430,7 @@ function HostResponses({roster,request,refresh}){
       {(roster.canMarkNoShow===true||r.attendanceStatus==='no_show')&&<option value="no_show">No-show</option>}
      </select>
     </label>}
-    <BookingBadge row={r} host/>
+    <BookingBadge row={r} host/>{r.paymentWaived&&<span className="text-sm">Payment waived</span>}
     {refundLabel[r.refundState]&&<span className="text-sm">{refundLabel[r.refundState]}</span>}
     {r.refundState==='can_request'&&<Button type="button" className="min-h-11" variant="outline"
      disabled={saving} onClick={()=>submit('request_refund_review',r.personId)}>Request manual refund review</Button>}
@@ -429,6 +476,15 @@ function MemberResponse({row,request,refresh,practice}){
    if(result?.success!==true||result.sessionId!==row.id||!Number.isSafeInteger(result.revision))
     throw Error('Response could not be verified.');
    setMessage('Response saved.');
+   if(type==='accept'&&!practice){
+    const fresh=(await refresh())?.data?.find?.(s=>s.id===row.id);
+    if(fresh?.checkoutAvailable&&fresh.status==='payment_due'&&Number.isSafeInteger(fresh.paymentExpiresAt)){
+     const link=await request({action:'checkout',id:row.id,revision:fresh.revision});
+     if(link?.success===true&&link.status==='checkout_ready'&&link.expiresAt===fresh.paymentExpiresAt&&
+        link.expiresAt>Date.now()&&sumUpHostedLink(link.url))window.location.assign(link.url);
+     else setMessage('Your place is held, but the payment page could not open. Use Get payment link to continue.');
+    }
+   }
   }catch{
    setMessage('Could not verify the response. Check the latest status before trying again.');
   }finally{
@@ -502,6 +558,10 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
      <strong className="block text-base">{s.title}</strong><p className="text-sm text-muted-foreground">{time.format(s.startsAt)}</p>
     </div><BookingBadge row={s}/></div>
     <p className="text-sm font-medium">{capacity(s)}</p>
+    {s.paymentWaived&&<p className="text-sm">Booked by an organiser. No payment required.</p>}
+    {s.paymentReceipt&&<p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
+     {practice?'Practice payment receipt':'Payment receipt'} · {new Intl.NumberFormat('en-IE',{style:'currency',currency:s.paymentReceipt.currency}).format(s.paymentReceipt.amountMinor/100)} · {time.format(s.paymentReceipt.recordedAt)}
+    </p>}
     {s.volunteerAvailable&&<SessionVolunteers sessionId={s.id} request={request} refreshRoster={query.refetch}/>}
     {s.discussionAvailable&&<SessionDiscussion sessionId={s.id} request={request}/>}
     <MemberResponse row={s} request={request} refresh={query.refetch} practice={practice}/>

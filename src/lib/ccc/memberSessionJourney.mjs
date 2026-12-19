@@ -132,7 +132,7 @@ export function changeSession(s, a) {
      reason:a.actor.reason,at:a.now,operationId:a.operationId});
     notice(a.personId,'booking_cancelled_by_host',a.operationId,{pendingPaymentReview:rows[a.personId].status==='payment_review'});
   }
-  const placesOffered=promote();
+  const placesOffered=override&&a.decision==='add_to_waitlist'&&row?.status!=='confirmed'?0:promote();
   if(paidCancelled)notice(paidCancelled.personId,'host_paid_cancellation',a.operationId,{
     placesOffered,sessionRevision:s.revision+1,refundDisposition:paidCancelled.refundDisposition,
   });

@@ -152,13 +152,13 @@ export function yellowBookingClient(room,role,personId){
 // Yellow room controls, never from a real member, backend or provider.
 export function yellowNativeFixture(room){
  const state=readRoom(room);
- const id=state.nativeFixtureId??room;
+ const id=room;
  const nativeScope={...scope,mode:'yellow',rehearsalId:id,season:'practice'};
  const scoped={tenant_id:scope.tenantId,club_id:scope.clubId};
  return {scope:nativeScope,clock:()=>Date.now(),lock:key(room),expiresAt:state.expiresAt,
   seed:()=>{const {groups,sessions}=initialSessions(room,state.expiresAt-7200000);
    return {
-    accounts:{...Object.fromEntries(all.map(p=>[p,{role:'member',active:true}])),practice_admin:{role:'admin',active:true}},
+    accounts:{...Object.fromEntries(all.map(p=>[p,{role:'member',active:true}])),practice_admin:{role:'admin',active:true,canManageBookings:true,canRefundSession:true}},
     members:Object.fromEntries(all.map(p=>[p,{
      person:{id:p,tenant_id:scope.tenantId,linked_user_id:p,full_name:labels[p]},
      membership:{...scoped,id:'membership-'+p,person_id:p,membership_season:'practice',membership_status:'paid_active',relationship_type:'member'},

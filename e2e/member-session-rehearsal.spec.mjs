@@ -253,6 +253,7 @@ test('Yellow integrated practice shares booking, simulated confirmation and next
   await a.getByRole('button',{name:'Complete practice payment'}).click();
   await expect(a.getByText('Booked & paid',{exact:true})).toBeVisible();
   await expect(a.getByText('Practice payment confirmed. No money moved.')).toBeVisible();
+  await expect(a.getByText(/Practice payment receipt · €7.00/)).toBeVisible();
   await b.getByRole('button',{name:'Accept',exact:true}).click();
   await expect(b.getByText('Waitlisted',{exact:true})).toBeVisible();
   await a.getByRole('button',{name:'Cancel booking'}).click();
@@ -266,5 +267,32 @@ test('Yellow integrated practice shares booking, simulated confirmation and next
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   expect(providerRequests).toEqual([]);
+ }finally{await context.close();}
+});
+
+test('Yellow super admin changes bookings and waiting list without faking payment',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ try{
+  const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+  await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+  await admin.getByRole('button',{name:'Open integrated host and player practice'}).click();
+  const popup=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 1'}).click();const player=await popup;
+  const session=player.getByRole('listitem').filter({hasText:title});
+  await admin.getByText('Booking overrides',{exact:true}).click();
+  const host=admin.getByRole('region',{name:'Member booking roster'});
+  await host.getByLabel('Member for override').selectOption({label:'Dummy player 1'});
+  async function change(decision){
+   await host.getByLabel('Override action').selectOption(decision);
+   await host.getByLabel('Internal reason').fill('Requested by practice member');
+   await host.getByRole('button',{name:'Save booking override'}).click();
+   await expect(host.getByText('Override saved.')).toBeVisible();
+  }
+  await change('add_to_waitlist');await expect(session.getByText('Waitlisted',{exact:true})).toBeVisible();
+  await change('remove_from_waitlist');await expect(session.getByText('Declined',{exact:true})).toBeVisible();
+  await change('book_without_payment');await expect(session.getByText('Booked',{exact:true})).toBeVisible();
+  await expect(session.getByText('Booked by an organiser. No payment required.')).toBeVisible();
+  await expect(session.getByText(/payment receipt/i)).toHaveCount(0);
+  await change('decline');await expect(session.getByText('Declined',{exact:true})).toBeVisible();
+  await expect(player.getByText('Booking overrides')).toHaveCount(0);
  }finally{await context.close();}
 });
