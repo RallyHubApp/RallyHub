@@ -105,3 +105,19 @@ test('revocation survives restart and prevents a stale valid member request',asy
  assert.equal(await ports.compareAndSwap(scope,{accountId:'a',personId:'a',sessionId:'s1',sessionRevision:1,
   actorMark:identity.mark,accessMark:access.mark,masterMark:master.mark,bundleMark:snapshot.mark},{...s1,revision:2}),false);
 });
+test('a restarted scheduler prepares invitations and unanswered reminders exactly once in durable storage',async t=>{
+ const {connection,runtime}=setup(t);
+ let a=connection();
+ const policy={...scope,approved:true,activityRevision:3,sessionId:'s1',opensAt:30,reminderEnabled:true,remindAt:80};
+ assert.equal(a.store.initialize(scope,{...seed,policies:{s1:policy},sessions:[{...s1,activityRevision:3,rows:{}}]}),true);
+ assert.deepEqual(a.store.runDueInvitations(scope),{updated:0,invitations:0,reminders:0});
+ runtime.now=40;
+ assert.deepEqual(a.store.runDueInvitations(scope),{updated:1,invitations:2,reminders:0});
+ a.shutdown();a=connection();
+ assert.deepEqual(a.store.runDueInvitations(scope),{updated:0,invitations:0,reminders:0});
+ assert.equal((await a.call('b',update('decline',2,'not-going'))).status,200);
+ runtime.now=80;
+ assert.deepEqual(a.store.runDueInvitations(scope),{updated:1,invitations:0,reminders:1});
+ a.shutdown();a=connection();
+ assert.deepEqual(a.store.runDueInvitations(scope),{updated:0,invitations:0,reminders:0});
+});

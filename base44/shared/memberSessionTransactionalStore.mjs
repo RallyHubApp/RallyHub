@@ -1,3 +1,4 @@
+import {planMemberInvitationSchedule} from './memberSessionInvitationSchedule.mjs';
 import {capacityView} from '../../src/lib/ccc/memberSessionJourney.mjs';
 import {projectSessionAudience} from '../../src/lib/ccc/memberSessionAudience.mjs';
 
@@ -66,7 +67,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    // Initialization is service-owned, non-destructive and unique per scope.
    return backend.transact(room(scope),current=>current?no(false):{next:{
     scope:copy(scope),revision:0,accounts:copy(seed.accounts),members:copy(seed.members),sessions:copy(seed.sessions),
-    groups:copy(seed.groups),merchant:copy(seed.merchant),payments:{},queue:[],
+    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],
    },value:true});
   },
   // Composition layer supplies the platform-verified user, never request JSON.
@@ -173,6 +174,28 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes(true);
    });
   },
+  runDueInvitations(scope){
+   if(scope?.mode!=='yellow')throw Error('A private service scheduler is required.');
+   return change(scope,s=>{
+    const now=clock();
+    let updated=0, invitations=0, reminders=0;
+    s.sessions=s.sessions.map(session=>{
+     const policy=object(s.policies,session.id);
+     const next=planMemberInvitationSchedule({session,groups:s.groups,policy,scope,now});
+     if(!next)return session;
+     // Both open and remind each produce one domain revision. Don't fold
+     // two stages into a single CAS or reuse the same reminder twice.
+     updated++;
+     for(const notice of next.outbox.slice(session.outbox.length)){
+      if(notice.kind==='weekly_invitation')invitations++;
+      if(notice.kind==='unanswered_reminder')reminders++;
+     }
+     return next;
+    });
+    const counts={updated,invitations,reminders};
+    return updated?yes(counts):no(counts);
+   });
+  },
   async claimCentreIntent(scope,intent){
    return change(scope,s=>{
     const row=find(s,intent.sourceId);
@@ -185,10 +208,11 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
   async readAssignedHost(scope,accountId,id){
    const s=read(scope), a=object(s.accounts,accountId), row=find(s,id);
    if(!row||!a?.active||!(a.role==='admin'||(a.role==='host'&&row.hostUserId===accountId)))return null;
-   return {id:row.id,revision:row.revision,...capacityView(row,clock()),rows:Object.values(row.rows).map(r=>({
+   const rows=Object.values(row.rows).map(r=>({
     status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
     personId:r.personId,paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
-   }))};
+   })).sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
+   return {id:row.id,revision:row.revision,...capacityView(row,clock()),rows};
   },
  };
  return store;
