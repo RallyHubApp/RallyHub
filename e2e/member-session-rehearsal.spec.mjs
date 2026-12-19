@@ -232,3 +232,39 @@ test('Yellow clock expires an unclaimed offer and gives it to the next waiting m
   await expect(c.getByText('17 of 18 booked · 1 reserved · 0 waiting')).toBeVisible();
  } finally{await context.close();}
 });
+
+test('Yellow integrated practice shares booking, simulated confirmation and next place across host and dummy tabs',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ const providerRequests=[];
+ context.on('request',r=>{if(r.url().includes('sumup.com'))providerRequests.push(r.url());});
+ try{
+  const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+  await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+  await admin.getByRole('button',{name:'Open integrated host and player practice'}).click();
+  async function player(n){const popup=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player '+n}).click();return popup;}
+  const one=await player(1), two=await player(2);
+  const a=one.getByRole('listitem').filter({hasText:title}),b=two.getByRole('listitem').filter({hasText:title});
+  const host=admin.getByRole('region',{name:'Member booking roster'});
+  await expect(a.getByText('Invited',{exact:true})).toBeVisible();
+  await expect(host.getByText('Dummy player 1',{exact:true})).toBeVisible();
+  await a.getByRole('button',{name:'Accept',exact:true}).click();
+  await expect(a.getByText('Payment due',{exact:true})).toBeVisible();
+  await expect(a.getByText('Booked & paid',{exact:true})).toHaveCount(0);
+  await a.getByRole('button',{name:'Complete practice payment'}).click();
+  await expect(a.getByText('Booked & paid',{exact:true})).toBeVisible();
+  await expect(a.getByText('Practice payment confirmed. No money moved.')).toBeVisible();
+  await b.getByRole('button',{name:'Accept',exact:true}).click();
+  await expect(b.getByText('Waitlisted',{exact:true})).toBeVisible();
+  await a.getByRole('button',{name:'Cancel booking'}).click();
+  await a.getByRole('button',{name:'Confirm cancellation'}).click();
+  await expect(b.getByText('Place offered',{exact:true})).toBeVisible();
+  await expect(host.getByText('Place offered',{exact:true})).toBeVisible();
+  await admin.reload();await expect(host.getByText('Place offered',{exact:true})).toBeVisible();
+  await expect(two.getByText('Rehearsal player 1',{exact:true})).toHaveCount(0);
+  for(const [page,width] of [[one,360],[two,768],[admin,1440]]){
+   await page.setViewportSize({width,height:844});
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  expect(providerRequests).toEqual([]);
+ }finally{await context.close();}
+});

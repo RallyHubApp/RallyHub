@@ -1,4 +1,4 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {base44} from '@/api/base44Client';
 import {findSessionResponses,groupSessionResponses} from '@/lib/ccc/nativeSessionResponses.mjs';
@@ -11,6 +11,21 @@ const actionNames={accept:'Accept',decline:'Decline',cancel:'Cancel booking'};
 const statuses={invited:'Invited',confirmed:'Booked',waiting:'Waitlisted',offered:'Place offered',
  declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Payment due',payment_review:'Payment under review'};
 const label=s=>statuses[s]||'Status unavailable';
+const tones={
+ confirmed:'border-emerald-300 bg-emerald-50 text-emerald-950',
+ waiting:'border-sky-300 bg-sky-50 text-sky-950',
+ offered:'border-sky-400 bg-sky-100 text-sky-950',
+ invited:'border-amber-300 bg-amber-50 text-amber-950',
+ payment_due:'border-amber-300 bg-amber-50 text-amber-950',
+ payment_review:'border-orange-300 bg-orange-50 text-orange-950',
+ declined:'border-rose-300 bg-rose-50 text-rose-950',
+ cancelled:'border-slate-300 bg-slate-100 text-slate-900',
+};
+function BookingBadge({row,host=false}){
+ return <span className={'inline-flex max-w-full items-center rounded-full border px-2.5 py-1 text-sm font-semibold '+(tones[row.status]||tones.cancelled)}>
+  {row.paid&&row.status==='confirmed'?'Booked & paid':host&&row.status==='invited'?'Not answered':label(row.status)}
+ </span>;
+}
 const time=new Intl.DateTimeFormat('en-IE',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
 const refundLabel={queued:'Manual refund review requested',within_24h:'No refund: cancelled within 24 hours'};
 const sumUpHostedLink=(value)=>{
@@ -368,7 +383,7 @@ function HostResponses({roster,request,refresh}){
       {(roster.canMarkNoShow===true||r.attendanceStatus==='no_show')&&<option value="no_show">No-show</option>}
      </select>
     </label>}
-    <span>{r.paid?'Booked & paid':r.status==='invited'?'Not answered':label(r.status)}</span>
+    <BookingBadge row={r} host/>
     {refundLabel[r.refundState]&&<span className="text-sm">{refundLabel[r.refundState]}</span>}
     {r.refundState==='can_request'&&<Button type="button" className="min-h-11" variant="outline"
      disabled={saving} onClick={()=>submit('request_refund_review',r.personId)}>Request manual refund review</Button>}
@@ -379,7 +394,7 @@ function HostResponses({roster,request,refresh}){
  </>;
 }
 
-function MemberResponse({row,request,refresh}){
+function MemberResponse({row,request,refresh,practice}){
  const [confirm,setConfirm]=useState(false);
  const [checkout,setCheckout]=useState(null);
  const [busy,setBusy]=useState(false);
@@ -392,6 +407,12 @@ function MemberResponse({row,request,refresh}){
   if(!due||pending.current)return;
   pending.current=true;setBusy(true);setCheckout(null);setMessage('');
   try{
+   if(practice){
+    const test=await request({action:'practice_checkout',id:row.id,revision:row.revision});
+    if(test?.success!==true)throw Error('Practice payment not verified.');
+    setMessage('Practice payment confirmed. No money moved.');
+    return;
+   }
    const result=await request({action:'checkout',id:row.id,revision:row.revision});
    if(result?.success!==true||result.status!=='checkout_ready'||result.expiresAt!==row.paymentExpiresAt||
      result.expiresAt<=Date.now()||!sumUpHostedLink(result.url))throw Error('Payment not verified.');
@@ -425,7 +446,7 @@ function MemberResponse({row,request,refresh}){
       href={currentCheckout.url} target="_blank" rel="noopener noreferrer"
       onClick={event=>{if(Date.now()>=currentCheckout.expiresAt){event.preventDefault();setCheckout(null);void refresh();}}}>
        Open SumUp checkout
-      </a>:<Button type="button" className="min-h-11" disabled={busy} onClick={prepareCheckout}>Get payment link</Button>}
+      </a>:<Button type="button" className="min-h-11" disabled={busy} onClick={prepareCheckout}>{practice?'Complete practice payment':'Get payment link'}</Button>}
     <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={()=>refresh()}>Check payment status</Button>
    </div>
   </div>}
@@ -447,7 +468,7 @@ function MemberResponse({row,request,refresh}){
  </div>;
 }
 
-export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId,activityId,request=sendBookingRequest}){
+export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId,activityId,request=sendBookingRequest,subscribe,practice=false}){
  const host=role==='host';
  const query=useQuery({
   queryKey:['native-session-bookings',role,tenantId,clubId,viewerId,activityId||''],
@@ -463,6 +484,8 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
    return result;
   },
  });
+ const {refetch}=query;
+ useEffect(()=>subscribe?.(()=>{void refetch({cancelRefetch:false});}),[subscribe,refetch]);
  const title=host?'Member booking roster':'My Sessions';
  const sessions=host?[]:query.data??[];
  const roster=host?query.data:null;
@@ -474,12 +497,14 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
   {query.isLoading&&<p role="status">Loading session bookings…</p>}
   {query.isError&&<p role="alert">Could not load session bookings. Use Refresh to try again.</p>}
   {!query.isError&&query.isSuccess&&!host&&(sessions.length===0?<p>No upcoming member sessions to show.</p>:
-   <ul className="space-y-2">{sessions.map(s=><li key={s.id} className="rounded-lg border p-3">
-    <strong>{s.title}</strong><p className="text-sm">{time.format(s.startsAt)}</p>
-    <p className="text-sm">{s.paid?'Booked & paid':label(s.status)} · {capacity(s)}</p>
+   <ul className="grid gap-3 xl:grid-cols-2">{sessions.map(s=><li key={s.id} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-background p-4">
+    <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0">
+     <strong className="block text-base">{s.title}</strong><p className="text-sm text-muted-foreground">{time.format(s.startsAt)}</p>
+    </div><BookingBadge row={s}/></div>
+    <p className="text-sm font-medium">{capacity(s)}</p>
     {s.volunteerAvailable&&<SessionVolunteers sessionId={s.id} request={request} refreshRoster={query.refetch}/>}
     {s.discussionAvailable&&<SessionDiscussion sessionId={s.id} request={request}/>}
-    <MemberResponse row={s} request={request} refresh={query.refetch}/>
+    <MemberResponse row={s} request={request} refresh={query.refetch} practice={practice}/>
     {s.existingBookingOnly&&<p className="text-sm">Your existing booking is still on record.</p>}
    </li>)}</ul>)}
   {!query.isError&&roster&&<HostResponses key={activityId} roster={roster} request={request} refresh={query.refetch} />}
