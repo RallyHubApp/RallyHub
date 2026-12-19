@@ -167,8 +167,8 @@ This update implements the host response counts, tappable labelled colour filter
 - An approved, same-club linked KOTC or Tournival draft can preview and stage only eligible, confirmed and checked-in players. Canonical active club Player IDs stay in the internal handoff record. Missing or duplicate links block staging; no draft, draw, scores or player messages are modified.
 - All five browser checks passed, including volunteer state across independent host and member browsers. Durable tests covered competing volunteers, access and sporting roster staging. No live activation.
 
-### Shared RallyHub polls (19 December)
-See [RallyHub Quick Polls](./RALLYHUB_QUICK_POLLS.md) for Brian's added multi-tenant, multi-sport requirement. The shared club and event poll code uses current verified membership and scope; it is not embedded in booking or individual sports. The private durable tests cover both scopes, two clubs/tenants, expiry, retry, changing a vote, and hidden individual responses. The private host/member browser scenario covers draft, open, vote, change and close without changing a place. No managed poll tables or production pages were activated.
+### Standalone RallyHub polls and surveys (19 December)
+Brian clarified these are not part of booking. The initial session poll was removed; see [RallyHub Polls and Surveys](./RALLYHUB_QUICK_POLLS.md) for standalone multi-question voting and proper survey responses and metrics. No booking, participant, payment or attendance flow reads or writes their records.
 
 ### Host correction and guest review safeguards (19 December)
 - A specifically authorised assigned host can record a cancellation explicitly requested by a member, with an internal reason. The same saved lifecycle handles pending payment reconciliation, the existing paid cancellation cutoff, releasing a seat and FIFO promotion; no new place or refund is forced. The durable private route does not broaden permissions for ordinary hosts.

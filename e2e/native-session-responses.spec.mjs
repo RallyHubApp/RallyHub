@@ -19,11 +19,11 @@ for(const viewport of [{width:360,height:720},{width:1440,height:900}]){
 }
 
 test('assigned host and independent member browser share one persisted occurrence, not a subgroup or payment write',async({browser})=>{
- const [{mkdtempSync,rmSync},{tmpdir},{join},{openMemberSessionSqliteBackend},{createMemberSessionTransactionalStore},{createMemberSessionIsolatedGateway}]=await Promise.all([
-  import('node:fs'),import('node:os'),import('node:path'),import('../testing/ccc/memberSessionSqliteBackend.mjs'),
+ const [{mkdtempSync,rmSync},{tmpdir},{join},{openTransactionalScopeSqlite},{createMemberSessionTransactionalStore},{createMemberSessionIsolatedGateway}]=await Promise.all([
+  import('node:fs'),import('node:os'),import('node:path'),import('../testing/transactionalScopeSqlite.mjs'),
   import('../base44/shared/memberSessionTransactionalStore.mjs'),import('../base44/shared/memberSessionIsolatedGateway.mjs'),
  ]);
- const dir=mkdtempSync(join(tmpdir(),'rh-browser-native-')),raw=openMemberSessionSqliteBackend(join(dir,'fixtures.sqlite'));
+ const dir=mkdtempSync(join(tmpdir(),'rh-browser-native-')),raw=openTransactionalScopeSqlite(join(dir,'fixtures.sqlite'));
  const host=await browser.newContext({viewport:{width:360,height:720}});
  const member=await browser.newContext({viewport:{width:390,height:800}});
  try{
@@ -93,13 +93,13 @@ test('assigned host and independent member browser share one persisted occurrenc
 });
 
 for(const late of [false,true])test('paid browser flow: '+(late?'late cancellation cannot be refunded':'host can request manual review'),async({browser})=>{
- const [{mkdtempSync,rmSync},{tmpdir},{join},{openMemberSessionSqliteBackend},{createMemberSessionTransactionalStore},
+ const [{mkdtempSync,rmSync},{tmpdir},{join},{openTransactionalScopeSqlite},{createMemberSessionTransactionalStore},
   {createMemberSessionIsolatedGateway},{createMemberSessionCheckout},{createMemberSessionPaymentSettlement}]=await Promise.all([
-  import('node:fs'),import('node:os'),import('node:path'),import('../testing/ccc/memberSessionSqliteBackend.mjs'),
+  import('node:fs'),import('node:os'),import('node:path'),import('../testing/transactionalScopeSqlite.mjs'),
   import('../base44/shared/memberSessionTransactionalStore.mjs'),import('../base44/shared/memberSessionIsolatedGateway.mjs'),
   import('../base44/shared/memberSessionCheckout.mjs'),import('../base44/shared/memberSessionPaymentSettlement.mjs'),
  ]);
- const dir=mkdtempSync(join(tmpdir(),'rh-paid-browser-')),raw=openMemberSessionSqliteBackend(join(dir,'fixture.sqlite'));
+ const dir=mkdtempSync(join(tmpdir(),'rh-paid-browser-')),raw=openTransactionalScopeSqlite(join(dir,'fixture.sqlite'));
  const hc=await browser.newContext({viewport:{width:360,height:720}});
  const mc=await browser.newContext({viewport:{width:390,height:800}});
  try{

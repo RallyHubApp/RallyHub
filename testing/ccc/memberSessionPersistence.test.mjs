@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openMemberSessionSqliteBackend} from './memberSessionSqliteBackend.mjs';
+import {openTransactionalScopeSqlite} from '../transactionalScopeSqlite.mjs';
 import {createMemberSessionTransactionalStore} from '../../base44/shared/memberSessionTransactionalStore.mjs';
 import {createMemberSessionIsolatedGateway} from '../../base44/shared/memberSessionIsolatedGateway.mjs';
 import {createMemberSessionCheckout} from '../../base44/shared/memberSessionCheckout.mjs';
@@ -34,7 +34,7 @@ function setup(t){
  const runtime={now:20,providerCalls:0};
  const clock=()=>runtime.now;
  function connection(){
-  const raw=openMemberSessionSqliteBackend(file);open.push(raw);
+  const raw=openTransactionalScopeSqlite(file);open.push(raw);
   const store=createMemberSessionTransactionalStore(raw,{clock,uuid:()=> 'pay-record'});
   const startCheckout=createMemberSessionCheckout({repository:store.checkoutRepository,resolveAccount:store.resolveAccount,
    trustedReturnOrigin:'https://yellow.example.test',redirectUrl:'https://yellow.example.test/app/play',clock,

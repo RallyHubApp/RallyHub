@@ -2,11 +2,11 @@ import {test,expect} from '@playwright/test';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openMemberSessionSqliteBackend} from '../testing/ccc/memberSessionSqliteBackend.mjs';
+import {openTransactionalScopeSqlite} from '../testing/transactionalScopeSqlite.mjs';
 import {createRallyHubFeedbackGateway} from '../base44/shared/rallyHubFeedbackGateway.mjs';
 
 for(const survey of [false,true])test('standalone '+(survey?'survey with written feedback and metrics':'multi-question poll'),async({browser})=>{
- const dir=mkdtempSync(join(tmpdir(),'rh-feedback-browser-')),raw=openMemberSessionSqliteBackend(join(dir,'feedback.sqlite'));
+ const dir=mkdtempSync(join(tmpdir(),'rh-feedback-browser-')),raw=openTransactionalScopeSqlite(join(dir,'feedback.sqlite'));
  const hc=await browser.newContext({viewport:{width:360,height:720}});
  const mc=await browser.newContext({viewport:{width:390,height:800}});
  const kind=survey?'survey':'poll';

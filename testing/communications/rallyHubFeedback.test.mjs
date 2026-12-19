@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openMemberSessionSqliteBackend} from '../ccc/memberSessionSqliteBackend.mjs';
+import {openTransactionalScopeSqlite} from '../transactionalScopeSqlite.mjs';
 import {createRallyHubFeedbackGateway} from '../../base44/shared/rallyHubFeedbackGateway.mjs';
 
 const scope={tenantId:'tenant',clubId:'club',realm:'private',mode:'yellow'};
 const radio=(label,type='single_choice')=>({label,type,required:true,options:['Yes','No']});
 function setup(t){
  const dir=mkdtempSync(join(tmpdir(),'rh-feedback-')),file=join(dir,'feedback.sqlite');
- let backend=openMemberSessionSqliteBackend(file);
+ let backend=openTransactionalScopeSqlite(file);
  t.after(()=>{backend.close();rmSync(dir,{recursive:true,force:true})});
  const runtime={now:20,audience:['a','b','c']};
  function route(s=scope){
@@ -25,7 +25,7 @@ function setup(t){
    return {http:r.status,...await r.json()};
   };
  }
- return {route,runtime,restart:()=>{backend.close();backend=openMemberSessionSqliteBackend(file);}};
+ return {route,runtime,restart:()=>{backend.close();backend=openTransactionalScopeSqlite(file);}};
 }
 
 test('standalone multi-question poll: choice-only answers, private ballots, changes and club isolation',async t=>{
