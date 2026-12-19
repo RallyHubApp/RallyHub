@@ -96,7 +96,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    // Initialization is service-owned, non-destructive and unique per scope.
    return backend.transact(room(scope),current=>current?no(false):{next:{
     scope:copy(scope),revision:0,accounts:copy(seed.accounts),members:copy(seed.members),sessions:copy(seed.sessions),
-    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],refundReviews:{},sportLinks:copy(seed.sportLinks??{}),sportsPlayers:copy(seed.sportsPlayers??[]),sportHandoffs:{},
+    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],refundReviews:{},sportLinks:copy(seed.sportLinks??{}),sportsPlayers:copy(seed.sportsPlayers??[]),sportHandoffs:{},polls:{},
    },value:true});
   },
   // Composition layer supplies the platform-verified user, never request JSON.
@@ -292,6 +292,30 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes({status:'staged',preview:preview.preview});
    });
   },
+  pollAction(scope,accountId,place,input){
+   if(scope?.mode!=='yellow'||!token(accountId)||!['Club','MemberSessions'].includes(place?.type)||!token(place.id))
+    return {status:'not_available'};
+   return change(scope,s=>{
+    const author=object(s.accounts,accountId), master=object(s.members,accountId);
+    if(!author?.active)return no({status:'not_available'});
+    let eligible=activeMasterIds(s), canManage=author.role==='admin';
+    if(place.type==='Club'){
+     if(place.id!==scope.clubId)return no({status:'not_available'});
+    }else{
+     const row=find(s,place.id);
+     if(!row||!row.active||row.cancelled)return no({status:'not_available'});
+     eligible=new Set(projectSessionAudience(source(s,row),s.groups).eligiblePersonIds.filter(id=>Object.hasOwn(row.rows,id)));
+     canManage=hostAccess(s,accountId,row);
+    }
+    const personId=master?.person?.id;
+    const canVote=author.role==='member'&&eligible.has(personId);
+    const polls=s.polls??{};
+    const {next,...output}=applyRallyHubPollAction(polls,{scope,place,gate:{accountId,personId,eligible,canManage,canVote},input,now:clock()});
+    if(!next)return no(output);
+    s.polls={...polls,[next.id]:next};
+    return yes(output);
+   });
+  },
   async claimCentreIntent(scope,intent){
    return change(scope,s=>{
     const row=find(s,intent.sourceId);
@@ -381,7 +405,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    };
    const projected=projectSessionAudience(source(s,row),s.groups);
    const messageAudiences=Object.fromEntries(HOST_NOTICE_AUDIENCES.map(key=>[key,hostNoticeTargets(projected,key,[],now).length]));
-   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,discussionAvailable:true,volunteerAvailable:true,
+   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,discussionAvailable:true,volunteerAvailable:true,pollsAvailable:true,
     sportRosterAvailable:object(s.sportLinks,row.id)?.approved===true,canQueueMessage:row.active&&!row.cancelled&&now<row.startsAt,
     canInvite:row.active===true&&!row.cancelled&&['scheduled','registration_open'].includes(row.status)&&row.startsAt>now,
     canMarkAttendance:row.active===true&&!row.cancelled&&now>=row.startsAt-30*60000,canMarkNoShow:now>=row.startsAt};
