@@ -1,3 +1,4 @@
+import {capacityView} from '../../src/lib/ccc/memberSessionJourney.mjs';
 import {projectSessionAudience} from '../../src/lib/ccc/memberSessionAudience.mjs';
 
 const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
@@ -184,7 +185,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
   async readAssignedHost(scope,accountId,id){
    const s=read(scope), a=object(s.accounts,accountId), row=find(s,id);
    if(!row||!a?.active||!(a.role==='admin'||(a.role==='host'&&row.hostUserId===accountId)))return null;
-   return {id:row.id,revision:row.revision,rows:Object.values(row.rows).map(r=>({
+   return {id:row.id,revision:row.revision,...capacityView(row,clock()),rows:Object.values(row.rows).map(r=>({
     status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
     personId:r.personId,paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
    }))};

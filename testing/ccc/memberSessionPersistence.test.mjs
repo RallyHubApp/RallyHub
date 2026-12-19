@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openMemberSessionSqliteBackend} from './memberSessionSqliteBackend.mjs';
+import {createMemberSessionTransactionalStore} from '../../base44/shared/memberSessionTransactionalStore.mjs';
+import {createMemberSessionIsolatedGateway} from '../../base44/shared/memberSessionIsolatedGateway.mjs';
+import {createMemberSessionCheckout} from '../../base44/shared/memberSessionCheckout.mjs';
+import {createMemberSessionPaymentSettlement} from '../../base44/shared/memberSessionPaymentSettlement.mjs';
+import {createMemberSessionCentreHandoff} from '../../base44/shared/memberSessionCentreHandoff.mjs';
+
+const scope={tenantId:'tenant',clubId:'club',rehearsalId:'private',season:'2027',mode:'yellow'};
+const scoped={tenant_id:'tenant',club_id:'club'};
+const s1={...scope,id:'s1',active:true,status:'registration_open',title:'Monday session',hostUserId:'host',invitationGroupId:'group',startsAt:400,
+ capacity:1,feeMinor:550,currency:'EUR',holdMs:80,updatedAt:10,revision:1,queueSequence:0,outbox:[],processed:[],
+ rows:Object.fromEntries(['a','b'].map(personId=>[personId,{personId,status:'invited'}]))};
+const accounts={a:{active:true,role:'member'},b:{active:true,role:'member'},host:{active:true,role:'host'},outsider:{active:true,role:'host'}};
+const seed={accounts,groups:[{...scope,id:'group',active:true,personIds:['a','b']}],sessions:[s1],
+ merchant:{...scope,provider:'sumup',merchantAccountId:'merchant',credentialSecretName:'TEST_ONLY'},
+ members:Object.fromEntries(['a','b'].map(id=>[id,{
+  access:{...scoped,id:'access-'+id,user_id:id,person_id:id,status:'active',permission_bundle:'member',relationship_type:'member'},
+  person:{id,tenant_id:'tenant',linked_user_id:id,full_name:'Practice '+id,primary_email:'private@example.test'},
+  membership:{...scoped,id:'membership-'+id,person_id:id,membership_season:'2027',membership_status:'paid_active',relationship_type:'member'},
+ }]))};
+const post=(accountId,body)=>new Request('https://yellow.example.test/bookings',{
+ method:'POST',headers:{'x-test-account':accountId},body:JSON.stringify(body),
+});
+const update=(type,revision,operationId)=>({action:'respond',id:'s1',type,revision,operationId});
+
+function setup(t){
+ const dir=mkdtempSync(join(tmpdir(),'rh-member-booking-')), file=join(dir,'private.sqlite');
+ const open=[]; t.after(()=>{for(const entry of open)entry.close();rmSync(dir,{recursive:true,force:true})});
+ const runtime={now:20,providerCalls:0};
+ const clock=()=>runtime.now;
+ function connection(){
+  const raw=openMemberSessionSqliteBackend(file);open.push(raw);
+  const store=createMemberSessionTransactionalStore(raw,{clock,uuid:()=> 'pay-record'});
+  const startCheckout=createMemberSessionCheckout({repository:store.checkoutRepository,resolveAccount:store.resolveAccount,
+   trustedReturnOrigin:'https://yellow.example.test',redirectUrl:'https://yellow.example.test/app/play',clock,
+   makeReference:()=> 'stable-reference',lookupByReference:async()=>[],
+   createCheckout:async request=>{runtime.providerCalls++;
+    return {provider:'sumup',reference:request.reference,merchantAccountId:'merchant',providerStatus:'PENDING',
+     checkoutUrl:'https://checkout.sumup.com/pay/private-token',checkoutId:'checkout-id'};
+   }});
+  const route=createMemberSessionIsolatedGateway({scope,store,clock,startCheckout,
+   authenticate:async r=>({authenticated:true,accountId:r.headers.get('x-test-account'),tenantId:'tenant',clubId:'club'})});
+  return {store,call:(id,b)=>route(post(id,b)),shutdown:()=>{open.splice(open.indexOf(raw),1);raw.close();}};
+ }
+ return {connection,runtime,clock};
+}
+test('real shared database survives restart and joins ordinary member checkout, assigned host, paid cancellation, FIFO and Centre queue',async t=>{
+ const {connection,runtime,clock}=setup(t);
+ let a=connection(),b=connection();
+ assert.equal(a.store.initialize(scope,seed),true);
+ assert.equal(b.store.initialize(scope,seed),false);
+ const first=await Promise.all([a.call('a',update('accept',1,'a-one')),b.call('b',update('accept',1,'b-one'))]);
+ assert.deepEqual(first.map(r=>r.status).sort(),[200,409]);
+ const one=first[0].status===200?'a':'b', other=one==='a'?'b':'a';
+ assert.equal((await b.call(other,update('accept',2,'queue'))).status,200);
+ const c1=await a.call(one,{action:'checkout',id:'s1',revision:3,personId:other,amount:1});
+ assert.equal((await c1.json()).status,'checkout_ready');
+ a.shutdown();b.shutdown();
+ a=connection();b=connection();
+ const c2=await b.call(one,{action:'checkout',id:'s1',revision:3});
+ assert.equal((await c2.json()).status,'checkout_ready');
+ assert.equal(runtime.providerCalls,1);
+ const pending=await b.store.loadCheckout(scope,'pay-record');
+ assert.equal(pending.payment.personId,one);
+ const settle=createMemberSessionPaymentSettlement({loadCheckout:a.store.loadCheckout,resolveAccount:a.store.resolveAccount,
+  commit:a.store.commitSettlement,clock,retrievePayment:async()=>({provider:'sumup',normalizedStatus:'paid',merchantAccountId:'merchant',
+   transactionId:'verified-ref',raw:{id:'checkout-id',checkout_reference:'stable-reference',merchant_code:'merchant',amount:5.5,currency:'EUR'}})});
+ assert.equal((await settle(scope,'pay-record')).status,'booking_confirmed');
+ assert.equal((await settle(scope,'pay-record')).status,'already_recorded');
+ const host=await a.call('host',{action:'host_roster',activityId:'s1'});
+ const roster=(await host.json()).roster;
+ assert.equal(roster.booked,1);assert.equal(roster.waiting,1);
+ assert.equal((await a.call('outsider',{action:'host_roster',activityId:'s1'})).status,404);
+ assert.doesNotMatch(JSON.stringify(roster),/private@example|verified-ref/);
+ runtime.now=25;
+ assert.equal((await a.call(one,update('cancel',4,'cancel-paid'))).status,200);
+ const player=await b.call(other,{action:'my_sessions'});
+ assert.equal((await player.json()).sessions[0].status,'offered');
+ const saved=(await b.store.loadCheckout(scope,'pay-record')).session;
+ const centre=createMemberSessionCentreHandoff({clock,claimQueue:b.store.claimCentreIntent,
+  resolveMember:async(_,person)=>({...scoped,active:true,verified:true,user_id:person,person_id:person}),
+  resolveHost:async()=>({...scoped,active:true,verified:true,user_id:'host',session_id:'s1'}),
+  findApprovedTemplates:async(_,purpose)=>[{...scoped,id:'template',brand_kit_id:'kit',module:'MemberSessions',purpose,
+   status:'approved',owner_scope:'tenant',approved_at:'now',approved_by_user_id:'admin'}],
+  confirmApprovedBrand:async()=>true});
+ for(const type of ['waitlist_place_available','host_paid_cancellation']){
+  const n=saved.outbox.find(n=>n.kind===type);
+  assert.equal((await centre(scope,saved,n)).status,'queued');
+  assert.equal((await centre(scope,saved,n)).status,'already_queued');
+ }
+});
+test('revocation survives restart and prevents a stale valid member request',async t=>{
+ const {connection}=setup(t);
+ const a=connection();a.store.initialize(scope,seed);
+ const ports=a.store.memberPorts(scope,'a'), identity=await ports.resolveActor();
+ const access=await ports.readClubAccess(scope,'a'), master=await ports.readMasterMember(scope,'a'), snapshot=await ports.readSessionBundle(scope,{});
+ let other=connection();assert.equal(other.store.revokeFixtureAccount(scope,'a'),true);other.shutdown();other=connection();
+ const after=await other.call('a',update('accept',1,'late'));
+ assert.equal(after.status,403);
+ assert.equal(await ports.compareAndSwap(scope,{accountId:'a',personId:'a',sessionId:'s1',sessionRevision:1,
+  actorMark:identity.mark,accessMark:access.mark,masterMark:master.mark,bundleMark:snapshot.mark},{...s1,revision:2}),false);
+});

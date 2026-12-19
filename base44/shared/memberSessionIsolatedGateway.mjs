@@ -1,0 +1,42 @@
+import {createVerifiedMemberSessionAdapter} from './verifiedMemberSessionAdapter.mjs';
+
+const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
+const result=(status,body)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
+
+// No Base44 managed endpoint is mounted. A host must inject a platform-auth
+// resolver and server-owned scope. There is no client-supplied role or realm.
+export function createMemberSessionIsolatedGateway({scope,authenticate,store,startCheckout,clock=Date.now}){
+ if(scope?.mode!=='yellow'||![scope.tenantId,scope.clubId,scope.rehearsalId,scope.season].every(token))
+  throw Error('A server-owned Yellow scope is required.');
+ return async(request)=>{
+  if(request.method!=='POST')return result(405,{success:false});
+  try{
+   const who=await authenticate(request);
+   if(who?.authenticated!==true||!token(who.accountId)||who.tenantId!==scope.tenantId||who.clubId!==scope.clubId)
+    return result(403,{success:false,error:'Verified access is required.'});
+   const text=await request.text();
+   if(text.length>4000)return result(413,{success:false});
+   let body;
+   try{body=JSON.parse(text)}catch{return result(400,{success:false});}
+   if(body?.action==='host_roster'&&token(body.activityId)){
+    const roster=await store.readAssignedHost(scope,who.accountId,body.activityId);
+    return roster?result(200,{success:true,roster}):result(404,{success:false,error:'Session is not available.'});
+   }
+   const api=createVerifiedMemberSessionAdapter({ports:store.memberPorts(scope,who.accountId),clock,startCheckout});
+   if(body?.action==='my_sessions')return result(200,{success:true,sessions:await api.calendar()});
+   if(body?.action==='respond'){
+    const {id,revision,type,operationId}=body;
+    return result(200,{success:true,...await api.respond(undefined,{id,revision,type,operationId})});
+   }
+   if(body?.action==='checkout'){
+    const {id,revision}=body;
+    return result(200,{success:true,...await api.checkout(undefined,{id,revision})});
+   }
+   return result(400,{success:false});
+  }catch(error){
+   const status=[403,404,409].includes(error?.status)?error.status:503;
+   return result(status,{success:false,error:{403:'Verified membership is required.',404:'Session is not available.',
+    409:'The booking has changed. Check its current status.',503:'Booking status could not be verified.'}[status]});
+  }
+ };
+}
