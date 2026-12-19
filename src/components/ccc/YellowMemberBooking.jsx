@@ -1,4 +1,7 @@
 import React,{useMemo,useState} from 'react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import NativeSessionBookingPanel from './NativeSessionBookingPanel';
+import {subscribeYellowNative,yellowNativeRequest} from '@/lib/ccc/yellowNativeBookingBrowser.mjs';
 import {Button} from '@/components/ui/button';
 import MemberSessionsRehearsal from './MemberSessionsRehearsal';
 import YellowSessionGroupPreview from './YellowSessionGroupPreview';
@@ -7,6 +10,25 @@ import {scanYellowWeeklyInvites,startYellowBooking,yellowBookingClient,yellowBoo
 
 const adminPath='/app/club-command-centre';
 const playerPath='/app/play';
+const practiceSessions={mon7:'St Joseph’s · Monday 7pm',mon830:'St Joseph’s · Monday 8:30pm',
+ wed7:'Ennistymon · Wednesday 7pm',wed8:'Ennistymon · Wednesday 8pm',thu7:'St Joseph’s · Thursday 7pm',
+ thu830:'St Joseph’s · Thursday 8:30pm',corofin:'Corofin · Wednesday',shannon:'Shannon · Tuesday'};
+function NativePractice({room,player}){
+ const [cache]=useState(()=>new QueryClient());
+ const [session,setSession]=useState('mon7');
+ const account=player?.id??'practice_admin';
+ const request=useMemo(()=>yellowNativeRequest(room,account),[room,account]);
+ const subscribe=useMemo(()=>cb=>subscribeYellowNative(room,cb),[room]);
+ return <QueryClientProvider client={cache}>
+  <p className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-950">Integrated practice · Dummy players only. Payments and messages are simulated.</p>
+  {!player&&<label className="block text-sm font-semibold">Practice session
+   <select className="mt-1 block min-h-11 w-full rounded-lg border bg-background px-3 sm:w-auto" value={session} onChange={e=>setSession(e.target.value)}>
+    {Object.entries(practiceSessions).map(([id,title])=><option key={id} value={id}>{title}</option>)}
+   </select></label>}
+  <NativeSessionBookingPanel role={player?'member':'host'} tenantId="yellow-fixture" clubId="clare-fixture"
+   viewerId={room+':'+account} activityId={player?undefined:session} request={request} subscribe={subscribe} practice/>
+ </QueryClientProvider>;
+}
 function WeeklyInviteRehearsal({room}){
  const [result,setResult]=useState(null), [busy,setBusy]=useState(false), [error,setError]=useState('');
  async function run(){
@@ -46,11 +68,12 @@ function WaitlistTimingRehearsal({client}){
 }
 export function YellowMemberBookingAdmin({initialRoom='',baseAdmin=adminPath,basePlayer=playerPath}) {
  const [room,setRoom]=useState(initialRoom),[error,setError]=useState('');
+ const [native,setNative]=useState(()=>new URLSearchParams(location.search).has('integrated'));
  const client=useMemo(()=>room?yellowBookingClient(room,'admin'):null,[room]);
  function start(){
   try{
    const next=startYellowBooking();
-   history.replaceState(null,'',baseAdmin+'?booking-rehearsal='+encodeURIComponent(next));
+   history.replaceState(null,'',baseAdmin+'?booking-rehearsal='+encodeURIComponent(next)+(native?'&integrated=1':''));
    setRoom(next);setError('');
   }catch(e){setError(e.message);}
  }
@@ -62,11 +85,15 @@ export function YellowMemberBookingAdmin({initialRoom='',baseAdmin=adminPath,bas
    <div className="flex flex-wrap gap-3">
     <Button onClick={start}>{room?'Start a fresh rehearsal':'Start booking rehearsal'}</Button>
     {room&&yellowBookingPlayers.map(p=><a key={p.id} className="inline-flex min-h-11 items-center rounded-md border border-amber-700 px-3 font-semibold" target="_blank" rel="noopener noreferrer"
-      href={basePlayer+'?booking-rehearsal='+encodeURIComponent(room)+'&player='+encodeURIComponent(p.id)}>Open {p.name.toLowerCase()}</a>)}
+      href={basePlayer+'?booking-rehearsal='+encodeURIComponent(room)+'&player='+encodeURIComponent(p.id)+(native?'&integrated=1':'')}>Open {p.name.toLowerCase()}</a>)}
    </div>
+   {room&&<Button variant="outline" type="button" onClick={()=>{const params=new URLSearchParams(location.search);
+    if(native)params.delete('integrated');else params.set('integrated','1');history.replaceState(null,'',baseAdmin+'?'+params);setNative(!native);
+   }}>{native?'Return to earlier practice controls':'Open integrated host and player practice'}</Button>}
    {error&&<p role="alert">{error}</p>}
   </section>
-  {client&&<><WeeklyInviteRehearsal key={room} room={room}/><YellowSessionGroupPreview/><YellowSessionGroupEditor key={room} client={client}/><WaitlistTimingRehearsal key={room+'-waitlist'} client={client}/><MemberSessionsRehearsal key={room} client={client} role="admin"/></>}
+  {client&&native&&<NativePractice key={room} room={room}/>}
+  {client&&!native&&<><WeeklyInviteRehearsal key={room} room={room}/><YellowSessionGroupPreview/><YellowSessionGroupEditor key={room} client={client}/><WaitlistTimingRehearsal key={room+'-waitlist'} client={client}/><MemberSessionsRehearsal key={room} client={client} role="admin"/></>}
  </main>;
 }
 export function YellowMemberBookingPlayer({room,personId}) {
@@ -74,7 +101,7 @@ export function YellowMemberBookingPlayer({room,personId}) {
  const client=useMemo(()=>player?yellowBookingClient(room,'member',personId):null,[room,personId,player]);
  return <main className="mx-auto max-w-6xl space-y-4 p-4">
   <h1 className="text-2xl font-bold">My Sessions · Yellow rehearsal</h1>
-  {player?<><p className="text-sm font-semibold">Viewing as {player.name.toLowerCase()}</p><MemberSessionsRehearsal client={client} role="member"/></>
+  {player?<><p className="text-sm font-semibold">Viewing as {player.name.toLowerCase()}</p>{new URLSearchParams(location.search).has('integrated')?<NativePractice key={room+personId} room={room} player={player}/>:<MemberSessionsRehearsal client={client} role="member"/>}</>
    :<p role="alert">Open a dummy player link from the Yellow admin screen.</p>}
  </main>;
 }

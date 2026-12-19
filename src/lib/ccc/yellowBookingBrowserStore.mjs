@@ -147,3 +147,25 @@ export function yellowBookingClient(room,role,personId){
    return service.snapshot(account);
   }};
 }
+
+// Browser-only synthetic transport. Every role and write comes from existing
+// Yellow room controls, never from a real member, backend or provider.
+export function yellowNativeFixture(room){
+ const state=readRoom(room);
+ const id=state.nativeFixtureId??room;
+ const nativeScope={...scope,mode:'yellow',rehearsalId:id,season:'practice'};
+ const scoped={tenant_id:scope.tenantId,club_id:scope.clubId};
+ return {scope:nativeScope,clock:()=>Date.now(),lock:key(room),expiresAt:state.expiresAt,
+  seed:()=>{const {groups,sessions}=initialSessions(room,state.expiresAt-7200000);
+   return {
+    accounts:{...Object.fromEntries(all.map(p=>[p,{role:'member',active:true}])),practice_admin:{role:'admin',active:true}},
+    members:Object.fromEntries(all.map(p=>[p,{
+     person:{id:p,tenant_id:scope.tenantId,linked_user_id:p,full_name:labels[p]},
+     membership:{...scoped,id:'membership-'+p,person_id:p,membership_season:'practice',membership_status:'paid_active',relationship_type:'member'},
+     access:{...scoped,id:'access-'+p,user_id:p,person_id:p,status:'active',permission_bundle:'member',relationship_type:'member'},
+    }])),
+    groups,sessions:sessions.map(s=>({...s,active:true,status:'registration_open',hostUserId:'practice_admin'})),
+    merchant:{...nativeScope,provider:'sumup',merchantAccountId:'practice-merchant',credentialSecretName:'SYNTHETIC_NO_SECRET'},
+   };
+  }};
+}
