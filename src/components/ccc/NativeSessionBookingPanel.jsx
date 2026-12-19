@@ -11,6 +11,7 @@ const actionNames={accept:'Accept',decline:'Decline',cancel:'Cancel booking'};
 const statuses={invited:'Invited',confirmed:'Booked',waiting:'Waitlisted',offered:'Place offered',
  declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Payment due',payment_review:'Payment under review'};
 const label=s=>statuses[s]||'Status unavailable';
+const practiceTime=new Intl.DateTimeFormat('en-IE',{hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
 const tones={
  confirmed:'border-emerald-300 bg-emerald-50 text-emerald-950',
  waiting:'border-sky-300 bg-sky-50 text-sky-950',
@@ -377,7 +378,7 @@ function HostResponses({roster,request,refresh}){
   finally{try{await refresh()}finally{lock.current=false;setSaving(false)}}
  }
  return <>
-  <p className="text-sm">{capacity(roster)} · {roster.waiting} waiting</p>
+  <p className="text-sm">{capacity(roster)} · {roster.waiting} waiting{roster.rows.some(r=>r.status==='offered')&&' · '+roster.rows.filter(r=>r.status==='offered').length+' offered'}</p>
   <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by response">
    {[...groups.filter(g=>g.rows.length||g.key!=='other'),{key:'all',label:'All',tone:'neutral',rows:roster.rows}].map(g=>
     <button type="button" key={g.key} aria-pressed={selection===g.key} onClick={()=>setSelection(g.key)}
@@ -555,7 +556,7 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
   {!query.isError&&query.isSuccess&&!host&&(sessions.length===0?<p>No upcoming member sessions to show.</p>:
    <ul className="grid gap-3 xl:grid-cols-2">{sessions.map(s=><li key={s.id} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-background p-4">
     <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0">
-     <strong className="block text-base">{s.title}</strong><p className="text-sm text-foreground/80">{time.format(s.startsAt)}</p>
+     <strong className="block text-base">{s.title}</strong><p className="text-sm text-foreground/80">{practice?'Practice clock · '+practiceTime.format(s.startsAt):time.format(s.startsAt)}</p>
     </div><BookingBadge row={s}/></div>
     <p className="text-sm font-medium">{capacity(s)}</p>
     {s.paymentWaived&&<p className="text-sm">Booked by an organiser. No payment required.</p>}
