@@ -39,10 +39,10 @@ function price(row){
 const capacity=item=>`${item.booked} of ${item.capacity} booked${item.held>0?` · ${item.held} reserved`:''}`;
 
 const responseTone={
- green:'border-green-600/50 text-green-700 dark:text-green-300',
- blue:'border-sky-600/50 text-sky-700 dark:text-sky-300',
- amber:'border-amber-600/50 text-amber-800 dark:text-amber-300',
- red:'border-red-600/50 text-red-700 dark:text-red-300',
+ green:tones.confirmed,
+ blue:tones.waiting,
+ amber:tones.invited,
+ red:tones.declined,
  neutral:'border-border text-foreground',
 };
 
@@ -378,6 +378,16 @@ function HostResponses({roster,request,refresh}){
  }
  return <>
   <p className="text-sm">{capacity(roster)} · {roster.waiting} waiting</p>
+  <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by response">
+   {[...groups.filter(g=>g.rows.length||g.key!=='other'),{key:'all',label:'All',tone:'neutral',rows:roster.rows}].map(g=>
+    <button type="button" key={g.key} aria-pressed={selection===g.key} onClick={()=>setSelection(g.key)}
+     className={'min-h-11 rounded-lg border px-3 text-sm font-medium '+responseTone[g.tone]+(selection===g.key?' ring-2 ring-current ring-offset-2':'')}>
+     {g.label} <span className="font-bold">{g.rows.length}</span>
+    </button>)}
+  </div>
+  <label className="block text-sm font-medium">Search responses
+   <input type="search" value={search} onChange={event=>setSearch(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3"/>
+  </label>
   {roster.canMarkAttendance===true&&<p className="text-sm">
    Attendance: {roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='present').length} checked in
    {' · '}{roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='no_show').length} no-show
@@ -408,16 +418,6 @@ function HostResponses({roster,request,refresh}){
     <Button type="button" className="min-h-11" disabled={saving||!invitee} onClick={()=>submit('host_invite_member',invitee)}>Invite to this session</Button>
    </div>}
   {(saving||message)&&<p role="status" className="text-sm">{saving?'Updating the roster…':message}</p>}
-  <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by response">
-   {[...groups.filter(g=>g.rows.length||g.key!=='other'),{key:'all',label:'All',tone:'neutral',rows:roster.rows}].map(g=>
-    <button type="button" key={g.key} aria-pressed={selection===g.key} onClick={()=>setSelection(g.key)}
-     className={'min-h-11 rounded-lg border px-3 text-sm font-medium '+responseTone[g.tone]+(selection===g.key?' ring-2 ring-current ring-offset-2':'')}>
-     {g.label} <span className="font-bold">{g.rows.length}</span>
-    </button>)}
-  </div>
-  <label className="block text-sm font-medium">Search responses
-   <input type="search" value={search} onChange={event=>setSearch(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3"/>
-  </label>
   {!rows.length?<p>No matching responses.</p>:<ul className="divide-y">
    {rows.map(r=><li key={r.personId} className="flex flex-wrap justify-between gap-2 py-2">
     <strong>{r.displayName}</strong>
@@ -555,16 +555,18 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
   {!query.isError&&query.isSuccess&&!host&&(sessions.length===0?<p>No upcoming member sessions to show.</p>:
    <ul className="grid gap-3 xl:grid-cols-2">{sessions.map(s=><li key={s.id} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-background p-4">
     <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0">
-     <strong className="block text-base">{s.title}</strong><p className="text-sm text-muted-foreground">{time.format(s.startsAt)}</p>
+     <strong className="block text-base">{s.title}</strong><p className="text-sm text-foreground/80">{time.format(s.startsAt)}</p>
     </div><BookingBadge row={s}/></div>
     <p className="text-sm font-medium">{capacity(s)}</p>
     {s.paymentWaived&&<p className="text-sm">Booked by an organiser. No payment required.</p>}
     {s.paymentReceipt&&<p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
      {practice?'Practice payment receipt':'Payment receipt'} · {new Intl.NumberFormat('en-IE',{style:'currency',currency:s.paymentReceipt.currency}).format(s.paymentReceipt.amountMinor/100)} · {time.format(s.paymentReceipt.recordedAt)}
     </p>}
-    {s.volunteerAvailable&&<SessionVolunteers sessionId={s.id} request={request} refreshRoster={query.refetch}/>}
-    {s.discussionAvailable&&<SessionDiscussion sessionId={s.id} request={request}/>}
     <MemberResponse row={s} request={request} refresh={query.refetch} practice={practice}/>
+    {(s.volunteerAvailable||s.discussionAvailable)&&<div className="grid gap-2 sm:grid-cols-2">
+     {s.volunteerAvailable&&<SessionVolunteers sessionId={s.id} request={request} refreshRoster={query.refetch}/>}
+     {s.discussionAvailable&&<SessionDiscussion sessionId={s.id} request={request}/>}
+    </div>}
     {s.existingBookingOnly&&<p className="text-sm">Your existing booking is still on record.</p>}
    </li>)}</ul>)}
   {!query.isError&&roster&&<HostResponses key={activityId} roster={roster} request={request} refresh={query.refetch} />}
