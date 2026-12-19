@@ -1,9 +1,13 @@
-import React,{useState} from 'react';
+import React,{useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {base44} from '@/api/base44Client';
 import {findSessionResponses,groupSessionResponses} from '@/lib/ccc/nativeSessionResponses.mjs';
 import {Button} from '@/components/ui/button';
 
+import {availableSessionResponses} from '@/lib/ccc/nativeSessionActions.mjs';
+
+const sendBookingRequest=async request=>(await base44.functions.invoke('memberSessionBookings',request)).data;
+const actionNames={accept:'Accept',decline:'Decline',cancel:'Cancel booking'};
 const statuses={invited:'Invited',confirmed:'Booked',waiting:'Waitlisted',offered:'Place offered',
  declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Payment due',payment_review:'Payment under review'};
 const label=s=>statuses[s]||'Status unavailable';
@@ -43,17 +47,58 @@ function HostResponses({roster}){
  </>;
 }
 
-export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId,activityId}){
+function MemberResponse({row,request,refresh}){
+ const [confirm,setConfirm]=useState(false);
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ const pending=useRef(false);
+ const actions=availableSessionResponses(row);
+ async function submit(type){
+  if(pending.current||!actions.includes(type))return;
+  pending.current=true;
+  setBusy(true);setMessage('');
+  try{
+   const result=await request({action:'respond',type,id:row.id,revision:row.revision,operationId:crypto.randomUUID()});
+   if(result?.success!==true||result.sessionId!==row.id||!Number.isSafeInteger(result.revision))
+    throw Error('Response could not be verified.');
+   setMessage('Response saved.');
+  }catch{
+   setMessage('Could not verify the response. Check the latest status before trying again.');
+  }finally{
+   try{await refresh()}finally{setConfirm(false);setBusy(false);pending.current=false}
+  }
+ }
+ return <div className="space-y-2">
+  {row.cancelRequested&&<p className="text-sm">Cancellation requested. The payment is being checked.</p>}
+  {Number.isInteger(row.waitlistPosition)&&<p className="text-sm">Waiting list position: {row.waitlistPosition}</p>}
+  {!confirm&&actions.length>0&&<div className="mt-2 flex flex-wrap gap-2">
+   {actions.map(type=><Button key={type} type="button" className="min-h-11" disabled={busy}
+    variant={type==='accept'?'default':'outline'} onClick={()=>type==='cancel'?setConfirm(true):submit(type)}>
+    {type==='accept'&&row.status==='offered'?'Take the place':actionNames[type]}
+   </Button>)}
+  </div>}
+  {confirm&&<div className="space-y-2 rounded-lg border p-3">
+   <p className="text-sm">Cancel your place? Refunds are not automatic and are not given within 24 hours of the session.</p>
+   <div className="flex flex-wrap gap-2">
+    <Button type="button" className="min-h-11" variant="destructive" disabled={busy} onClick={()=>submit('cancel')}>Confirm cancellation</Button>
+    <Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={()=>setConfirm(false)}>Keep booking</Button>
+   </div>
+  </div>}
+  {(busy||message)&&<p role="status" className="text-sm">{busy?'Checking your booking…':message}</p>}
+ </div>;
+}
+
+export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId,activityId,request=sendBookingRequest}){
  const host=role==='host';
  const query=useQuery({
   queryKey:['native-session-bookings',role,tenantId,clubId,viewerId,activityId||''],
   enabled:Boolean(tenantId&&clubId&&viewerId&&(!host||activityId)),
   retry:false,staleTime:15000,refetchOnWindowFocus:true,
   queryFn:async()=>{
-   const request=host?{action:'host_roster',activityId}:{action:'my_sessions'};
-   const res=await base44.functions.invoke('memberSessionBookings',request);
-   if(res?.data?.success!==true)throw Error('Could not load session bookings.');
-   const result=host?res.data.roster:res.data.sessions;
+   const payload=host?{action:'host_roster',activityId}:{action:'my_sessions'};
+   const res=await request(payload);
+   if(res?.success!==true)throw Error('Could not load session bookings.');
+   const result=host?res.roster:res.sessions;
    if(host?result?.id!==activityId||!Array.isArray(result.rows):!Array.isArray(result))
     throw Error('Could not load session bookings.');
    return result;
@@ -73,6 +118,7 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
    <ul className="space-y-2">{sessions.map(s=><li key={s.id} className="rounded-lg border p-3">
     <strong>{s.title}</strong><p className="text-sm">{time.format(s.startsAt)}</p>
     <p className="text-sm">{label(s.status)} · {capacity(s)}</p>
+    <MemberResponse row={s} request={request} refresh={query.refetch}/>
     {s.existingBookingOnly&&<p className="text-sm">Your existing booking is still on record.</p>}
    </li>)}</ul>)}
   {!query.isError&&roster&&<HostResponses key={activityId} roster={roster} />}

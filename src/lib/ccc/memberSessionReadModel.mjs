@@ -17,7 +17,11 @@ export function memberSessionCards(sessions, actor, now) {
         ? (row.status==='offered'?'expired':row.status==='payment_due'?'payment_review':row.status)
         : row.status;
       return {id:s.id,title:s.title,venue:s.venue,startsAt:s.startsAt,feeMinor:s.feeMinor,currency:s.currency,revision:s.revision,
-        ...capacity,status,existingBookingOnly,cancelRequested:row.cancelRequested===true,offerExpiresAt:status==='offered'?row.expiresAt:null};
+        ...capacity,status,existingBookingOnly,canReaccept:status==='cancelled'&&!row.paymentReference,
+        waitlistPosition:status==='waiting'
+          ? 1+Object.values(s.rows).filter(other=>other.status==='waiting'&&other.queueOrder<row.queueOrder&&s.eligiblePersonIds.includes(other.personId)).length
+          : null,
+        cancelRequested:row.cancelRequested===true,offerExpiresAt:status==='offered'?row.expiresAt:null};
     });
 }
 

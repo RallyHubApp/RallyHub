@@ -72,10 +72,18 @@ export function createVerifiedMemberSessionAdapter({ports,clock=Date.now}){
    const authorised=projectSessionAudience(session,snapshot.groups);
    if(!authorised.eligiblePersonIds.includes(identity.personId)&&
       !(body.type==='cancel'&&hasExistingBooking(authorised,identity.personId)))throw unavailable();
-   if(session.revision!==body.revision)throw conflict();
    const operationId=JSON.stringify(['verified-member',identity.accountId,body.operationId,body.type]);
-   const next=changeSession(authorised,{...identity.scope,sessionId:session.id,now:identity.now,
-    expectedRevision:session.revision,operationId,type:body.type,personId:identity.personId,actor:{type:'member',personId:identity.personId}});
+   if(authorised.processed.includes(operationId))return {sessionId:session.id,revision:session.revision};
+   if(session.revision!==body.revision)throw conflict();
+   let next;
+   try {
+    next=changeSession(authorised,{...identity.scope,sessionId:session.id,now:identity.now,
+     expectedRevision:session.revision,operationId,type:body.type,personId:identity.personId,actor:{type:'member',personId:identity.personId}});
+   } catch(error) {
+    if(['Session already started','Invitation not found','Response cannot be changed','Invitation cannot be declined','Booking not found'].includes(error?.message))
+     throw conflict();
+    throw error;
+   }
    if(next!==authorised){
     const changed=await ports.compareAndSwap(identity.scope,{
      sessionId:session.id,sessionRevision:session.revision,accountId:identity.accountId,personId:identity.personId,
