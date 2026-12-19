@@ -379,3 +379,45 @@ test('integrated weekly scan opens an invite only to the scheduled subgroup and 
   await expect(a.getByText('Booked',{exact:true})).toBeVisible();
  }finally{await context.close();}
 });
+
+test('integrated practice clock hands an expired offer to the next waiting member',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ try{
+  const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+  await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+  await admin.getByRole('button',{name:'Open integrated host and player practice'}).click();
+  const editor=admin.getByRole('region',{name:'Practice subgroup editor'});
+  await editor.getByLabel('Find a practice member').fill('dummy player 3');
+  await editor.getByRole('button',{name:'Add Dummy player 3'}).click();
+  await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+  async function player(n){const popup=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player '+n}).click();return popup;}
+  const [one,two,three]=[await player(1),await player(2),await player(3)];
+  const row=p=>p.getByRole('listitem').filter({hasText:title});
+  const first=row(one), second=row(two), third=row(three);
+  await first.getByRole('button',{name:'Accept',exact:true}).click();
+  await first.getByRole('button',{name:'Complete practice payment'}).click();
+  await expect(first.getByText('Booked & paid',{exact:true})).toBeVisible();
+  for(const p of [second,third]){
+   await p.getByRole('button',{name:'Accept',exact:true}).click();
+   await expect(p.getByText('Waitlisted',{exact:true})).toBeVisible();
+  }
+  await first.getByRole('button',{name:'Cancel booking'}).click();
+  await first.getByRole('button',{name:'Confirm cancellation'}).click();
+  await expect(second.getByRole('button',{name:'Take the place'})).toBeVisible();
+  const clock=admin.getByRole('region',{name:'Waitlist timing rehearsal'});
+  await clock.getByRole('button',{name:'Advance practice clock 3 minutes'}).click();
+  await expect(clock.getByRole('status')).toContainText('1 offers expired · 1 places offered');
+  await expect(second.getByText('Offer expired',{exact:true})).toBeVisible();
+  await expect(third.getByRole('button',{name:'Take the place'})).toBeVisible();
+  if(process.env.YELLOW_VISUAL==='1'){
+   for(const [page,width,key] of [[third,360,'member-phone'],[admin,768,'host-tablet'],[admin,1440,'host-desktop']]){
+    await page.setViewportSize({width,height:960});
+    await page.evaluate(()=>scrollTo(0,0));
+    const nav=page.getByRole('navigation',{name:'Practice workspace'});
+    await expect(nav).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({path:'/tmp/yellow-latest-'+key+'.jpg',type:'jpeg',quality:42});
+   }
+  }
+ }finally{await context.close();}
+});
