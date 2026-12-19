@@ -22,6 +22,14 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     const roster=await store.readAssignedHost(scope,who.accountId,body.activityId);
     return roster?result(200,{success:true,roster}):result(404,{success:false,error:'Session is not available.'});
    }
+   if(body?.action==='host_invite_member'||body?.action==='host_attendance'){
+    const {sessionId,personId,revision,operationId,attendanceStatus}=body;
+    const outcome=store.changeHostRoster(scope,who.accountId,{sessionId,personId,revision,operationId,attendanceStatus,
+     type:body.action==='host_invite_member'?'invite':'attendance'});
+    if(outcome.status==='not_available')return result(404,{success:false,error:'Session action is not available.'});
+    if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
+    return result(200,{success:true,...outcome});
+   }
    if(body?.action==='request_refund_review'){
     const {sessionId,personId,revision}=body;
     const review=store.queueRefundReview(scope,who.accountId,{sessionId,personId,revision});

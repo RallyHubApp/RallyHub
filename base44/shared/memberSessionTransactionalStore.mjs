@@ -1,3 +1,4 @@
+import {applyMemberSessionHostOperation,sessionAttendanceStatus} from './memberSessionHostOperations.mjs';
 import {prepareManualSessionRefund} from './memberSessionRefundReview.mjs';
 import {planMemberInvitationSchedule} from './memberSessionInvitationSchedule.mjs';
 import {capacityView} from '../../src/lib/ccc/memberSessionJourney.mjs';
@@ -36,6 +37,26 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
   });
  }
  function find(s,id){return s.sessions.find(r=>r.id===id);}
+ const hostAccess=(state,accountId,session)=>{
+  const a=object(state.accounts,accountId);
+  return Boolean(session&&a?.active&&(a.role==='admin'||(a.role==='host'&&session.hostUserId===accountId)));
+ };
+ function activeMasterIds(s){
+  const valid=new Set(), duplicates=new Set();
+  for(const [id,g] of Object.entries(s.members)){
+   const a=object(s.accounts,id), p=g?.person, m=g?.membership;
+   if(!a?.active||a.role!=='member'||!p||!token(p.id)||p.tenant_id!==s.scope.tenantId||
+      (p.linked_user_id!=null&&p.linked_user_id!==id)||!scoped(m,s.scope)||m.person_id!==p.id||
+      m.membership_season!==s.scope.season||m.membership_status!=='paid_active'||m.relationship_type!=='member'||
+      m.include_in_rallyhub===false)continue;
+   if(valid.has(p.id))duplicates.add(p.id);
+   valid.add(p.id);
+  }
+  for(const id of duplicates)valid.delete(id);
+  return valid;
+ }
+ const source=(state,row)=>({...row,verifiedMasterPersonIds:[...activeMasterIds(state)]});
+ const stored=row=>{const {verifiedMasterPersonIds,...record}=row;return record;};
  function checked(s,guard,sessionId){
   const g=object(s.members,guard.accountId);
   const a=object(s.accounts,guard.accountId);
@@ -54,7 +75,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
      !row||row.active!==true||row.cancelled===true||row.status==='cancelled'||
      row.revision!==guard.sessionRevision||[guard.actorMark,guard.accessMark,guard.masterMark,
       guard.bundleMark??guard.snapshotMark].some(v=>v!==version))return null;
-  return {personId:g.access.person_id,row:projectSessionAudience(row,s.groups)};
+  return {personId:g.access.person_id,row:projectSessionAudience(source(s,row),s.groups)};
  }
  const no=value=>({value});
  const yes=value=>({write:true,value});
@@ -92,7 +113,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     readSessionBundle:async(s,{sessionId}={})=>{
      if(!match(s,scope))throw Error('Invalid access request.');
      const state=read(s);
-     return {mark:mark(state),complete:true,sessions:sessionId?state.sessions.filter(r=>r.id===sessionId):state.sessions,groups:state.groups};
+     return {mark:mark(state),complete:true,sessions:(sessionId?state.sessions.filter(r=>r.id===sessionId):state.sessions).map(r=>source(state,r)),groups:state.groups};
     },
     compareAndSwap:async(s,guard,next)=>{
      if(!match(s,scope)||guard.accountId!==authenticatedAccountId)return false;
@@ -100,7 +121,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
       const found=checked(state,guard,guard.sessionId);
       if(!found||found.personId!==guard.personId||next.id!==found.row.id||next.revision!==found.row.revision+1||
          !match({...next,season:scope.season},scope))return no(false);
-      state.sessions=state.sessions.map(r=>r.id===next.id?next:r);
+      state.sessions=state.sessions.map(r=>r.id===next.id?stored(next):r);
       return yes(true);
      });
     },
@@ -170,7 +191,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     if(!row||!p||p.id!==saved.payment.id||p.status==='paid'||p.merchantAccountId!==s.merchant?.merchantAccountId||
        row.revision+1!==next.revision||!match({...next,season:scope.season},scope)||
        Object.values(s.payments).some(record=>record.providerTransactionId===reference))return no(false);
-    s.sessions=s.sessions.map(r=>r.id===next.id?next:r);
+    s.sessions=s.sessions.map(r=>r.id===next.id?stored(next):r);
     s.payments[key]={...p,status:'paid',providerTransactionId:reference};
     return yes(true);
    });
@@ -182,7 +203,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     let updated=0, invitations=0, reminders=0;
     s.sessions=s.sessions.map(session=>{
      const policy=object(s.policies,session.id);
-     const next=planMemberInvitationSchedule({session,groups:s.groups,policy,scope,now});
+     const next=planMemberInvitationSchedule({session:source(s,session),groups:s.groups,policy,scope,now});
      if(!next)return session;
      // Both open and remind each produce one domain revision. Don't fold
      // two stages into a single CAS or reuse the same reminder twice.
@@ -191,7 +212,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
       if(notice.kind==='weekly_invitation')invitations++;
       if(notice.kind==='unanswered_reminder')reminders++;
      }
-     return next;
+     return stored(next);
     });
     const counts={updated,invitations,reminders};
     return updated?yes(counts):no(counts);
@@ -227,14 +248,34 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes({status:'queued'});
    });
   },
+  changeHostRoster(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId);
+    if(!hostAccess(s,accountId,row))return no({status:'not_available'});
+    const {next,...outcome}=applyMemberSessionHostOperation(row,input,{
+     scope,accountId,activeMasterIds:activeMasterIds(s),now:clock(),
+    });
+    if(!next)return no(outcome);
+    s.sessions=s.sessions.map(r=>r.id===row.id?next:r);
+    return yes(outcome);
+   });
+  },
   async readAssignedHost(scope,accountId,id){
-   const s=read(scope), a=object(s.accounts,accountId), row=find(s,id);
-   if(!row||!a?.active||!(a.role==='admin'||(a.role==='host'&&row.hostUserId===accountId)))return null;
+   const s=read(scope), row=find(s,id);
+   if(!hostAccess(s,accountId,row))return null;
    const rows=Object.values(row.rows).map(r=>({
     status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
-    personId:r.personId,paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
+    personId:r.personId,attendanceStatus:sessionAttendanceStatus(row,r.personId),paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
    })).sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
-   return {id:row.id,revision:row.revision,...capacityView(row,clock()),rows};
+   const existing=new Set(rows.map(r=>r.personId)), eligible=activeMasterIds(s);
+   const inviteCandidates=Object.values(s.members).filter(m=>eligible.has(m.person.id)&&!existing.has(m.person.id))
+    .map(m=>({personId:m.person.id,displayName:m.person.full_name||'Name unavailable'}))
+    .sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
+   const now=clock();
+   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,inviteCandidates,
+    canInvite:row.active===true&&!row.cancelled&&['scheduled','registration_open'].includes(row.status)&&row.startsAt>now,
+    canMarkAttendance:row.active===true&&!row.cancelled&&now>=row.startsAt-30*60000,canMarkNoShow:now>=row.startsAt};
   },
  };
  return store;

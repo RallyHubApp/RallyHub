@@ -7,7 +7,9 @@ export function eligibleSessionPersonIds(session, groups) {
       !session?.clubId || !session?.rehearsalId) return [];
   const matches = groups.filter(group => group?.id === session.invitationGroupId && scoped(group, session));
   if (matches.length !== 1 || matches[0].active !== true || !Array.isArray(matches[0].personIds)) return [];
-  return [...new Set(matches[0].personIds.filter(id=>typeof id === 'string' && id.length > 0))];
+  const oneOff=Array.isArray(session.oneOffPersonIds)?session.oneOffPersonIds:[];
+  const verified=Array.isArray(session.verifiedMasterPersonIds)?new Set(session.verifiedMasterPersonIds):null;
+  return [...new Set([...matches[0].personIds,...oneOff].filter(id=>typeof id==='string'&&id.length>0&&(!verified||verified.has(id))))];
 }
 
 export function projectSessionAudience(session, groups) {
