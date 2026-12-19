@@ -293,3 +293,47 @@ test('shared club and session polls persist and remain isolated by tenant and cl
  assert.equal(a.store.revokeFixtureAccount(scope,'a'),true);
  assert.equal((await a.call('a',poll('list'))).status,404);
 });
+test('host override records a confirmed member request and releases the next eligible FIFO place',async t=>{
+ const {connection}=setup(t);const a=connection();
+ a.store.initialize(scope,{...seed,accounts:{...accounts,host:{...accounts.host,canManageBookings:true}},sessions:[{
+  ...s1,feeMinor:0,queueSequence:1,rows:{a:{personId:'a',status:'confirmed'},b:{personId:'b',status:'waiting',queueOrder:1}},
+ }]});
+ const cancel={action:'host_cancel_booking',sessionId:'s1',personId:'a',revision:1,operationId:'host-release',
+  confirmAtMemberRequest:true,reason:'Member asked by phone.'};
+ assert.equal((await a.call('outsider',cancel)).status,404);
+ assert.equal((await a.call('host',{...cancel,confirmAtMemberRequest:false})).status,404);
+ assert.equal((await (await a.call('host',cancel)).json()).status,'cancelled');
+ assert.equal((await (await a.call('host',cancel)).json()).status,'already_saved');
+ const b=(await (await a.call('b',{action:'my_sessions'})).json()).sessions[0];assert.equal(b.status,'offered');
+ const {sessions:[row]}=await a.store.memberPorts(scope,'a').readSessionBundle(scope,{sessionId:'s1'});
+ assert.equal(row.hostOverrides[0].reason,'Member asked by phone.');
+ assert.equal(row.outbox.filter(n=>n.kind==='waitlist_place_available').length,1);
+ assert.equal(row.outbox.filter(n=>n.kind==='booking_cancelled_by_host').length,1);
+ assert.doesNotMatch(JSON.stringify(b),/Member asked|host-release/);
+});
+test('guest handoff requires exact shared-capacity link and stages review only with no private fields or reservation',async t=>{
+ const {connection}=setup(t);const a=connection();
+ const policy={...scoped,activity_id:'s1',approved:true,guests_enabled:true,require_approval:true,require_waiver:true,require_code:true,
+  require_privacy:true,require_cancellation_consent:true,allowed_experience_levels:['experienced']};
+ const link={...scoped,id:'guest-link',activity_id:'s1',active:true,starts_at:400,venue_id:'hall',
+  capacity:1,fee_minor:550,currency:'EUR',payment_method:'sumup',token:'not-public',capacity_owner:'shared_session_ledger',shared_capacity_verified:true};
+ const guest={...scoped,id:'guest-request',status:'pending_approval',experience_level:'experienced',requested_activity_id:'s1',
+  full_name:'Practice guest',request_token:'private-token',email:'private@example.test',medical_note:'private health'};
+ a.store.initialize(scope,{...seed,accounts:{...accounts,host:{...accounts.host,canManageGuests:true}},
+  sessions:[{...s1,venueId:'hall'}],guestConfig:{s1:{policy,link,requests:[guest]}}});
+ const ask={action:'host_guest_requests',sessionId:'s1'},stage={action:'host_stage_guest',sessionId:'s1',guestRequestId:'guest-request',revision:1};
+ assert.equal((await a.call('a',ask)).status,404);
+ assert.equal((await a.call('outsider',stage)).status,404);
+ const shown=await (await a.call('host',ask)).json();
+ assert.deepEqual(shown.rows,[{id:'guest-request',name:'Practice guest',status:'ready_for_guest_review'}]);
+ assert.doesNotMatch(JSON.stringify(shown),/token|private@example|medical/);
+ assert.equal((await (await a.call('host',stage)).json()).status,'staged');
+ assert.equal((await (await a.call('host',stage)).json()).status,'already_staged');
+ const roster=(await (await a.call('host',{action:'host_roster',activityId:'s1'})).json()).roster;
+ assert.equal(roster.booked,0);assert.equal(roster.held,0);
+ const sister={...scope,clubId:'other'}, f={...scoped,club_id:'other'};
+ a.store.initialize(sister,{...seed,accounts:{...accounts,host:{...accounts.host,canManageGuests:true}},
+  sessions:[{...s1,clubId:'other',venueId:'hall'}],groups:[],guestConfig:{s1:{policy:{...policy,...f},link:{...link,...f,shared_capacity_verified:false},requests:[{...guest,...f}]}}});
+ const blocked=a.store.guestHandoff(sister,'host',{type:'stage',sessionId:'s1',guestRequestId:'guest-request',revision:1});
+ assert.equal(blocked.status,'requires_shared_capacity');
+});
