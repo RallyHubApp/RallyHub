@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createVerifiedMemberSessionAdapter} from '../../base44/shared/verifiedMemberSessionAdapter.mjs';
+import {createMemberSessionBookingActions} from '../../base44/shared/memberSessionBookingActions.mjs';
+import {availableSessionResponses} from '../../src/lib/ccc/nativeSessionActions.mjs';
 import {changeSession} from '../../src/lib/ccc/memberSessionJourney.mjs';
 const scope={tenantId:'tenant',clubId:'clare',rehearsalId:'private',season:'2026-27'};
 const now=Date.parse('2026-12-17T09:00:00Z');
@@ -33,7 +35,7 @@ function setup(){
    data.bundle.sessions[ix]=structuredClone(next);
    return true;
   }};
- return {data,app:createVerifiedMemberSessionAdapter({ports,clock:()=>now})};
+ return {data,ports,app:createVerifiedMemberSessionAdapter({ports,clock:()=>now})};
 }
 const request=(id='mon7',extra={})=>({id,revision:1,operationId:'book-test',type:'accept',...extra});
 test('calendar uses server-resolved account, one scoped pass, and no contact, roster, or other group',async()=>{
@@ -107,4 +109,28 @@ test('removed member retains own booking only, may cancel but never rebook',asyn
  await assert.rejects(app.respond({},request('mon7',{revision:2,operationId:'go-again'})),{status:404});
  await app.respond({},request('mon7',{revision:2,operationId:'cancel-it',type:'cancel'}));
  assert.deepEqual(await app.calendar({}),[]);
+});
+test('the native response router books, safely replays a lost reply and then cancels',async()=>{
+ const {data,ports}=setup();
+ const dependencies={sdk:{asServiceRole:{entities:{}}},config:{...scope,mode:'yellow'}};
+ const run=createMemberSessionBookingActions({dependencies,memberPorts:ports,clock:()=>now});
+ const respond=extra=>run({action:'respond',...request(),...extra});
+ assert.equal((await respond()).status,200);
+ assert.equal((await respond()).status,200);
+ assert.equal(data.captures.filter(x=>x==='cas').length,1);
+ assert.equal((await respond({operationId:'new-request'})).status,409);
+ assert.equal((await respond({id:'mon830',personId:'b'})).status,404);
+ assert.equal((await respond({type:'cancel',operationId:'cancel',revision:2})).status,200);
+ assert.equal(data.bundle.sessions[0].rows.a.status,'cancelled');
+ assert.equal((await respond({type:'verified_payment'})).status,404);
+ assert.equal((await createMemberSessionBookingActions({dependencies})({action:'respond'})).status,503);
+});
+test('member controls distinguish responses, waitlist, and paid versus free cancellation',()=>{
+ assert.deepEqual(availableSessionResponses({status:'invited'}),['accept','decline']);
+ assert.deepEqual(availableSessionResponses({status:'waiting'}),['decline']);
+ assert.deepEqual(availableSessionResponses({status:'offered',existingBookingOnly:true}),['cancel']);
+ assert.deepEqual(availableSessionResponses({status:'confirmed',existingBookingOnly:true}),['cancel']);
+ assert.deepEqual(availableSessionResponses({status:'payment_review',cancelRequested:true}),[]);
+ assert.deepEqual(availableSessionResponses({status:'cancelled',canReaccept:true}),['accept']);
+ assert.deepEqual(availableSessionResponses({status:'cancelled',canReaccept:false}),[]);
 });
