@@ -1,3 +1,5 @@
+import {changeVolunteerTasks,projectVolunteerTasks} from './memberSessionVolunteer.mjs';
+import {prepareSessionSportingHandoff} from './memberSessionSportingHandoff.mjs';
 import {addSessionComment,discussionAvailable,hostNoticeTargets,HOST_NOTICE_AUDIENCES,planHostSessionMessage} from './memberSessionCollaboration.mjs';
 import {applyMemberSessionHostOperation,sessionAttendanceStatus} from './memberSessionHostOperations.mjs';
 import {prepareManualSessionRefund} from './memberSessionRefundReview.mjs';
@@ -94,7 +96,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    // Initialization is service-owned, non-destructive and unique per scope.
    return backend.transact(room(scope),current=>current?no(false):{next:{
     scope:copy(scope),revision:0,accounts:copy(seed.accounts),members:copy(seed.members),sessions:copy(seed.sessions),
-    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],refundReviews:{},
+    groups:copy(seed.groups),merchant:copy(seed.merchant),policies:copy(seed.policies??{}),payments:{},queue:[],refundReviews:{},sportLinks:copy(seed.sportLinks??{}),sportsPlayers:copy(seed.sportsPlayers??[]),sportHandoffs:{},
    },value:true});
   },
   // Composition layer supplies the platform-verified user, never request JSON.
@@ -254,6 +256,42 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes(output);
    });
   },
+  volunteerTasks(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId), author=object(s.accounts,accountId), master=object(s.members,accountId);
+    if(!row||!author?.active)return no({status:'not_available'});
+    const host=hostAccess(s,accountId,row);
+    const projected=projectSessionAudience(source(s,row),s.groups);
+    const personId=master?.person?.id;
+    if(!host&&!discussionAvailable(projected,personId))return no({status:'not_available'});
+    if(input.type==='read'){
+     const names=host?new Map(Object.values(s.members).map(m=>[m.person.id,m.person.full_name])):new Map();
+     return no({status:'ok',revision:row.revision,tasks:projectVolunteerTasks(row,{host,personId,names})});
+    }
+    const {next,...output}=changeVolunteerTasks(row,input,{host,personId,accountId,now:clock(),rehearsalId:scope.rehearsalId});
+    if(!next)return no(output);
+    s.sessions=s.sessions.map(r=>r.id===row.id?next:r);
+    return yes(output);
+   });
+  },
+  sportingRoster(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId);
+    if(!hostAccess(s,accountId,row))return no({status:'not_available'});
+    const scoped=projectSessionAudience(source(s,row),s.groups);
+    const names=new Map(Object.values(s.members).map(m=>[m.person.id,m.person.full_name]));
+    const {handoff,...preview}=prepareSessionSportingHandoff({session:scoped,scope,link:object(s.sportLinks,row.id),
+     players:s.sportsPlayers,names,eligiblePersonIds:scoped.eligiblePersonIds});
+    if(input.type==='read'||!handoff)return no(preview);
+    if(input.type!=='stage'||row.revision!==input.revision)return no({status:'conflict'});
+    const key=JSON.stringify([handoff.occurrenceId,handoff.targetId,handoff.revision]);
+    if(object(s.sportHandoffs,key))return no({status:'already_staged',preview:preview.preview});
+    s.sportHandoffs[key]={...handoff,preparedBy:accountId,preparedAt:clock()};
+    return yes({status:'staged',preview:preview.preview});
+   });
+  },
   async claimCentreIntent(scope,intent){
    return change(scope,s=>{
     const row=find(s,intent.sourceId);
@@ -343,7 +381,8 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    };
    const projected=projectSessionAudience(source(s,row),s.groups);
    const messageAudiences=Object.fromEntries(HOST_NOTICE_AUDIENCES.map(key=>[key,hostNoticeTargets(projected,key,[],now).length]));
-   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,discussionAvailable:true,canQueueMessage:row.active&&!row.cancelled&&now<row.startsAt,
+   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,discussionAvailable:true,volunteerAvailable:true,
+    sportRosterAvailable:object(s.sportLinks,row.id)?.approved===true,canQueueMessage:row.active&&!row.cancelled&&now<row.startsAt,
     canInvite:row.active===true&&!row.cancelled&&['scheduled','registration_open'].includes(row.status)&&row.startsAt>now,
     canMarkAttendance:row.active===true&&!row.cancelled&&now>=row.startsAt-30*60000,canMarkNoShow:now>=row.startsAt};
   },

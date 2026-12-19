@@ -30,6 +30,17 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
     return result(200,{success:true,...outcome});
    }
+   if(['session_tasks','session_change_task','sport_roster','sport_stage_roster'].includes(body?.action)){
+    const {sessionId,revision,operationId,type,taskId,title,capacity}=body;
+    const outcome=body.action.startsWith('sport_')?store.sportingRoster(scope,who.accountId,{
+     sessionId,revision,type:body.action==='sport_roster'?'read':'stage',
+    }):store.volunteerTasks(scope,who.accountId,{
+     sessionId,revision,operationId,type:body.action==='session_tasks'?'read':type,taskId,title,capacity,
+    });
+    if(outcome.status==='not_available')return result(404,{success:false,error:'Session action is not available.'});
+    if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
+    return result(200,{success:true,...outcome});
+   }
    if(['host_queue_message','session_comments','session_post_comment'].includes(body?.action)){
     const {sessionId,revision,operationId,kind,audience,selected,messageText,text}=body;
     const outcome=body.action==='host_queue_message'?store.queueHostMessage(scope,who.accountId,{
@@ -48,7 +59,8 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
    }
    const api=createVerifiedMemberSessionAdapter({ports:store.memberPorts(scope,who.accountId),clock,startCheckout});
    if(body?.action==='my_sessions'){
-    const sessions=(await api.calendar()).map(s=>({...s,discussionAvailable:!s.existingBookingOnly&&
+    const sessions=(await api.calendar()).map(s=>({...s,volunteerAvailable:!s.existingBookingOnly&&
+     ['invited','confirmed','waiting','offered','payment_due','payment_review','declined'].includes(s.status),discussionAvailable:!s.existingBookingOnly&&
      ['invited','confirmed','waiting','offered','payment_due','payment_review','declined'].includes(s.status),checkoutAvailable:typeof startCheckout==='function'&&s.status==='payment_due'&&
      !s.existingBookingOnly&&!s.cancelRequested&&Number.isSafeInteger(s.paymentExpiresAt)}));
     return result(200,{success:true,sessions});
