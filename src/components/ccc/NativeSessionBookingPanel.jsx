@@ -125,6 +125,93 @@ function SessionDiscussion({sessionId,request}){
   </div>}
  </details>;
 }
+function SessionVolunteers({sessionId,request,host=false,refreshRoster}){
+ const [state,setState]=useState(null);
+ const [title,setTitle]=useState('');
+ const [capacity,setCapacity]=useState('1');
+ const [busy,setBusy]=useState(false);
+ const [status,setStatus]=useState('');
+ const lock=useRef(false);
+ async function load(){
+  const data=await request({action:'session_tasks',sessionId});
+  if(data?.success!==true||!Array.isArray(data.tasks))throw Error('Volunteer tasks unavailable.');
+  setState(data);
+ }
+ async function refresh(){
+  try{setStatus('');await load()}catch{setState(null);setStatus('Could not load volunteer tasks.');}
+ }
+ async function submit(type,taskId){
+  if(lock.current||!state)return;
+  lock.current=true;setBusy(true);setStatus('');
+  try{
+   const data=await request({action:'session_change_task',sessionId,revision:state.revision,operationId:crypto.randomUUID(),
+    type,taskId,title,capacity:Number(capacity)});
+   if(data?.success!==true)throw Error('Change not verified.');
+   if(data.status==='saved'||data.status==='already_saved'){
+    if(type==='create')setTitle('');
+    setStatus('Volunteer task updated.');
+   }else setStatus(data.status==='task_full'?'All places for this task are filled.':'No change was made.');
+  }catch{setStatus('Could not verify the change. Check the refreshed tasks.');}
+  finally{
+   try{await load();await refreshRoster?.();}catch{}finally{lock.current=false;setBusy(false)}
+  }
+ }
+ return <details className="rounded-lg border p-3" onToggle={e=>{if(e.currentTarget.open)void refresh();}}>
+  <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Volunteer tasks</summary>
+  {host&&state&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void submit('create');}}>
+   <label className="block text-sm">Task name<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={100}
+    className="mt-1 min-h-11 w-full rounded border bg-background px-2"/></label>
+   <label className="block text-sm">Volunteer places<input type="number" min={1} max={12} value={capacity} onChange={e=>setCapacity(e.target.value)}
+    className="mt-1 min-h-11 w-24 rounded border bg-background px-2"/></label>
+   <Button type="submit" className="min-h-11" disabled={busy||!title.trim()}>Add volunteer task</Button>
+  </form>}
+  {state?.tasks.length===0&&<p className="text-sm">No volunteer tasks yet.</p>}
+  {state?.tasks.length>0&&<ul className="mt-2 space-y-2">
+   {state.tasks.map(t=><li key={t.id} className="rounded border p-2 text-sm">
+    <strong>{t.title}</strong><p>{t.filled} of {t.capacity} places filled{t.closed?' · Closed':''}{t.joined?' · You volunteered':''}</p>
+    {host&&t.volunteers?.length>0&&<p>Volunteers: {t.volunteers.map(v=>v.name).join(', ')}</p>}
+    {host&&!t.closed&&<Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={()=>submit('close',t.id)}>Close task</Button>}
+    {!host&&t.joined&&<Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={()=>submit('release',t.id)}>Withdraw from task</Button>}
+    {!host&&!t.joined&&!t.closed&&t.filled<t.capacity&&<Button type="button" className="min-h-11" variant="outline" disabled={busy}
+     onClick={()=>submit('join',t.id)}>Volunteer</Button>}
+   </li>)}
+  </ul>}
+  {state&&<Button type="button" className="mt-2 min-h-11" variant="outline" disabled={busy} onClick={refresh}>Refresh tasks</Button>}
+  {status&&<p role="status" className="text-sm">{status}</p>}
+ </details>;
+}
+function SessionSportingRoster({sessionId,request}){
+ const [data,setData]=useState(null);
+ const [busy,setBusy]=useState(false);
+ const [status,setStatus]=useState('');
+ const inFlight=useRef(false);
+ async function run(stage=false){
+  if(inFlight.current)return;
+  inFlight.current=true;setBusy(true);setStatus('');
+  try{
+   const r=await request({action:stage?'sport_stage_roster':'sport_roster',sessionId,revision:data?.preview?.revision});
+   if(r?.success!==true)throw Error('Roster not verified.');
+   setData(r);
+   if(stage)setStatus(['staged','already_staged'].includes(r.status)?'Roster prepared. No competition draft was changed.':'Roster not prepared.');
+  }catch{setStatus('Could not verify the roster. Refresh before continuing.');}
+  finally{inFlight.current=false;setBusy(false);}
+ }
+ return <details className="rounded-lg border p-3" onToggle={e=>{if(e.currentTarget.open)void run();}}>
+  <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Sporting roster</summary>
+  <p className="text-sm">Only checked-in players with confirmed places. This does not start or publish a competition.</p>
+  {data?.preview&&<div className="mt-2 space-y-1">
+   <strong>{data.preview.title} · {data.preview.count} players</strong>
+   <ul className="text-sm">{data.preview.rows.map((r,i)=><li key={i}>{r.name}{r.verified?'':' · Player link needs review'}</li>)}</ul>
+  </div>}
+  {data?.status==='not_enough_players'&&<p className="text-sm">At least four verified players are needed.</p>}
+  {data?.status==='not_linked'&&<p className="text-sm">No approved sporting draft is linked.</p>}
+  <div className="mt-2 flex flex-wrap gap-2">
+   <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={()=>run()}>Refresh sporting roster</Button>
+   {data?.status==='ready'&&<Button type="button" className="min-h-11" disabled={busy} onClick={()=>run(true)}>Prepare roster</Button>}
+  </div>
+  {status&&<p role="status" className="text-sm">{status}</p>}
+ </details>;
+}
 function HostResponses({roster,request,refresh}){
  const [selection,setSelection]=useState('all');
  const [search,setSearch]=useState('');
@@ -167,6 +254,8 @@ function HostResponses({roster,request,refresh}){
    </div>
   </details>}
   {roster.canQueueMessage&&roster.messageAudiences&&<HostSessionMessage roster={roster} request={request} refresh={refresh}/>}
+  {roster.volunteerAvailable&&<SessionVolunteers host sessionId={roster.id} request={request} refreshRoster={refresh}/>}
+  {roster.sportRosterAvailable&&<SessionSportingRoster sessionId={roster.id} request={request}/>}
   {roster.discussionAvailable&&<SessionDiscussion sessionId={roster.id} request={request}/>}
   {roster.canInvite===true&&Array.isArray(roster.inviteCandidates)&&roster.inviteCandidates.length>0&&
    <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
@@ -308,6 +397,7 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
    <ul className="space-y-2">{sessions.map(s=><li key={s.id} className="rounded-lg border p-3">
     <strong>{s.title}</strong><p className="text-sm">{time.format(s.startsAt)}</p>
     <p className="text-sm">{s.paid?'Booked & paid':label(s.status)} · {capacity(s)}</p>
+    {s.volunteerAvailable&&<SessionVolunteers sessionId={s.id} request={request} refreshRoster={query.refetch}/>}
     {s.discussionAvailable&&<SessionDiscussion sessionId={s.id} request={request}/>}
     <MemberResponse row={s} request={request} refresh={query.refetch}/>
     {s.existingBookingOnly&&<p className="text-sm">Your existing booking is still on record.</p>}

@@ -16,7 +16,7 @@ export function prepareSessionSportingHandoff({session,scope,link,players,names,
   (session.feeMinor===0||typeof r.paymentReference==='string'&&r.paymentReference.length>0)&&
   sessionAttendanceStatus(session,r.personId)==='present');
  const candidates=roster.map(r=>{
-  const matching=players.filter(p=>sameScope(p,scope)&&p.person_id===r.personId&&p.active===true&&token(p.id));
+  const matching=players.filter(p=>sameScope(p,scope)&&p.person_id===r.personId&&p.status==='Active'&&p.relationship_type==='member'&&p.relationship_status==='active'&&token(p.id));
   const name=names.get(r.personId)||'Name unavailable';
   return {personId:r.personId,name,playerId:matching.length===1?matching[0].id:null};
  }).sort((a,b)=>a.name.localeCompare(b.name,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
