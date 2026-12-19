@@ -20,7 +20,7 @@ const presentMark=value=>typeof value==='string'&&value.length>0&&value.length<=
  * must atomically match auth, member, group and occurrence marks and commit
  * booking state plus notice intents. No external send, payment or entity write.
  */
-export function createVerifiedMemberSessionAdapter({ports,clock=Date.now}){
+export function createVerifiedMemberSessionAdapter({ports,clock=Date.now,startCheckout}){
  if(ports?.purpose!=='isolated-member-session-fixture')throw Error('An isolated rehearsal repository is required.');
  async function readIdentity(context){
   const actor=await ports.resolveActor(context);
@@ -61,6 +61,18 @@ export function createVerifiedMemberSessionAdapter({ports,clock=Date.now}){
    const snapshot=await view(identity);
    return memberSessionCards(snapshot.sessions.filter(current).map(row=>projectSessionAudience(row,snapshot.groups)),
     {...identity.scope,personId:identity.personId},identity.now);
+  },
+  async checkout(context,body){
+   if(typeof startCheckout!=='function')throw deny(503,'Payments are not enabled.');
+   if(!key(body?.id)||!Number.isSafeInteger(body.revision))throw unavailable();
+   const identity=await readIdentity(context);
+   const snapshot=await view(identity,body.id);
+   const row=snapshot.sessions.find(s=>s.id===body.id&&current(s));
+   if(!row)throw unavailable();
+   const session=projectSessionAudience(row,snapshot.groups);
+   if(!session.eligiblePersonIds.includes(identity.personId))throw unavailable();
+   if(session.revision!==body.revision)throw conflict();
+   return startCheckout({identity,session,snapshotMark:snapshot.mark});
   },
   async respond(context,body){
    if(!key(body?.id)||!key(body?.operationId)||!allowedCommand.has(body.type)||!Number.isSafeInteger(body.revision))

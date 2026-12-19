@@ -3,14 +3,18 @@ import {createMemberSessionReadActions} from './memberSessionReadActions.mjs';
 
 // No managed route is installed. Mount only with server-owned Yellow config
 // and a repository that atomically verifies entitlement and commits state.
-export function createMemberSessionBookingActions({dependencies,memberPorts,clock=Date.now}){
+export function createMemberSessionBookingActions({dependencies,memberPorts,clock=Date.now,startCheckout}){
  const read=createMemberSessionReadActions(dependencies);
- const member=memberPorts?createVerifiedMemberSessionAdapter({ports:memberPorts,clock}):null;
+ const member=memberPorts?createVerifiedMemberSessionAdapter({ports:memberPorts,clock,startCheckout}):null;
  return async function run(body){
-  if(body?.action!=='respond')return read(body);
+  if(!['respond','checkout'].includes(body?.action))return read(body);
   if(!member)return Response.json({success:false,error:'Session responses are not enabled.'},{status:503});
   try{
    const {id,operationId,type,revision}=body;
+   if(body.action==='checkout'){
+    const result=await member.checkout(undefined,{id,revision});
+    return Response.json({success:true,...result});
+   }
    const result=await member.respond(undefined,{id,operationId,type,revision});
    return Response.json({success:true,...result});
   }catch(error){
