@@ -1,0 +1,14 @@
+{
+  "name": "MemberSessionLedger",
+  "type": "object",
+  "properties": {
+    "tenant_id": { "type": "string" },
+    "club_id": { "type": "string" },
+    "activity_id": { "type": "string" },
+    "activity_revision": { "type": "integer" },
+    "revision": { "type": "integer" },
+    "booking_state": { "type": "object" }
+  },
+  "required": ["tenant_id", "club_id", "activity_id", "activity_revision", "revision", "booking_state"],
+  "rls": { "create": false, "read": false, "update": false, "delete": false }
+}
