@@ -189,3 +189,9 @@ Host and ordinary member views in independent browser contexts passed the guarde
 | Release and operational ownership | Existing Yellow code and two-role test runner, no migrations. | Hosted Base44 backend isolation and authoritative storage unverified; prove all roles in the real access environment before Brian's joint walkthrough. |
 
 Polls/surveys are separate Club Communications features and are not dependencies of the member booking engine.
+
+### 19 December: same-browser Yellow practice, receipts and booking override
+- Integrates the native cards inside the existing Yellow screens. Start a room and choose “Open integrated host and player practice”. Same-browser player links use a separate synthetic ledger; older subgroup/invite/expiry controls remain unchanged. No real member data, payments, provider calls, messages or live changes.
+- Paid Accept starts checkout, with a retry option if the payment page cannot open. On verified payment, the same write saves the booking, receipt amount/currency/recorded time, and confirmation intent. Practice shows the receipt after simulated settlement only; waiver shows booked, never paid. External receipt delivery still needs the approved template and real provider wiring.
+- Super Admin can waive payment, decline, add to or remove from waiting list. An assigned host needs explicit waiver permission, and receives no broad admin access. Operator must give an internal reason; override is audited. Capacity, tenant, canonical identity and payment reconciliation still apply. Paid cancellations remain separate; no override fabricates a payment, changes a receipt, or auto-refunds.
+- Browser gate: 8 Chromium tests covering prior and integrated screens; existing Yellow components and MemberPlay page mounted in the browser fixture. Screen widths 360, 768 and 1440 checked for overflow. Verified real hosted sign-in is still a cutover gate.
