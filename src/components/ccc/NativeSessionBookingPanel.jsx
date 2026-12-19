@@ -525,11 +525,11 @@ function MemberResponse({row,request,refresh,practice}){
  </div>;
 }
 
-export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId,activityId,request=sendBookingRequest,subscribe,practice=false}){
+export function useNativeSessionBookingQuery({role,tenantId,clubId,viewerId,activityId,request=sendBookingRequest,enabled=true}){
  const host=role==='host';
- const query=useQuery({
+ return useQuery({
   queryKey:['native-session-bookings',role,tenantId,clubId,viewerId,activityId||''],
-  enabled:Boolean(tenantId&&clubId&&viewerId&&(!host||activityId)),
+  enabled:Boolean(enabled&&tenantId&&clubId&&viewerId&&(!host||activityId)),
   retry:false,staleTime:15000,refetchOnWindowFocus:true,
   queryFn:async()=>{
    const payload=host?{action:'host_roster',activityId}:{action:'my_sessions'};
@@ -541,6 +541,11 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
    return result;
   },
  });
+}
+export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId,activityId,request=sendBookingRequest,subscribe,practice=false,calendarControlled=false,calendarQuery}){
+ const host=role==='host';
+ const ownQuery=useNativeSessionBookingQuery({role,tenantId,clubId,viewerId,activityId,request,enabled:!calendarControlled});
+ const query=calendarControlled?calendarQuery:ownQuery;
  const {refetch}=query;
  useEffect(()=>subscribe?.(()=>{void refetch({cancelRefetch:false});}),[subscribe,refetch]);
  const title=host?'Member booking roster':'My Sessions';
@@ -554,7 +559,7 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
   {query.isLoading&&<p role="status">Loading session bookings…</p>}
   {query.isError&&<p role="alert">Could not load session bookings. Use Refresh to try again.</p>}
   {!query.isError&&query.isSuccess&&!host&&(sessions.length===0?<p>No upcoming member sessions to show.</p>:
-   <ul className="grid gap-3 xl:grid-cols-2">{sessions.map(s=><li key={s.id} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-background p-4">
+   <ul className="grid gap-3 xl:grid-cols-2">{sessions.map(s=><li key={s.id} id={'booking-'+s.id} tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-3 rounded-xl border border-slate-200 bg-background p-4 focus:outline-2 focus:outline-primary">
     <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0">
      <strong className="block text-base">{s.title}</strong><p className="text-sm text-foreground/80">{practice?'Practice clock · '+practiceTime.format(s.startsAt):time.format(s.startsAt)}</p>
     </div><BookingBadge row={s}/></div>

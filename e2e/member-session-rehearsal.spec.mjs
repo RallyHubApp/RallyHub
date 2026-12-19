@@ -421,3 +421,32 @@ test('integrated practice clock hands an expired offer to the next waiting membe
   }
  }finally{await context.close();}
 });
+
+test('My Club calendar opens the same eligible booking, keeps Directory separate, and never authorises a forwarded booking anchor',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844}});
+ try{
+  const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+  await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+  await admin.getByRole('button',{name:'Open integrated host and player practice'}).click();
+  async function player(n){const pop=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player '+n}).click();return pop;}
+  const one=await player(1), three=await player(3);
+  const calendar=one.getByRole('group',{name:'Calendar source'});
+  const book=one.getByRole('link',{name:'Open booking for Ennistymon · Wednesday 7pm'});
+  await expect(calendar.getByRole('button',{name:'My Club'})).toHaveAttribute('aria-pressed','true');
+  await book.click();
+  const booking=one.locator('#booking-wed7');
+  await expect(booking).toBeFocused();
+  await booking.getByRole('button',{name:'Accept',exact:true}).click();
+  await expect(booking.getByText('Booked',{exact:true})).toBeVisible();
+  await expect(one.getByRole('heading',{name:'Ennistymon · Wednesday 7pm'}).locator('../..').getByText('Booked',{exact:true})).toBeVisible();
+  await calendar.getByRole('button',{name:'Directory Events'}).click();
+  await expect(one.getByText('Practice Directory Open Day')).toBeVisible();
+  await expect(book).toHaveCount(0);await expect(booking).toHaveCount(0);
+  await calendar.getByRole('button',{name:'My Club'}).click();
+  await expect(book).toBeVisible();
+  await three.goto(three.url().split('#')[0]+'#booking-wed7');
+  await expect(three.getByRole('heading',{name:'Calendar',exact:true})).toBeVisible();
+  await expect(three.locator('#booking-wed7')).toHaveCount(0);
+  await expect(three.getByRole('link',{name:'Open booking for Ennistymon · Wednesday 7pm'})).toHaveCount(0);
+ }finally{await context.close();}
+});

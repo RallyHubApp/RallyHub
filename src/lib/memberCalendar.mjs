@@ -30,3 +30,23 @@ export function directoryCalendarClubs(items) {
 export function filterDirectoryCalendar(items, organiser, day) {
   return items.filter(i => (!organiser || i.organiserId === organiser) && (!day || (i.startDay <= day && i.endDay >= day)));
 }
+
+// Project only fields needed by My Club; never merge this into Directory
+// results or infer entitlement from a calendar URL.
+export function nativeSessionCalendarItems(rows){
+ if(!Array.isArray(rows))return [];
+ const statuses={invited:'Response needed',confirmed:'Booked',waiting:'Waiting list',offered:'Place offered',
+  declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Payment due',payment_review:'Payment under review'};
+ const seen=new Set(), items=[];
+ for(const row of rows){
+  if(typeof row?.id!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(row.id)||seen.has(row.id)||
+     typeof row.title!=='string'||!row.title.trim()||!Number.isSafeInteger(row.startsAt)||Math.abs(row.startsAt)>8640000000000000||
+     !Object.hasOwn(statuses,row.status))continue;
+  seen.add(row.id);
+  items.push({id:'member-session-'+row.id,bookingAnchor:'booking-'+row.id,source:'native_member_session',
+   title:row.title.slice(0,160),start:new Date(row.startsAt).toISOString(),
+   response_status:row.status==='confirmed'&&row.paid?'Booked & paid':statuses[row.status],
+   venue:typeof row.venue==='string'?row.venue.slice(0,160):null});
+ }
+ return items.sort((a,b)=>a.start.localeCompare(b.start));
+}

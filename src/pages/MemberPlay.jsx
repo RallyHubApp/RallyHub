@@ -1,13 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import GlassCard from '@/components/shared/GlassCard';
-import NativeSessionBookingPanel from '@/components/ccc/NativeSessionBookingPanel';
+import NativeSessionBookingPanel, {useNativeSessionBookingQuery} from '@/components/ccc/NativeSessionBookingPanel';
 import MemberSessionsRehearsal from '@/components/ccc/MemberSessionsRehearsal';
 import {YellowMemberBookingPlayer} from '@/components/ccc/YellowMemberBooking';
-import { directoryCalendarItems, filterDirectoryCalendar, directoryCalendarClubs } from '@/lib/memberCalendar.mjs';
+import { directoryCalendarItems, filterDirectoryCalendar, directoryCalendarClubs, nativeSessionCalendarItems } from '@/lib/memberCalendar.mjs';
 import { CalendarDays, ChevronLeft, ChevronRight, Download, List, MapPin, Map as MapIcon } from 'lucide-react';
 import { getClub } from '@/data/directorySeed';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
@@ -103,7 +103,7 @@ function addToCalendar(item) {
   downloadCalendar([item], `${String(item.title || 'rallyhub-event').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}.ics`, item.title || 'RallyHub Event');
 }
 
-function MonthView({ items }) {
+function MonthView({ items, openBooking }) {
   const firstActivity = items[0]?.start ? new Date(items[0].start) : new Date();
   const [cursor, setCursor] = useState(new Date(firstActivity.getFullYear(), firstActivity.getMonth(), 1));
   const year = cursor.getFullYear();
@@ -141,7 +141,7 @@ function MonthView({ items }) {
           const dayItems = day ? byDay.get(day) || [] : [];
           return (
             <div key={`${day || 'blank'}-${index}`} className="min-h-20 sm:min-h-24 border-r border-b border-border last:border-r-0 p-1.5 sm:p-2">
-              {day && <><p className="text-xs font-semibold">{day}</p><div className="mt-1 space-y-1">{dayItems.slice(0, 2).map(item => <div key={item.id} title={item.title} className={`rounded-md px-1.5 py-1 text-[9px] sm:text-[10px] font-semibold truncate ${['club_event','shared_event'].includes(item.source)?'bg-primary text-primary-foreground ring-1 ring-primary/30':'bg-primary/10 text-primary'}`} >{!item.allDay && formatTime(item.start)} {item.title}</div>)}{dayItems.length > 2 && <p className="text-[9px] text-muted-foreground">+{dayItems.length - 2} more</p>}</div></>}
+              {day && <><p className="text-xs font-semibold">{day}</p><div className="mt-1 space-y-1">{dayItems.slice(0, 2).map(item => item.bookingAnchor?<button key={item.id} type="button" title={item.title} onClick={()=>openBooking(item.bookingAnchor)} className="block min-h-11 w-full truncate rounded-md bg-primary/10 px-1 text-left text-xs font-semibold text-primary" aria-label={'Open booking for '+item.title}>{item.title}</button>:<div key={item.id} title={item.title} className={`rounded-md px-1.5 py-1 text-[9px] sm:text-[10px] font-semibold truncate ${['club_event','shared_event'].includes(item.source)?'bg-primary text-primary-foreground ring-1 ring-primary/30':'bg-primary/10 text-primary'}`} >{!item.allDay && formatTime(item.start)} {item.title}</div>)}{dayItems.length > 2 && <p className="text-[9px] text-muted-foreground">+{dayItems.length - 2} more</p>}</div></>}
             </div>
           );
         })}
@@ -157,12 +157,13 @@ export default function MemberPlay(props) {
   }
   if(import.meta.env.DEV && typeof window!=='undefined'){
     const q=new URLSearchParams(location.search);
-    if(q.has('booking-rehearsal'))return <YellowMemberBookingPlayer room={q.get('booking-rehearsal')} personId={q.get('player')}/>;
+    if(q.has('booking-rehearsal'))return <YellowMemberBookingPlayer room={q.get('booking-rehearsal')} personId={q.get('player')} Calendar={MemberCalendar}/>;
   }
   return <MemberCalendar {...props}/>;
 }
 
-function MemberCalendar({ previewData = null }) {
+const practiceDirectory=[{id:'sample-public-event',title:'Practice Directory Open Day',start:'2027-01-03T11:00:00Z',source:'directory'}];
+function MemberCalendar({ previewData = null, practiceBooking = null }) {
   const [view, setView] = useState('schedule');
   const [scope, setScope] = useState('club');
   const [organiser, setOrganiser] = useState('');
@@ -186,18 +187,43 @@ function MemberCalendar({ previewData = null }) {
       if (res.data?.error) throw new Error(res.data.error);
       return res.data?.events || [];
     },
-    enabled: isDirectory,
+    enabled: isDirectory&&!practiceBooking,
     staleTime: 0,
     refetchOnWindowFocus: true,
     retry: 1,
   });
   const play = previewData || fetchedPlay;
-
+  const liveBooking=!previewData&&play?.nativeSessionBooking?.enabled===true?play.nativeSessionBooking:null;
+  const native=practiceBooking||liveBooking;
+  const scoped=!!(native?.tenantId&&native?.clubId&&native?.viewerId);
+  const bookingQuery=useNativeSessionBookingQuery({...native,role:'member',enabled:scoped&&!isDirectory});
+  const nativeItems=useMemo(()=>bookingQuery.isError?[]:nativeSessionCalendarItems(bookingQuery.data),[bookingQuery.data,bookingQuery.isError]);
+  const {refetch:refreshBooking}=bookingQuery;
+  useEffect(()=>{
+   if(!isDirectory&&practiceBooking?.subscribe)return practiceBooking.subscribe(()=>{void refreshBooking({cancelRefetch:false});});
+  },[isDirectory,practiceBooking?.subscribe,refreshBooking]);
+  const [focusBooking,setFocusBooking]=useState(null);
+  function openBooking(anchor){
+   if(isDirectory||!nativeItems.some(item=>item.bookingAnchor===anchor))return;
+   const node=document.getElementById(anchor);
+   if(!node)return;
+   setFocusBooking(anchor);
+   node.focus({preventScroll:true});node.scrollIntoView({block:'start'});
+  }
+  useEffect(()=>{
+   if(isDirectory||!bookingQuery.isSuccess)return;
+   const anchor=location.hash.slice(1);
+   if(nativeItems.some(item=>item.bookingAnchor===anchor)){
+    const node=document.getElementById(anchor);
+    if(node){node.focus({preventScroll:true});node.scrollIntoView({block:'start'});setFocusBooking(anchor);}
+   }
+  },[bookingQuery.isSuccess,isDirectory]);
   const directoryClub = play?.club?.slug ? getClub(play.club.slug) : null;
   const clubItems = useMemo(() => (play?.items || []).map(item => enrichItem(item, directoryClub)), [play?.items, directoryClub]);
-  const publicItems = useMemo(() => directoryCalendarItems(directory.data), [directory.data]);
+  const publicItems = useMemo(() => practiceBooking?practiceDirectory:directoryCalendarItems(directory.data), [directory.data,practiceBooking]);
   const organisers = useMemo(() => directoryCalendarClubs(publicItems), [publicItems]);
-  const items = isDirectory ? filterDirectoryCalendar(publicItems, organiser, day) : clubItems;
+  const items = isDirectory ? filterDirectoryCalendar(publicItems, organiser, day) : [...clubItems,...nativeItems].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
+  const exportableItems=clubItems.filter(item=>item.source!=='native_member_session');
   const mapItems = items.filter(item => item.latitude != null && item.longitude != null && Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude)));
   const mapCenter = /** @type {[number,number]} */ (mapItems.length ? [Number(mapItems[0].latitude), Number(mapItems[0].longitude)] : [53.35, -7.75]);
 
@@ -211,14 +237,14 @@ function MemberCalendar({ previewData = null }) {
         <h1 className="text-2xl sm:text-3xl font-black mt-1">Calendar</h1>
         <p className="text-sm text-muted-foreground mt-1">See what’s on at your club, or browse published events across the RallyHub Directory.</p>
         {!isDirectory && <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" className="gap-1.5" disabled={isDirectory || !items.length} onClick={() => downloadCalendar(items, 'rallyhub-calendar.ics', `${play?.club?.name || 'RallyHub'} Calendar`)}><Download className="w-3.5 h-3.5" /> Connect / export calendar</Button>
+          <Button variant="outline" size="sm" className="gap-1.5" disabled={isDirectory || !!practiceBooking || !exportableItems.length} onClick={() => downloadCalendar(exportableItems, 'rallyhub-calendar.ics', `${play?.club?.name || 'RallyHub'} Calendar`)}><Download className="w-3.5 h-3.5" /> Connect / export calendar</Button>
           <span className="text-[11px] text-muted-foreground">Works with Apple Calendar, Google Calendar, Outlook and other calendar apps that import .ics files.</span>
         </div>}
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Calendar source">
+      <div className="flex flex-wrap gap-2" id="calendar-source" role="group" aria-label="Calendar source">
         <Button type="button" variant={isDirectory ? 'outline' : 'default'} aria-pressed={!isDirectory} onClick={() => setScope('club')}>My Club</Button>
-        <Button type="button" variant={isDirectory ? 'default' : 'outline'} aria-pressed={isDirectory} onClick={() => { if (isDirectory) directory.refetch(); else setScope('directory'); }}>Directory Events</Button>
+        <Button type="button" variant={isDirectory ? 'default' : 'outline'} aria-pressed={isDirectory} onClick={() => { if (isDirectory&&!practiceBooking) directory.refetch(); else setScope('directory'); }}>Directory Events</Button>
       </div>
       {isDirectory && <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm font-medium">Club / organiser
@@ -246,11 +272,6 @@ function MemberCalendar({ previewData = null }) {
         ))}
       </div>
 
-      {!isDirectory && !previewData && play?.nativeSessionBooking?.enabled === true &&
-        play.nativeSessionBooking.tenantId && play.nativeSessionBooking.clubId && play.nativeSessionBooking.viewerId &&
-        <NativeSessionBookingPanel role="member" tenantId={play.nativeSessionBooking.tenantId}
-          clubId={play.nativeSessionBooking.clubId} viewerId={play.nativeSessionBooking.viewerId} />}
-
       {!isDirectory && play?.spond?.status === 'connected' && (
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
           Spond connected to <span className="font-semibold text-foreground">{play.spond.connection?.group_name || 'your club group'}</span>. Only sessions where your Spond identity appears in that event’s invitation/response data are shown.
@@ -273,15 +294,18 @@ function MemberCalendar({ previewData = null }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><h2 className="font-bold truncate">{item.title}</h2><p className="text-xs text-muted-foreground mt-1">{formatDate(item.start, { weekday: 'short', day: 'numeric', month: 'short' })}{!item.allDay && ' · ' + formatTime(item.start)}{item.end ? `–${formatTime(item.end)}` : ''}</p></div>
-                    <Badge variant={['club_event','shared_event'].includes(item.source)?'default':'outline'} className="text-[9px] shrink-0">{item.source==='directory'?'Directory event':item.source==='club_event'?'Club event':item.source==='shared_event'?'Shared event':item.source === 'spond' ? 'Spond' : 'RallyHub'}</Badge>
+                    <div className="min-w-0"><h2 className="font-bold truncate">{item.title}</h2><p className="text-xs text-muted-foreground mt-1">{practiceBooking&&item.bookingAnchor?'Practice clock':formatDate(item.start, { weekday: 'short', day: 'numeric', month: 'short' })}{!item.allDay && ' · ' + formatTime(item.start)}{item.end ? `–${formatTime(item.end)}` : ''}</p></div>
+                    <Badge variant={['club_event','shared_event'].includes(item.source)?'default':'outline'} className="text-[9px] shrink-0">{item.source==='native_member_session'?'Member session':item.source==='directory'?'Directory event':item.source==='club_event'?'Club event':item.source==='shared_event'?'Shared event':item.source === 'spond' ? 'Spond' : 'RallyHub'}</Badge>
                   </div>
                   {item.organiser && <p className="mt-1 text-xs text-muted-foreground">{item.organiser}</p>}
                   {item.eventStatus && <Badge variant="outline" className="mt-2 capitalize">{item.eventStatus}</Badge>}
                   {(item.venue || item.address) && <p className="text-xs text-muted-foreground mt-2 flex items-start gap-1.5"><MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />{item.venue || item.address}</p>}
                   <div className="flex flex-wrap items-center gap-2 mt-3">
-                    {responseLabel(item.response_status) && <Badge className="bg-primary/15 text-primary text-[10px]">{responseLabel(item.response_status)}</Badge>}
-                    {!isDirectory && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => addToCalendar(item)}><Download className="w-3.5 h-3.5" /> Add to calendar</Button>}
+                    {(item.bookingAnchor?item.response_status:responseLabel(item.response_status)) && <Badge className="bg-primary/15 text-primary text-xs">{item.bookingAnchor?item.response_status:responseLabel(item.response_status)}</Badge>}
+                    {!isDirectory&&!practiceBooking&&!item.bookingAnchor && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => addToCalendar(item)}><Download className="w-3.5 h-3.5" /> Add to calendar</Button>}
+                    {!isDirectory&&item.bookingAnchor&&<a href={'#'+item.bookingAnchor} aria-label={'Open booking for '+item.title}
+                      onClick={event=>{event.preventDefault();history.replaceState(null,'','#'+item.bookingAnchor);openBooking(item.bookingAnchor);}}
+                      className="inline-flex min-h-11 items-center rounded-md border border-primary px-3 text-sm font-semibold">Open booking</a>}
                     {item.venueMapUrl && <a href={item.venueMapUrl} target="_blank" rel="noreferrer"><Button variant="ghost" size="sm" className="h-8 text-xs">Directions</Button></a>}
                     {item.player_link_url && <a href={item.player_link_url}><Button size="sm" className="h-8 text-xs">Open Player Link</Button></a>}
                     {item.public_event_url && <a href={item.public_event_url} target="_blank" rel="noreferrer"><Button variant="ghost" size="sm" className="h-8 text-xs">View public event</Button></a>}
@@ -293,7 +317,12 @@ function MemberCalendar({ previewData = null }) {
         </div>
       )}
 
-      {!loading && !failure && view === 'month' && <MonthView key={scope + day} items={items} />}
+      {!loading && !failure && view === 'month' && <MonthView key={scope + day} items={items} openBooking={openBooking} />}
+
+      {!isDirectory&&scoped&&<div id="my-session-bookings" className="scroll-mt-24">
+        {focusBooking&&<a className="inline-flex min-h-11 items-center text-sm font-semibold text-primary" href="#calendar-source">Back to calendar</a>}
+        <NativeSessionBookingPanel {...native} subscribe={undefined} role="member" calendarControlled calendarQuery={bookingQuery}/>
+      </div>}
 
       {!loading && !failure && view === 'map' && (
         <GlassCard className="p-0 overflow-hidden">
@@ -302,7 +331,7 @@ function MemberCalendar({ previewData = null }) {
               <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
               {mapItems.map(item => (
                 <Marker key={item.id} position={[Number(item.latitude), Number(item.longitude)]}>
-                  <Popup><div className="text-sm"><strong>{item.title}</strong><br />{formatDate(item.start, { weekday: 'short', day: 'numeric', month: 'short' })} · {formatTime(item.start)}<br />{item.venue || item.address || ''}</div></Popup>
+                  <Popup><div className="text-sm"><strong>{item.title}</strong><br />{practiceBooking&&item.bookingAnchor?'Practice clock':formatDate(item.start, { weekday: 'short', day: 'numeric', month: 'short' })} · {formatTime(item.start)}<br />{item.venue || item.address || ''}</div></Popup>
                 </Marker>
               ))}
             </MapContainer>
