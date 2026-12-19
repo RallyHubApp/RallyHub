@@ -72,5 +72,5 @@ test('survey: full responses, per-question metrics, and written feedback limited
  assert.doesNotMatch(JSON.stringify(member),/beginner group|written|recipient_person_ids|ballots/);
  assert.equal((await send('survey','a','withdraw',{itemId:id,operationId:'late',ballotRevision:1})).http,404);
  runtime.audience=['a','c'];
- assert.deepEqual((await send('survey','b','list')).items,[]);
+ assert.equal((await send('survey','b','list')).http,404);
 });
