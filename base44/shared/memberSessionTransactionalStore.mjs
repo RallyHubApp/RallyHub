@@ -231,6 +231,19 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes({status:'queued'});
    });
   },
+  // Both the host roster and the command independently use the canonical
+  // original transaction, never a value supplied by the browser.
+  refundState(s,row,accountId,personId){
+   const author=object(s.accounts,accountId);
+   if(!hostAccess(s,accountId,row)||author.canRefundSession!==true)return {eligible:false,reason:'refund_permission_required'};
+   const booking=object(row.rows,personId);
+   const matches=Object.values(s.payments).filter(p=>p.sessionId===row.id&&p.personId===personId&&
+    p.status==='paid'&&p.providerTransactionId&&p.providerTransactionId===booking?.paymentReference);
+   const p=matches.length===1?matches[0]:null;
+   return prepareManualSessionRefund({session:row,personId,
+    grant:{...s.scope,sessionId:row.id,authenticated:true,active:true,canRefundSession:true},
+    verifiedPayment:p?{...p,reference:p.providerTransactionId,verified:true}:null});
+  },
   queueRefundReview(scope,accountId,{sessionId,personId,revision}){
    if(scope?.mode!=='yellow'||![accountId,sessionId,personId].every(token)||!Number.isSafeInteger(revision))return {status:'not_available'};
    return change(scope,s=>{
@@ -238,13 +251,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     if(!row||!author?.active||author.canRefundSession!==true||
        !(author.role==='admin'||(author.role==='host'&&row.hostUserId===accountId)))return no({status:'not_available'});
     if(row.revision!==revision)return no({status:'conflict'});
-    const booking=object(row.rows,personId);
-    const matches=Object.values(s.payments).filter(p=>p.sessionId===sessionId&&p.personId===personId&&
-     p.status==='paid'&&p.providerTransactionId&&p.providerTransactionId===booking?.paymentReference);
-    const p=matches.length===1?matches[0]:null;
-    const review=prepareManualSessionRefund({session:row,personId,
-     grant:{...scope,sessionId,authenticated:true,active:true,canRefundSession:true},
-     verifiedPayment:p?{...p,reference:p.providerTransactionId,verified:true}:null});
+    const review=store.refundState(s,row,accountId,personId);
     if(!review.eligible)return no({status:review.reason});
     const key=review.request.idempotencyKey;
     if(object(s.refundReviews,key))return no({status:'already_queued'});
@@ -268,10 +275,16 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
   async readAssignedHost(scope,accountId,id){
    const s=read(scope), row=find(s,id);
    if(!hostAccess(s,accountId,row))return null;
-   const rows=Object.values(row.rows).map(r=>({
-    status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
-    personId:r.personId,attendanceStatus:sessionAttendanceStatus(row,r.personId),paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
-   })).sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
+   const rows=Object.values(row.rows).map(r=>{
+    const reviewed=r.status==='cancelled'?store.refundState(s,row,accountId,r.personId):null;
+    const refundState=r.status!=='cancelled'?null:r.refundDisposition==='not_refundable_within_24h'?'within_24h':
+     reviewed?.eligible?(object(s.refundReviews,reviewed.request.idempotencyKey)?'queued':'can_request'):null;
+    return {
+     status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
+     personId:r.personId,attendanceStatus:sessionAttendanceStatus(row,r.personId),paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
+     refundState,
+    };
+   }).sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
    const existing=new Set(rows.map(r=>r.personId)), eligible=activeMasterIds(s);
    const inviteCandidates=Object.values(s.members).filter(m=>eligible.has(m.person.id)&&!existing.has(m.person.id))
     .map(m=>({personId:m.person.id,displayName:m.person.full_name||'Name unavailable'}))

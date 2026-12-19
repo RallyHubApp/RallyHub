@@ -38,7 +38,11 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     return result(200,{success:true,...review});
    }
    const api=createVerifiedMemberSessionAdapter({ports:store.memberPorts(scope,who.accountId),clock,startCheckout});
-   if(body?.action==='my_sessions')return result(200,{success:true,sessions:await api.calendar()});
+   if(body?.action==='my_sessions'){
+    const sessions=(await api.calendar()).map(s=>({...s,checkoutAvailable:typeof startCheckout==='function'&&s.status==='payment_due'&&
+     !s.existingBookingOnly&&!s.cancelRequested&&Number.isSafeInteger(s.paymentExpiresAt)}));
+    return result(200,{success:true,sessions});
+   }
    if(body?.action==='respond'){
     const {id,revision,type,operationId}=body;
     return result(200,{success:true,...await api.respond(undefined,{id,revision,type,operationId})});

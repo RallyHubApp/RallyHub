@@ -12,6 +12,15 @@ const statuses={invited:'Invited',confirmed:'Booked',waiting:'Waitlisted',offere
  declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Payment due',payment_review:'Payment under review'};
 const label=s=>statuses[s]||'Status unavailable';
 const time=new Intl.DateTimeFormat('en-IE',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
+const refundLabel={queued:'Manual refund review requested',within_24h:'No refund: cancelled within 24 hours'};
+const sumUpHostedLink=(value)=>{
+ try{const u=new URL(value);return u.origin==='https://checkout.sumup.com'&&!u.username&&!u.password&&/^\/pay\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname);}
+ catch{return false}
+};
+function price(row){
+ if(!Number.isSafeInteger(row.feeMinor)||row.feeMinor<=0||!['EUR','GBP'].includes(row.currency))return '';
+ return new Intl.NumberFormat('en-IE',{style:'currency',currency:row.currency}).format(row.feeMinor/100);
+}
 const capacity=item=>`${item.booked} of ${item.capacity} booked${item.held>0?` · ${item.held} reserved`:''}`;
 
 const responseTone={
@@ -40,7 +49,10 @@ function HostResponses({roster,request,refresh}){
    if(result?.success!==true)throw Error('Host action could not be verified.');
    const notice=action==='host_invite_member';
    if(notice)setInvitee('');
-   setMessage(result.status==='already_invited'?'That member is already on this roster.':
+   if(action==='request_refund_review'){
+    setMessage(['queued','already_queued'].includes(result.status)?'Manual review requested. No money has moved.':
+     'This cancellation is not eligible for refund review.');
+   }else setMessage(result.status==='already_invited'?'That member is already on this roster.':
     notice?'Invitation added for this session.':'Attendance saved.');
   }catch{setMessage('Could not verify the change. Check the refreshed roster.');}
   finally{try{await refresh()}finally{lock.current=false;setSaving(false)}}
@@ -85,6 +97,9 @@ function HostResponses({roster,request,refresh}){
      </select>
     </label>}
     <span>{r.paid?'Booked & paid':r.status==='invited'?'Not answered':label(r.status)}</span>
+    {refundLabel[r.refundState]&&<span className="text-sm">{refundLabel[r.refundState]}</span>}
+    {r.refundState==='can_request'&&<Button type="button" className="min-h-11" variant="outline"
+     disabled={saving} onClick={()=>submit('request_refund_review',r.personId)}>Request manual refund review</Button>}
    </li>)}
   </ul>}
  </>;
@@ -92,10 +107,24 @@ function HostResponses({roster,request,refresh}){
 
 function MemberResponse({row,request,refresh}){
  const [confirm,setConfirm]=useState(false);
+ const [checkout,setCheckout]=useState(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  const pending=useRef(false);
  const actions=availableSessionResponses(row);
+ const due=row.checkoutAvailable===true&&row.status==='payment_due'&&Number.isSafeInteger(row.paymentExpiresAt);
+ const currentCheckout=due&&checkout?.expiresAt===row.paymentExpiresAt&&checkout.expiresAt>Date.now()?checkout:null;
+ async function prepareCheckout(){
+  if(!due||pending.current)return;
+  pending.current=true;setBusy(true);setCheckout(null);setMessage('');
+  try{
+   const result=await request({action:'checkout',id:row.id,revision:row.revision});
+   if(result?.success!==true||result.status!=='checkout_ready'||result.expiresAt!==row.paymentExpiresAt||
+     result.expiresAt<=Date.now()||!sumUpHostedLink(result.url))throw Error('Payment not verified.');
+   setCheckout({url:result.url,expiresAt:result.expiresAt});
+  }catch{setMessage('No verified payment link yet. Check the booking status before trying again.');}
+  finally{try{await refresh()}finally{setBusy(false);pending.current=false}}
+ }
  async function submit(type){
   if(pending.current||!actions.includes(type))return;
   pending.current=true;
@@ -113,6 +142,19 @@ function MemberResponse({row,request,refresh}){
  }
  return <div className="space-y-2">
   {row.cancelRequested&&<p className="text-sm">Cancellation requested. The payment is being checked.</p>}
+  {row.refundDisposition==='not_refundable_within_24h'&&<p className="text-sm">{refundLabel.within_24h}</p>}
+  {row.refundDisposition==='host_review'&&<p className="text-sm">Any refund is reviewed by the host. It is not automatic.</p>}
+  {due&&<div className="my-2 space-y-2 rounded-lg border p-3">
+   <p className="text-sm">Payment due {price(row)} · place held until {time.format(row.paymentExpiresAt)}.</p>
+   <div className="flex flex-wrap gap-2">
+    {currentCheckout?<a className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 font-medium text-primary-foreground"
+      href={currentCheckout.url} target="_blank" rel="noopener noreferrer"
+      onClick={event=>{if(Date.now()>=currentCheckout.expiresAt){event.preventDefault();setCheckout(null);void refresh();}}}>
+       Open SumUp checkout
+      </a>:<Button type="button" className="min-h-11" disabled={busy} onClick={prepareCheckout}>Get payment link</Button>}
+    <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={()=>refresh()}>Check payment status</Button>
+   </div>
+  </div>}
   {Number.isInteger(row.waitlistPosition)&&<p className="text-sm">Waiting list position: {row.waitlistPosition}</p>}
   {!confirm&&actions.length>0&&<div className="mt-2 flex flex-wrap gap-2">
    {actions.map(type=><Button key={type} type="button" className="min-h-11" disabled={busy}
