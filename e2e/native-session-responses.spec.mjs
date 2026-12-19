@@ -14,6 +14,6 @@ for(const viewport of [{width:360,height:720},{width:1440,height:900}]){
   await page.getByRole('button',{name:'Confirm cancellation'}).click();
   await expect(page.getByText('Cancelled · 0 of 18 booked',{exact:true})).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Could not verify the response');
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(viewport.width);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
  });
 }
