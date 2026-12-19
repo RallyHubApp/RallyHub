@@ -48,7 +48,9 @@ test('bundled hosted entry permits only service initialization of free synthetic
  assert.equal((await room.initialize(seed(),svc)).body.created,false);
  await assert.rejects(room.booking({action:'my_sessions'},{identity:{type:'anonymous'}}),{status:403});
  await assert.rejects(room.booking({action:'checkout'},account('a')),{status:400});
- assert.deepEqual((await room.booking({action:'my_sessions'},account('unknown'))).body.sessions,[]);
+ const unknown=await room.booking({action:'my_sessions'},account('unknown'));
+ assert.equal(unknown.status,403);
+ assert.equal(unknown.body.sessions,undefined);
 });
 test('actor callable uses platform identity and preserves the single winner on restart',async()=>{
  const storage=memory(), room=new Room(storage);
