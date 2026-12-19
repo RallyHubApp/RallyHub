@@ -259,8 +259,13 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     const row=find(s,intent.sourceId);
     if(!row||row.revision!==intent.sourceRevision||!row.outbox.some(n=>n.key===intent.sourceNoticeKey))return no({status:'review_required'});
     const notice=row.outbox.find(n=>n.key===intent.sourceNoticeKey);
-    if(notice.kind.startsWith('host_targeted_')&&!hostAccess(s,notice.authoredBy,row))
-     return no({status:'review_required'});
+    if(notice.kind.startsWith('host_targeted_')){
+     const projected=projectSessionAudience(source(s,row),s.groups);
+     const recipient=Object.entries(s.members).find(([,m])=>m.person.id===notice.personId);
+     if(!hostAccess(s,notice.authoredBy,row)||row.startsAt<=clock()||recipient?.[0]!==intent.recipientUserId||
+        !hostNoticeTargets(projected,notice.audience,[notice.personId],clock()).includes(notice.personId))
+      return no({status:'review_required'});
+    }
     if(s.queue.some(q=>q.sourceNoticeKey===intent.sourceNoticeKey))return no({status:'already_queued'});
     s.queue.push({...copy(intent),status:'queued'});
     return yes({status:'queued'});

@@ -31,6 +31,93 @@ const responseTone={
  neutral:'border-border text-foreground',
 };
 
+const audiences={all:'All invitees',unanswered:'Not answered',booked:'Booked',waiting:'Waiting list',unpaid:'Unpaid'};
+function HostSessionMessage({roster,request,refresh}){
+ const [audience,setAudience]=useState('unanswered');
+ const [kind,setKind]=useState('reminder');
+ const [messageText,setText]=useState('');
+ const [status,setStatus]=useState('');
+ const [busy,setBusy]=useState(false);
+ const lock=useRef(false);
+ async function queue(event){
+  event.preventDefault();
+  if(lock.current||!messageText.trim()||!roster.messageAudiences[audience])return;
+  lock.current=true;setBusy(true);setStatus('');
+  try{
+   const result=await request({action:'host_queue_message',sessionId:roster.id,revision:roster.revision,operationId:crypto.randomUUID(),
+    kind,audience,messageText});
+   if(result?.success!==true)throw Error('Queue outcome unverified.');
+   if(result.status==='queued'){
+    setText('');setStatus(result.count+' queued for Comms Centre. Not sent.');
+   }else if(result.status==='already_queued'){
+    setText('');setStatus('Already queued for Comms Centre. Not sent.');
+   }else setStatus('No eligible recipients to queue.');
+  }catch{setStatus('The queue was not verified. Refresh before trying again.');}
+  finally{try{await refresh()}finally{setBusy(false);lock.current=false}}
+ }
+ return <details className="rounded-lg border p-3">
+  <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Message invitees</summary>
+  <form className="space-y-2" onSubmit={queue}>
+   <p className="text-sm">Official messages go through Comms Centre, not the session discussion.</p>
+   <div className="grid gap-2 sm:grid-cols-2">
+    <label className="text-sm">Audience<select value={audience} onChange={e=>setAudience(e.target.value)}
+     className="mt-1 min-h-11 w-full rounded border bg-background px-2">
+     {Object.entries(audiences).map(([k,label])=><option key={k} value={k}>{label} ({roster.messageAudiences[k]||0})</option>)}
+    </select></label>
+    <label className="text-sm">Message type<select value={kind} onChange={e=>setKind(e.target.value)} className="mt-1 min-h-11 w-full rounded border bg-background px-2">
+     <option value="reminder">Reminder</option><option value="announcement">Announcement</option>
+    </select></label>
+   </div>
+   <label className="block text-sm">Message<textarea maxLength={750} value={messageText} onChange={e=>setText(e.target.value)}
+    className="mt-1 min-h-20 w-full rounded border bg-background p-2"/></label>
+   <Button type="submit" className="min-h-11" disabled={busy||!messageText.trim()||!roster.messageAudiences[audience]}>Queue in Comms Centre</Button>
+   {status&&<p role="status" className="text-sm">{status}</p>}
+  </form>
+ </details>;
+}
+function SessionDiscussion({sessionId,request}){
+ const [open,setOpen]=useState(false);
+ const [entries,setEntries]=useState([]);
+ const [message,setMessage]=useState('');
+ const [status,setStatus]=useState('');
+ const [busy,setBusy]=useState(false);
+ const pending=useRef(false);
+ async function load(){
+  const result=await request({action:'session_comments',sessionId});
+  if(result?.success!==true||!Array.isArray(result.comments))throw Error('Discussion unavailable.');
+  setEntries(result.comments);
+ }
+ async function refresh(){
+  try{setStatus('');await load()}catch{setEntries([]);setStatus('Discussion unavailable.');}
+ }
+ async function post(event){
+  event.preventDefault();
+  if(!message.trim()||pending.current)return;
+  pending.current=true;setBusy(true);setStatus('');
+  try{
+   const result=await request({action:'session_post_comment',sessionId,text:message,operationId:crypto.randomUUID()});
+   if(result?.success!==true||!['saved','already_saved'].includes(result.status))throw Error('Comment not verified.');
+   setMessage('');await load();
+  }catch{setStatus('Could not confirm the comment. Refresh before trying again.');}
+  finally{setBusy(false);pending.current=false}
+ }
+ return <details className="rounded-lg border p-3" onToggle={e=>{if(e.currentTarget.open&&!open){setOpen(true);void refresh();}else if(!e.currentTarget.open)setOpen(false);}}>
+  <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium">Session discussion</summary>
+  {open&&<div className="space-y-2">
+   <p className="text-sm">Visible to eligible people invited to this session. This does not send an official message.</p>
+   <Button type="button" className="min-h-11" variant="outline" onClick={refresh}>Refresh discussion</Button>
+   {entries.length===0?<p className="text-sm">No comments yet.</p>:<ul className="space-y-2">
+    {entries.map(c=><li key={c.id} className="rounded border p-2 text-sm"><strong>{c.displayName}</strong><p className="whitespace-pre-wrap break-words">{c.text}</p></li>)}
+   </ul>}
+   <form onSubmit={post} className="space-y-2">
+    <label className="block text-sm">Comment<textarea maxLength={500} value={message} onChange={e=>setMessage(e.target.value)}
+     className="mt-1 min-h-16 w-full rounded border bg-background p-2"/></label>
+    <Button type="submit" className="min-h-11" disabled={busy||!message.trim()}>Post comment</Button>
+   </form>
+   {status&&<p role="status" className="text-sm">{status}</p>}
+  </div>}
+ </details>;
+}
 function HostResponses({roster,request,refresh}){
  const [selection,setSelection]=useState('all');
  const [search,setSearch]=useState('');
@@ -72,6 +159,8 @@ function HostResponses({roster,request,refresh}){
     <span>Paid cancellations: {roster.report.paidCancellations}</span>
    </div>
   </details>}
+  {roster.canQueueMessage&&roster.messageAudiences&&<HostSessionMessage roster={roster} request={request} refresh={refresh}/>}
+  {roster.discussionAvailable&&<SessionDiscussion sessionId={roster.id} request={request}/>}
   {roster.canInvite===true&&Array.isArray(roster.inviteCandidates)&&roster.inviteCandidates.length>0&&
    <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
     <label className="min-w-0 flex-auto text-sm font-medium">Invite a club member
@@ -212,6 +301,7 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
    <ul className="space-y-2">{sessions.map(s=><li key={s.id} className="rounded-lg border p-3">
     <strong>{s.title}</strong><p className="text-sm">{time.format(s.startsAt)}</p>
     <p className="text-sm">{s.paid?'Booked & paid':label(s.status)} · {capacity(s)}</p>
+    {s.discussionAvailable&&<SessionDiscussion sessionId={s.id} request={request}/>}
     <MemberResponse row={s} request={request} refresh={query.refetch}/>
     {s.existingBookingOnly&&<p className="text-sm">Your existing booking is still on record.</p>}
    </li>)}</ul>)}
