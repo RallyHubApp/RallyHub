@@ -47,6 +47,10 @@ function HostResponses({roster,request,refresh}){
  }
  return <>
   <p className="text-sm">{capacity(roster)} · {roster.waiting} waiting</p>
+  {roster.canMarkAttendance===true&&<p className="text-sm">
+   Attendance: {roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='present').length} checked in
+   {' · '}{roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='no_show').length} no-show
+  </p>}
   {roster.canInvite===true&&Array.isArray(roster.inviteCandidates)&&roster.inviteCandidates.length>0&&
    <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
     <label className="min-w-0 flex-auto text-sm font-medium">Invite a club member
