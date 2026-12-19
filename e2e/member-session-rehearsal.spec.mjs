@@ -410,7 +410,7 @@ test('integrated practice clock hands an expired offer to the next waiting membe
   await expect(second.getByText('Offer expired',{exact:true})).toBeVisible();
   await expect(third.getByRole('button',{name:'Take the place'})).toBeVisible();
   if(process.env.YELLOW_VISUAL==='1'){
-   for(const [page,width,key] of [[third,360,'member-phone'],[admin,768,'host-tablet'],[admin,1440,'host-desktop']]){
+   for(const [page,width,key] of [[three,360,'member-phone'],[admin,768,'host-tablet'],[admin,1440,'host-desktop']]){
     await page.setViewportSize({width,height:960});
     await page.evaluate(()=>scrollTo(0,0));
     const nav=page.getByRole('navigation',{name:'Practice workspace'});
