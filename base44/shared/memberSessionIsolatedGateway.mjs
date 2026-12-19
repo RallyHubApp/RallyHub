@@ -30,6 +30,15 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
     return result(200,{success:true,...outcome});
    }
+   if(['host_queue_message','session_comments','session_post_comment'].includes(body?.action)){
+    const {sessionId,revision,operationId,kind,audience,selected,messageText,text}=body;
+    const outcome=body.action==='host_queue_message'?store.queueHostMessage(scope,who.accountId,{
+     sessionId,revision,operationId,kind,audience,selected,messageText,
+    }):store.discussion(scope,who.accountId,{sessionId,operationId,text,type:body.action==='session_comments'?'read':'post'});
+    if(outcome.status==='not_available')return result(404,{success:false,error:'Session action is not available.'});
+    if(outcome.status==='conflict')return result(409,{success:false,error:'The booking has changed. Check its current status.'});
+    return result(200,{success:true,...outcome});
+   }
    if(body?.action==='request_refund_review'){
     const {sessionId,personId,revision}=body;
     const review=store.queueRefundReview(scope,who.accountId,{sessionId,personId,revision});
@@ -39,7 +48,8 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
    }
    const api=createVerifiedMemberSessionAdapter({ports:store.memberPorts(scope,who.accountId),clock,startCheckout});
    if(body?.action==='my_sessions'){
-    const sessions=(await api.calendar()).map(s=>({...s,checkoutAvailable:typeof startCheckout==='function'&&s.status==='payment_due'&&
+    const sessions=(await api.calendar()).map(s=>({...s,discussionAvailable:!s.existingBookingOnly&&
+     ['invited','confirmed','waiting','offered','payment_due','payment_review','declined'].includes(s.status),checkoutAvailable:typeof startCheckout==='function'&&s.status==='payment_due'&&
      !s.existingBookingOnly&&!s.cancelRequested&&Number.isSafeInteger(s.paymentExpiresAt)}));
     return result(200,{success:true,sessions});
    }

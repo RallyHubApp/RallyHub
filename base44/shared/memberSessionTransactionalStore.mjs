@@ -1,3 +1,4 @@
+import {addSessionComment,discussionAvailable,hostNoticeTargets,HOST_NOTICE_AUDIENCES,planHostSessionMessage} from './memberSessionCollaboration.mjs';
 import {applyMemberSessionHostOperation,sessionAttendanceStatus} from './memberSessionHostOperations.mjs';
 import {prepareManualSessionRefund} from './memberSessionRefundReview.mjs';
 import {planMemberInvitationSchedule} from './memberSessionInvitationSchedule.mjs';
@@ -222,10 +223,44 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return updated?yes(counts):no(counts);
    });
   },
+  queueHostMessage(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId);
+    if(!hostAccess(s,accountId,row))return no({status:'not_available'});
+    const scoped=projectSessionAudience(source(s,row),s.groups);
+    const {next,...output}=planHostSessionMessage(scoped,input,{accountId,now:clock()});
+    if(!next)return no(output);
+    s.sessions=s.sessions.map(r=>r.id===row.id?stored(next):r);
+    return yes(output);
+   });
+  },
+  discussion(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId), author=object(s.accounts,accountId), master=object(s.members,accountId);
+    if(!row||!author?.active)return no({status:'not_available'});
+    const host=hostAccess(s,accountId,row);
+    const scoped=projectSessionAudience(source(s,row),s.groups);
+    if(!host&&!discussionAvailable(scoped,master?.person?.id))return no({status:'not_available'});
+    if(input.type==='read')return no({status:'ok',comments:(row.comments??[]).map((c,i)=>({
+     id:i+1,displayName:c.displayName,text:c.text,at:c.at,
+    }))});
+    if(input.type!=='post')return no({status:'not_available'});
+    const {next,...output}=addSessionComment(row,input,{accountId,displayName:host?(author.displayName??'Session host'):master.person.full_name,
+     now:clock()});
+    if(!next)return no(output);
+    s.sessions=s.sessions.map(r=>r.id===row.id?next:r);
+    return yes(output);
+   });
+  },
   async claimCentreIntent(scope,intent){
    return change(scope,s=>{
     const row=find(s,intent.sourceId);
     if(!row||row.revision!==intent.sourceRevision||!row.outbox.some(n=>n.key===intent.sourceNoticeKey))return no({status:'review_required'});
+    const notice=row.outbox.find(n=>n.key===intent.sourceNoticeKey);
+    if(notice.kind.startsWith('host_targeted_')&&!hostAccess(s,notice.authoredBy,row))
+     return no({status:'review_required'});
     if(s.queue.some(q=>q.sourceNoticeKey===intent.sourceNoticeKey))return no({status:'already_queued'});
     s.queue.push({...copy(intent),status:'queued'});
     return yes({status:'queued'});
@@ -301,7 +336,9 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     paidCancellations:rows.filter(r=>r.status==='cancelled'&&['host_review','not_refundable_within_24h'].includes(
       object(row.rows,r.personId)?.refundDisposition)).length,
    };
-   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,
+   const projected=projectSessionAudience(source(s,row),s.groups);
+   const messageAudiences=Object.fromEntries(HOST_NOTICE_AUDIENCES.map(key=>[key,hostNoticeTargets(projected,key,[],now).length]));
+   return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,inviteCandidates,messageAudiences,discussionAvailable:true,canQueueMessage:row.active&&!row.cancelled&&now<row.startsAt,
     canInvite:row.active===true&&!row.cancelled&&['scheduled','registration_open'].includes(row.status)&&row.startsAt>now,
     canMarkAttendance:row.active===true&&!row.cancelled&&now>=row.startsAt-30*60000,canMarkNoShow:now>=row.startsAt};
   },
