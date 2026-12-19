@@ -316,3 +316,34 @@ test('Yellow super admin changes bookings and waiting list without faking paymen
   await expect(player.getByText('Booking overrides')).toHaveCount(0);
  }finally{await context.close();}
 });
+
+test('integrated host edits one shared subgroup; both session cards follow without deleting a booking',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:360,height:800}});
+ try{
+  const admin=await context.newPage();await admin.goto('/e2e/yellowBookingBrowserHarness.html');
+  await admin.getByRole('button',{name:'Start booking rehearsal'}).click();
+  await admin.getByRole('button',{name:'Open integrated host and player practice'}).click();
+  const pop=admin.waitForEvent('popup');await admin.getByRole('link',{name:'Open dummy player 1'}).click();
+  const player=await pop;
+  const wed7=player.getByRole('listitem').filter({hasText:'Ennistymon · Wednesday 7pm'});
+  const wed8=player.getByRole('listitem').filter({hasText:'Ennistymon · Wednesday 8pm'});
+  await wed7.getByRole('button',{name:'Accept',exact:true}).click();
+  await expect(wed7.getByText('Booked',{exact:true})).toBeVisible();
+  await admin.getByRole('link',{name:'Session groups'}).click();
+  const editor=admin.getByRole('region',{name:'Practice subgroup editor'});
+  await editor.getByLabel('Session group').selectOption('ennistymon');
+  await editor.getByLabel('Find a practice member').fill('dummy player 1');
+  await editor.getByRole('button',{name:'Remove Dummy player 1'}).click();
+  await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+  await expect(wed8).toHaveCount(0);
+  await expect(wed7.getByText('Booked',{exact:true})).toBeVisible();
+  await expect(wed7.getByText('Your existing booking is still on record.')).toBeVisible();
+  await admin.reload();await editor.getByLabel('Session group').selectOption('ennistymon');
+  await editor.getByRole('button',{name:'Undo last change'}).click();
+  await editor.getByRole('button',{name:'Confirm subgroup change'}).click();
+  await expect(wed8.getByRole('button',{name:'Accept',exact:true})).toBeVisible();
+  await expect(wed7.getByText('Your existing booking is still on record.')).toHaveCount(0);
+  await expect(player.getByRole('region',{name:'Practice subgroup editor'})).toHaveCount(0);
+  for(const w of [360,768,1440]){await admin.setViewportSize({width:w,height:800});expect(await admin.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);}
+ }finally{await context.close();}
+});

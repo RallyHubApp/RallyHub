@@ -53,15 +53,39 @@ function NativePractice({room,player}){
  const account=player?.id??'practice_admin';
  const request=useMemo(()=>yellowNativeRequest(room,account),[room,account]);
  const subscribe=useMemo(()=>cb=>subscribeYellowNative(room,cb),[room]);
+ const hostTools=useMemo(()=>{
+  const run=async(body,key)=>{
+   const response=await request(body);
+   if(!response.success)throw Error(response.error||'Could not verify the practice change.');
+   return response[key];
+  };
+  return {subscribe,groups:()=>run({action:'practice_groups'},'model'),
+   changeGroup:command=>run({action:'practice_change_group',command},'model'),
+   advanceWaitlistClock:()=>run({action:'practice_advance_clock'},'counts')};
+ },[request,subscribe]);
+ const links=player?[['roster','My sessions'],['confirmations','Confirmations']]:
+  [['roster','Session roster'],['groups','Session groups'],['waitlist','Waiting list test'],['confirmations','Confirmations']];
  return <QueryClientProvider client={cache}>
   <p className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-950">Integrated practice · Dummy players only. Payments and messages are simulated.</p>
-  {!player&&<label className="block text-sm font-semibold">Practice session
-   <select className="mt-1 block min-h-11 w-full rounded-lg border bg-background px-3 sm:w-auto" value={session} onChange={e=>setSession(e.target.value)}>
-    {Object.entries(practiceSessions).map(([id,title])=><option key={id} value={id}>{title}</option>)}
-   </select></label>}
-  <NativeSessionBookingPanel role={player?'member':'host'} tenantId="yellow-fixture" clubId="clare-fixture"
-   viewerId={room+':'+account} activityId={player?undefined:session} request={request} subscribe={subscribe} practice/>
-  <PracticeConfirmations request={request} subscribe={subscribe} host={!player}/>
+  <nav aria-label="Practice workspace" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+   {links.map(([id,label])=><a key={id} href={'#practice-'+id}
+    className="flex min-h-11 items-center justify-center rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-center text-sm font-semibold text-sky-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-700">{label}</a>)}
+  </nav>
+  <div id="practice-roster" className="scroll-mt-4 space-y-3">
+   {!player&&<label className="block text-sm font-semibold">Practice session
+    <select className="mt-1 block min-h-11 w-full rounded-lg border bg-background px-3 sm:w-auto" value={session} onChange={e=>setSession(e.target.value)}>
+     {Object.entries(practiceSessions).map(([id,title])=><option key={id} value={id}>{title}</option>)}
+    </select></label>}
+   <NativeSessionBookingPanel role={player?'member':'host'} tenantId="yellow-fixture" clubId="clare-fixture"
+    viewerId={room+':'+account} activityId={player?undefined:session} request={request} subscribe={subscribe} practice/>
+  </div>
+  {!player&&<>
+   <div id="practice-groups" className="scroll-mt-4"><YellowSessionGroupEditor client={hostTools}/></div>
+   <div id="practice-waitlist" className="scroll-mt-4"><WaitlistTimingRehearsal client={hostTools}/></div>
+  </>}
+  <div id="practice-confirmations" className="scroll-mt-4">
+   <PracticeConfirmations request={request} subscribe={subscribe} host={!player}/>
+  </div>
  </QueryClientProvider>;
 }
 function WeeklyInviteRehearsal({room}){

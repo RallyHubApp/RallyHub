@@ -4,6 +4,8 @@ import {createMemberSessionTransactionalStore} from '../../../base44/shared/memb
 import {createMemberSessionCheckout} from '../../../base44/shared/memberSessionCheckout.mjs';
 import {createMemberSessionPaymentSettlement} from '../../../base44/shared/memberSessionPaymentSettlement.mjs';
 
+import {changeYellowGroup,yellowGroupEditorModel} from './yellowSessionGroupEditor.mjs';
+import {planDueRehearsalSessionChanges} from './memberSessionDueSweep.mjs';
 import {createYellowConfirmationPreview} from './yellowConfirmationPreview.mjs';
 
 const eventName='rallyhub:yellow-native-booking';
@@ -18,12 +20,13 @@ export function yellowNativeRequest(room,accountId){
  if(!import.meta.env.DEV||!['practice_admin',...yellowBookingPlayers.map(p=>p.id)].includes(accountId))
   throw Error('A Yellow practice role is required.');
  return async body=>{
-  const {scope,seed,clock,lock}=yellowNativeFixture(room);
+  const {scope,seed,clock:wallTime,lock}=yellowNativeFixture(room);
   const key=storageKey(room);
   let changed=false;
   const result=await navigator.locks.request(lock,async()=>{
    yellowNativeFixture(room);
    const read=()=>JSON.parse(localStorage.getItem(key));
+   const clock=()=>wallTime()+(read()?.clockOffsetMs??0);
    const save=next=>{localStorage.setItem(key,JSON.stringify(next));changed=true;};
    const store=createMemberSessionTransactionalStore({read,transact:(_,update)=>{
     const {value,next}=update(read());
@@ -31,6 +34,32 @@ export function yellowNativeRequest(room,accountId){
     return value;
    }},{clock});
    if(!read())store.initialize(scope,seed());
+   if(['practice_groups','practice_change_group','practice_advance_clock'].includes(body.action)){
+    const state=read();
+    if(accountId!=='practice_admin'||state.accounts[accountId]?.active!==true||state.accounts[accountId]?.role!=='admin')
+     return {success:false,error:'Practice host access is required.'};
+    const labels=Object.fromEntries(Object.values(state.members).map(g=>[g.person.id,g.person.full_name]));
+    if(body.action==='practice_groups')return {success:true,model:yellowGroupEditorModel(state,labels)};
+    if(body.action==='practice_change_group'){
+     try{
+      const fixture={...scope,now:clock(),labels};
+      const current={...state,room};
+      const next=changeYellowGroup(current,body.command,fixture);
+      if(next!==current){
+       const {room:_room,...ledger}=next;
+       save({...ledger,revision:state.revision+1});
+      }
+      return {success:true,model:yellowGroupEditorModel(next,labels)};
+     }catch(error){return {success:false,error:error.message};}
+    }
+    const offset=(state.clockOffsetMs??0)+181000;
+    const plans=planDueRehearsalSessionChanges(state,scope,wallTime()+offset);
+    const updates=new Map(plans.map(p=>[p.sessionId,p.next]));
+    save({...state,revision:state.revision+1,clockOffsetMs:offset,sessions:state.sessions.map(s=>updates.get(s.id)??s)});
+    return {success:true,counts:plans.reduce((a,p)=>({
+     expired:a.expired+p.expired,offered:a.offered+p.offered,paymentReview:a.paymentReview+p.paymentReview
+    }),{expired:0,offered:0,paymentReview:0})};
+   }
    const startCheckout=createMemberSessionCheckout({
     repository:store.checkoutRepository,resolveAccount:store.resolveAccount,
     trustedReturnOrigin:'https://practice.invalid',redirectUrl:'https://practice.invalid/app/play',clock,
