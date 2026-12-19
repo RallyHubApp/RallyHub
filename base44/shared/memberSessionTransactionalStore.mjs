@@ -1,0 +1,194 @@
+import {projectSessionAudience} from '../../src/lib/ccc/memberSessionAudience.mjs';
+
+const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
+const object=(o,k)=>Object.hasOwn(o,k)?o[k]:null;
+const copy=structuredClone;
+const match=(a,b)=>a.tenantId===b.tenantId&&a.clubId===b.clubId&&a.rehearsalId===b.rehearsalId&&a.season===b.season;
+const scopeId=s=>JSON.stringify([s.tenantId,s.clubId,s.rehearsalId,s.season]);
+const mark=s=>'r'+s.revision;
+const scoped=(r,s)=>r?.tenant_id===s.tenantId&&r?.club_id===s.clubId;
+
+export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uuid=crypto.randomUUID.bind(crypto)}={}){
+ function room(scope){
+  if(scope?.mode&&scope.mode!=='yellow')throw Error('Not a Yellow scope.');
+  if(![scope?.tenantId,scope?.clubId,scope?.rehearsalId,scope?.season].every(token))throw Error('Invalid scope.');
+  return scopeId(scope);
+ }
+ function read(scope){
+  const state=backend.read(room(scope));
+  if(!state||!match(state.scope,scope))throw Error('Yellow booking storage is not initialized.');
+  return state;
+ }
+ // Backend contract: serializable read/modify/write of ONE scope row. Callback
+ // is synchronous, side-effect-free, and runs before committing the new row.
+ // All staged entitlement, occurrence and checkout changes use this boundary.
+ function change(scope,fx){
+  return backend.transact(room(scope),state=>{
+   if(!state||!match(state.scope,scope))throw Error('Yellow booking storage is not initialized.');
+   const old=state.revision;
+   const update=fx(state);
+   if(update.write!==true)return {value:update.value};
+   state.revision=old+1;
+   return {next:state,value:update.value};
+  });
+ }
+ function find(s,id){return s.sessions.find(r=>r.id===id);}
+ function checked(s,guard,sessionId){
+  const g=object(s.members,guard.accountId);
+  const a=object(s.accounts,guard.accountId);
+  const row=find(s,sessionId);
+  const version=mark(s);
+  const now=clock();
+  if(!a?.active||a.role!=='member'||!g||!scoped(g.access,s.scope)||!scoped(g.membership,s.scope)||
+     g.access.user_id!==guard.accountId||g.access.person_id!==g.membership.person_id||g.access.status!=='active'||
+     g.access.relationship_type!=='member'||g.access.permission_bundle!=='member'||
+     (g.access.starts_at!=null&&!(Date.parse(g.access.starts_at)<=now))||
+     (g.access.ends_at!=null&&!(Date.parse(g.access.ends_at)>now))||
+     g.person?.tenant_id!==s.scope.tenantId||g.person.id!==g.access.person_id||
+     (g.person.linked_user_id!=null&&g.person.linked_user_id!==guard.accountId)||
+     g.membership.membership_season!==s.scope.season||g.membership.membership_status!=='paid_active'||
+     g.membership.relationship_type!=='member'||g.membership.include_in_rallyhub===false||
+     !row||row.active!==true||row.cancelled===true||row.status==='cancelled'||
+     row.revision!==guard.sessionRevision||[guard.actorMark,guard.accessMark,guard.masterMark,
+      guard.bundleMark??guard.snapshotMark].some(v=>v!==version))return null;
+  return {personId:g.access.person_id,row:projectSessionAudience(row,s.groups)};
+ }
+ const no=value=>({value});
+ const yes=value=>({write:true,value});
+ const store={
+  initialize(scope,seed){
+   if(scope?.mode!=='yellow'||!seed||!Array.isArray(seed.sessions)||!Array.isArray(seed.groups)||
+      seed.sessions.length>120||seed.groups.length>50||
+      [...seed.sessions,...seed.groups].some(r=>!token(r.id)||!match({...r,season:scope.season},scope))||
+      [seed.sessions,seed.groups].some(input=>new Set(input.map(r=>r.id)).size!==input.length))
+    throw Error('Invalid isolated booking records.');
+   // Initialization is service-owned, non-destructive and unique per scope.
+   return backend.transact(room(scope),current=>current?no(false):{next:{
+    scope:copy(scope),revision:0,accounts:copy(seed.accounts),members:copy(seed.members),sessions:copy(seed.sessions),
+    groups:copy(seed.groups),merchant:copy(seed.merchant),payments:{},queue:[],
+   },value:true});
+  },
+  // Composition layer supplies the platform-verified user, never request JSON.
+  memberPorts(scope,authenticatedAccountId){
+   return {purpose:'isolated-member-session-fixture',
+    resolveActor:async()=>{
+     const state=read(scope), auth=object(state.accounts,authenticatedAccountId);
+     if(!auth?.active||auth.role!=='member')return null;
+     return {...scope,mode:'yellow',accountId:authenticatedAccountId,role:'member',authenticated:true,mark:mark(state)};
+    },
+    readClubAccess:async(s,accountId)=>{
+     if(!match(s,scope)||accountId!==authenticatedAccountId)throw Error('Invalid access request.');
+     const state=read(s), doc=object(state.members,accountId);
+     return {mark:mark(state),rows:doc?[doc.access]:[]};
+    },
+    readMasterMember:async(s,personId)=>{
+     if(!match(s,scope))throw Error('Invalid access request.');
+     const state=read(s), doc=object(state.members,authenticatedAccountId);
+     return {mark:mark(state),people:doc?.person?.id===personId?[doc.person]:[],memberships:doc?.membership?.person_id===personId?[doc.membership]:[]};
+    },
+    readSessionBundle:async(s,{sessionId}={})=>{
+     if(!match(s,scope))throw Error('Invalid access request.');
+     const state=read(s);
+     return {mark:mark(state),complete:true,sessions:sessionId?state.sessions.filter(r=>r.id===sessionId):state.sessions,groups:state.groups};
+    },
+    compareAndSwap:async(s,guard,next)=>{
+     if(!match(s,scope)||guard.accountId!==authenticatedAccountId)return false;
+     return change(s,state=>{
+      const found=checked(state,guard,guard.sessionId);
+      if(!found||found.personId!==guard.personId||next.id!==found.row.id||next.revision!==found.row.revision+1||
+         !match({...next,season:scope.season},scope))return no(false);
+      state.sessions=state.sessions.map(r=>r.id===next.id?next:r);
+      return yes(true);
+     });
+    },
+   };
+  },
+  revokeFixtureAccount(scope,accountId){
+   return change(scope,s=>{
+    if(!object(s.accounts,accountId)?.active)return no(false);
+    s.accounts[accountId]={...s.accounts[accountId],active:false};
+    return yes(true);
+   });
+  },
+  resolveAccount:async scope=>read(scope).merchant,
+  checkoutRepository:{
+   purpose:'private-yellow-member-checkouts',
+   async claim(scope,guard,intent){
+    return change(scope,s=>{
+     const allowed=checked(s,guard,intent.sessionId), row=allowed?.row;
+     const booking=row?.rows&&object(row.rows,intent.personId);
+     if(!allowed||allowed.personId!==intent.personId||!row?.eligiblePersonIds.includes(intent.personId)||
+        booking?.status!=='payment_due'||booking.cancelRequested||booking.expiresAt<=clock()||booking.expiresAt!==intent.holdUntil||
+        booking.acceptOperationId!==intent.paymentOperationId||row.feeMinor!==intent.amountMinor||row.currency!==intent.currency||
+        s.merchant?.merchantAccountId!==intent.merchantAccountId)return no(null);
+     const paymentKey=JSON.stringify([intent.sessionId,intent.personId,intent.paymentOperationId]);
+     const existing=object(s.payments,paymentKey);
+     if(existing)return no({outcome:'existing',payment:copy(existing)});
+     if(Object.values(s.payments).some(p=>p.checkoutReference===intent.checkoutReference))return no(null);
+     const payment={...intent,id:uuid(),status:'creating'};
+     s.payments[paymentKey]=payment;
+     return yes({outcome:'claimed',payment:copy(payment)});
+    });
+   },
+   async recordProviderCheckout(scope,guard,saved,checkout){
+    return change(scope,s=>{
+     const key=JSON.stringify([saved.sessionId,saved.personId,saved.paymentOperationId]);
+     const record=object(s.payments,key);
+     if(!record||record.id!==saved.id||record.checkoutReference!==saved.checkoutReference||
+        (record.providerCheckoutId&&record.providerCheckoutId!==checkout.providerCheckoutId)||
+        Object.values(s.payments).some(p=>p.id!==saved.id&&p.providerCheckoutId===checkout.providerCheckoutId))return no(null);
+     const current=find(s,record.sessionId), a=object(s.accounts,guard.accountId), g=object(s.members,guard.accountId);
+     const booking=current&&object(current.rows,record.personId);
+     // claim() increments the aggregate revision. Before exposing a newly
+     // created link, recheck all current records, not the pre-claim mark.
+     const version=mark(s);
+     const still=checked(s,{...guard,actorMark:version,accessMark:version,masterMark:version,
+      snapshotMark:version},record.sessionId);
+     const canExpose=a?.active&&g?.access?.person_id===record.personId&&still?.row?.eligiblePersonIds.includes(record.personId)&&
+      booking?.status==='payment_due'&&!booking.cancelRequested&&booking.acceptOperationId===record.paymentOperationId&&
+      booking.expiresAt===record.holdUntil&&clock()<record.holdUntil&&s.merchant?.merchantAccountId===record.merchantAccountId;
+     const next={...record,...checkout,status:'pending'};
+     if(record.status==='paid')return no({saved:true,canExpose:false});
+     s.payments[key]=next;
+     return yes({saved:true,canExpose:canExpose===true});
+    });
+   },
+  },
+  async loadCheckout(scope,id){
+   const state=read(scope), p=Object.values(state.payments).find(row=>row.id===id);
+   if(!p)return null;
+   return {payment:p,session:find(state,p.sessionId),storageMark:mark(state)};
+  },
+  async commitSettlement(scope,saved,next,reference){
+   return change(scope,s=>{
+    if(mark(s)!==saved.storageMark)return no(false);
+    const key=JSON.stringify([saved.payment.sessionId,saved.payment.personId,saved.payment.paymentOperationId]);
+    const p=object(s.payments,key), row=find(s,next.id);
+    if(!row||!p||p.id!==saved.payment.id||p.status==='paid'||p.merchantAccountId!==s.merchant?.merchantAccountId||
+       row.revision+1!==next.revision||!match({...next,season:scope.season},scope)||
+       Object.values(s.payments).some(record=>record.providerTransactionId===reference))return no(false);
+    s.sessions=s.sessions.map(r=>r.id===next.id?next:r);
+    s.payments[key]={...p,status:'paid',providerTransactionId:reference};
+    return yes(true);
+   });
+  },
+  async claimCentreIntent(scope,intent){
+   return change(scope,s=>{
+    const row=find(s,intent.sourceId);
+    if(!row||row.revision!==intent.sourceRevision||!row.outbox.some(n=>n.key===intent.sourceNoticeKey))return no({status:'review_required'});
+    if(s.queue.some(q=>q.sourceNoticeKey===intent.sourceNoticeKey))return no({status:'already_queued'});
+    s.queue.push({...copy(intent),status:'queued'});
+    return yes({status:'queued'});
+   });
+  },
+  async readAssignedHost(scope,accountId,id){
+   const s=read(scope), a=object(s.accounts,accountId), row=find(s,id);
+   if(!row||!a?.active||!(a.role==='admin'||(a.role==='host'&&row.hostUserId===accountId)))return null;
+   return {id:row.id,revision:row.revision,rows:Object.values(row.rows).map(r=>({
+    status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
+    personId:r.personId,paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
+   }))};
+  },
+ };
+ return store;
+}
