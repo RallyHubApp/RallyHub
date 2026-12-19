@@ -122,3 +122,48 @@ test('rehearsal adapter ignores claimed roles, club and payer; simulated checkou
  await assert.rejects(f.simulatePaidCheckout('known',{id:s.id,personId:'p8',reference:'claimed-receipt'}),{status:403});
  assert.throws(()=>createRehearsalBookingService({repository:{...repo,purpose:'live'}}),/isolated/);
 });
+
+import {planSessionHostNotices} from '../../src/lib/ccc/memberSessionReadModel.mjs';
+import {REFUND_CUTOFF_MS} from '../../src/lib/ccc/memberSessionCancellationPolicy.mjs';
+import {prepareManualSessionRefund} from '../../base44/shared/memberSessionRefundReview.mjs';
+
+function paidAndWaiting(){
+ let s=go({...seed(550),startsAt:REFUND_CUTOFF_MS+10*60*1000,capacity:1,hostUserId:'host'},'open_invitations',null,1);
+ s=go(s,'accept','p0',2);
+ s=go(s,'verified_payment','p0',3,{reference:'original-pay',paymentOperationId:s.rows.p0.acceptOperationId,amountMinor:550,currency:'EUR'});
+ return go(go(s,'accept','p1',4),'accept','p2',5);
+}
+const verifiedHost={tenantId:'tenant',clubId:'clare',sessionId:'monday7',userId:'host',active:true,verified:true};
+const grant={...verifiedHost,authenticated:true,canRefundSession:true};
+const payment={tenantId:'tenant',clubId:'clare',sessionId:'monday7',personId:'p0',provider:'sumup',verified:true,status:'paid',
+ reference:'original-pay',id:'payment-row',amountMinor:550,currency:'EUR'};
+test('last-minute paid cancellation commits first eligible offer and assigned host notice together, never refunds',()=>{
+ let s=paidAndWaiting();const before=s.outbox.length;
+ // Simulate the first person losing eligibility without losing the queue record.
+ s={...s,eligiblePersonIds:s.eligiblePersonIds.filter(id=>id!=='p1')};
+ const op=command(s,'cancel','p0',s.startsAt-60_000);
+ s=changeSession(s,op);
+ assert.equal(s.rows.p0.status,'cancelled');
+ assert.equal(s.rows.p0.paymentReference,'original-pay');
+ assert.equal(s.rows.p0.refundDisposition,'not_refundable_within_24h');
+ assert.equal(s.rows.p1.status,'waiting');assert.equal(s.rows.p2.status,'offered');
+ assert.deepEqual(s.outbox.slice(before).map(n=>n.kind),['waitlist_place_available','host_paid_cancellation']);
+ const host=planSessionHostNotices(s,[verifiedHost]);
+ assert.equal(host.length,1);assert.deepEqual(host[0].recipients,['host']);
+ assert.equal(host[0].deliveryState,'not_sent');
+ assert.equal(planSessionHostNotices(s,[{...verifiedHost,sessionId:'some-other-session'}]).length,0);
+ assert.equal(prepareManualSessionRefund({session:s,personId:'p0',grant,verifiedPayment:payment}).eligible,false);
+ assert.equal(changeSession(s,op),s);
+});
+test('24 hours allows manual review only, gated by explicit grant and original verified payment',()=>{
+ let s=paidAndWaiting();s=go(s,'cancel','p0',s.startsAt-REFUND_CUTOFF_MS);
+ assert.equal(s.rows.p0.refundDisposition,'host_review');
+ const input={session:s,personId:'p0',grant,verifiedPayment:payment};
+ assert.equal(prepareManualSessionRefund({...input,grant:{...grant,canRefundSession:false}}).eligible,false);
+ assert.equal(prepareManualSessionRefund({...input,verifiedPayment:{...payment,amountMinor:551}}).eligible,false);
+ assert.equal(prepareManualSessionRefund({...input,verifiedPayment:{...payment,clubId:'wrong'}}).eligible,false);
+ const ready=prepareManualSessionRefund(input);
+ assert.equal(ready.eligible,true);assert.equal(ready.request.amountMinor,550);assert.equal(ready.request.mode,'manual_review');
+ assert.equal(s.outbox.some(n=>n.kind==='refund_submitted'),false);
+ assert.equal(s.outbox.filter(n=>n.kind==='host_paid_cancellation').length,1);
+});
