@@ -288,3 +288,23 @@ test('guest handoff requires exact shared-capacity link and stages review only w
  const blocked=a.store.guestHandoff(sister,'host',{type:'stage',sessionId:'s1',guestRequestId:'guest-request',revision:1});
  assert.equal(blocked.status,'requires_shared_capacity');
 });
+test('ordinary members and ungranted hosts cannot override; permitted host waiver does not expand admin powers',async t=>{
+ const {connection}=setup(t), a=connection();
+ const permissions=structuredClone(seed);
+ permissions.accounts.admin={role:'admin',active:true};
+ permissions.accounts.host.canWaiveSessionPayment=true;
+ a.store.initialize(scope,permissions);
+ const intent={action:'host_override_booking',sessionId:'s1',personId:'a',revision:1,operationId:'override-first',
+  decision:'book_without_payment',reason:'Verified member request'};
+ assert.equal((await a.call('b',intent)).status,404);
+ assert.equal((await a.call('outsider',intent)).status,404);
+ assert.equal((await a.call('host',{...intent,decision:'decline'})).status,404);
+ assert.equal((await (await a.call('host',intent)).json()).status,'saved');
+ assert.equal((await (await a.call('host',intent)).json()).status,'already_saved');
+ const member=(await (await a.call('a',{action:'my_sessions'})).json()).sessions[0];
+ assert.equal(member.status,'confirmed');
+ assert.equal(member.paymentWaived,true);
+ assert.equal(member.paid,false);
+ assert.equal(member.paymentReceipt,null);
+ assert.equal((await (await a.call('admin',{...intent,personId:'b',revision:2,operationId:'override-second'})).json()).status,'session_full');
+});

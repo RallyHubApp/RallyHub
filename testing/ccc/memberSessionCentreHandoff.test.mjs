@@ -45,3 +45,17 @@ test('expired or replaced offer, missing template, stale host assignment and una
   assert.equal(f.queue.length,0);
  }
 });
+test('paid and manually waived bookings queue clearly distinct confirmations exactly once',async()=>{
+ const f=fixture();
+ f.session.rows.a={status:'confirmed',paymentReference:'sensitive',paymentReceipt:{provider:'sumup',amountMinor:550,currency:'EUR',recordedAt:15}};
+ f.session.rows.b={status:'confirmed',paymentWaived:true,acceptOperationId:'waiver'};
+ f.session.outbox=[notice('booking_confirmation','a','sensitive'),notice('booking_confirmation','b','waiver')];
+ for(const index of [0,1]){
+  assert.equal((await f.send(index)).status,'queued');
+  assert.equal((await f.send(index)).status,'already_queued');
+ }
+ assert.deepEqual(f.queue.map(n=>[n.recipientUserId,n.fields.payment_status,n.fields.payment_amount_minor]),[
+  ['member-a','paid',550],['member-b','waived',undefined],
+ ]);
+ assert.doesNotMatch(JSON.stringify(f.queue.map(n=>n.fields)),/sensitive|waiver/);
+});

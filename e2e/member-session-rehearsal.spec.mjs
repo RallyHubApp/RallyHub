@@ -246,7 +246,7 @@ test('Yellow integrated practice shares booking, simulated confirmation and next
   const a=one.getByRole('listitem').filter({hasText:title}),b=two.getByRole('listitem').filter({hasText:title});
   const host=admin.getByRole('region',{name:'Member booking roster'});
   await expect(a.getByText('Invited',{exact:true})).toBeVisible();
-  await expect(host.getByText('Dummy player 1',{exact:true})).toBeVisible();
+  await expect(host.getByRole('listitem').getByText('Dummy player 1',{exact:true})).toBeVisible();
   await a.getByRole('button',{name:'Accept',exact:true}).click();
   await expect(a.getByText('Payment due',{exact:true})).toBeVisible();
   await expect(a.getByText('Booked & paid',{exact:true})).toHaveCount(0);
