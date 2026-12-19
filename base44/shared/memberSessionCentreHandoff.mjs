@@ -2,6 +2,7 @@ const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
 const scoped=(r,s)=>r?.tenant_id===s.tenantId&&r?.club_id===s.clubId;
 const purposes={
  weekly_invitation:'member_session_invitation',
+ unanswered_reminder:'member_session_reminder',
  booking_confirmation:'member_session_confirmation',
  waitlist_place_available:'member_session_waitlist_offer',
  host_paid_cancellation:'member_session_host_cancellation',
@@ -17,7 +18,7 @@ function validMemberNotice(n,s,k,now){
  const row=Object.hasOwn(s.rows??{},n.personId)?s.rows[n.personId]:null;
  if(!row)return false;
  switch(n.kind){
-  case 'weekly_invitation':return row.status==='invited'&&s.startsAt>now&&s.eligiblePersonIds.includes(n.personId);
+  case 'weekly_invitation':case 'unanswered_reminder':return row.status==='invited'&&s.startsAt>now&&s.eligiblePersonIds.includes(n.personId);
   case 'waitlist_place_available':return row.status==='offered'&&row.queueOrder===k[3]&&row.expiresAt>now&&s.eligiblePersonIds.includes(n.personId);
   case 'booking_confirmation':return row.status==='confirmed'&&k[3]===(s.feeMinor>0?row.paymentReference:row.acceptOperationId);
   default:return false;

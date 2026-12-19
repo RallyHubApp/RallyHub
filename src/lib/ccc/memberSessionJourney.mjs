@@ -21,7 +21,7 @@ export function changeSession(s, a) {
   if (!a.operationId || !Number.isSafeInteger(s.capacity) || s.capacity < 1 ||
       !Number.isSafeInteger(s.feeMinor) || s.feeMinor < 0 ||
       !Number.isSafeInteger(s.holdMs) || s.holdMs < 1 || !Number.isSafeInteger(s.startsAt)) throw Error('Invalid session command');
-  const service = ['open_invitations','expire','verified_payment','reconcile_unpaid'].includes(a.type);
+  const service = ['open_invitations','remind_unanswered','expire','verified_payment','reconcile_unpaid'].includes(a.type);
   if (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
       (!s.eligiblePersonIds.includes(a.personId) && !(a.type==='cancel' && hasExistingBooking(s,a.personId))))
     throw Error('Session is not available');
@@ -53,6 +53,11 @@ export function changeSession(s, a) {
       for(const id of next.eligiblePersonIds){if(!Object.hasOwn(rows,id)){
         Object.defineProperty(rows,id,{value:{personId:id,status:'invited'},enumerable:true,writable:true,configurable:true});
         notice(id,'weekly_invitation','initial');}}
+      break;
+    case 'remind_unanswered':
+      for(const id of next.eligiblePersonIds){
+        if(Object.hasOwn(rows,id)&&rows[id].status==='invited')notice(id,'unanswered_reminder','once');
+      }
       break;
     case 'accept':
       if(!row)throw Error('Invitation not found');
