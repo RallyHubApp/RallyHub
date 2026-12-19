@@ -31,12 +31,20 @@ test('assigned host and independent member browser share one persisted occurrenc
   const f={tenant_id:'practice',club_id:'practice'};
   const store=createMemberSessionTransactionalStore(raw,{clock:()=>time});
   store.initialize(scope,{
-   accounts:{host:{role:'host',active:true},member:{role:'member',active:true}},
+   accounts:{host:{role:'host',active:true,canManageGuests:true,canManageBookings:true},member:{role:'member',active:true}},
+   guestConfig:{'fixture-session':{
+    policy:{...f,activity_id:'fixture-session',approved:true,guests_enabled:true,require_approval:true,require_waiver:true,require_code:true,
+     require_privacy:true,require_cancellation_consent:true,allowed_experience_levels:['experienced']},
+    link:{...f,id:'guest-link',activity_id:'fixture-session',active:true,starts_at:time+600000,venue_id:'hall',
+     capacity:18,fee_minor:0,currency:'EUR',payment_method:'none',capacity_owner:'shared_session_ledger',shared_capacity_verified:true},
+    requests:[{...f,id:'guest-request',status:'pending_approval',experience_level:'experienced',requested_activity_id:'fixture-session',
+     full_name:'Practice guest',request_token:'private-token',email:'private@example.test',medical_note:'private health'}],
+   }},
    members:{member:{person:{id:'member',tenant_id:'practice',full_name:'Demo Player'},
     access:{...f,id:'m-access',user_id:'member',person_id:'member',status:'active',relationship_type:'member',permission_bundle:'member'},
     membership:{...f,id:'m-membership',membership_season:'2027',person_id:'member',membership_status:'paid_active',relationship_type:'member'}}},
    groups:[{...scope,id:'group',active:true,personIds:[]}],
-   sessions:[{...scope,id:'fixture-session',title:'Monday practice',hostUserId:'host',invitationGroupId:'group',active:true,status:'registration_open',
+   sessions:[{...scope,id:'fixture-session',title:'Monday practice',venueId:'hall',hostUserId:'host',invitationGroupId:'group',active:true,status:'registration_open',
     startsAt:time+600000,updatedAt:time-2000,capacity:18,feeMinor:0,currency:'EUR',holdMs:80000,
     rows:{},outbox:[],processed:[],queueSequence:0,revision:0}],
   });
@@ -86,6 +94,23 @@ test('assigned host and independent member browser share one persisted occurrenc
   await expect(m.getByText('1 of 1 places filled · You volunteered',{exact:true})).toBeVisible();
   await h.getByRole('button',{name:'Refresh tasks'}).click();
   await expect(h.getByText('Volunteers: Demo Player',{exact:true})).toBeVisible();
+  await h.getByText('Guest requests',{exact:true}).click();
+  await expect(h.getByText('Practice guest',{exact:true})).toBeVisible();
+  await expect(h.getByText('private@example.test',{exact:true})).toHaveCount(0);
+  await h.getByRole('button',{name:'Prepare guest review',exact:true}).click();
+  await expect(h.getByText('Guest review prepared. No seat has been held and no invitation has been sent.',{exact:true})).toBeVisible();
+  await expect(m.getByText('Guest requests',{exact:true})).toHaveCount(0);
+  await h.getByRole('button',{name:'Refresh',exact:true}).click();
+  await h.getByText('Cancel at member’s request',{exact:true}).click();
+  const confirm=h.getByRole('button',{name:'Record cancellation',exact:true});
+  await expect(confirm).toBeDisabled();
+  await h.getByRole('textbox',{name:'Cancellation reason',exact:true}).fill('Member asked by phone.');
+  await h.getByRole('checkbox',{name:'The member asked me to cancel',exact:true}).check();
+  await confirm.click();
+  await expect(h.getByText('0 of 18 booked · 0 waiting',{exact:true})).toBeVisible();
+  await m.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(m.getByText('Cancelled · 0 of 18 booked',{exact:true})).toBeVisible();
+  await expect(m.getByText('Member asked by phone.',{exact:true})).toHaveCount(0);
   expect(await h.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
  }finally{
   await host.close();await member.close();raw.close();rmSync(dir,{recursive:true,force:true});
