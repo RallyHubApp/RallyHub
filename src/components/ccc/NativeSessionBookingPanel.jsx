@@ -410,13 +410,16 @@ function HostResponses({roster,request,refresh}){
   {roster.discussionAvailable&&<SessionDiscussion sessionId={roster.id} request={request}/>}
   {roster.canInvite===true&&Array.isArray(roster.inviteCandidates)&&roster.inviteCandidates.length>0&&
    <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
-    <label className="min-w-0 flex-auto text-sm font-medium">Invite a club member
+    <p className="w-full text-sm font-semibold">One-off invitation</p>
+    <p className="w-full text-sm text-muted-foreground">Invite an eligible club member to this session only. Their regular subgroup stays unchanged.</p>
+    <label className="min-w-0 flex-auto text-sm font-medium">Find a club member
      <select value={invitee} onChange={event=>setInvitee(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-2">
       <option value="">Choose a member</option>
       {roster.inviteCandidates.map(r=><option key={r.personId} value={r.personId}>{r.displayName}</option>)}
      </select>
     </label>
-    <Button type="button" className="min-h-11" disabled={saving||!invitee} onClick={()=>submit('host_invite_member',invitee)}>Invite to this session</Button>
+    <Button type="button" className="min-h-11" disabled={saving||!invitee||(roster.extraInvitationPlaces??Math.max(0,roster.available-roster.waiting))<1} onClick={()=>submit('host_invite_member',invitee)}>Invite once</Button>
+    {(roster.extraInvitationPlaces??Math.max(0,roster.available-roster.waiting))<1&&<p className="w-full text-sm" role="status">No spare place after allowing for the waiting list.</p>}
    </div>}
   {(saving||message)&&<p role="status" className="text-sm">{saving?'Updating the roster…':message}</p>}
   {!rows.length?<p>No matching responses.</p>:<ul className="divide-y">
