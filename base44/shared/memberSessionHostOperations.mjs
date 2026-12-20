@@ -1,3 +1,5 @@
+import {capacityView} from '../../src/lib/ccc/memberSessionJourney.mjs';
+
 const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
 const scopeMatches=(x,s)=>x.tenantId===s.tenantId&&x.clubId===s.clubId&&x.rehearsalId===s.rehearsalId;
 
@@ -18,6 +20,11 @@ export function applyMemberSessionHostOperation(session,command,{scope,accountId
      !activeMasterIds.has(personId))return {status:'not_available'};
   // An existing invitation or RSVP is never reset, even by a different host.
   if(existing)return {status:'already_invited'};
+  // Extra invitations must not jump the waiting list or be issued to a full
+  // session. Held checkouts and protected offers consume capacity as usual.
+  const free=capacityView(session,now).available;
+  const waiting=Object.values(session.rows).filter(r=>r.status==='waiting'&&activeMasterIds.has(r.personId)).length;
+  if(free<=waiting)return {status:'not_available'};
   next.oneOffPersonIds=[...new Set([...(next.oneOffPersonIds??[]),personId])];
   Object.defineProperty(next.rows,personId,{value:{personId,status:'invited'},enumerable:true,writable:true,configurable:true});
   next.outbox.push({key:JSON.stringify([session.id,personId,'weekly_invitation','one-off']),
