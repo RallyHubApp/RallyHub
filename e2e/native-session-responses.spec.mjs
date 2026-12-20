@@ -64,8 +64,10 @@ test('assigned host and independent member browser share one persisted occurrenc
   const h=await host.newPage(), m=await member.newPage();
   await Promise.all([h.goto('/e2e/nativeSessionResponsesHarness.html?role=host'),m.goto('/e2e/nativeSessionResponsesHarness.html?role=member')]);
   await expect(m.getByText('No upcoming member sessions to show.')).toBeVisible();
-  await h.getByLabel('Invite a club member').selectOption({label:'Demo Player'});
-  await h.getByRole('button',{name:'Invite to this session'}).click();
+  await expect(h.getByText('One-off invitation',{exact:true})).toBeVisible();
+  await expect(h.getByText('Invite an eligible club member to this session only. Their regular subgroup stays unchanged.',{exact:true})).toBeVisible();
+  await h.getByLabel('Find a club member').selectOption({label:'Demo Player'});
+  await h.getByRole('button',{name:'Invite once',exact:true}).click();
   await expect(h.getByRole('status')).toContainText('Invitation added');
   await m.getByRole('button',{name:'Refresh'}).click();
   await m.getByRole('button',{name:'Accept',exact:true}).click();
