@@ -1,4 +1,5 @@
 import {planSessionGroupRoster} from './sessionGroupRosterPlan.mjs';
+import {confirmedSpondExportSnapshot,planSessionGroupExportRoster} from './sessionGroupRosterExportPlan.mjs';
 
 const validId=v=>typeof v==='string' && /^[a-zA-Z0-9_-]{1,160}$/.test(v);
 const inScope=(row,{tenantId,clubId})=>row?.tenant_id===tenantId && row?.club_id===clubId;
@@ -54,7 +55,7 @@ export async function previewSessionGroupMatches({actor, selectors, readers}) {
     bindings.some(o=>!occurrenceIds.includes(o.occurrenceId))) {
     throw fail('SOURCE','Choose every verified source session for this draft group.');
   }
-  const occurrences=[];
+  const occurrences=[], exportSnapshots=[];
   for(const binding of bindings) {
     const snapshot=await readers.confirmedInviteList(scope,binding);
     if(snapshot?.distributionConfirmed!==true || snapshot.occurrenceId!==binding.occurrenceId ||
@@ -62,13 +63,21 @@ export async function previewSessionGroupMatches({actor, selectors, readers}) {
       !Array.isArray(snapshot.recipients) || snapshot.recipients.length>500) {
       throw fail('SOURCE','The complete invite list could not be verified.');
     }
+    if(snapshot.sourceFormat==='spond_participant_export') {
+      // A server-approved exact occurrence and independent status totals are
+      // required; spreadsheets have no stable provider member IDs.
+      confirmedSpondExportSnapshot(snapshot,binding);
+      exportSnapshots.push({snapshot,binding});
+    }
     occurrences.push({occurrenceId:snapshot.occurrenceId,groupId:snapshot.groupId,distributionConfirmed:true,recipients:snapshot.recipients});
   }
+  if(exportSnapshots.length!==0&&exportSnapshots.length!==occurrences.length)throw fail('SOURCE','Use the same verified source format for every selected session.');
   // Budget passes sequentially; no per-recipient API calls, polling, writes or sends.
   const memberships=await entireScopedRead(readers.memberships,scope,inScope);
   const people=await entireScopedRead(readers.people,scope,(p,s)=>p.tenant_id===s.tenantId);
-  const links=await entireScopedRead(readers.identityLinks,scope,inScope);
-  const result=planSessionGroupRoster({scope,occurrences,memberships,people,links});
+  const result=exportSnapshots.length
+    ?planSessionGroupExportRoster({scope,snapshots:exportSnapshots,memberships,people})
+    :planSessionGroupRoster({scope,occurrences,memberships,people,links:await entireScopedRead(readers.identityLinks,scope,inScope)});
   const reviewReasons={};
   for(const {reason} of result.review)reviewReasons[reason]=(reviewReasons[reason]??0)+1;
   return {draftGroupId:group.id,sourceCount:occurrences.length,
