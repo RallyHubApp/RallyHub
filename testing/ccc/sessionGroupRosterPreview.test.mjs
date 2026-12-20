@@ -44,6 +44,26 @@ test('partial invite distribution is not an authoritative empty list',async()=>{
  const f=fixture();f.snapshots[1].distributionConfirmed=false;
  await assert.rejects(preview(f),{code:'SOURCE'});
 });
+test('shared Ennistymon draft rejects either half alone before reading invitees',async()=>{
+ for(const slot of ['wed7','wed8']){
+  const f=fixture();f.selectors.occurrenceIds=[slot];
+  await assert.rejects(preview(f),{code:'SOURCE'});
+  assert.deepEqual(f.calls.map(([key])=>key),['draft','bindings']);
+ }
+});
+test('both slots can be submitted in reverse order but cannot reuse one Spond event',async()=>{
+ const reversed=fixture();reversed.selectors.occurrenceIds=['wed8','wed7'];
+ assert.equal((await preview(reversed)).sourceCount,2);
+ const duplicate=fixture();duplicate.bindings[1].spondEventId=duplicate.bindings[0].spondEventId;
+ await assert.rejects(preview(duplicate),{code:'SOURCE'});
+ assert.deepEqual(duplicate.calls.map(([key])=>key),['draft','bindings']);
+});
+test('one distinct source suffices for a one-session draft',async()=>{
+ const f=fixture();f.bindings.pop();f.selectors.occurrenceIds=['wed7'];
+ const result=await preview(f);
+ assert.equal(result.sourceCount,1);
+ assert.equal(result.matchedPeople,1);
+});
 test('pages reach a member after row 100 without per-recipient reads',async()=>{
  const f=fixture(), cursors=[];
  f.readers.memberships=async(scope,opts)=>{
