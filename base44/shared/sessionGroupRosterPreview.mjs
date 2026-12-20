@@ -44,12 +44,16 @@ export async function previewSessionGroupMatches({actor, selectors, readers}) {
   if(!inScope(group,scope) || group.id!==groupId || group.active!==false) throw fail('NOT_FOUND','Draft group is unavailable.');
   const approved=await readers.sourceBindings(scope,group.id);
   if(!Array.isArray(approved))throw fail('SOURCE','The source sessions have not been verified for this group.');
-  const bindings=occurrenceIds.map(oid=>{
-    const candidates=approved.filter(o=>inScope(o,scope) && o.group_id===group.id &&
-      o.occurrenceId===oid && validId(o.spondGroupId) && validId(o.spondEventId));
-    if(candidates.length!==1)throw fail('SOURCE','The source sessions have not been verified for this group.');
-    return candidates[0];
-  });
+  // The reader supplies the approved comparison batch for this draft. A caller
+  // may reorder it, but must not silently omit one half of a shared group.
+  const bindings=approved.filter(o=>inScope(o,scope) && o.group_id===group.id);
+  if(bindings.length!==occurrenceIds.length ||
+    bindings.some(o=>!validId(o.occurrenceId) || !validId(o.spondGroupId) || !validId(o.spondEventId)) ||
+    new Set(bindings.map(o=>o.occurrenceId)).size!==bindings.length ||
+    new Set(bindings.map(o=>JSON.stringify([o.spondGroupId,o.spondEventId]))).size!==bindings.length ||
+    bindings.some(o=>!occurrenceIds.includes(o.occurrenceId))) {
+    throw fail('SOURCE','Choose every verified source session for this draft group.');
+  }
   const occurrences=[];
   for(const binding of bindings) {
     const snapshot=await readers.confirmedInviteList(scope,binding);
