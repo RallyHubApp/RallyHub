@@ -1,4 +1,4 @@
-import {changeSession} from '../../src/lib/ccc/memberSessionJourney.mjs';
+import {capacityView,changeSession} from '../../src/lib/ccc/memberSessionJourney.mjs';
 import {projectSessionAudience} from '../../src/lib/ccc/memberSessionAudience.mjs';
 
 const validScope=(s,scope)=>s.tenantId===scope.tenantId&&s.clubId===scope.clubId&&s.rehearsalId===scope.rehearsalId;
