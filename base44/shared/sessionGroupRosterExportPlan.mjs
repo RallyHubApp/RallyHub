@@ -47,7 +47,7 @@ export function confirmedSpondExportSnapshot(snapshot,binding){
  * required for draft candidates only. Alternate contacts detect ambiguity,
  * but do not by themselves establish identity. No contacts in the output.
  */
-export function planSessionGroupExportRoster({scope,snapshots,memberships,people}){
+function plan({scope,snapshots,memberships,people,collectEvidence=false}){
  if(!str(scope?.tenantId)||!str(scope?.clubId)||!str(scope?.season)||
  !Array.isArray(snapshots)||!snapshots.length||snapshots.length>2||
  new Set(snapshots.map(x=>x.binding?.occurrenceId)).size!==snapshots.length||
@@ -65,11 +65,15 @@ export function planSessionGroupExportRoster({scope,snapshots,memberships,people
   if(!members.has(m.person_id))members.set(m.person_id,[]);
   members.get(m.person_id).push(m);
  }
- const personIds=new Set(),review=[];
+ const personIds=new Set(),review=[],evidence=[];
  let duplicates=0;
  for(const o of occurrences)for(const [i,r] of o.recipients.entries()){
-  const flag=reason=>review.push({occurrenceId:o.occurrenceId,groupId:o.groupId,recipientNumber:i+1,reason});
   const e=email(r.email),m=phone(r.mobile),es=get(em,e),ps=get(ph,m);
+  const candidates=[...new Set([...es,...ps])].map(id=>persons.get(id)).filter(Boolean);
+  const record=reason=>{if(collectEvidence)evidence.push({signature:JSON.stringify([name(r.name),e,m]),
+   occurrenceId:o.occurrenceId,recipientNumber:i+1,response:r.status,sourceName:r.name,reason,
+   candidateIds:candidates.map(p=>p.id),candidateNames:candidates.map(p=>String(p.full_name??'Name unavailable'))});};
+  const flag=reason=>{review.push({occurrenceId:o.occurrenceId,groupId:o.groupId,recipientNumber:i+1,reason});record(reason);};
   if(es.size>1||ps.size>1){flag('shared_contact');continue;}
   if(es.size&&ps.size&&[...es][0]!==[...ps][0]){flag('conflicting_identity');continue;}
   const p=persons.get([...es][0]??[...ps][0]);
@@ -79,7 +83,58 @@ export function planSessionGroupExportRoster({scope,snapshots,memberships,people
   if(ms.length!==1||ms[0].membership_status!=='paid_active'||ms[0].relationship_type!=='member'||ms[0].include_in_rallyhub===false){flag('no_unique_active_membership');continue;}
   if(!e||!m||es.size!==1||ps.size!==1||email(p.primary_email)!==e||phone(p.mobile)!==m){flag('manual_identity_review');continue;}
   if(personIds.has(p.id))duplicates++;
-  personIds.add(p.id);
+  personIds.add(p.id);record('dual_primary_match');
  }
- return {personIds:[...personIds].sort(),review,duplicates};
+ return {personIds:[...personIds].sort(),review,duplicates,...(collectEvidence?{evidence}: {})};
 }
+export function planSessionGroupExportRoster(input){
+ return plan({...input,collectEvidence:false});
+}
+const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
+const timeValid=(v,check)=>v==null||(typeof v==='string'&&check(Date.parse(v)));
+// Read-only review, not a match approval or grant. Server must supply complete,
+// scoped snapshots and authenticated super-admin context. No contact fields,
+// correlatable signature or IDs of users leave this view.
+export function reviewSessionGroupExportReadiness({actor,snapshots,people,memberships,grants,accounts,complete,now}){
+ if(actor?.authenticated!==true||actor.superAdmin!==true||actor.mode!=='yellow'||
+    ![actor.tenantId,actor.clubId,actor.season].every(token)||complete!==true||
+    !Number.isSafeInteger(now)||![people,memberships,grants,accounts].every(Array.isArray))
+  throw Error('Verified Yellow super-admin review required.');
+ const scope={tenantId:actor.tenantId,clubId:actor.clubId,season:actor.season};
+ if(people.some(p=>p.tenant_id!==scope.tenantId)||memberships.some(m=>!inScope(m,scope)||m.membership_season!==scope.season)||
+    grants.some(g=>!inScope(g,scope))||[people,memberships,grants,accounts].some(rows=>rows.some(r=>!token(r.id))||new Set(rows.map(r=>r.id)).size!==rows.length))
+  throw Error('Incomplete or ambiguous scoped review.');
+ const result=plan({scope,snapshots,people,memberships,collectEvidence:true});
+ const peopleMap=new Map(people.map(p=>[p.id,p]));
+ const accountMap=new Map(accounts.map(a=>[a.id,a]));
+ function readiness(id){
+  const p=peopleMap.get(id);
+  const matches=grants.filter(g=>g.person_id===id);
+  if(matches.length!==1)return matches.length?'access_ambiguous':'account_not_linked';
+  const g=matches[0];
+  const a=accountMap.get(g.user_id);
+  if(grants.some(other=>other.id!==g.id&&other.user_id===g.user_id)||
+     g.status!=='active'||g.relationship_type!=='member'||g.permission_bundle!=='member'||
+     !token(g.user_id)||!timeValid(g.starts_at,t=>t<=now)||!timeValid(g.ends_at,t=>now<t)||
+     (p.linked_user_id!=null&&p.linked_user_id!==g.user_id))return 'access_requires_review';
+  if(a?.approval_status!=='approved'||a.active_tenant_id!==scope.tenantId||
+     a.active_club_id!==scope.clubId||a.active_club_role!=='member')return 'account_requires_review';
+  return 'verified_member_account';
+ }
+ const groups=new Map();
+ for(const r of result.evidence){
+  let group=groups.get(r.signature);
+  if(!group){
+   const candidate=r.candidateIds.length===1?r.candidateIds[0]:null;
+   const safeIdentity=['dual_primary_match','manual_identity_review'].includes(r.reason);
+   group={sourceName:r.sourceName,identityStatus:r.reason,candidateNames:r.candidateNames,
+    accountStatus:safeIdentity&&candidate?readiness(candidate):'identity_review_first',occurrences:[]};
+   groups.set(r.signature,group);
+  }
+  group.occurrences.push({occurrenceId:r.occurrenceId,recipientNumber:r.recipientNumber,response:r.response});
+ }
+ const rows=[...groups.values()].sort((a,b)=>a.sourceName.localeCompare(b.sourceName,'en-IE',{sensitivity:'base'}));
+ return {matchedPeople:result.personIds.length,needsReview:result.review.length,duplicates:result.duplicates,
+  uniqueSourceIdentities:rows.length,rows};
+}
+

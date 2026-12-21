@@ -44,6 +44,6 @@ export function createMemberSessionPaymentSettlement({loadCheckout,resolveAccoun
   // if the checkout, booking or tenant/account mapping changed during lookup.
   const recorded=await commit(scope,saved,next,provider.transactionId);
   if(recorded!==true)return {status:'retry_read'};
-  return {status:next.rows[p.personId].status==='confirmed'?'booking_confirmed':'payment_review'};
+  return {status:next.rows[p.personId].status==='confirmed'?'booking_confirmed':next.rows[p.personId].status==='cancelled'?'payment_cancelled':'payment_review'};
  };
 }

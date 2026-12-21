@@ -5,6 +5,7 @@ import {findSessionResponses,groupSessionResponses} from '@/lib/ccc/nativeSessio
 import {Button} from '@/components/ui/button';
 
 import {availableSessionResponses} from '@/lib/ccc/nativeSessionActions.mjs';
+import {nativeSessionAttendanceCsv,safeExportFilename} from '@/lib/ccc/registrationExports.mjs';
 
 const sendBookingRequest=async request=>(await base44.functions.invoke('memberSessionBookings',request)).data;
 const actionNames={accept:'Accept',decline:'Decline',cancel:'Cancel booking'};
@@ -360,6 +361,26 @@ function HostResponses({roster,request,refresh}){
  const [saving,setSaving]=useState(false);
  const [message,setMessage]=useState('');
  const lock=useRef(false);
+ async function exportAttendance(){
+  if(lock.current)return;
+  lock.current=true;setSaving(true);setMessage('');
+  try{
+   // Server rechecks host access and current full roster on explicit click.
+   // Do not export the filtered subset, stale query cache, or member data.
+   const latest=await refresh({cancelRefetch:false});
+   if(latest?.isSuccess!==true||latest?.data?.id!==roster.id||
+      !latest.data.report||latest.data.report.confirmed!==latest.data.booked)throw Error('Refresh required.');
+   const csv=nativeSessionAttendanceCsv(latest.data);
+   const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+   try{
+    const anchor=document.createElement('a');anchor.href=url;
+    anchor.download=safeExportFilename(latest.data.id,'attendance');
+    document.body.appendChild(anchor);try{anchor.click()}finally{anchor.remove()}
+   }finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
+   setMessage('Attendance CSV prepared.');
+  }catch{setMessage('Could not export a verified attendance roster. Refresh and try again.');}
+  finally{lock.current=false;setSaving(false)}
+ }
  async function submit(action,personId,attendanceStatus){
   if(lock.current||!personId)return;
   lock.current=true;setSaving(true);setMessage('');
@@ -401,6 +422,9 @@ function HostResponses({roster,request,refresh}){
     <span>Payment pending: {roster.report.paymentPending}</span><span>Payment under review: {roster.report.paymentReview}</span>
     <span>Paid cancellations: {roster.report.paidCancellations}</span>
    </div>
+   <Button type="button" className="mt-3 min-h-11 w-full sm:w-auto" variant="outline" disabled={saving} onClick={exportAttendance}>Export attendance CSV</Button>
+<p className="mt-1 text-xs text-muted-foreground">Confirmed bookings only. Includes names and attendance, not contact or payment details.</p>
+
   </details>}
   {(roster.canOverrideBooking||roster.canWaivePayment)&&<BookingOverride roster={roster} request={request} refresh={refresh}/> }
   {roster.canQueueMessage&&roster.messageAudiences&&<HostSessionMessage roster={roster} request={request} refresh={refresh}/>}

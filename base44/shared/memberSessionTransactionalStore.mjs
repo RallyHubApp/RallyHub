@@ -4,7 +4,7 @@ import {prepareSessionSportingHandoff} from './memberSessionSportingHandoff.mjs'
 import {addSessionComment,discussionAvailable,hostNoticeTargets,HOST_NOTICE_AUDIENCES,planHostSessionMessage} from './memberSessionCollaboration.mjs';
 import {applyMemberSessionHostOperation,sessionAttendanceStatus} from './memberSessionHostOperations.mjs';
 import {prepareManualSessionRefund} from './memberSessionRefundReview.mjs';
-import {planMemberInvitationSchedule} from './memberSessionInvitationSchedule.mjs';
+import {planMemberInvitationSchedule,planMemberSessionExpiry} from './memberSessionInvitationSchedule.mjs';
 import {capacityView,changeSession} from '../../src/lib/ccc/memberSessionJourney.mjs';
 import {projectSessionAudience} from '../../src/lib/ccc/memberSessionAudience.mjs';
 
@@ -189,7 +189,8 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
   async loadCheckout(scope,id){
    const state=read(scope), p=Object.values(state.payments).find(row=>row.id===id);
    if(!p)return null;
-   return {payment:p,session:find(state,p.sessionId),storageMark:mark(state)};
+   const row=find(state,p.sessionId);
+   return row?{payment:p,session:projectSessionAudience(source(state,row),state.groups),storageMark:mark(state)}:null;
   },
   async commitSettlement(scope,saved,next,reference){
    return change(scope,s=>{
@@ -211,7 +212,8 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     let updated=0, invitations=0, reminders=0;
     s.sessions=s.sessions.map(session=>{
      const policy=object(s.policies,session.id);
-     const next=planMemberInvitationSchedule({session:source(s,session),groups:s.groups,policy,scope,now});
+     const args={session:source(s,session),groups:s.groups,policy,scope,now};
+     const next=planMemberSessionExpiry(args)??planMemberInvitationSchedule(args);
      if(!next)return session;
      // Both open and remind each produce one domain revision. Don't fold
      // two stages into a single CAS or reuse the same reminder twice.

@@ -96,7 +96,7 @@ export function changeSession(s, a) {
       row.status='declined';row.expiresAt=null;break;
     case 'cancel':
       if(!row||!['confirmed','waiting','offered','payment_due','payment_review'].includes(row.status))throw Error('Booking not found');
-      if(['payment_due','payment_review'].includes(row.status)){row.status='payment_review';row.cancelRequested=true;}
+      if(['payment_due','payment_review'].includes(row.status)){row.status='payment_review';row.cancelRequested=true;row.cancelledAt??=a.now;}
       else {
         const paid=row.status==='confirmed'&&s.feeMinor>0&&typeof row.paymentReference==='string'&&row.paymentReference.length>0;
         row.status='cancelled';row.expiresAt=null;
@@ -112,7 +112,13 @@ export function changeSession(s, a) {
       if(!row||!['payment_due','payment_review'].includes(row.status)||!a.reference||
         a.paymentOperationId!==row.acceptOperationId||a.amountMinor!==s.feeMinor||a.currency!==s.currency||
         Object.values(rows).some(r=>r.paymentReference===a.reference))throw Error('Payment requires reconciliation');
-      if(row.status!=='payment_due'||row.cancelRequested||a.now>=s.startsAt){
+      if(row.cancelRequested&&Number.isSafeInteger(row.cancelledAt)){
+        row.paymentReference=a.reference;row.status='cancelled';row.expiresAt=null;
+        row.cancelRequested=false;
+        row.refundDisposition=paidCancellationDisposition(s.startsAt,row.cancelledAt);
+        if(row.refundDisposition==='host_review')notice(row.personId,'paid_cancellation_review',a.reference);
+        paidCancelled=row;
+      }else if(row.status!=='payment_due'||row.cancelRequested||a.now>=s.startsAt){
         row.paymentReference=a.reference; row.status='payment_review';notice(row.personId,'payment_review',a.reference);
       }else {
         row.paymentReference=a.reference;

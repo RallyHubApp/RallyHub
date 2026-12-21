@@ -29,7 +29,14 @@ function validMemberNotice(n,s,k,now){
    return row.status==='cancelled'||row.status==='payment_review'&&row.cancelRequested===true;
   case 'weekly_invitation':case 'unanswered_reminder':return row.status==='invited'&&s.startsAt>now&&s.eligiblePersonIds.includes(n.personId);
   case 'waitlist_place_available':return row.status==='offered'&&row.queueOrder===k[3]&&row.expiresAt>now&&s.eligiblePersonIds.includes(n.personId);
-  case 'booking_confirmation':return row.status==='confirmed'&&k[3]===(s.feeMinor>0&&!row.paymentWaived?row.paymentReference:row.acceptOperationId);
+  case 'booking_confirmation':{
+   if(row.status!=='confirmed')return false;
+   if(s.feeMinor===0||row.paymentWaived===true)return k[3]===row.acceptOperationId&&!row.paymentReceipt;
+   const receipt=row.paymentReceipt;
+   return typeof row.paymentReference==='string'&&row.paymentReference.length>0&&k[3]===row.paymentReference&&
+    receipt?.provider==='sumup'&&receipt.amountMinor===s.feeMinor&&receipt.currency===s.currency&&
+    Number.isSafeInteger(receipt.recordedAt)&&receipt.recordedAt<=now;
+  }
   default:return false;
  }
 }
@@ -46,6 +53,10 @@ export function createMemberSessionCentreHandoff({resolveMember,resolveHost,find
   const key=decodeNotice(notice,session), purpose=Object.hasOwn(purposes,notice.kind)?purposes[notice.kind]:null;
   if(!key||!purpose)return {status:'not_supported'};
   const hostNotice=notice.kind==='host_paid_cancellation';
+  // A cancelled or inactive occurrence can never send stale invites, offers,
+  // reminders or confirmations. Historical cancellation notices are distinct.
+  if((session.active!==true||session.cancelled===true||session.status==='cancelled')&&
+     !hostNotice&&notice.kind!=='booking_cancelled_by_host')return {status:'no_longer_due'};
   if(hostNotice?!Number.isSafeInteger(notice.sessionRevision)||!Number.isSafeInteger(notice.placesOffered)||
     notice.placesOffered<0||!token(session.hostUserId):!validMemberNotice(notice,session,key,clock()))return {status:'no_longer_due'};
   const recipient=hostNotice?await resolveHost(scope,session.id,session.hostUserId):await resolveMember(scope,notice.personId);

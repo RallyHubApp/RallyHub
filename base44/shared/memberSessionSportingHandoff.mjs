@@ -6,15 +6,16 @@ const sameScope=(r,s)=>r?.tenant_id===s.tenantId&&r?.club_id===s.clubId;
 /** Readiness for the existing KOTC/Tournival draft. Uses direct Person→Player
  * links, never name/email matching and never public player URLs. This is
  * an internal handoff plan; no draft, pairing or registration is changed. */
-export function prepareSessionSportingHandoff({session,scope,link,players,names,eligiblePersonIds}){
+export function prepareSessionSportingHandoff({session,scope,link,players,names,eligiblePersonIds,selection='checked_in',directImport=false}){
  if(!session||session.tenantId!==scope?.tenantId||session.clubId!==scope?.clubId||session.rehearsalId!==scope?.rehearsalId||
     !session.active||session.cancelled||!sameScope(link,scope)||link.activity_id!==session.id||
     link.approved!==true||!token(link.target_id)||link.target_status!=='Draft'||
-    !['kotc','tournival'].includes(link.format)||!Array.isArray(players))return {status:'not_linked'};
+    !['kotc','interclub','tournival'].includes(link.format)||!['checked_in','confirmed'].includes(selection)||
+    (link.format==='interclub'&&!['pool','club_a','club_b'].includes(link.side))||!Array.isArray(players))return {status:'not_linked'};
  const eligible=new Set(eligiblePersonIds??[]);
  const roster=Object.values(session.rows??{}).filter(r=>r.status==='confirmed'&&eligible.has(r.personId)&&
-  (session.feeMinor===0||typeof r.paymentReference==='string'&&r.paymentReference.length>0)&&
-  sessionAttendanceStatus(session,r.personId)==='present');
+  (session.feeMinor===0||r.paymentWaived===true||typeof r.paymentReference==='string'&&r.paymentReference.length>0)&&
+  (selection==='confirmed'||sessionAttendanceStatus(session,r.personId)==='present'));
  const candidates=roster.map(r=>{
   const matching=players.filter(p=>sameScope(p,scope)&&p.person_id===r.personId&&p.status==='Active'&&p.relationship_type==='member'&&p.relationship_status==='active'&&token(p.id));
   const name=names.get(r.personId)||'Name unavailable';
@@ -27,7 +28,9 @@ export function prepareSessionSportingHandoff({session,scope,link,players,names,
   revision:session.revision,rows:candidates.map(r=>({name:r.name,verified:!!r.playerId&&!duplicates.has(r.playerId)})),
  };
  if(ids.some(id=>!id)||duplicates.size)return {status:'needs_player_links',preview};
- if(ids.length<4)return {status:'not_enough_players',preview};
+ if(!directImport&&ids.length<4)return {status:'not_enough_players',preview};
  return {status:'ready',preview,handoff:{format:link.format,targetId:link.target_id,
-  occurrenceId:session.id,revision:session.revision,playerIds:ids}};
+  occurrenceId:session.id,revision:session.revision,playerIds:ids,selection,
+  tenantId:scope.tenantId,clubId:scope.clubId,rehearsalId:scope.rehearsalId,
+  ...(link.format==='interclub'?{side:link.side}:{})}};
 }

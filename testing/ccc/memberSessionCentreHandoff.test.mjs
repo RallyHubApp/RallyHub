@@ -6,7 +6,7 @@ const scope={tenantId:'tenant',clubId:'club',rehearsalId:'private',mode:'yellow'
 const scoped={tenant_id:'tenant',club_id:'club'};
 const notice=(kind,id,step,extra={})=>({key:JSON.stringify(['s1',id,kind,step]),kind,personId:id,sessionId:'s1',...extra});
 function fixture(){
- const session={...scope,id:'s1',hostUserId:'host',revision:6,startsAt:100,title:'Monday',feeMinor:550,eligiblePersonIds:['a','b'],
+ const session={...scope,id:'s1',hostUserId:'host',revision:6,startsAt:100,title:'Monday',active:true,status:'scheduled',feeMinor:550,currency:'EUR',eligiblePersonIds:['a','b'],
   rows:{a:{status:'cancelled',paymentReference:'sensitive'},b:{status:'offered',queueOrder:1,expiresAt:55}},outbox:[
    notice('waitlist_place_available','b',1),
    notice('host_paid_cancellation','a','cancel',{sessionRevision:6,placesOffered:1}),

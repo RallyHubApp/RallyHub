@@ -26,13 +26,13 @@ export function safeExportFilename(eventId,kind){const clean=String(eventId||'ev
  * member still awaiting check-in is marked Not checked in, never a no-show. */
 export function nativeSessionAttendanceCsv(roster){
  if(!Array.isArray(roster?.rows)||!Number.isSafeInteger(roster.booked) || roster.booked<0)throw Error('Verified session roster required.');
- const confirmed=roster.rows.filter(r=>r.status==='confirmed');
+ const confirmed=roster.rows.filter(r=>r?.status==='confirmed');
  const ids=new Set(confirmed.map(r=>r.personId));
- if(confirmed.length!==roster.booked||ids.size!==confirmed.length||ids.has(undefined)||ids.has(null)||ids.has(''))throw Error('Attendance roster is incomplete or duplicated.');
+ if(confirmed.length!==roster.booked||ids.size!==confirmed.length||[...ids].some(id=>typeof id!=='string'||!id.trim()))throw Error('Attendance roster is incomplete or duplicated.');
  const labels={present:'Present',no_show:'No-show',unmarked:'Not checked in'};
  const rows=[...confirmed].sort((a,b)=>String(a.displayName||'').localeCompare(String(b.displayName||''),'en-IE',{sensitivity:'base'})).map(r=>{
   const status=r.attendanceStatus??'unmarked';
-  if(!Object.hasOwn(labels,status)||typeof r.displayName!=='string'||!r.displayName.trim())throw Error('Attendance data requires review.');
+  if(!Object.hasOwn(labels,status)||typeof r.displayName!=='string'||!r.displayName.trim()||r.displayName==='Name unavailable')throw Error('Attendance data requires review.');
   return [r.displayName,labels[status]];
  });
  return makeCsv(['Member','Attendance'],rows);
