@@ -49,3 +49,46 @@ test('failed durable write never returns a booking success and retry still works
  assert.equal((await f.room().run({action:'host_roster',activityId:id},auth('host'))).body.roster.booked,0);
  assert.equal((await r.run(respond('a'),auth('a'))).status,200);
 });
+
+test('paid rehearsal is pinned to synthetic merchant and separate scope; claim commits before return',async()=>{
+ const {PAID_REHEARSAL_ACCOUNT,PAID_REHEARSAL_SCOPE}=await import('../../base44/shared/memberSessionPrivateRoom.mjs');
+ let record,fail=false;
+ const storage={async get(){return structuredClone(record)},async put(_key,next){if(fail){fail=false;throw Error('disk failed')}record=structuredClone(next)}};
+ assert.throws(()=>createMemberSessionPrivateRoom({storage,scope,paidRehearsal:true}),/Incorrect paid rehearsal scope/);
+ const fixture=structuredClone(seed),p=PAID_REHEARSAL_SCOPE;
+ fixture.groups=fixture.groups.map(g=>({...g,...p}));
+ fixture.sessions=fixture.sessions.map(s=>({...s,...p,feeMinor:550}));
+ fixture.merchant={...PAID_REHEARSAL_ACCOUNT};
+ for(const m of Object.values(fixture.members)){
+   m.person.tenant_id=p.tenantId;
+   for(const r of [m.membership,m.access]){r.tenant_id=p.tenantId;r.club_id=p.clubId;}
+ }
+ const room=()=>createMemberSessionPrivateRoom({storage,scope:p,clock:()=>20,paidRehearsal:true});
+ let r=room();
+ assert.equal((await r.initialize({...fixture,merchant:{...fixture.merchant,merchantAccountId:'live'}},service)).status,400);
+ assert.equal((await r.initialize(fixture,service)).status,200);
+ assert.equal((await r.run(respond('a'),auth('a'))).status,200);
+ assert.equal((await r.run({action:'my_sessions'},auth('a'))).body.sessions[0].checkoutAvailable,true);
+ assert.equal((await r.run({action:'checkout',id,revision:1},auth('a'))).status,503);
+ assert.equal(await r.checkoutContext({verifiedUserId:'a',id,revision:1},auth('a')),null);
+ assert.equal(await r.checkoutContext({verifiedUserId:'b',id,revision:1},service),null);
+ const c=await r.checkoutContext({verifiedUserId:'a',id,revision:1},service);
+ assert.deepEqual(Object.keys(c.session.rows),['a']);
+ const {identity:i,session:s,snapshotMark}=c;
+ const guard={accountId:'a',actorMark:i.actorMark,accessMark:i.accessMark,masterMark:i.masterMark,snapshotMark,sessionRevision:s.revision};
+ const intent={...p,provider:'sumup',merchantAccountId:fixture.merchant.merchantAccountId,amountMinor:550,currency:'EUR',sessionId:id,personId:'a',paymentOperationId:s.rows.a.acceptOperationId,holdUntil:s.rows.a.expiresAt,checkoutReference:'test-claim'};
+ assert.equal(await r.claimCheckout({verifiedUserId:'b',guard,intent},service),null);
+ fail=true;assert.equal(await r.claimCheckout({verifiedUserId:'a',guard,intent},service),null);
+ assert.equal(Object.keys(record.payments).length,0);
+ const claimed=await r.claimCheckout({verifiedUserId:'a',guard,intent},service);
+ assert.equal(claimed.outcome,'claimed');
+ assert.equal(Object.keys(record.payments).length,1);
+ r=room();const c2=await r.checkoutContext({verifiedUserId:'a',id,revision:1},service);
+ const guard2={...guard,actorMark:c2.identity.actorMark,accessMark:c2.identity.accessMark,masterMark:c2.identity.masterMark,snapshotMark:c2.snapshotMark};
+ const repeat=await r.claimCheckout({verifiedUserId:'a',guard:guard2,intent:{...intent,checkoutReference:'other'}},service);
+ assert.equal(repeat.outcome,'existing');assert.equal(repeat.payment.id,claimed.payment.id);
+ const checkout={providerCheckoutId:'test-provider',checkoutUrl:'https://checkout.sumup.com/pay/test',providerStatus:'PENDING'};
+ assert.equal(await r.recordCheckout({verifiedUserId:'b',guard,saved:claimed.payment,checkout},service),null);
+ assert.deepEqual(await r.recordCheckout({verifiedUserId:'a',guard,saved:claimed.payment,checkout},service),{saved:true,canExpose:true});
+ assert.equal(Object.values(record.payments)[0].providerCheckoutId,'test-provider');
+});

@@ -1,18 +1,27 @@
 import {createMemberSessionTransactionalStore} from './memberSessionTransactionalStore.mjs';
 import {createMemberSessionIsolatedGateway} from './memberSessionIsolatedGateway.mjs';
+import {createVerifiedMemberSessionAdapter} from './verifiedMemberSessionAdapter.mjs';
 
 const key='yellow-member-sessions-v1';
 const clone=structuredClone;
 const fail=status=>({status,body:{success:false}});
+const token=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,160}$/.test(v);
+export const PAID_REHEARSAL_SCOPE=Object.freeze({mode:'yellow',tenantId:'journey4-synthetic',clubId:'journey4-synthetic',rehearsalId:'hosted-member-sessions-paid-v1',season:'2027'});
+export const PAID_REHEARSAL_ACCOUNT=Object.freeze({provider:'sumup',tenantId:'journey4-synthetic',clubId:'journey4-synthetic',merchantAccountId:'MG0WZQRY',credentialSecretName:'SUMUP_YELLOW_SANDBOX_API_KEY'});
+const same=(a,b)=>Object.keys(b).every(k=>a?.[k]===b[k]);
 
 // Staged hosted-room adapter. Mount only in an explicitly isolated
 // application with a platform-verified identity and server-owned room/scope.
 // No external payment, messaging or live entitlement lookups in this room.
 // Commit before replying; all callers share a single serial executor.
-export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now}){
+export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now,paidRehearsal=false}){
  if(scope?.mode!=='yellow'||typeof storage?.get!=='function'||typeof storage?.put!=='function')
   throw Error('A private booking room is required.');
+ if(paidRehearsal&&!same(scope,PAID_REHEARSAL_SCOPE))throw Error('Incorrect paid rehearsal scope.');
  const confirmedScope=clone(scope);
+ const paidCaller=(args,identity)=>paidRehearsal&&identity?.type==='service'&&token(args?.verifiedUserId);
+ const sameIntent=(intent)=>same(intent,PAID_REHEARSAL_SCOPE)&&intent.provider==='sumup'&&intent.merchantAccountId===PAID_REHEARSAL_ACCOUNT.merchantAccountId&&intent.amountMinor===550&&intent.currency==='EUR'&&token(intent.sessionId)&&token(intent.personId);
+
  const roomId=JSON.stringify([scope.tenantId,scope.clubId,scope.rehearsalId,scope.season]);
  let tail=Promise.resolve();
  function serial(work){
@@ -42,6 +51,7 @@ export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now}){
   // Only a privileged platform caller may supply the isolated rehearsal seed.
   async initialize(seed,identity){
    if(identity?.type!=='service')return fail(403);
+   if(paidRehearsal&&(!same(seed?.merchant,PAID_REHEARSAL_ACCOUNT)||!Array.isArray(seed?.sessions)||seed.sessions.length<1||seed.sessions.length>12||seed.sessions.some(s=>s.feeMinor!==550||s.currency!=='EUR')))return fail(400);
    return execute(store=>({status:200,body:{success:true,created:store.initialize(confirmedScope,seed)}})).catch(()=>fail(503));
   },
   async run(input,identity){
@@ -49,6 +59,7 @@ export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now}){
    if(input?.action==='checkout')return fail(503);
    return execute(async store=>{
     const route=createMemberSessionIsolatedGateway({scope:confirmedScope,clock,store,
+     ...(paidRehearsal?{startCheckout:async()=>({status:'unavailable'})}:{}),
      authenticate:async()=>({authenticated:true,accountId:identity.userId,
       tenantId:confirmedScope.tenantId,clubId:confirmedScope.clubId})});
     const response=await route(new Request('https://yellow.invalid/session',{
@@ -56,6 +67,30 @@ export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now}){
     }));
     return {status:response.status,body:await response.json()};
    }).catch(()=>fail(503));
+  },
+  // These RPCs are service-only; each returns only after its own durable
+  // transaction has committed. The network provider is never inside execute.
+  async checkoutContext(args,identity){
+   if(!paidCaller(args,identity)||!token(args.id)||!Number.isSafeInteger(args.revision))return null;
+   try{return await execute(async store=>{
+    const verified=createVerifiedMemberSessionAdapter({ports:store.memberPorts(confirmedScope,args.verifiedUserId),clock,startCheckout:async context=>{
+     const {session:s,identity:i,snapshotMark}=context;
+     const row=s.rows?.[i.personId];
+     if(row?.status!=='payment_due'||row.cancelRequested||s.feeMinor!==550||s.currency!=='EUR')return null;
+     return {identity:i,snapshotMark,session:{id:s.id,tenantId:s.tenantId,clubId:s.clubId,rehearsalId:s.rehearsalId,revision:s.revision,startsAt:s.startsAt,feeMinor:s.feeMinor,currency:s.currency,eligiblePersonIds:[i.personId],rows:{[i.personId]:{status:row.status,cancelRequested:row.cancelRequested,paymentReference:row.paymentReference,acceptOperationId:row.acceptOperationId,expiresAt:row.expiresAt}}}};
+    }});
+    return verified.checkout(undefined,{id:args.id,revision:args.revision});
+   });}catch{return null;}
+  },
+  async claimCheckout(args,identity){
+   if(!paidCaller(args,identity)||args.guard?.accountId!==args.verifiedUserId||!sameIntent(args.intent)||!token(args.intent.checkoutReference)||args.intent.checkoutReference.length>64)return null;
+   const i=args.intent;
+   return execute(store=>store.checkoutRepository.claim(confirmedScope,args.guard,{...PAID_REHEARSAL_SCOPE,provider:'sumup',merchantAccountId:PAID_REHEARSAL_ACCOUNT.merchantAccountId,sessionId:i.sessionId,personId:i.personId,paymentOperationId:i.paymentOperationId,amountMinor:550,currency:'EUR',holdUntil:i.holdUntil,checkoutReference:i.checkoutReference})).catch(()=>null);
+  },
+  async recordCheckout(args,identity){
+   if(!paidCaller(args,identity)||args.guard?.accountId!==args.verifiedUserId||!sameIntent(args.saved)||!token(args.saved.id)||!token(args.checkout?.providerCheckoutId)||!['PENDING','PAID'].includes(args.checkout.providerStatus))return null;
+   try{const u=new URL(args.checkout.checkoutUrl);if(u.origin!=='https://checkout.sumup.com'||u.username||u.password||!/^\/pay\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname))return null;}catch{return null;}
+   return execute(store=>store.checkoutRepository.recordProviderCheckout(confirmedScope,args.guard,args.saved,{providerCheckoutId:args.checkout.providerCheckoutId,checkoutUrl:args.checkout.checkoutUrl,providerStatus:args.checkout.providerStatus})).catch(()=>null);
   },
  });
 }
