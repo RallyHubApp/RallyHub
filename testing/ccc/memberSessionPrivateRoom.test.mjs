@@ -91,4 +91,24 @@ test('paid rehearsal is pinned to synthetic merchant and separate scope; claim c
  assert.equal(await r.recordCheckout({verifiedUserId:'b',guard,saved:claimed.payment,checkout},service),null);
  assert.deepEqual(await r.recordCheckout({verifiedUserId:'a',guard,saved:claimed.payment,checkout},service),{saved:true,canExpose:true});
  assert.equal(Object.values(record.payments)[0].providerCheckoutId,'test-provider');
+ // Actual persisted payment can be reconciled only via server-owned RPC.
+ const proof={provider:'sumup',merchantAccountId:fixture.merchant.merchantAccountId,normalizedStatus:'paid',transactionId:'synthetic-verified',
+  raw:{id:'test-provider',merchant_code:fixture.merchant.merchantAccountId,checkout_reference:'test-claim',amount:5.5,currency:'EUR'}};
+ assert.equal(await r.paymentContext({verifiedUserId:'a',sessionId:id},auth('a')),null);
+ assert.equal(await r.paymentContext({verifiedUserId:'b',sessionId:id},service),null);
+ assert.equal((await r.paymentContext({verifiedUserId:'a',sessionId:id},service)).paymentRecordId,claimed.payment.id);
+ const request={verifiedUserId:'a',sessionId:id,paymentRecordId:claimed.payment.id,proof};
+ assert.equal((await r.settleProviderProof(request,auth('a'))).status,'review_required');
+ assert.equal((await r.settleProviderProof({...request,verifiedUserId:'b'},service)).status,'review_required');
+ assert.equal((await r.settleProviderProof({...request,proof:{...proof,raw:{...proof.raw,amount:0.01}}},service)).status,'review_required');
+ assert.equal((await r.run({action:'my_sessions'},auth('a'))).body.sessions[0].status,'payment_due');
+ fail=true;assert.equal((await r.settleProviderProof(request,service)).status,'review_required');
+ assert.equal((await room().run({action:'my_sessions'},auth('a'))).body.sessions[0].status,'payment_due');
+ assert.equal((await room().settleProviderProof(request,service)).status,'booking_confirmed');
+ assert.equal((await room().settleProviderProof(request,service)).status,'already_recorded');
+ const saved=(await room().run({action:'my_sessions'},auth('a'))).body.sessions[0];
+ assert.equal(saved.status,'confirmed');assert.equal(saved.paid,true);
+ assert.equal(saved.paymentReceipt.amountMinor,550);
+ assert.equal((await room().run({action:'my_sessions'},auth('b'))).body.sessions[0].paid,false);
+
 });

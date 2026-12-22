@@ -186,6 +186,19 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     });
    },
   },
+  // Server-only lookup by verified signed-in account and exact occurrence.
+  // Never pick a payment or identity from caller-supplied payment references.
+  memberPaymentContext(scope,accountId,sessionId){
+   const state=read(scope), auth=object(state.accounts,accountId), master=object(state.members,accountId);
+   if(!auth?.active||auth.role!=='member'||!master?.person?.id||!activeMasterIds(state).has(master.person.id))return null;
+   const session=find(state,sessionId), row=session&&object(session.rows,master.person.id);
+   if(!row||!row.acceptOperationId)return null;
+   const key=JSON.stringify([sessionId,master.person.id,row.acceptOperationId]);
+   const p=object(state.payments,key);
+   if(!p||p.personId!==master.person.id||p.sessionId!==sessionId||!token(p.id)||!token(p.providerCheckoutId)||
+      p.merchantAccountId!==state.merchant?.merchantAccountId||!['pending','payment_review','paid'].includes(p.status))return null;
+   return {paymentRecordId:p.id,providerCheckoutId:p.providerCheckoutId,checkoutReference:p.checkoutReference,status:p.status};
+  },
   async loadCheckout(scope,id){
    const state=read(scope), p=Object.values(state.payments).find(row=>row.id===id);
    if(!p)return null;

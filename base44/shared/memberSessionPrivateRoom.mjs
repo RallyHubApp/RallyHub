@@ -1,3 +1,4 @@
+import {createMemberSessionPaymentSettlement} from './memberSessionPaymentSettlement.mjs';
 import {createMemberSessionTransactionalStore} from './memberSessionTransactionalStore.mjs';
 import {createMemberSessionIsolatedGateway} from './memberSessionIsolatedGateway.mjs';
 import {createVerifiedMemberSessionAdapter} from './verifiedMemberSessionAdapter.mjs';
@@ -86,6 +87,26 @@ export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now,pai
    if(!paidCaller(args,identity)||args.guard?.accountId!==args.verifiedUserId||!sameIntent(args.intent)||!token(args.intent.checkoutReference)||args.intent.checkoutReference.length>64)return null;
    const i=args.intent;
    return execute(store=>store.checkoutRepository.claim(confirmedScope,args.guard,{...PAID_REHEARSAL_SCOPE,provider:'sumup',merchantAccountId:PAID_REHEARSAL_ACCOUNT.merchantAccountId,sessionId:i.sessionId,personId:i.personId,paymentOperationId:i.paymentOperationId,amountMinor:550,currency:'EUR',holdUntil:i.holdUntil,checkoutReference:i.checkoutReference})).catch(()=>null);
+  },
+  // Provider I/O happens in the trusted app server, never in the room's
+  // serial transaction. The room rebinds every proof to the current saved
+  // member payment, then commits the booking and notification intent itself.
+  async paymentContext(args,identity){
+   if(!paidCaller(args,identity)||!token(args.sessionId))return null;
+   return execute(store=>store.memberPaymentContext(confirmedScope,args.verifiedUserId,args.sessionId)).catch(()=>null);
+  },
+  async settleProviderProof(args,identity){
+   if(!paidCaller(args,identity)||!token(args.sessionId)||!token(args.paymentRecordId))return {status:'review_required'};
+   return execute(async store=>{
+    const current=store.memberPaymentContext(confirmedScope,args.verifiedUserId,args.sessionId);
+    if(!current||current.paymentRecordId!==args.paymentRecordId)return {status:'review_required'};
+    const settle=createMemberSessionPaymentSettlement({loadCheckout:store.loadCheckout,resolveAccount:store.resolveAccount,
+     commit:store.commitSettlement,clock,retrievePayment:async(provider,id,account)=>{
+      if(provider!=='sumup'||id!==current.providerCheckoutId||!same(account,PAID_REHEARSAL_ACCOUNT))return null;
+      return args.proof;
+     }});
+    return settle(confirmedScope,current.paymentRecordId);
+   }).catch(()=>({status:'review_required'}));
   },
   async recordCheckout(args,identity){
    if(!paidCaller(args,identity)||args.guard?.accountId!==args.verifiedUserId||!sameIntent(args.saved)||!token(args.saved.id)||!token(args.checkout?.providerCheckoutId)||!['PENDING','PAID'].includes(args.checkout.providerStatus))return null;
