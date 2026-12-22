@@ -19,7 +19,7 @@ export default function PublicCopyrightFooter({ className = '', maxWidthClass = 
           </nav>
         </div>
         <div className="flex min-h-[36px] flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/10 px-4 py-2 text-center text-[10px] font-medium tracking-[.01em] text-white/70 sm:px-6 sm:text-[11px] lg:px-8">
-          <span>© 2026 RallyHub. All rights reserved.</span>
+          <span>© {new Intl.DateTimeFormat('en-IE', { year: 'numeric', timeZone: 'Europe/Dublin' }).format(new Date())} RallyHub. All rights reserved.</span>
           <nav aria-label="Legal information" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
             {legalLinks.map(([label,to])=><Link key={to} to={to} className="hover:text-white hover:underline">{label}</Link>)}
           </nav>

@@ -7,7 +7,7 @@ const RALLYHUB_LOGO_URL = rallyHubLogoApprovedUrl;
 const NAVY = '#0b2e59';
 const BLUE = '#07558d';
 const GREEN = '#0b914a';
-const COPYRIGHT = '© 2026 RallyHub. All rights reserved.';
+const COPYRIGHT = () => `© ${new Intl.DateTimeFormat('en-IE', { year: 'numeric', timeZone: 'Europe/Dublin' }).format(new Date())} RallyHub. All rights reserved.`;
 
 function chunk(items, size) {
   const out = [];
@@ -89,7 +89,7 @@ function Footer({ sourceNote='', scoreSheet=false }) {
       <div className="rhpp-footer-tagline">Play <span>•</span> Connect <span>•</span> Belong</div>
       <div className="rhpp-footer-right">
         {sourceNote && <span className="rhpp-footer-source">{sourceNote}</span>}
-        <span className="rhpp-footer-copy">{COPYRIGHT}</span>
+        <span className="rhpp-footer-copy">{COPYRIGHT()}</span>
       </div>
     </div>
   </footer>;

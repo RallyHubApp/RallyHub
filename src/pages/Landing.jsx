@@ -247,7 +247,7 @@ export default function Landing() {
                   </nav>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3 text-[11px] text-white/70">
-                  <span>© 2026 RallyHub. All rights reserved.</span>
+                  <span>© {new Intl.DateTimeFormat('en-IE', { year: 'numeric', timeZone: 'Europe/Dublin' }).format(new Date())} RallyHub. All rights reserved.</span>
                   <nav aria-label="Legal information" className="flex flex-wrap gap-x-4 gap-y-2">
                     <Link to="/legal/privacy" className="hover:text-white hover:underline">Privacy Policy</Link>
                     <Link to="/legal/terms" className="hover:text-white hover:underline">Terms of Use</Link>
