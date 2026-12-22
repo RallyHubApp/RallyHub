@@ -1,9 +1,8 @@
 export const responseGroups=[
  {key:'confirmed',label:'Booked',tone:'green',states:['confirmed']},
  {key:'waiting',label:'Waiting list',tone:'blue',states:['waiting','offered']},
- {key:'unanswered',label:'Not answered',tone:'amber',states:['invited']},
+ {key:'unanswered',label:'Not answered',tone:'amber',states:['invited','payment_due','payment_review']},
  {key:'declined',label:'Declined',tone:'red',states:['declined']},
- {key:'payment',label:'Payment pending',tone:'amber',states:['payment_due','payment_review']},
  {key:'other',label:'Cancelled / expired',tone:'neutral',states:['cancelled','expired']},
 ];
 const byStatus=new Map(responseGroups.flatMap(group=>group.states.map(status=>[status,group.key])));

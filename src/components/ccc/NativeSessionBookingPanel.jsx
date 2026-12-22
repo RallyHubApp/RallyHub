@@ -10,7 +10,7 @@ import {nativeSessionAttendanceCsv,safeExportFilename} from '@/lib/ccc/registrat
 const sendBookingRequest=async request=>(await base44.functions.invoke('memberSessionBookings',request)).data;
 const actionNames={accept:'Accept',decline:'Decline',cancel:'Cancel booking'};
 const statuses={invited:'Invited',confirmed:'Booked',waiting:'Waitlisted',offered:'Place offered',
- declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Payment due',payment_review:'Payment under review'};
+ declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Not booked',payment_review:'Not booked'};
 const label=s=>statuses[s]||'Status unavailable';
 const practiceTime=new Intl.DateTimeFormat('en-IE',{hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
 const tones={
@@ -25,7 +25,7 @@ const tones={
 };
 function BookingBadge({row,host=false}){
  return <span className={'inline-flex max-w-full items-center rounded-full border px-2.5 py-1 text-sm font-semibold '+(tones[row.status]||tones.cancelled)}>
-  {row.paid&&row.status==='confirmed'?'Booked & paid':host&&row.status==='invited'?'Not answered':label(row.status)}
+  {row.paid&&row.status==='confirmed'?'Booked & paid':host&&['invited','payment_due','payment_review'].includes(row.status)?'Not answered':label(row.status)}
  </span>;
 }
 const time=new Intl.DateTimeFormat('en-IE',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
@@ -419,7 +419,7 @@ function HostResponses({roster,request,refresh}){
    <div className="grid gap-1 text-sm sm:grid-cols-2">
     <span>Booked: {roster.report.confirmed}</span><span>Checked in: {roster.report.present}</span>
     <span>No-shows: {roster.report.noShow}</span><span>Verified payments: {roster.report.verifiedPayments}</span>
-    <span>Payment pending: {roster.report.paymentPending}</span><span>Payment under review: {roster.report.paymentReview}</span>
+    {roster.report.paymentReview>0&&<span>Payment exceptions for review: {roster.report.paymentReview}</span>}
     <span>Paid cancellations: {roster.report.paidCancellations}</span>
    </div>
    <Button type="button" className="mt-3 min-h-11 w-full sm:w-auto" variant="outline" disabled={saving} onClick={exportAttendance}>Export attendance CSV</Button>
@@ -503,14 +503,14 @@ function MemberResponse({row,request,refresh,practice}){
    const result=await request({action:'respond',type,id:row.id,revision:row.revision,operationId:crypto.randomUUID()});
    if(result?.success!==true||result.sessionId!==row.id||!Number.isSafeInteger(result.revision))
     throw Error('Response could not be verified.');
-   setMessage('Response saved.');
+   setMessage(type==='accept'?'Checking whether your booking is confirmed…':'Response saved.');
    if(type==='accept'&&!practice){
     const fresh=(await refresh())?.data?.find?.(s=>s.id===row.id);
     if(fresh?.checkoutAvailable&&fresh.status==='payment_due'&&Number.isSafeInteger(fresh.paymentExpiresAt)){
      const link=await request({action:'checkout',id:row.id,revision:fresh.revision});
      if(link?.success===true&&link.status==='checkout_ready'&&link.expiresAt===fresh.paymentExpiresAt&&
         link.expiresAt>Date.now()&&sumUpHostedLink(link.url))window.location.assign(link.url);
-     else setMessage('Your place is held, but the payment page could not open. Use Get payment link to continue.');
+     else setMessage('You’re not booked yet. Use Complete payment to continue.');
     }
    }
   }catch{
@@ -524,13 +524,13 @@ function MemberResponse({row,request,refresh,practice}){
   {row.refundDisposition==='not_refundable_within_24h'&&<p className="text-sm">{refundLabel.within_24h}</p>}
   {row.refundDisposition==='host_review'&&<p className="text-sm">Any refund is reviewed by the host. It is not automatic.</p>}
   {due&&<div className="my-2 space-y-2 rounded-lg border p-3">
-   <p className="text-sm">Payment due {price(row)} · place held until {time.format(row.paymentExpiresAt)}.</p>
+   <p className="text-sm">Complete payment of {price(row)} to confirm your booking. Checkout closes at {time.format(row.paymentExpiresAt)}.</p>
    <div className="flex flex-wrap gap-2">
     {currentCheckout?<a className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 font-medium text-primary-foreground"
       href={currentCheckout.url} target="_blank" rel="noopener noreferrer"
       onClick={event=>{if(Date.now()>=currentCheckout.expiresAt){event.preventDefault();setCheckout(null);void refresh();}}}>
        Open SumUp checkout
-      </a>:<Button type="button" className="min-h-11" disabled={busy} onClick={prepareCheckout}>{practice?'Complete practice payment':'Get payment link'}</Button>}
+      </a>:<Button type="button" className="min-h-11" disabled={busy} onClick={prepareCheckout}>{practice?'Complete practice payment':'Complete payment'}</Button>}
     <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={()=>refresh()}>Check payment status</Button>
    </div>
   </div>}
@@ -538,11 +538,11 @@ function MemberResponse({row,request,refresh,practice}){
   {!confirm&&actions.length>0&&<div className="mt-2 flex flex-wrap gap-2">
    {actions.map(type=><Button key={type} type="button" className="min-h-11" disabled={busy}
     variant={type==='accept'?'default':'outline'} onClick={()=>type==='cancel'?setConfirm(true):submit(type)}>
-    {type==='accept'&&row.status==='offered'?'Take the place':actionNames[type]}
+    {type==='accept'&&row.status==='offered'?'Take the place':type==='cancel'&&['payment_due','payment_review'].includes(row.status)?'Cancel checkout':actionNames[type]}
    </Button>)}
   </div>}
   {confirm&&<div className="space-y-2 rounded-lg border p-3">
-   <p className="text-sm">Cancel your place? Refunds are not automatic and are not given within 24 hours of the session.</p>
+   <p className="text-sm">{['payment_due','payment_review'].includes(row.status)?'Cancel checkout? Your booking has not been confirmed.':'Cancel your place? Refunds are not automatic and are not given within 24 hours of the session.'}</p>
    <div className="flex flex-wrap gap-2">
     <Button type="button" className="min-h-11" variant="destructive" disabled={busy} onClick={()=>submit('cancel')}>Confirm cancellation</Button>
     <Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={()=>setConfirm(false)}>Keep booking</Button>

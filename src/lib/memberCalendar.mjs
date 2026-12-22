@@ -36,7 +36,7 @@ export function filterDirectoryCalendar(items, organiser, day) {
 export function nativeSessionCalendarItems(rows){
  if(!Array.isArray(rows))return [];
  const statuses={invited:'Response needed',confirmed:'Booked',waiting:'Waiting list',offered:'Place offered',
-  declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Payment due',payment_review:'Payment under review'};
+  declined:'Declined',cancelled:'Cancelled',expired:'Offer expired',payment_due:'Response needed',payment_review:'Response needed'};
  const seen=new Set(), items=[];
  for(const row of rows){
   if(typeof row?.id!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(row.id)||seen.has(row.id)||

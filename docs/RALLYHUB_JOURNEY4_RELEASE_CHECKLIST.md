@@ -34,3 +34,9 @@ Pass criteria: existing real RallyHub route, mobile 360/390px and tablet/desktop
 
 Critical path: (1) normal private hosted memberSessionBookings route and private durable roles/storage, (2) paid sandbox checkout/settlement/receipt and manual finance/Comms worker, (3) actual draft import adapters/screens, (4) exact verified subgroup reconciliation and production-ready editor/scheduler plus shared guest capacity, (5) complete screen audit and exact RC evidence. Parallel safe work on missing integrations; no migration or live publish.
 
+
+### Brian’s final event-screen acceptance criteria (22 December)
+
+- No visible Pending payment RSVP. Accept starts checkout, confirmed only after verified payment; incomplete checkout belongs to Not answered in host counts and response needed in My Club calendar. Internal holds and payment exception review are separate from accepted bookings.
+- Event detail must be a professional mobile-first page with optional host-selected poster/header, club or sport branding, clear date, time and venue, readable capacity and strong Accept/Decline controls. Validate the artwork source belongs to the event’s tenant and use accessible fallback when absent. Check the real editor, saved event, member surface and host view, not only the rehearsal harness.
+- Host and Super Admin can set or change maximum attendance at any time subject to preserving existing confirmed/paid places; increasing capacity must use the current FIFO waitlist and notify the next eligible person and host. Decreasing below the committed count must not evict paid people or allow oversubscription. Verify with two concurrent viewers and capacity changes after invites open.
