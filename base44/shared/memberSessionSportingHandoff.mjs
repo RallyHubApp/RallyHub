@@ -9,7 +9,8 @@ const sameScope=(r,s)=>r?.tenant_id===s.tenantId&&r?.club_id===s.clubId;
 export function prepareSessionSportingHandoff({session,scope,link,players,names,eligiblePersonIds,selection='checked_in',directImport=false}){
  if(!session||session.tenantId!==scope?.tenantId||session.clubId!==scope?.clubId||session.rehearsalId!==scope?.rehearsalId||
     !session.active||session.cancelled||!sameScope(link,scope)||link.activity_id!==session.id||
-    link.approved!==true||!token(link.target_id)||link.target_status!=='Draft'||
+    link.approved!==true||!token(link.target_id)||
+    !(link.target_status==='Draft'||(link.format==='interclub'&&link.target_status==='draft'))||
     !['kotc','interclub','tournival'].includes(link.format)||!['checked_in','confirmed'].includes(selection)||
     (link.format==='interclub'&&!['pool','club_a','club_b'].includes(link.side))||!Array.isArray(players))return {status:'not_linked'};
  const eligible=new Set(eligiblePersonIds??[]);
@@ -28,7 +29,7 @@ export function prepareSessionSportingHandoff({session,scope,link,players,names,
   revision:session.revision,rows:candidates.map(r=>({name:r.name,verified:!!r.playerId&&!duplicates.has(r.playerId)})),
  };
  if(ids.some(id=>!id)||duplicates.size)return {status:'needs_player_links',preview};
- if(!directImport&&ids.length<4)return {status:'not_enough_players',preview};
+ if(ids.length<(directImport?1:4))return {status:'not_enough_players',preview};
  return {status:'ready',preview,handoff:{format:link.format,targetId:link.target_id,
   occurrenceId:session.id,revision:session.revision,playerIds:ids,selection,
   tenantId:scope.tenantId,clubId:scope.clubId,rehearsalId:scope.rehearsalId,

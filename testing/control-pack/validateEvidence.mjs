@@ -21,14 +21,38 @@ if (evidence.protocol_versions?.master_testing_blueprint !== manifest.master_blu
 if (brief.protocol_versions?.testing_control_pack !== manifest.control_pack_version) errors.push('Brief Control Pack version is not current.');
 if (evidence.protocol_versions?.testing_control_pack !== manifest.control_pack_version) errors.push('Evidence Control Pack version is not current.');
 
+// Never accept self-reported evidence for a different build than the approved brief.
+const pinnedFields = ['commit_hash','checkpoint_id','release_marker_or_asset_hash'];
+const target = brief.target_build || {};
+const observed = evidence.target_build || {};
+const hasPinnedIdentity = pinnedFields.some(k=>typeof target[k]==='string' && target[k].trim());
+if (!hasPinnedIdentity) blocks.push('Test Run Brief has no pinned build identity.');
+if (!target.environment || target.environment !== observed.environment) blocks.push('Evidence environment does not match the approved Test Run Brief.');
+for (const k of pinnedFields) {
+  if (target[k] && observed[k] !== target[k]) blocks.push('Evidence target build mismatch: '+k+'.');
+}
+if (target.commit_hash && evidence.persistence_proof?.commit_hash_verified !== target.commit_hash) blocks.push('Persisted commit does not match the pinned candidate.');
+if (target.checkpoint_id && evidence.persistence_proof?.checkpoint_id_verified !== target.checkpoint_id) blocks.push('Persisted checkpoint does not match the pinned candidate.');
+
 const ranks = gate.depth_rank;
-const requiredDepth = evidence.risk_gate_result?.minimum_required_depth || brief.risk_gate?.minimum_required_depth;
+const briefDepth = brief.risk_gate?.minimum_required_depth;
+const evidenceDepth = evidence.risk_gate_result?.minimum_required_depth;
+if (!briefDepth || !ranks[briefDepth]) errors.push('Approved brief minimum required depth missing or invalid.');
+if (evidenceDepth && (!ranks[evidenceDepth] || ranks[evidenceDepth] < ranks[briefDepth])) blocks.push('Evidence attempts to lower the approved risk gate.');
+const requiredDepth = [briefDepth,evidenceDepth].filter(d=>ranks[d]).sort((a,b)=>ranks[b]-ranks[a])[0];
 const actualDepth = evidence.risk_gate_result?.actual_depth || evidence.selected_depth;
 if (!requiredDepth || !ranks[requiredDepth]) errors.push('Minimum required depth is missing or invalid.');
 if (!actualDepth || !ranks[actualDepth]) errors.push('Actual test depth is missing or invalid.');
 if (ranks[actualDepth] < ranks[requiredDepth]) blocks.push(`Actual test depth ${actualDepth} is below required depth ${requiredDepth}.`);
 
-const evidenceById = new Map((evidence.test_cases || []).map((test) => [test.test_id, test]));
+const cases = evidence.test_cases || [];
+const evidenceById = new Map(cases.map(test=>[test.test_id,test]));
+if (evidenceById.size !== cases.length) blocks.push('Evidence contains duplicate test ids.');
+const plans = brief.planned_test_cases || [];
+if (new Set(plans.map(t=>t.test_id)).size !== plans.length) blocks.push('Brief contains duplicate test ids.');
+const browserRequired = (brief.required_layers || []).includes('desktop_mobile_browser_robot') ||
+  plans.some(t=>t.mandatory && t.layer==='desktop_mobile_browser_robot');
+if (browserRequired && evidence.environment_proof?.application_rendered_for_required_browser_tests !== true) blocks.push('Required browser gate never rendered the application.');
 for (const planned of brief.planned_test_cases || []) {
   if (!planned.mandatory) continue;
   const actual = evidenceById.get(planned.test_id);
@@ -54,6 +78,8 @@ if (!evidence.persistence_proof?.commit_hash_verified && !evidence.persistence_p
 if (evidence.deployment_proof?.publish_claimed) {
   if (!evidence.deployment_proof?.production_fingerprint_checked) blocks.push('Deployment claimed without production fingerprint check.');
   if (!evidence.deployment_proof?.production_matches_release_candidate) blocks.push('Production does not match the release candidate or match is unproven.');
+  if (!target.release_marker_or_asset_hash || evidence.deployment_proof?.live_asset_or_release_marker !== target.release_marker_or_asset_hash)
+    blocks.push('Published asset fingerprint differs from the pinned release candidate or is missing.');
 }
 
 const releaseGatePassed = errors.length === 0 && blocks.length === 0;
