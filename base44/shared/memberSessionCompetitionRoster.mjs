@@ -12,10 +12,11 @@ export function planSessionCompetitionRoster({scope,handoff,draft,sourceRevision
     !handoff.playerIds.every(token)||new Set(handoff.playerIds).size!==handoff.playerIds.length||
     !['confirmed','checked_in'].includes(handoff.selection)||
     (handoff.format==='interclub'&&!sides.has(handoff.side)))return blocked('not_available');
- if(draft.status!=='Draft'||draft.drawStarted!==false||draft.playStarted!==false||
+ if(!(draft.status==='Draft'||(handoff.format==='interclub'&&draft.status==='draft'))||draft.drawStarted!==false||draft.playStarted!==false||
     !Array.isArray(draft.roster)||!Array.isArray(draft.fixtures)||draft.fixtures.length!==0)return blocked('locked');
  if(!Number.isSafeInteger(handoff.revision)||handoff.revision!==sourceRevision||
     !Number.isSafeInteger(draft.revision)||draft.revision!==targetRevision)return blocked('conflict');
+ if(handoff.playerIds.length===0)return blocked('not_enough_players');
  const rows=draft.roster;
  if(rows.some(r=>!token(r?.playerId))||new Set(rows.map(r=>r.playerId)).size!==rows.length)return blocked('needs_review');
  const requested=new Set(handoff.playerIds),existing=new Set(rows.map(r=>r.playerId));

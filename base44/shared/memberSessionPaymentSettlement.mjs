@@ -1,3 +1,4 @@
+import {createSumUpMemberPaymentEvidenceReader} from './memberSessionSumUpEvidence.mjs';
 import {changeSession} from '../../src/lib/ccc/memberSessionJourney.mjs';
 
 const nonempty=value=>typeof value==='string'&&value.length>0;
@@ -46,4 +47,11 @@ export function createMemberSessionPaymentSettlement({loadCheckout,resolveAccoun
   if(recorded!==true)return {status:'retry_read'};
   return {status:next.rows[p.personId].status==='confirmed'?'booking_confirmed':next.rows[p.personId].status==='cancelled'?'payment_cancelled':'payment_review'};
  };
+}
+
+
+// Hosted provider entry points must compose through this reader; fixtures
+// may continue to inject a synthetic provider into the private model.
+export function createAuthoritativeMemberSessionPaymentSettlement({readSecret,fetchImpl,...ports}){
+ return createMemberSessionPaymentSettlement({...ports,retrievePayment:createSumUpMemberPaymentEvidenceReader({readSecret,fetchImpl})});
 }

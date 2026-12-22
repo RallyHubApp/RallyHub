@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMemberSessionPaymentSettlement} from '../../base44/shared/memberSessionPaymentSettlement.mjs';
+import {createMemberSessionPaymentSettlement,createAuthoritativeMemberSessionPaymentSettlement} from '../../base44/shared/memberSessionPaymentSettlement.mjs';
 
 const scope={tenantId:'tenant',clubId:'club',mode:'yellow'};
 function fixture(){
@@ -53,4 +53,18 @@ test('pending, duplicate and competing callbacks do not claim a new confirmation
  assert.equal(duplicate.providerCalls,0);
  const race=fixture();race.allowWrite=false;
  assert.deepEqual(await race.settle(scope,'payment'),{status:'retry_read'});
+});
+
+
+test('authoritative provider composition confirms only after exact successful transaction; wrong transaction never books',async()=>{
+ for(const wrong of [false,true]){
+  const f=fixture();let calls=0,commits=0;
+  const tx={id:'transaction',transaction_code:'CODE',status:'SUCCESSFUL',merchant_code:'merchant',amount:5.5,currency:'EUR',events:[]};
+  const checkout={...f.provider.raw,status:'PAID',transactions:[tx]};
+  const settle=createAuthoritativeMemberSessionPaymentSettlement({clock:()=>20,loadCheckout:async()=>({payment:f.p,session:f.s}),resolveAccount:async()=>f.a,
+   readSecret:async()=> 'synthetic-only',fetchImpl:async()=>new Response(JSON.stringify(++calls===1?checkout:{...tx,amount:wrong?5.51:5.5}),{status:200}),
+   commit:async(_,saved,next,id)=>{commits++;assert.equal(id,'transaction');assert.equal(next.rows.member.status,'confirmed');return true;}});
+  assert.equal((await settle(scope,'payment')).status,wrong?'review_required':'booking_confirmed');
+  assert.equal(calls,2);assert.equal(commits,wrong?0:1);
+ }
 });
