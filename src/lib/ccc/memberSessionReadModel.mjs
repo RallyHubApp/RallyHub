@@ -16,10 +16,13 @@ export function memberSessionCards(sessions, actor, now) {
       const status=row.expiresAt<=now
         ? (row.status==='offered'?'expired':row.status==='payment_due'?'payment_review':row.status)
         : row.status;
-      return {id:s.id,title:s.title,venue:s.venue,startsAt:s.startsAt,feeMinor:s.feeMinor,currency:s.currency,revision:s.revision,
+      return {id:s.id,title:s.title,venue:typeof s.venue==='string'?s.venue.trim().slice(0,160):null,startsAt:s.startsAt,
+        endsAt:Number.isSafeInteger(s.endsAt)&&s.endsAt>s.startsAt?s.endsAt:null,
+        description:typeof s.description==='string'?s.description.trim().slice(0,1200):null,
+        feeMinor:s.feeMinor,currency:s.currency,revision:s.revision,
         ...capacity,status,existingBookingOnly,paid:status==='confirmed'&&s.feeMinor>0&&typeof row.paymentReference==='string'&&!!row.paymentReference,
         paymentWaived:status==='confirmed'&&row.paymentWaived===true,
-        paymentReceipt:row.paymentReceipt??null,
+        paymentReceipt:row.paymentReceipt??null,refundReceipt:row.refundReceipt??null,
         paymentExpiresAt:status==='payment_due'&&Number.isSafeInteger(row.expiresAt)?row.expiresAt:null,
         refundDisposition:status==='cancelled'&&['host_review','not_refundable_within_24h'].includes(row.refundDisposition)?row.refundDisposition:null,
         canReaccept:status==='cancelled'&&!row.paymentReference,

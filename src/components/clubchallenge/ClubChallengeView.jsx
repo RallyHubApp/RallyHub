@@ -17,6 +17,8 @@ import { NATIVE_HALL_VOICE_MODE, warmRallyHubVoiceInventory, waitRallyHubFemaleV
 import { INTERCLUB_EVENT_LABEL, INTERCLUB_INTERNAL_FORMAT, INTERCLUB_MODULE_NAME, interclubPublicUrl } from '@/lib/interclubBranding';
 import { prepareEventLogoDraft, prepareEventLogoDraftFromUrl, renderPositionedEventLogo } from '@/lib/eventLogoEditor';
 import InterclubSpondImportModal from '@/components/clubchallenge/InterclubSpondImportModal';
+import InterclubNativeSessionImport from '@/components/clubchallenge/InterclubNativeSessionImport';
+import {interclubRosterFingerprint} from '@/lib/ccc/interclubRosterFingerprint.mjs';
 import InterclubPrintPack from '@/components/clubchallenge/InterclubPrintPack';
 import {interclubMatchSlips,matchSlipPages} from '@/lib/matchScoreSlips.mjs';
 import {
@@ -219,7 +221,7 @@ function HallPoweredByRallyHub() {
   return <div className="pt-2 flex items-center justify-center gap-1.5 text-[10px] text-muted-foreground/70"><span>Powered by</span><img src={RALLYHUB_LOGO_URL} alt="RallyHub" className="h-4 w-auto object-contain opacity-80" /></div>;
 }
 
-function TeamBuilder({ eventId, participants, clubAName, clubBName, locked, busy, needsRosterSave=false, clubPlayerCandidatesBySide = { club_a:[], club_b:[] }, clubPlayerCandidatesLoading = false, onImportSpond, onImportCsv, onAddClubPlayer, onAddGuest, onRemovePlayer, onSave, onSetRosterRole, onSetPlayingCategory, onSetGender, onEditDisplayName, onDirtyChange }) {
+function TeamBuilder({ eventId, nativeImportSides=[], nativeImportedSides=[], onNativeImported, participants, clubAName, clubBName, locked, busy, needsRosterSave=false, clubPlayerCandidatesBySide = { club_a:[], club_b:[] }, clubPlayerCandidatesLoading = false, onImportSpond, onImportCsv, onAddClubPlayer, onAddGuest, onRemovePlayer, onSave, onSetRosterRole, onSetPlayingCategory, onSetGender, onEditDisplayName, onDirtyChange }) {
   const active = participants.filter(p => !['replaced','withdrawn','injured'].includes(p.status));
   const signature = active.map(p => `${p.id}:${p.side}:${p.event_rank}:${p.roster_role || 'rotation'}:${p.playing_category || ''}:${p.gender || ''}:${p.display_name || ''}`).sort().join('|');
   const makeLanes = () => ({
@@ -383,7 +385,7 @@ function TeamBuilder({ eventId, participants, clubAName, clubBName, locked, busy
                 <p className="text-[9px] text-muted-foreground">Club players keep their RallyHub identity. A typed guest is event-only and does not become a club member.</p>
               </div>
               <div className="grid grid-cols-1 min-[390px]:grid-cols-2 gap-1.5 mt-2">
-                <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={() => onImportSpond?.(id)} disabled={locked || busy || dirty}><Download className="w-3 h-3 mr-1" />Import Spond</Button>
+                {nativeImportSides.includes(id)&&<InterclubNativeSessionImport eventId={eventId} side={id} disabled={locked||busy||dirty} onImported={onNativeImported}/>} {!nativeImportedSides.includes('pool')&&!nativeImportedSides.includes(id)&&<Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={() => onImportSpond?.(id)} disabled={locked || busy || dirty}><Download className="w-3 h-3 mr-1" />Import Spond</Button>}
                 <label className={cn('h-8 rounded-md border border-input bg-background px-2 text-[10px] font-medium inline-flex items-center justify-center cursor-pointer hover:bg-accent hover:text-accent-foreground', (locked || busy || dirty) && 'opacity-50 pointer-events-none')}>
                   <Upload className="w-3 h-3 mr-1" />Import CSV
                   <input type="file" accept=".csv,text/csv,.txt,text/plain" className="hidden" disabled={locked || busy || dirty} onChange={async e => { const file=e.target.files?.[0]; e.target.value=''; if (!file) return; setStatus({state:'working',text:`Importing ${file.name} into ${teamName}…`}); try { const result=await onImportCsv?.(id,file); setStatus({state:'success',text:`${result?.created || 0} player${Number(result?.created || 0)===1?'':'s'} imported into ${teamName}${result?.skipped ? ` · ${result.skipped} duplicate${result.skipped===1?'':'s'} skipped` : ''}.`}); } catch (err) { setStatus({state:'error',text:err?.message || 'Could not import CSV.'}); } }} />
@@ -398,7 +400,7 @@ function TeamBuilder({ eventId, participants, clubAName, clubBName, locked, busy
         </div>
       </div>
       {id === 'pool' && <div className="space-y-2 mb-3">
-        <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onImportSpond?.('pool')} disabled={locked || busy || dirty}><Download className="w-3.5 h-3.5 mr-1" />Import Unassigned Spond Players</Button>
+        {nativeImportSides.includes('pool')&&<InterclubNativeSessionImport eventId={eventId} side='pool' disabled={locked||busy||dirty} onImported={onNativeImported}/>} {!nativeImportedSides.length&&<Button type="button" variant="outline" size="sm" className="w-full" onClick={() => onImportSpond?.('pool')} disabled={locked || busy || dirty}><Download className="w-3.5 h-3.5 mr-1" />Import Unassigned Spond Players</Button>}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"><Input placeholder="Add player manually" value={manualPool} onChange={e=>setManualPool(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addPool()} disabled={locked || busy || dirty} className="h-9 bg-secondary" /><Button type="button" size="sm" onClick={addPool} disabled={locked || busy || dirty || !manualPool.trim()}><Plus className="w-4 h-4" /></Button></div>
       </div>}
       <Droppable droppableId={id}>
@@ -1303,7 +1305,7 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
       const participantMap = Object.fromEntries(participants.map(p => [p.id, p]));
       const nextVersion = Number(event.draw_version || 0) + 1;
       const records = fixtureRecordsFromSchedule({ event: { ...event, draw_version: nextVersion }, schedule, participantMap });
-      const res = await base44.functions.invoke('replaceClubChallengeDraw', { eventId:event.id, fixtures:records, fairness:report });
+      const res = await base44.functions.invoke('replaceClubChallengeDraw', { eventId:event.id, fixtures:records, fairness:report, expectedRosterSnapshot:interclubRosterFingerprint(participants) });
       if (res.data?.error) throw new Error(res.data.error);
       toast.success(`${records.length} fixtures generated`);
       await sync();
@@ -3266,12 +3268,23 @@ export default function ClubChallengeView({ tournament, queryClient, isAdmin }) 
                 <p className="text-[11px] text-muted-foreground">As players submit, RallyHub also adds them to the event roster. The form does not ask the player to grade themselves.</p>
               </div>
             </div>
+            {event.native_roster_pending&&<div role="alert" className="rounded-lg border border-amber-500 bg-amber-50 p-3 text-sm text-amber-950">
+              <p className="font-semibold">Roster import requires reconciliation</p>
+              <p>The draw and roster editing are paused until the saved participants are checked.</p>
+              {isAdmin&&event.nativeSessionImportEnabled===true&&<Button type="button" className="mt-2" disabled={saving} onClick={async()=>{setSaving(true);try{
+                const r=await base44.functions.invoke('memberSessionBookings',{action:'native_interclub_reconcile',eventId:event.id,side:'pool'});
+                if(!r.data?.success)throw Error(r.data?.error||'Reconciliation not confirmed');toast.success('Verified import records');await sync();
+              }catch(e){toast.error(e?.response?.data?.error||e?.message||'Administrator roster review required');}finally{setSaving(false);}}}>Verify saved import</Button>}
+            </div>}
             <TeamBuilder
               eventId={event.id}
+              nativeImportSides={event.status==='draft'&&event.nativeSessionImportEnabled===true?event.nativeSessionImportSides||[]:[]}
+              nativeImportedSides={(event.native_roster_imports||[]).map(r=>r.side)}
+              onNativeImported={()=>sync()}
               participants={participants}
               clubAName={setup.clubAName}
               clubBName={setup.clubBName}
-              locked={locked}
+              locked={locked||!!event.native_roster_pending}
               busy={saving || !!hostAction}
               needsRosterSave={!event.club_a_roster_saved_at || !event.club_b_roster_saved_at}
               clubPlayerCandidatesBySide={clubPlayerCandidatesBySide}

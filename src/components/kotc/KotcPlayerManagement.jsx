@@ -30,6 +30,14 @@ export default function KotcPlayerManagement({ tournament, players, allPlayers, 
 
   const close = () => { setMode(null); setSelectedIds([]); setReplaceFrom(''); setReplaceTo(''); setReplaceSearch(''); setNewName(''); };
   const updateTournament = async (patch) => {
+    if(tournament.kotc_native_import){
+      const res=await base44.functions.invoke('memberSessionBookings',{action:'native_kotc_manual_roster',tournamentId:tournament.id,
+        expectedRosterIds:[...(tournament.player_ids||[]),...(tournament.kotc_guest_roster||[]).map(g=>g.guest_id)],
+        expectedOrder:tournament.kotc_player_order||[],patch});
+      if(!res.data?.success)throw Error(res.data?.error||'Roster change not confirmed. Refresh.');
+      return res.data;
+    }
+
     if (delegatedHost) {
       const res=await base44.functions.invoke('manageKotcEventHost',{action:'roster',tournamentId:tournament.id,player_ids:patch.player_ids??tournament.player_ids??[],kotc_guest_roster:patch.kotc_guest_roster});
       if(res.data?.error)throw Error(res.data.error);return res.data;

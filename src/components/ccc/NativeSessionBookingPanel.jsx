@@ -14,13 +14,13 @@ const statuses={invited:'Invited',confirmed:'Booked',waiting:'Waitlisted',offere
 const label=s=>statuses[s]||'Status unavailable';
 const practiceTime=new Intl.DateTimeFormat('en-IE',{hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
 const tones={
- confirmed:'border-emerald-300 bg-emerald-50 text-emerald-950',
- waiting:'border-sky-300 bg-sky-50 text-sky-950',
- offered:'border-sky-400 bg-sky-100 text-sky-950',
- invited:'border-amber-300 bg-amber-50 text-amber-950',
- payment_due:'border-amber-300 bg-amber-50 text-amber-950',
- payment_review:'border-orange-300 bg-orange-50 text-orange-950',
- declined:'border-rose-300 bg-rose-50 text-rose-950',
+ confirmed:'border-emerald-700 bg-emerald-700 text-white',
+ waiting:'border-blue-700 bg-blue-700 text-white',
+ offered:'border-blue-800 bg-blue-800 text-white',
+ invited:'border-amber-400 bg-amber-300 text-slate-950',
+ payment_due:'border-amber-400 bg-amber-300 text-slate-950',
+ payment_review:'border-amber-400 bg-amber-300 text-slate-950',
+ declined:'border-rose-700 bg-rose-700 text-white',
  cancelled:'border-slate-300 bg-slate-100 text-slate-900',
 };
 function BookingBadge({row,host=false}){
@@ -29,7 +29,28 @@ function BookingBadge({row,host=false}){
  </span>;
 }
 const time=new Intl.DateTimeFormat('en-IE',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
-const refundLabel={queued:'Manual refund review requested',within_24h:'No refund: cancelled within 24 hours'};
+const refundLabel={queued:'Manual refund review requested',refund_review:'Refund needs verification',refunded:'Refund verified',within_24h:'No refund: cancelled within 24 hours'};
+const sessionDate=new Intl.DateTimeFormat('en-IE',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Dublin'});
+const sessionClock=new Intl.DateTimeFormat('en-IE',{hour:'numeric',minute:'2-digit',timeZone:'Europe/Dublin'});
+/** Keep the event heading independent of the RSVP and payment status.
+ * Booking artwork will be loaded only using the authorized media route. */
+function SessionEventHeader({session,practice}){
+ const url=typeof session.posterUrl==='string'&&/^\/api\/member-session-media\/[A-Za-z0-9_-]{1,160}$/.test(session.posterUrl)?session.posterUrl:null;
+ const [badPoster,setBadPoster]=useState(false);
+ useEffect(()=>setBadPoster(false),[url]);
+ return <header className="overflow-hidden rounded-xl border border-slate-200 bg-background">
+  {url&&!badPoster&&<img src={url} alt={session.posterAlt||'Session poster'} onError={()=>setBadPoster(true)} loading="lazy" decoding="async" className="max-h-72 w-full bg-slate-100 object-contain"/>}
+  <div className="space-y-2 bg-slate-900 p-4 text-white">
+   <div className="flex items-start justify-between gap-3"><span className="rounded-full bg-sky-400 px-3 py-1 text-xs font-bold uppercase tracking-wide text-slate-950">Club session</span><BookingBadge row={session}/></div>
+   <h3 className="text-xl font-bold leading-tight sm:text-2xl">{session.title}</h3>
+   <p className="text-sm font-semibold">{practice?'Practice clock · '+practiceTime.format(session.startsAt):sessionDate.format(session.startsAt)}</p>
+   <p className="text-base">{sessionClock.format(session.startsAt)}{Number.isSafeInteger(session.endsAt)&&session.endsAt>session.startsAt?' – '+sessionClock.format(session.endsAt):''}</p>
+   {session.venue&&<p className="text-sm font-medium">{session.venue}</p>}
+  </div>
+  <div className="flex flex-wrap justify-between gap-2 p-3 text-sm font-medium"><span>{session.booked} / {session.capacity} attending</span><span>{session.feeMinor>0?price(session):'Free session'}</span></div>
+  {session.description&&<p className="px-3 pb-3 text-sm">{session.description}</p>}
+ </header>;
+}
 const sumUpHostedLink=(value)=>{
  try{const u=new URL(value);return u.origin==='https://checkout.sumup.com'&&!u.username&&!u.password&&/^\/pay\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname);}
  catch{return false}
@@ -352,6 +373,45 @@ function BookingOverride({roster,request,refresh}){
   </form>
  </details>;
 }
+function AttendanceLimit({roster,request,refresh}){
+ const [value,setValue]=useState(String(roster.capacity));
+ const [reason,setReason]=useState('');
+ const [message,setMessage]=useState('');
+ const [busy,setBusy]=useState(false);
+ const lock=useRef(false);
+ useEffect(()=>{setValue(String(roster.capacity));},[roster.capacity]);
+ const commitments=roster.booked+roster.held;
+ const capacity=Number(value);
+ const valid=value.trim()!==''&&Number.isSafeInteger(capacity)&&capacity>=Math.max(1,commitments)&&capacity<=500;
+ async function save(event){
+  event.preventDefault();
+  if(lock.current||!valid||reason.trim().length<5||capacity===roster.capacity)return;
+  lock.current=true;setBusy(true);setMessage('');
+  try{
+   const r=await request({action:'host_change_capacity',sessionId:roster.id,revision:roster.revision,operationId:crypto.randomUUID(),capacity,reason:reason.trim()});
+   if(r.success!==true)throw Error('Capacity not verified');
+   if(['saved','already_saved'].includes(r.status)){setMessage('Attendance limit updated. Waiting list offers are automatic when places open.');setReason('');}
+   else if(r.status==='below_commitments')setMessage('Existing bookings or checkout holds prevent this reduction. Refresh and choose a higher limit.');
+   else setMessage(r.status==='unchanged'?'Attendance limit unchanged.':'Attendance limit not changed.');
+  }catch{setMessage('Could not verify the change. Check the refreshed session before retrying.');}
+  finally{try{await refresh()}finally{setBusy(false);lock.current=false;}}
+ }
+ return <details className="rounded-xl border border-slate-200 bg-background p-3">
+  <summary className="min-h-11 cursor-pointer py-2 font-semibold">Attendance limit · {roster.capacity}</summary>
+  <form className="space-y-3" onSubmit={save}>
+   <p className="text-sm">Protects {roster.booked} confirmed {roster.booked===1?'place':'places'}{roster.held>0?' and active checkout or waiting list holds':''}. Increasing the limit can offer places to the next eligible people.</p>
+   <label className="block text-sm font-medium">Maximum attendance
+    <input className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3" type="number" inputMode="numeric" min={Math.max(1,commitments)} max={500} step={1} value={value} onChange={event=>setValue(event.target.value)} required/>
+   </label>
+   {!valid&&<p role="alert" className="text-sm text-rose-800">Choose a whole number from {Math.max(1,commitments)} to 500.</p>}
+   <label className="block text-sm font-medium">Reason for change
+    <input className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3" value={reason} onChange={event=>setReason(event.target.value)} minLength={5} maxLength={200} required/>
+   </label>
+   <Button type="submit" className="min-h-11" disabled={busy||!valid||reason.trim().length<5||capacity===roster.capacity}>{busy?'Saving…':'Save attendance limit'}</Button>
+   {message&&<p role="status" className="text-sm">{message}</p>}
+  </form>
+ </details>;
+}
 function HostResponses({roster,request,refresh}){
  const [selection,setSelection]=useState('all');
  const [search,setSearch]=useState('');
@@ -410,6 +470,7 @@ function HostResponses({roster,request,refresh}){
   <label className="block text-sm font-medium">Search responses
    <input type="search" value={search} onChange={event=>setSearch(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3"/>
   </label>
+  {roster.canChangeCapacity===true&&<AttendanceLimit roster={roster} request={request} refresh={refresh}/>}
   {roster.canMarkAttendance===true&&<p className="text-sm">
    Attendance: {roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='present').length} checked in
    {' · '}{roster.rows.filter(r=>r.status==='confirmed'&&r.attendanceStatus==='no_show').length} no-show
@@ -462,11 +523,36 @@ function HostResponses({roster,request,refresh}){
     {refundLabel[r.refundState]&&<span className="text-sm">{refundLabel[r.refundState]}</span>}
     {r.refundState==='can_request'&&<Button type="button" className="min-h-11" variant="outline"
      disabled={saving} onClick={()=>submit('request_refund_review',r.personId)}>Request manual refund review</Button>}
+    {roster.refundExecutionAvailable===true&&['queued','refund_review'].includes(r.refundState)&&<HostSandboxRefund row={r} roster={roster} request={request} refresh={refresh}/>}
     {roster.canCancelAtMemberRequest&&['confirmed','payment_due','payment_review'].includes(r.status)&&!r.cancelRequested&&
      <HostRequestedCancellation row={r} roster={roster} request={request} refresh={refresh}/>}
    </li>)}
   </ul>}
  </>;
+}
+
+function HostSandboxRefund({row,roster,request,refresh}){
+ const [open,setOpen]=useState(false),[reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const pending=useRef(false);
+ async function submit(action){
+  if(pending.current)return;
+  pending.current=true;setBusy(true);setMessage('');
+  try{
+   const result=await request({action,sessionId:roster.id,personId:row.personId,revision:roster.revision,reason,confirmed});
+   const ok=['refunded','already_refunded'].includes(result?.status);
+   setMessage(ok?'Sandbox refund verified.':'Refund not verified. Check provider evidence before retrying.');
+   if(ok)setOpen(false);
+   await refresh();
+  }catch{setMessage('Refund not verified. Refresh; never send a second refund blindly.');await refresh();}
+  finally{pending.current=false;setBusy(false);}
+ }
+ if(row.refundState==='refund_review')return <div><Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={()=>submit('reconcile_sandbox_refund')}>Verify sandbox refund</Button>{message&&<p role="status">{message}</p>}</div>;
+ return <div className="space-y-2"><Button type="button" className="min-h-11" variant="outline" disabled={busy} onClick={()=>setOpen(!open)}>Issue sandbox refund</Button>
+  {open&&<div className="rounded border p-3 space-y-2"><p className="text-sm">This is an isolated SumUp sandbox refund against the original paid booking, not a live payment.</p>
+   <label className="block text-sm">Refund reason<textarea className="block w-full rounded border p-2" value={reason} onChange={e=>setReason(e.target.value)} maxLength={200}/></label>
+   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I approve the full sandbox refund.</label>
+   <Button type="button" disabled={busy||!confirmed||reason.trim().length<5} onClick={()=>submit('issue_sandbox_refund')}>{busy?'Verifying…':'Confirm sandbox refund'}</Button>
+  </div>}{message&&<p role="status">{message}</p>}</div>;
 }
 
 function MemberResponse({row,request,refresh,practice}){
@@ -536,7 +622,7 @@ function MemberResponse({row,request,refresh,practice}){
   </div>}
   {Number.isInteger(row.waitlistPosition)&&<p className="text-sm">Waiting list position: {row.waitlistPosition}</p>}
   {!confirm&&actions.length>0&&<div className="mt-2 flex flex-wrap gap-2">
-   {actions.map(type=><Button key={type} type="button" className="min-h-11" disabled={busy}
+   {actions.map(type=><Button key={type} type="button" className={'min-h-11 font-bold '+(type==='accept'?'!bg-emerald-700 !text-white hover:!bg-emerald-800':type==='decline'?'!bg-rose-700 !text-white hover:!bg-rose-800':'')} disabled={busy}
     variant={type==='accept'?'default':'outline'} onClick={()=>type==='cancel'?setConfirm(true):submit(type)}>
     {type==='accept'&&row.status==='offered'?'Take the place':type==='cancel'&&['payment_due','payment_review'].includes(row.status)?'Cancel checkout':actionNames[type]}
    </Button>)}
@@ -587,14 +673,12 @@ export default function NativeSessionBookingPanel({role,tenantId,clubId,viewerId
   {query.isError&&<p role="alert">Could not load session bookings. Use Refresh to try again.</p>}
   {!query.isError&&query.isSuccess&&!host&&(sessions.length===0?<p>No upcoming member sessions to show.</p>:
    <ul className="grid gap-3 xl:grid-cols-2">{sessions.map(s=><li key={s.id} id={'booking-'+s.id} tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-3 rounded-xl border border-slate-200 bg-background p-4 focus:outline-2 focus:outline-primary">
-    <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0">
-     <strong className="block text-base">{s.title}</strong><p className="text-sm text-foreground/80">{practice?'Practice clock · '+practiceTime.format(s.startsAt):time.format(s.startsAt)}</p>
-    </div><BookingBadge row={s}/></div>
-    <p className="text-sm font-medium">{capacity(s)}</p>
+    <SessionEventHeader session={s} practice={practice}/>
     {s.paymentWaived&&<p className="text-sm">Booked by an organiser. No payment required.</p>}
     {s.paymentReceipt&&<p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
      {practice?'Practice payment receipt':'Payment receipt'} · {new Intl.NumberFormat('en-IE',{style:'currency',currency:s.paymentReceipt.currency}).format(s.paymentReceipt.amountMinor/100)} · {time.format(s.paymentReceipt.recordedAt)}
     </p>}
+    {s.refundReceipt&&<p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-950">Refund receipt · {new Intl.NumberFormat('en-IE',{style:'currency',currency:s.refundReceipt.currency}).format(s.refundReceipt.amountMinor/100)} · {time.format(s.refundReceipt.recordedAt)}</p>}
     <MemberResponse row={s} request={request} refresh={query.refetch} practice={practice}/>
     {(s.volunteerAvailable||s.discussionAvailable)&&<div className="grid gap-2 sm:grid-cols-2">
      {s.volunteerAvailable&&<SessionVolunteers sessionId={s.id} request={request} refreshRoster={query.refetch}/>}

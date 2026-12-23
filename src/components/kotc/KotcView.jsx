@@ -16,6 +16,7 @@ import useKotcRole from '@/hooks/useKotcRole';
 import KotcPlayerManagement from './KotcPlayerManagement';
 import KotcEventHostAccess from './KotcEventHostAccess';
 import KotcDelegatedSpond from './KotcDelegatedSpond';
+import KotcNativeSessionImport from './KotcNativeSessionImport';
 import {useAuth} from '@/lib/AuthContext';
 
 export default function KotcView({ tournament, players, allPlayers, queryClient, delegatedHost=false }) {
@@ -40,6 +41,7 @@ export default function KotcView({ tournament, players, allPlayers, queryClient,
   const hasSession = !!kotcState?.session && !['cancelled','abandoned'].includes(String(kotcState.session.status||'').toLowerCase());
 
   const isStarted = hasSession || tournament.status === 'Completed';
+  const usesNativeRoster=Boolean(tournament.kotc_native_import);
   const guestPlayers = (tournament.kotc_guest_roster || []).map(g => ({ id: g.guest_id, full_name: g.display_name, is_guest: true, relationship_type: 'guest' }));
   const sessionPlayers = [...players, ...guestPlayers];
   const operationalPlayers = React.useMemo(() => [...(allPlayers || [])]
@@ -52,6 +54,14 @@ export default function KotcView({ tournament, players, allPlayers, queryClient,
     : availablePlayers;
 
   const updateTournamentRoster = async (patch) => {
+    if(tournament.kotc_native_import){
+      const res=await base44.functions.invoke('memberSessionBookings',{action:'native_kotc_manual_roster',tournamentId:tournament.id,
+        expectedRosterIds:[...(tournament.player_ids||[]),...(tournament.kotc_guest_roster||[]).map(g=>g.guest_id)],
+        expectedOrder:tournament.kotc_player_order||[],patch});
+      if(!res.data?.success)throw Error(res.data?.error||'Roster change not confirmed. Refresh.');
+      return res.data;
+    }
+
     if (delegatedHost) {
       const res=await base44.functions.invoke('manageKotcEventHost',{action:'roster',tournamentId:tournament.id,player_ids:patch.player_ids??tournament.player_ids??[],kotc_guest_roster:patch.kotc_guest_roster});
       if(res.data?.error)throw Error(res.data.error);return res.data;
@@ -109,7 +119,7 @@ export default function KotcView({ tournament, players, allPlayers, queryClient,
         </div>
       </GlassCard>
 
-      {delegatedHost && !isStarted && <KotcDelegatedSpond tournament={tournament} onImported={()=>{queryClient.invalidateQueries({queryKey:['kotc-event-host',tournament.id]});queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});}}/>}
+      {delegatedHost && !isStarted && !usesNativeRoster && <KotcDelegatedSpond tournament={tournament} onImported={()=>{queryClient.invalidateQueries({queryKey:['kotc-event-host',tournament.id]});queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});}}/>}
       {/* Pre-session roster: keep the normal path short. Spond refresh is the primary action;
           manual/XLSX tools and the player list are available only when explicitly opened. */}
       {!isStarted && (
@@ -117,12 +127,17 @@ export default function KotcView({ tournament, players, allPlayers, queryClient,
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-foreground">Session Roster · {sessionPlayers.length} players</h3>
-              <p className="text-xs text-muted-foreground mt-1">Check attendance and make your roster changes here before creating Round 1. Spond is an import, not a lock: remove no-shows, add or replace players, then review the draw.</p>
+              <p className="text-xs text-muted-foreground mt-1">{usesNativeRoster?'Refresh from the linked RallyHub session. Check attendance or make host roster changes before creating Round 1.':'Check attendance and make your roster changes here before creating Round 1. Spond is an import, not a lock: remove no-shows, add or replace players, then review the draw.'}</p>
             </div>
             <div className="flex gap-2 flex-wrap">
-              {isSandbox ? <span className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-600">Dummy roster locked</span> : canManagePlayers && !delegatedHost ? <Button size="sm" onClick={() => setSpondOpen(true)}>
+              {!isSandbox&&canManagePlayers&&tournament.nativeSessionImportEnabled===true&&<KotcNativeSessionImport tournament={tournament} onImported={()=>{
+                queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+                queryClient.invalidateQueries({queryKey:['kotc-event-host',tournament.id]});
+                queryClient.invalidateQueries({queryKey:['players']});
+              }}/>}
+              {isSandbox ? <span className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-600">Dummy roster locked</span> : canManagePlayers && !delegatedHost ? (usesNativeRoster?null:<Button size="sm" onClick={() => setSpondOpen(true)}>
                 <Download className="w-3 h-3 mr-1" /> Refresh from Spond
-              </Button> : <Button size="sm" className="bg-primary text-primary-foreground gap-1" onClick={() => setSelfRegisterOpen(true)}>
+              </Button>) : usesNativeRoster?<span className="text-xs text-muted-foreground">Respond in your club session</span>:<Button size="sm" className="bg-primary text-primary-foreground gap-1" onClick={() => setSelfRegisterOpen(true)}>
                 <UserPlus className="w-3 h-3" /> Register to Play
               </Button>}
               {canManagePlayers && !isSandbox && <Button variant="outline" size="sm" onClick={() => setRosterOpen(v => !v)}>
@@ -135,7 +150,7 @@ export default function KotcView({ tournament, players, allPlayers, queryClient,
           {rosterOpen && canManagePlayers && !isSandbox && <div className="mt-4 pt-4 border-t border-border space-y-3" data-testid="kotc-visible-roster-tools">
             <div className="flex gap-2 flex-wrap">
               <Button variant="default" className="min-h-11" onClick={() => setAddPlayersOpen(true)} data-testid="kotc-add-player-visible"><UserPlus className="w-4 h-4 mr-1" />Add Player</Button>
-              {!isTrialHost && !delegatedHost && <Button variant="outline" className="min-h-11" onClick={() => setXlsxOpen(true)}><FileSpreadsheet className="w-4 h-4 mr-1" />Import Spond XLSX</Button>}
+              {!isTrialHost && !delegatedHost && !usesNativeRoster && <Button variant="outline" className="min-h-11" onClick={() => setXlsxOpen(true)}><FileSpreadsheet className="w-4 h-4 mr-1" />Import Spond XLSX</Button>}
               <KotcPlayerManagement tournament={tournament} players={sessionPlayers} allPlayers={operationalPlayers} queryClient={queryClient} isTrialHost={isTrialHost} delegatedHost={delegatedHost} />
             </div>
             {sessionPlayers.length === 0 ? <div className="text-center py-4"><Users className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2"/><p className="text-xs text-muted-foreground">No players on this session roster yet.</p></div> : <div className="grid sm:grid-cols-2 gap-1 max-h-64 overflow-auto">

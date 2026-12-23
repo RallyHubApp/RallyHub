@@ -7,8 +7,10 @@ const purposes={
  host_targeted_reminder:'member_session_targeted_reminder',
  host_targeted_announcement:'member_session_targeted_announcement',
  booking_confirmation:'member_session_confirmation',
+ refund_confirmed:'member_session_refund_confirmation',
  waitlist_place_available:'member_session_waitlist_offer',
  host_paid_cancellation:'member_session_host_cancellation',
+ host_capacity_waitlist_offer:'member_session_host_capacity_offer',
  booking_cancelled_by_host:'member_session_booking_cancelled_by_host',
 };
 function decodeNotice(n,s){
@@ -29,6 +31,11 @@ function validMemberNotice(n,s,k,now){
    return row.status==='cancelled'||row.status==='payment_review'&&row.cancelRequested===true;
   case 'weekly_invitation':case 'unanswered_reminder':return row.status==='invited'&&s.startsAt>now&&s.eligiblePersonIds.includes(n.personId);
   case 'waitlist_place_available':return row.status==='offered'&&row.queueOrder===k[3]&&row.expiresAt>now&&s.eligiblePersonIds.includes(n.personId);
+  case 'refund_confirmed':{
+   const receipt=row.refundReceipt;
+   return row.status==='cancelled'&&Number.isSafeInteger(row.refundEventId)&&row.refundEventId===k[3]&&
+    receipt?.amountMinor===s.feeMinor&&receipt.currency===s.currency&&Number.isSafeInteger(receipt.recordedAt)&&receipt.recordedAt<=now;
+  }
   case 'booking_confirmation':{
    if(row.status!=='confirmed')return false;
    if(s.feeMinor===0||row.paymentWaived===true)return k[3]===row.acceptOperationId&&!row.paymentReceipt;
@@ -52,13 +59,15 @@ export function createMemberSessionCentreHandoff({resolveMember,resolveHost,find
      !session.outbox?.some(n=>n===notice))return {status:'review_required'};
   const key=decodeNotice(notice,session), purpose=Object.hasOwn(purposes,notice.kind)?purposes[notice.kind]:null;
   if(!key||!purpose)return {status:'not_supported'};
-  const hostNotice=notice.kind==='host_paid_cancellation';
+  const capacityNotice=notice.kind==='host_capacity_waitlist_offer';
+  const hostNotice=notice.kind==='host_paid_cancellation'||capacityNotice;
   // A cancelled or inactive occurrence can never send stale invites, offers,
   // reminders or confirmations. Historical cancellation notices are distinct.
   if((session.active!==true||session.cancelled===true||session.status==='cancelled')&&
-     !hostNotice&&notice.kind!=='booking_cancelled_by_host')return {status:'no_longer_due'};
+     !hostNotice&&!['booking_cancelled_by_host','refund_confirmed'].includes(notice.kind))return {status:'no_longer_due'};
   if(hostNotice?!Number.isSafeInteger(notice.sessionRevision)||!Number.isSafeInteger(notice.placesOffered)||
     notice.placesOffered<0||!token(session.hostUserId):!validMemberNotice(notice,session,key,clock()))return {status:'no_longer_due'};
+  if(capacityNotice&&(!Number.isSafeInteger(notice.previousCapacity)||!Number.isSafeInteger(notice.capacity)||notice.capacity<=notice.previousCapacity||notice.placesOffered<1||notice.personId!==session.hostUserId))return {status:'no_longer_due'};
   const recipient=hostNotice?await resolveHost(scope,session.id,session.hostUserId):await resolveMember(scope,notice.personId);
   if(!scoped(recipient,scope)||recipient.active!==true||recipient.verified!==true||!token(recipient.user_id)||
      (hostNotice?recipient.user_id!==session.hostUserId||recipient.session_id!==session.id:recipient.person_id!==notice.personId))
@@ -71,12 +80,17 @@ export function createMemberSessionCentreHandoff({resolveMember,resolveHost,find
   const url=hostNotice?'/app/club-command-centre':'/app/play';
   const fields={session_title:String(session.title??'Club session').slice(0,120),session_starts_at:new Date(session.startsAt).toISOString(),
    session_url:url,...(notice.kind==='booking_cancelled_by_host'?{payment_under_review:notice.pendingPaymentReview===true}:{}),
-   ...(notice.kind.startsWith('host_targeted_')?{message_text:notice.messageText}:{}),...(hostNotice?{places_offered:notice.placesOffered}:{})};
+   ...(notice.kind.startsWith('host_targeted_')?{message_text:notice.messageText}:{}),...(hostNotice?{places_offered:notice.placesOffered}:{}),...(capacityNotice?{previous_capacity:notice.previousCapacity,capacity:notice.capacity}:{})};
   if(notice.kind==='booking_confirmation'){
    const booking=session.rows[notice.personId], receipt=booking.paymentReceipt;
    fields.payment_status=booking.paymentWaived?'waived':receipt?'paid':'not_required';
    if(receipt){fields.payment_amount_minor=receipt.amountMinor;fields.payment_currency=receipt.currency;
     fields.payment_recorded_at=new Date(receipt.recordedAt).toISOString();}
+  }
+  if(notice.kind==='refund_confirmed'){
+   const receipt=session.rows[notice.personId].refundReceipt;
+   fields.refund_amount_minor=receipt.amountMinor;fields.refund_currency=receipt.currency;
+   fields.refund_recorded_at=new Date(receipt.recordedAt).toISOString();
   }
   // Keep the source notice key server-side. The recipient only gets the
   // approved fields, never another person's ID, contact, or payment reference.

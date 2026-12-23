@@ -62,6 +62,7 @@ import TournivalStatistics from './TournivalStatistics';
 import { indexTournivalMatches, scheduleTournivalCourts } from '@/lib/tournivalScheduler';
 import SpondXlsxImportModal from '@/components/spond/SpondXlsxImportModal';
 import TournivalSpondImport from './TournivalSpondImport';
+import TournivalNativeSessionImport from './TournivalNativeSessionImport';
 import {addSpondRehearsalRows} from '@/lib/tournivalSpondRehearsal.mjs';
 import {seedOrderMatchesRoster,readTournamentSeedDraft,parseTournivalSetupState,hasRehearsalDraw,liveSeedSource,reconcileRehearsalSeeds,inheritRehearsalSeeds,orderRehearsalRows} from '@/lib/tournivalSeedHandoff.mjs';
 
@@ -438,7 +439,7 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
     const response = await reliableTournivalSave(payload=>base44.functions.invoke('legacyTournamentManager',payload), {
       tournamentId: tournament.id, action: 'update_tournival',
       expectedRevision: state?.revision ?? 0, operationId: crypto.randomUUID(),
-      correctionReason, tournival_state: JSON.stringify(newState), status: tournamentStatus,
+      expectedRosterIds:[...(tournament.player_ids||[])], correctionReason, tournival_state: JSON.stringify(newState), status: tournamentStatus,
     });
     if (response?.data?.error) throw new Error(response.data.error);
     if(replacementPlayer?.id&&replacementPlayer?.full_name&&newState.playerIds?.includes(replacementPlayer.id)){
@@ -831,10 +832,14 @@ function TournivalHostView({ tournament, players, allPlayers, queryClient, isAdm
   const toggleTool=key=>setUtility(current=>current===key?'':key);
   const toolGroups=[
     {key:'people',label:'People & Access',when:isAdmin,content:<>{auxiliaryTabs(['registrations'])}<Button size="sm" variant="outline" onClick={()=>navigate('operational-roster')}>Roster Management</Button>{!rehearsal&&<Button size="sm" variant="outline" onClick={()=>navigate('players')}>Players ({players.length})</Button>}{!rehearsal&&isAdmin&&tournament.status==='Draft'&&Number(tournament.event_fee_amount??0)===0&&!state?.actualStartedAt&&!state?.drawPreparedAt&&!state?.seedOrderConfirmed&&!hasFixtures&&
+        <>{tournament.nativeSessionImportEnabled===true&&<TournivalNativeSessionImport tournament={tournament} onImported={()=>{
+          void queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
+          void queryClient.invalidateQueries({queryKey:['tournival-registrations',tournament.id]});
+        }}/>}
         <TournivalSpondImport tournament={tournament} onImported={()=>{
           void queryClient.invalidateQueries({queryKey:['tournament',tournament.id]});
           void queryClient.invalidateQueries({queryKey:['tournival-registrations',tournament.id]});
-        }}/>
+        }}/></>
       }</>},
     {key:'comms',label:'Communications',when:isAdmin,content:auxiliaryTabs(['communications','announcements'])},
     {key:'displays',label:'Displays & Reports',when:true,content:<>{auxiliaryTabs(['hall','print','statistics','match-history'])}{isAdmin&&<><Button size="sm" variant="outline" onClick={()=>navigate('player-preview')}>Player Link Preview</Button><Button size="sm" variant="outline" onClick={()=>navigator.clipboard.writeText(location.origin+(rehearsal?'/tournival/rehearsal/'+tournament.rehearsalEventId+'/player-select':'/tournival/player/event_'+tournament.id))}>Copy My Tournival Link</Button><Button size="sm" variant="outline" asChild><a href={tournivalHostPath(tournament,{preview:true})} target="_blank" rel="noreferrer">Host Link Preview</a></Button><Button size="sm" variant="outline" onClick={()=>copyTournivalHostLink(tournament).then(()=>toast.success(rehearsal?'Rehearsal host link copied':'Host link copied')).catch(()=>toast.error('Could not copy the host link. You can find it under Manage Hosts.'))}>Copy Host Link</Button></>}</>},

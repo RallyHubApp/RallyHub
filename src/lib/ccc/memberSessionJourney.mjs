@@ -26,12 +26,15 @@ export function changeSession(s, a) {
     typeof a.actor.reason==='string'&&a.actor.reason.trim().length>=5&&hasExistingBooking(s,a.personId);
   const override=a.type==='operator_override'&&a.actor?.type==='authorised_operator'&&typeof a.actor.accountId==='string'&&
     typeof a.actor.reason==='string'&&a.actor.reason.trim().length>=5&&s.eligiblePersonIds.includes(a.personId);
-  if (!hostCancel && !override && (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
+  const resize=a.type==='change_capacity'&&a.actor?.type==='authorised_host'&&typeof a.actor.accountId==='string'&&
+    typeof a.actor.reason==='string'&&a.actor.reason.trim().length>=5;
+  if(a.type==='change_capacity'&&!resize)throw Error('Session is not available');
+  if (!hostCancel && !override && !resize && (service ? a.actor?.type!=='service' : a.actor?.type!=='member' || a.actor.personId!==a.personId ||
       (!s.eligiblePersonIds.includes(a.personId) && !(a.type==='cancel' && hasExistingBooking(s,a.personId)))))
     throw Error('Session is not available');
   if (s.processed.includes(a.operationId)) return s;
   if (a.expectedRevision!==s.revision) throw Error('Session changed; read and retry');
-  if (a.now>=s.startsAt && !['verified_payment','reconcile_unpaid','expire','cancel'].includes(a.type)) throw Error('Session already started');
+  if (a.now>=s.startsAt && !['verified_payment','reconcile_unpaid','expire','cancel','change_capacity'].includes(a.type)) throw Error('Session already started');
   const next=structuredClone(s), rows=next.rows;
   const row=Object.hasOwn(rows,a.personId)?rows[a.personId]:null;
   const notice=(personId,kind,instance,details={})=>{const key=JSON.stringify([s.id,personId,kind,instance]);
@@ -51,8 +54,19 @@ export function changeSession(s, a) {
     if(s.feeMinor>0){r.status='payment_due';r.expiresAt=Math.min(a.now+s.holdMs,s.startsAt);}
     else complete(r,a.operationId);};
   let paidCancelled=null;
-  expire();if(!override)promote();
+  expire();if(!override&&!resize)promote();
   switch(a.type){
+    case 'change_capacity': {
+      if(!Number.isSafeInteger(a.capacity)||a.capacity<1||a.capacity>500)throw Error('Invalid capacity');
+      const committed=capacityView(next,a.now);
+      if(a.capacity<committed.booked+committed.held)throw Error('Capacity below commitments');
+      if(a.capacity===s.capacity)return s;
+      next.capacity=a.capacity;
+      next.hostOverrides??=[];
+      next.hostOverrides.push({type:'change_capacity',by:a.actor.accountId,reason:a.actor.reason,
+        previousCapacity:s.capacity,capacity:a.capacity,at:a.now,operationId:a.operationId});
+      break;
+    }
     case 'open_invitations':
       for(const id of next.eligiblePersonIds){if(!Object.hasOwn(rows,id)){
         Object.defineProperty(rows,id,{value:{personId:id,status:'invited'},enumerable:true,writable:true,configurable:true});
@@ -139,6 +153,9 @@ export function changeSession(s, a) {
     notice(a.personId,'booking_cancelled_by_host',a.operationId,{pendingPaymentReview:rows[a.personId].status==='payment_review'});
   }
   const placesOffered=override&&a.decision==='add_to_waitlist'&&row?.status!=='confirmed'?0:promote();
+  if(resize&&next.capacity>s.capacity&&placesOffered>0&&typeof s.hostUserId==='string')notice(s.hostUserId,'host_capacity_waitlist_offer',a.operationId,{
+    placesOffered,previousCapacity:s.capacity,capacity:next.capacity,sessionRevision:s.revision+1,
+  });
   if(paidCancelled)notice(paidCancelled.personId,'host_paid_cancellation',a.operationId,{
     placesOffered,sessionRevision:s.revision+1,refundDisposition:paidCancelled.refundDisposition,
   });
@@ -152,4 +169,3 @@ export function changeDraftAudience(group, command, activeMemberPersonIds) {
   if([...add].some(id=>!master.has(id)||remove.has(id)))throw Error('Review subgroup additions');
   return {...group, personIds:[...new Set([...group.personIds.filter(id=>!remove.has(id)),...add])],revision:group.revision+1};
 }
-

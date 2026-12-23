@@ -9,7 +9,7 @@ const review=()=>({status:'review_required'});
 /** Uses the existing SumUp retrievePayment adapter through server-only
  * dependencies. Never takes amount, merchant or person identity from a return
  * URL or webhook body. Does not issue a checkout, refund or message. */
-export function createMemberSessionPaymentSettlement({loadCheckout,resolveAccount,retrievePayment,commit,clock=Date.now}){
+export function createMemberSessionPaymentSettlement({loadCheckout,resolveAccount,retrievePayment,commit,commitUnpaid,clock=Date.now}){
  return async function settle(scope,paymentRecordId){
   if(scope?.mode!=='yellow'||![scope.tenantId,scope.clubId,paymentRecordId].every(nonempty))return review();
   const saved=await loadCheckout(scope,paymentRecordId);
@@ -20,6 +20,7 @@ export function createMemberSessionPaymentSettlement({loadCheckout,resolveAccoun
      p.amountMinor!==s.feeMinor||!Number.isSafeInteger(s.feeMinor)||s.feeMinor<=0||p.currency!==s.currency)return review();
   const row=Object.hasOwn(s.rows??{},p.personId)?s.rows[p.personId]:null;
   if(!row||row.acceptOperationId!==p.paymentOperationId)return review();
+  if(p.status==='closed_unpaid'&&row.status!=='confirmed'&&row.paymentReference==null)return {status:'checkout_closed'};
   if(p.status==='paid'&&nonempty(p.providerTransactionId)&&row.paymentReference===p.providerTransactionId)
    return {status:'already_recorded'};
   if(!allowed.has(row.status)||row.paymentReference!=null||!['pending','payment_review'].includes(p.status))return review();
@@ -33,6 +34,17 @@ export function createMemberSessionPaymentSettlement({loadCheckout,resolveAccoun
      raw?.merchant_code!==p.merchantAccountId||provider.merchantAccountId!==p.merchantAccountId||
      minor(raw?.amount)!==p.amountMinor||raw?.currency!==p.currency)return review();
   if(provider.normalizedStatus==='pending')return {status:'pending'};
+  if(provider.normalizedStatus==='expired_unpaid'){
+   const now=clock();
+   if(typeof commitUnpaid!=='function'||!Number.isSafeInteger(p.holdUntil)||
+      Date.parse(raw.valid_until)!==p.holdUntil||now<p.holdUntil||
+      (row.status==='payment_due'&&(!Number.isSafeInteger(row.expiresAt)||now<row.expiresAt)))return review();
+   const next=changeSession(s,{...scope,sessionId:s.id,personId:p.personId,now,
+    expectedRevision:s.revision,operationId:JSON.stringify(['sumup-expired-unpaid',paymentRecordId,p.providerCheckoutId]),
+    type:'reconcile_unpaid',actor:{type:'service'},paymentOperationId:p.paymentOperationId});
+   const recorded=await commitUnpaid(scope,saved,next);
+   return {status:recorded===true?'checkout_closed':'retry_read'};
+  }
   if(provider.normalizedStatus!=='paid'||!nonempty(provider.transactionId))return review();
   const sameId=Object.values(s.rows).some(r=>r.paymentReference===provider.transactionId);
   if(sameId)return review();

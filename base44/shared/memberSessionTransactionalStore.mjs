@@ -180,7 +180,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
       booking?.status==='payment_due'&&!booking.cancelRequested&&booking.acceptOperationId===record.paymentOperationId&&
       booking.expiresAt===record.holdUntil&&clock()<record.holdUntil&&s.merchant?.merchantAccountId===record.merchantAccountId;
      const next={...record,...checkout,status:'pending'};
-     if(record.status==='paid')return no({saved:true,canExpose:false});
+     if(['paid','closed_unpaid'].includes(record.status))return no({saved:true,canExpose:false});
      s.payments[key]=next;
      return yes({saved:true,canExpose:canExpose===true});
     });
@@ -195,9 +195,36 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    if(!row||!row.acceptOperationId)return null;
    const key=JSON.stringify([sessionId,master.person.id,row.acceptOperationId]);
    const p=object(state.payments,key);
-   if(!p||p.personId!==master.person.id||p.sessionId!==sessionId||!token(p.id)||!token(p.providerCheckoutId)||
-      p.merchantAccountId!==state.merchant?.merchantAccountId||!['pending','payment_review','paid'].includes(p.status))return null;
-   return {paymentRecordId:p.id,providerCheckoutId:p.providerCheckoutId,checkoutReference:p.checkoutReference,status:p.status};
+   if(!p||p.personId!==master.person.id||p.sessionId!==sessionId||!token(p.id)||
+      p.merchantAccountId!==state.merchant?.merchantAccountId||
+      !['creating','pending','payment_review','paid','closed_unpaid'].includes(p.status)||
+      (p.status==='creating'?!token(p.checkoutReference):!token(p.providerCheckoutId)))return null;
+   return {paymentRecordId:p.id,providerCheckoutId:p.providerCheckoutId??null,checkoutReference:p.checkoutReference,status:p.status,
+    holdUntil:p.holdUntil,cancelRequested:row.cancelRequested===true,amountMinor:p.amountMinor,currency:p.currency};
+  },
+  // Recovery after an ambiguous provider POST may bind one discovered exact
+  // reference, but only to the same committed owner and only after the hold
+  // expired or cancellation began. No new checkout or exposed payment URL.
+  recoverDiscoveredCheckout(scope,accountId,sessionId,proof){
+   if(scope?.mode!=='yellow'||![accountId,sessionId,proof?.id,proof?.recordId,proof?.checkoutReference].every(token)||
+      !['PAID','PENDING','FAILED','EXPIRED'].includes(proof.providerStatus))return null;
+   return change(scope,s=>{
+    const auth=object(s.accounts,accountId), master=object(s.members,accountId), row=find(s,sessionId);
+    if(!auth?.active||auth.role!=='member'||!master?.person?.id||!activeMasterIds(s).has(master.person.id))return no(null);
+    const booking=row&&object(row.rows,master.person.id);
+    if(!booking||!['payment_due','payment_review'].includes(booking.status)||booking.paymentReference!=null||
+       typeof booking.acceptOperationId!=='string')return no(null);
+    const k=JSON.stringify([sessionId,master.person.id,booking.acceptOperationId]), p=object(s.payments,k);
+    if(!p||p.id!==proof.recordId||p.status!=='creating'||p.providerCheckoutId!=null||
+       p.checkoutReference!==proof.checkoutReference||p.merchantAccountId!==proof.merchantAccountId||
+       p.merchantAccountId!==s.merchant?.merchantAccountId||p.amountMinor!==proof.amountMinor||
+       p.currency!==proof.currency||!Number.isSafeInteger(p.holdUntil)||
+       (clock()<p.holdUntil&&booking.cancelRequested!==true)||
+       (proof.providerStatus==='PENDING'&&proof.validUntil!==p.holdUntil)||
+       Object.values(s.payments).some(r=>r.id!==p.id&&r.providerCheckoutId===proof.id))return no(null);
+    s.payments[k]={...p,status:'pending',providerStatus:proof.providerStatus,providerCheckoutId:proof.id};
+    return yes({paymentRecordId:p.id,providerCheckoutId:proof.id});
+   });
   },
   async loadCheckout(scope,id){
    const state=read(scope), p=Object.values(state.payments).find(row=>row.id===id);
@@ -210,13 +237,55 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     if(mark(s)!==saved.storageMark)return no(false);
     const key=JSON.stringify([saved.payment.sessionId,saved.payment.personId,saved.payment.paymentOperationId]);
     const p=object(s.payments,key), row=find(s,next.id);
-    if(!row||!p||p.id!==saved.payment.id||p.status==='paid'||p.merchantAccountId!==s.merchant?.merchantAccountId||
+    if(!row||!p||p.id!==saved.payment.id||!['pending','payment_review'].includes(p.status)||p.merchantAccountId!==s.merchant?.merchantAccountId||
        row.revision+1!==next.revision||!match({...next,season:scope.season},scope)||
        Object.values(s.payments).some(record=>record.providerTransactionId===reference))return no(false);
     s.sessions=s.sessions.map(r=>r.id===next.id?stored(next):r);
     s.payments[key]={...p,status:'paid',providerTransactionId:reference};
     return yes(true);
    });
+  },
+  async commitUnpaidSettlement(scope,saved,next){
+   return change(scope,s=>{
+    if(mark(s)!==saved.storageMark)return no(false);
+    const key=JSON.stringify([saved.payment.sessionId,saved.payment.personId,saved.payment.paymentOperationId]);
+    const p=object(s.payments,key), row=find(s,next.id), before=row&&object(row.rows,saved.payment.personId);
+    const after=object(next.rows,saved.payment.personId);
+    if(!p||!row||p.id!==saved.payment.id||p.providerCheckoutId!==saved.payment.providerCheckoutId||
+       p.merchantAccountId!==s.merchant?.merchantAccountId||!['pending','payment_review'].includes(p.status)||
+       p.providerTransactionId!=null||p.holdUntil>clock()||
+       !before||!['payment_due','payment_review'].includes(before.status)||before.paymentReference!=null||
+       before.acceptOperationId!==p.paymentOperationId||after?.paymentReference!=null||
+       !['expired','cancelled'].includes(after?.status)||row.revision+1!==next.revision||
+       !match({...next,season:scope.season},scope))return no(false);
+    s.sessions=s.sessions.map(r=>r.id===next.id?stored(next):r);
+    const {checkoutUrl,...record}=p;
+    s.payments[key]={...record,status:'closed_unpaid',closedAt:clock()};
+    return yes(true);
+   });
+  },
+  nextDueAt(scope){
+   const state=read(scope),now=clock(),deadlines=[];
+   for(const session of state.sessions){
+    if(session.active!==true||session.cancelled||!['scheduled','registration_open','registration_closed','in_progress'].includes(session.status))continue;
+    for(const row of Object.values(session.rows)){
+     // Provider-backed payment holds are retained for authoritative recovery;
+     // the actor only schedules their transition to visible review.
+     if(['scheduled','registration_open'].includes(session.status)&&['offered','payment_due'].includes(row.status)&&Number.isSafeInteger(row.expiresAt))deadlines.push(Math.max(now+1000,row.expiresAt));
+     if(['payment_due','payment_review'].includes(row.status)&&((row.status==='payment_review'&&row.cancelRequested===true)||(Number.isSafeInteger(row.expiresAt)&&row.expiresAt<=now))&&row.paymentReference==null&&
+        !object(state.payments,JSON.stringify([session.id,row.personId,row.acceptOperationId])))deadlines.push(now+1000);
+    }
+    const policy=object(state.policies,session.id);
+    if(policy?.approved===true&&policy.activityRevision===session.activityRevision&&policy.sessionId===session.id&&
+       policy.tenantId===scope.tenantId&&policy.clubId===scope.clubId&&policy.rehearsalId===scope.rehearsalId&&session.startsAt>now){
+      const authorised=projectSessionAudience(source(state,session),state.groups);
+      if(authorised.eligiblePersonIds.length&&Number.isSafeInteger(policy.opensAt)&&policy.opensAt>now&&policy.opensAt<session.startsAt)deadlines.push(policy.opensAt);
+      if(policy.reminderEnabled===true&&Number.isSafeInteger(policy.remindAt)&&policy.remindAt>now&&policy.remindAt<session.startsAt&&
+        !session.processed.includes(JSON.stringify(['native-session',session.id,'reminder'])))deadlines.push(policy.remindAt);
+      if(planMemberInvitationSchedule({session:source(state,session),groups:state.groups,policy,scope,now}))deadlines.push(now+1000);
+    }
+   }
+   return deadlines.length?Math.min(...deadlines):null;
   },
   runDueInvitations(scope){
    if(scope?.mode!=='yellow')throw Error('A private service scheduler is required.');
@@ -226,7 +295,20 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     s.sessions=s.sessions.map(session=>{
      const policy=object(s.policies,session.id);
      const args={session:source(s,session),groups:s.groups,policy,scope,now};
-     const next=planMemberSessionExpiry(args)??planMemberInvitationSchedule(args);
+     // If the member never obtained a durable checkout claim, provider
+     // creation was never authorized. Release under the same CAS boundary.
+     // An existing creating claim is ambiguous: never treat it as unpaid.
+     const unclaimed=Object.values(session.rows).find(r=>['payment_due','payment_review'].includes(r.status)&&
+      r.paymentReference==null&&token(r.personId)&&typeof r.acceptOperationId==='string'&&r.acceptOperationId.length>0&&
+      (r.status==='payment_review'&&r.cancelRequested===true||Number.isSafeInteger(r.expiresAt)&&r.expiresAt<=now)&&
+      !object(s.payments,JSON.stringify([session.id,r.personId,r.acceptOperationId])));
+     const canRelease=unclaimed&&session.active===true&&!session.cancelled&&
+       ['scheduled','registration_open','registration_closed','in_progress'].includes(session.status)&&now>=session.updatedAt;
+     const next=canRelease?changeSession(projectSessionAudience(args.session,s.groups),{
+      ...scope,sessionId:session.id,personId:unclaimed.personId,now,
+      expectedRevision:session.revision,operationId:JSON.stringify(['unclaimed-checkout-expiry',session.id,unclaimed.personId,unclaimed.acceptOperationId]),
+      type:'reconcile_unpaid',actor:{type:'service'},paymentOperationId:unclaimed.acceptOperationId,
+     }):planMemberSessionExpiry(args)??planMemberInvitationSchedule(args);
      if(!next)return session;
      // Both open and remind each produce one domain revision. Don't fold
      // two stages into a single CAS or reuse the same reminder twice.
@@ -290,6 +372,37 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     s.sessions=s.sessions.map(r=>r.id===row.id?next:r);
     return yes(output);
    });
+  },
+  // Private server-to-server native competition import source. No staging
+  // record, no browser-supplied candidate IDs and no contact details.
+  sportingImportSourceForTarget(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.targetId].every(token)||
+      !['kotc','interclub','tournival'].includes(input.format))return {status:'not_available'};
+   const state=read(scope);
+   const matches=state.sessions.filter(row=>{
+    if(!hostAccess(state,accountId,row))return false;
+    const link=object(state.sportLinks,row.id);
+    return link?.approved===true&&link.target_id===input.targetId&&link.format===input.format&&
+     (input.format!=='interclub'||link.side===input.side);
+   });
+   if(matches.length!==1)return {status:matches.length?'choose_exact_occurrence':'not_available'};
+   const row=matches[0];
+   const response=store.sportingImportSource(scope,accountId,{...input,occurrenceId:row.id,selection:'confirmed'});
+   return response.status==='ready'?{...response,title:String(row.title||'Club session').slice(0,100),startsAt:row.startsAt}:response;
+  },
+  sportingImportSource(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.occurrenceId,input?.targetId].every(token)||
+      !['kotc','interclub','tournival'].includes(input.format)||input.selection!=='confirmed')return {status:'not_available'};
+   const s=read(scope), row=find(s,input.occurrenceId);
+   if(!hostAccess(s,accountId,row))return {status:'not_available'};
+   const link=object(s.sportLinks,row.id);
+   if(link?.target_id!==input.targetId||link?.format!==input.format||
+      (input.format==='interclub'&&link.side!==input.side))return {status:'not_available'};
+   const scoped=projectSessionAudience(source(s,row),s.groups);
+   const names=new Map(Object.values(s.members).map(m=>[m.person.id,m.person.full_name]));
+   const result=prepareSessionSportingHandoff({session:scoped,scope,link,players:s.sportsPlayers,names,
+    eligiblePersonIds:scoped.eligiblePersonIds,selection:'confirmed',directImport:true});
+   return result.handoff?{status:'ready',handoff:result.handoff}:{status:result.status};
   },
   sportingRoster(scope,accountId,input){
    if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
@@ -377,6 +490,9 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     const row=find(s,intent.sourceId);
     if(!row||row.revision!==intent.sourceRevision||!row.outbox.some(n=>n.key===intent.sourceNoticeKey))return no({status:'review_required'});
     const notice=row.outbox.find(n=>n.key===intent.sourceNoticeKey);
+    if(notice.kind==='host_capacity_waitlist_offer'&&
+       (intent.recipientUserId!==row.hostUserId||!hostAccess(s,row.hostUserId,row)||
+        intent.purpose!=='member_session_host_capacity_offer'))return no({status:'review_required'});
     if(notice.kind.startsWith('host_targeted_')){
      const projected=projectSessionAudience(source(s,row),s.groups);
      const recipient=Object.entries(s.members).find(([,m])=>m.person.id===notice.personId);
@@ -417,6 +533,83 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
     return yes({status:'queued'});
    });
   },
+  sandboxRefundContext(scope,accountId,{sessionId,personId}){
+   if(scope?.mode!=='yellow'||![accountId,sessionId,personId].every(token))return null;
+   const state=read(scope),row=find(state,sessionId);
+   if(!row)return null;
+   const review=store.refundState(state,row,accountId,personId);
+   if(!review.eligible)return null;
+   const saved=object(state.refundReviews,review.request.idempotencyKey);
+   const p=Object.values(state.payments).find(x=>x.id===review.request.paymentRecordId);
+   if(!saved||!p||p.merchantAccountId!==state.merchant?.merchantAccountId)return null;
+   return {sessionId,personId,paymentRecordId:p.id,providerCheckoutId:p.providerCheckoutId,checkoutReference:p.checkoutReference,
+    transactionId:p.providerTransactionId,merchantAccountId:p.merchantAccountId,amountMinor:p.amountMinor,currency:p.currency,
+    refundStatus:saved.status,transactionCode:saved.transactionCode??null,revision:row.revision};
+  },
+  claimSandboxRefund(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId,input?.personId,input?.paymentRecordId,input?.transactionCode].every(token)||
+      input.confirmed!==true||!Number.isSafeInteger(input.revision)||typeof input.reason!=='string')return {status:'not_available'};
+   const reason=input.reason.trim().replace(/[\x00-\x1F\x7F]/g,'').slice(0,200);
+   if(reason.length<5)return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId);
+    if(!row||row.revision!==input.revision)return no({status:'conflict'});
+    const review=store.refundState(s,row,accountId,input.personId);
+    if(!review.eligible||review.request.paymentRecordId!==input.paymentRecordId)return no({status:'not_available'});
+    const key=review.request.idempotencyKey, existing=object(s.refundReviews,key);
+    if(existing?.status!=='manual_review')return no({status:existing?.status==='refunded'?'already_refunded':'review_required'});
+    const p=Object.values(s.payments).find(p=>p.id===input.paymentRecordId);
+    if(!p||p.merchantAccountId!=='MG0WZQRY'||p.amountMinor!==550||p.currency!=='EUR')return no({status:'not_available'});
+    s.refundReviews[key]={...existing,status:'sending',approvedBy:accountId,approvedAt:clock(),reason,transactionCode:input.transactionCode};
+    return yes({status:'claimed'});
+   });
+  },
+  commitSandboxRefund(scope,accountId,{sessionId,personId,proof}){
+   if(scope?.mode!=='yellow'||![accountId,sessionId,personId,proof?.paymentRecordId,proof?.transactionId,proof?.transactionCode].every(token)||
+     !Number.isSafeInteger(proof.refundEventId)||proof.refundEventId<=0||proof.merchantAccountId!=='MG0WZQRY'||proof.amountMinor!==550||proof.currency!=='EUR')return {status:'review_required'};
+   return change(scope,s=>{
+    const row=find(s,sessionId);if(!row)return no({status:'review_required'});
+    const review=store.refundState(s,row,accountId,personId);
+    if(!review.eligible||review.request.paymentRecordId!==proof.paymentRecordId)return no({status:'review_required'});
+    const key=review.request.idempotencyKey,saved=object(s.refundReviews,key);
+    if(saved?.status==='refunded')return no({status:saved.refundEventId===proof.refundEventId?'already_refunded':'review_required'});
+    const pkey=Object.keys(s.payments).find(k=>s.payments[k].id===proof.paymentRecordId),p=pkey&&s.payments[pkey];
+    if(!p||saved?.status!=='sending'||saved.transactionCode!==proof.transactionCode||p.providerTransactionId!==proof.transactionId||
+       p.merchantAccountId!==proof.merchantAccountId||p.amountMinor!==proof.amountMinor||p.currency!==proof.currency||
+       Object.values(s.refundReviews).some(r=>r.status==='refunded'&&r.refundEventId===proof.refundEventId))return no({status:'review_required'});
+    const receipt={amountMinor:p.amountMinor,currency:p.currency,recordedAt:clock(),refundEventId:proof.refundEventId};
+    s.refundReviews[key]={...saved,status:'refunded',refundEventId:proof.refundEventId,verifiedAt:receipt.recordedAt};
+    s.payments[pkey]={...p,refundReceipt:receipt};
+    const booking=object(row.rows,personId);
+    const notice={key:JSON.stringify([row.id,personId,'refund_confirmed',proof.refundEventId]),kind:'refund_confirmed',personId,sessionId:row.id,sessionRevision:row.revision+1};
+    const next={...row,revision:row.revision+1,outbox:[...row.outbox,notice],rows:{...row.rows,[personId]:{...booking,refundEventId:proof.refundEventId,refundReceipt:{amountMinor:receipt.amountMinor,currency:receipt.currency,recordedAt:receipt.recordedAt}}}};
+    s.sessions=s.sessions.map(r=>r.id===row.id?next:r);
+    return yes({status:'refunded',receipt:{amountMinor:receipt.amountMinor,currency:receipt.currency,recordedAt:receipt.recordedAt}});
+   });
+  },
+  changeCapacity(scope,accountId,input){
+   if(scope?.mode!=='yellow'||![accountId,input?.sessionId,input?.operationId].every(token)||
+      !Number.isSafeInteger(input.capacity)||input.capacity<1||input.capacity>500||
+      !Number.isSafeInteger(input.revision)||typeof input.reason!=='string')return {status:'not_available'};
+   const reason=input.reason.trim().replace(/[\x00-\x1F\x7F]/g,'').slice(0,200);
+   if(reason.length<5)return {status:'not_available'};
+   return change(scope,s=>{
+    const row=find(s,input.sessionId), auth=object(s.accounts,accountId);
+    if(!hostAccess(s,accountId,row)||!(auth.role==='admin'||auth.canManageBookings===true)||
+       row.active!==true||row.cancelled===true||!['scheduled','registration_open','registration_closed','in_progress'].includes(row.status))return no({status:'not_available'});
+    const operationId=JSON.stringify(['capacity',accountId,input.operationId]);
+    if(row.processed.includes(operationId))return no({status:'already_saved',capacity:row.capacity,revision:row.revision});
+    if(row.revision!==input.revision)return no({status:'conflict'});
+    try{
+     const next=changeSession(projectSessionAudience(source(s,row),s.groups),{...scope,sessionId:row.id,
+      type:'change_capacity',capacity:input.capacity,operationId,expectedRevision:row.revision,now:clock(),
+      actor:{type:'authorised_host',accountId,reason}});
+     if(next.capacity===row.capacity)return no({status:'unchanged',capacity:row.capacity,revision:row.revision});
+     s.sessions=s.sessions.map(r=>r.id===row.id?stored(next):r);
+     return yes({status:'saved',capacity:next.capacity,revision:next.revision});
+    }catch(error){return no({status:error.message==='Capacity below commitments'?'below_commitments':'not_available'});}
+   });
+  },
   changeHostRoster(scope,accountId,input){
    if(scope?.mode!=='yellow'||![accountId,input?.sessionId].every(token))return {status:'not_available'};
    return change(scope,s=>{
@@ -436,11 +629,11 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    const rows=Object.values(row.rows).map(r=>{
     const reviewed=r.status==='cancelled'?store.refundState(s,row,accountId,r.personId):null;
     const refundState=r.status!=='cancelled'?null:r.refundDisposition==='not_refundable_within_24h'?'within_24h':
-     reviewed?.eligible?(object(s.refundReviews,reviewed.request.idempotencyKey)?'queued':'can_request'):null;
+     reviewed?.eligible?(({manual_review:'queued',sending:'refund_review',refunded:'refunded'})[object(s.refundReviews,reviewed.request.idempotencyKey)?.status]||'can_request'):null;
     return {
      status:r.status,displayName:Object.values(s.members).find(m=>m.person.id===r.personId)?.person?.full_name??'Name unavailable',
      personId:r.personId,cancelRequested:r.cancelRequested===true,attendanceStatus:sessionAttendanceStatus(row,r.personId),paid:r.status==='confirmed'&&row.feeMinor>0&&typeof r.paymentReference==='string',
-     refundState,paymentWaived:r.status==='confirmed'&&r.paymentWaived===true,
+     refundState,refundReceipt:r.refundReceipt??null,paymentWaived:r.status==='confirmed'&&r.paymentWaived===true,
     };
    }).sort((a,b)=>a.displayName.localeCompare(b.displayName,'en-IE',{sensitivity:'base'})||a.personId.localeCompare(b.personId));
    const existing=new Set(rows.map(r=>r.personId)), eligible=activeMasterIds(s);
@@ -463,6 +656,7 @@ export function createMemberSessionTransactionalStore(backend,{clock=Date.now,uu
    const messageAudiences=Object.fromEntries(HOST_NOTICE_AUDIENCES.map(key=>[key,hostNoticeTargets(projected,key,[],now).length]));
    const operator=object(s.accounts,accountId);
    return {id:row.id,revision:row.revision,...capacityView(row,now),rows,report,
+    canChangeCapacity:(operator.role==='admin'||operator.canManageBookings===true)&&row.active===true&&!row.cancelled&&['scheduled','registration_open','registration_closed','in_progress'].includes(row.status),
     canOverrideBooking:operator.role==='admin',canWaivePayment:operator.role==='admin'||operator.canWaiveSessionPayment===true,inviteCandidates,messageAudiences,
     guestHandoffAvailable:object(s.accounts,accountId)?.canManageGuests===true&&!!object(s.guestConfig,row.id),
     canCancelAtMemberRequest:object(s.accounts,accountId)?.canManageBookings===true&&row.active&&!row.cancelled,discussionAvailable:true,volunteerAvailable:true,

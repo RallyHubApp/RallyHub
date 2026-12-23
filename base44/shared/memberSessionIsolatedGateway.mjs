@@ -22,6 +22,12 @@ export function createMemberSessionIsolatedGateway({scope,authenticate,store,sta
     const roster=await store.readAssignedHost(scope,who.accountId,body.activityId);
     return roster?result(200,{success:true,roster}):result(404,{success:false,error:'Session is not available.'});
    }
+   if(body?.action==='host_change_capacity'){
+    const {sessionId,revision,operationId,capacity,reason}=body;
+    const outcome=store.changeCapacity(scope,who.accountId,{sessionId,revision,operationId,capacity,reason});
+    const status=outcome.status==='conflict'?409:outcome.status==='not_available'?404:200;
+    return result(status,{success:status===200,...outcome});
+   }
    if(body?.action==='host_invite_member'||body?.action==='host_attendance'){
     const {sessionId,personId,revision,operationId,attendanceStatus}=body;
     const outcome=store.changeHostRoster(scope,who.accountId,{sessionId,personId,revision,operationId,attendanceStatus,

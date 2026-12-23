@@ -71,6 +71,30 @@ export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now,pai
   },
   // These RPCs are service-only; each returns only after its own durable
   // transaction has committed. The network provider is never inside execute.
+  async sportingImportSourceForTarget(args,identity){
+   if(identity?.type!=='service'||!token(args?.verifiedUserId)||!same(args.scope,confirmedScope))return {status:'not_available'};
+   return execute(store=>store.sportingImportSourceForTarget(confirmedScope,args.verifiedUserId,args.input)).catch(()=>({status:'not_available'}));
+  },
+  async sportingImportSource(args,identity){
+   if(identity?.type!=='service'||!token(args?.verifiedUserId)||!same(args.scope,confirmedScope))return {status:'not_available'};
+   return execute(store=>store.sportingImportSource(confirmedScope,args.verifiedUserId,args.input)).catch(()=>({status:'not_available'}));
+  },
+  async dueScheduler(identity){
+   if(identity?.type!=='service'||!paidRehearsal)return null;
+   return execute(store=>({counts:store.runDueInvitations(confirmedScope),nextDueAt:store.nextDueAt(confirmedScope)})).catch(()=>null);
+  },
+  async sandboxRefundContext(args,identity){
+   if(!paidCaller(args,identity)||!token(args.sessionId)||!token(args.personId))return null;
+   return execute(store=>store.sandboxRefundContext(confirmedScope,args.verifiedUserId,args)).catch(()=>null);
+  },
+  async claimSandboxRefund(args,identity){
+   if(!paidCaller(args,identity))return {status:'not_available'};
+   return execute(store=>store.claimSandboxRefund(confirmedScope,args.verifiedUserId,args)).catch(()=>({status:'review_required'}));
+  },
+  async commitSandboxRefund(args,identity){
+   if(!paidCaller(args,identity))return {status:'not_available'};
+   return execute(store=>store.commitSandboxRefund(confirmedScope,args.verifiedUserId,args)).catch(()=>({status:'review_required'}));
+  },
   async checkoutContext(args,identity){
    if(!paidCaller(args,identity)||!token(args.id)||!Number.isSafeInteger(args.revision))return null;
    try{return await execute(async store=>{
@@ -95,13 +119,17 @@ export function createMemberSessionPrivateRoom({storage,scope,clock=Date.now,pai
    if(!paidCaller(args,identity)||!token(args.sessionId))return null;
    return execute(store=>store.memberPaymentContext(confirmedScope,args.verifiedUserId,args.sessionId)).catch(()=>null);
   },
+  async recoverDiscoveredCheckout(args,identity){
+   if(!paidCaller(args,identity)||!token(args.sessionId)||!token(args.proof?.recordId))return null;
+   return execute(store=>store.recoverDiscoveredCheckout(confirmedScope,args.verifiedUserId,args.sessionId,args.proof)).catch(()=>null);
+  },
   async settleProviderProof(args,identity){
    if(!paidCaller(args,identity)||!token(args.sessionId)||!token(args.paymentRecordId))return {status:'review_required'};
    return execute(async store=>{
     const current=store.memberPaymentContext(confirmedScope,args.verifiedUserId,args.sessionId);
     if(!current||current.paymentRecordId!==args.paymentRecordId)return {status:'review_required'};
     const settle=createMemberSessionPaymentSettlement({loadCheckout:store.loadCheckout,resolveAccount:store.resolveAccount,
-     commit:store.commitSettlement,clock,retrievePayment:async(provider,id,account)=>{
+     commit:store.commitSettlement,commitUnpaid:store.commitUnpaidSettlement,clock,retrievePayment:async(provider,id,account)=>{
       if(provider!=='sumup'||id!==current.providerCheckoutId||!same(account,PAID_REHEARSAL_ACCOUNT))return null;
       return args.proof;
      }});
