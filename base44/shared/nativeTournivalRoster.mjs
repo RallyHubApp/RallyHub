@@ -15,6 +15,11 @@ export function planNativeTournival({t,registrations,players,occurrenceId}){
  if(registrations.some(r=>String(r.payment_reference||'').startsWith('manual:rallyhub:')&&r.payment_reference!==marker&&active(r)))fail('The draft is linked to another occurrence.');
  if(prev.some(r=>active(r)&&!source.has(r.player_id)))fail('A previously imported player is no longer attending. Review roster before syncing.');
  if(booked.some(r=>!token(r.id)||!token(r.player_id))||new Set(booked.map(r=>r.player_id)).size!==booked.length)fail('Existing registrations need identity review.');
+ // Do not conceal a prior partial provider write, regardless of the next operation ID.
+ // Roster projection and prior native registrations must reconcile before another sync.
+ if(prev.some(r=>active(r)!==ids.includes(r.player_id)))fail('Previous import or manual removal incomplete. Reconcile registrations and roster before retrying.',503);
+ const incomingContacts=players.map(p=>norm(p.email)).filter(Boolean);
+ if(new Set(incomingContacts).size!==incomingContacts.length)fail('Different verified player records have the same verified contact; review roster.');
  const registered=new Map(booked.map(r=>[r.player_id,r])), retained=players.filter(p=>prev.some(r=>r.player_id===p.id&&!active(r)));
  const add=players.filter(p=>{
   const existing=registered.get(p.id);
