@@ -1,3 +1,4 @@
+import {acquireTournivalDrawRosterLock,checkNativeFirstDraw,projectLockedTournival} from '../../shared/tournivalDrawRosterLock.mjs';
 import {inspectFullSumUpRefund,inspectSumUpRefundReceipt,settleExternalTournivalRefund} from './tournivalExternalRefund.mjs';
 import {applyTournivalRefundToRegistration,isUnrefundedSumUpTransaction} from './tournivalRefundGuards.mjs';
 import {isUnplayedPreparedDraw} from '../../shared/tournivalDraftEditing.mjs';
@@ -1307,7 +1308,13 @@ Deno.serve(async (req) => {
           !Number.isInteger(next.numCourts) || next.numCourts < 1 || next.numCourts > 16) {
         return Response.json({ error: 'Invalid Tournival sporting configuration' }, { status: 400 });
       }
-      const sessions=await base44.asServiceRole.entities.TournivalSession.filter({
+      const e=base44.asServiceRole.entities;
+      let heldDraw:any;
+      try{heldDraw=await acquireTournivalDrawRosterLock({e,tournament,canManage:(fresh:any)=>canManageTournament(base44,user,fresh)});}
+      catch(error:any){if(error?.tournivalDrawRosterError)return Response.json({error:error.message},{status:error.status});throw error;}
+      try{
+      const tournament=heldDraw.fresh;
+      const sessions=await e.TournivalSession.filter({
         tournament_id:tournament.id,tenant_id:tournament.tenant_id
       },'-created_at',5);
       if(sessions?.length>1)return Response.json({error:'Multiple Tournival sessions; no updates accepted'},{status:409});
@@ -1321,9 +1328,7 @@ Deno.serve(async (req) => {
       }
       if (current?.lastOperationId === operationId) {
         if(JSON.stringify(current).length<=15000&&tournament.tournival_state!==JSON.stringify(current)){
-          await base44.asServiceRole.entities.Tournament.update(tournament.id,{
-            tournival_state:JSON.stringify(current)
-          });
+          await projectLockedTournival({e,held:heldDraw.held,fresh:tournament,data:{tournival_state:JSON.stringify(current)}});
         }
         return Response.json({success:true,duplicate:true,revision:current.revision||0,
           resultsNoticePending:hasFreshTournivalResultsTrigger(current,current.revision,Date.now())});
@@ -1331,6 +1336,7 @@ Deno.serve(async (req) => {
       if (Number(current?.revision || 0) !== expectedRevision) {
         return Response.json({ error: 'Stale Tournival state. Refresh and reconcile before retrying.', currentRevision: current?.revision || 0 }, { status: 409 });
       }
+      if(!session)await checkNativeFirstDraw({e,tournament,chosenPlayerIds:next.playerIds});
       const eligibleIds=new Set(tournament.player_ids||[]);
       const additions=(next.playerIds||[]).filter((id:string)=>!eligibleIds.has(id));
       if(additions.length){
@@ -1398,17 +1404,18 @@ Deno.serve(async (req) => {
       }
       // Backwards-compatible projection only. TournivalSession is the
       // authoritative sporting record; a failed projection can be repaired.
-      await base44.asServiceRole.entities.Tournament.update(tournament.id, {
+      await projectLockedTournival({e,held:heldDraw.held,fresh:tournament,data:{
         ...(JSON.stringify(next).length<=15000?{tournival_state:JSON.stringify(next)}:{}),
         ...(additions.length?{player_ids:[...eligibleIds]}:{}),
         ...(mappedStatus === undefined ? {} : { status: mappedStatus }),
-      });
+      }});
       await audit(base44, user, tournament, 'tournival_state_updated', {
         correctionReason:clean(body.correctionReason,500)||undefined,
         rounds: next.numRounds, courts: next.numCourts, currentRound: next.currentRound,
         status: mappedStatus || tournament.status,
       });
       return Response.json({success:true,revision:next.revision,resultsNoticePending});
+      }catch(error:any){if(error?.tournivalDrawRosterError)return Response.json({error:error.message},{status:error.status});throw error;}finally{await heldDraw.release();}
     }
 
     if (action === 'update_kotc' || action === 'start_kotc') {
