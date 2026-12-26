@@ -17,6 +17,7 @@ import {socialHostJourney,socialJourneySteps} from '@/lib/socialHostJourney.mjs'
 import {confirmSocialSeeds,changeSocialSeedMode,socialSeedsConfirmed} from '@/lib/socialTournivalExperience.mjs';
 import TournivalCourtGrid from '@/components/tournival/TournivalCourtGrid';
 import SocialSeedSetup from '@/components/tournival/SocialSeedSetup';
+import SocialAdminMonitor from '@/components/tournival/SocialAdminMonitor';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import {QualificationStandingsTable} from '@/components/tournival/TournivalLeaderboard';
@@ -605,7 +606,7 @@ function ShareSocialHostLink(){
   {notice&&<p role="status">{notice}</p>}
  </section>;
 }
-function StartTrial({navigate,invoke}){
+function StartTrial({navigate,invoke,monitorInvoke}){
  const location=useLocation();
  const [home,H]=useState(null),[homeError,HE]=useState(''),[title,T]=useState(''),[copy,C]=useState('blank');
  const requestedFrom=new URLSearchParams(location.search).get('from')||'';
@@ -646,6 +647,7 @@ function StartTrial({navigate,invoke}){
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
   <ShareSocialHostLink/>
   <SocialHostApproval invoke={invoke}/>
+  <SocialAdminMonitor invoke={monitorInvoke}/>
   <section className={box}><h2 className="text-xl font-black">Create a private rehearsal</h2>
    <p>Run a RallyHub-branded Social Tournival using sample names. Nothing is added to Clare Pickleball.</p>
    <p>Default: 10 players, two courts, five timed qualifying waves, then semi-finals, gold and bronze.</p>
@@ -680,7 +682,7 @@ export function SocialTournivalWelcome(){
  </div>;
 }
 
-export default function SocialTournivalTrial({view='start',invoke=request}){
+export default function SocialTournivalTrial({view='start',invoke=request,monitorInvoke}){
  const {event}=useParams(),navigate=useNavigate(),location=useLocation();
  useEffect(()=>{
   const meta=view==='start'?null:document.createElement('meta');
@@ -690,5 +692,5 @@ export default function SocialTournivalTrial({view='start',invoke=request}){
  },[view]);
  if(view==='player')return <PlayerTrial event={event} token={location.hash.slice(1)} invoke={invoke}/>;
  if(view==='host')return <HostTrial event={event} navigate={navigate} invoke={invoke}/>;
- return <><SocialTournivalSeo/><StartTrial navigate={navigate} invoke={invoke}/></>;
+ return <><SocialTournivalSeo/><StartTrial navigate={navigate} invoke={invoke} monitorInvoke={monitorInvoke}/></>;
 }
