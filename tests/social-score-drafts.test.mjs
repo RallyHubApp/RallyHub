@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {recoverSocialScoreDrafts,persistSocialScoreDraft,removeSocialScoreDrafts} from '../src/lib/socialScoreDrafts.mjs';
+const store=()=>{const m=new Map();return {getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k),m};};
+const first={id:'match-1',court:1,teamA:['a','b'],teamB:['c','d']};
+const second={id:'match-2',court:2,teamA:['e','f'],teamB:['g','h']};
+const snapshot=()=>({event:'a'.repeat(32),viewerAccountId:'host-1',state:{index:0,current:{startedAt:10,savedScores:{}},waves:[{courts:[first,second]}]}});
+test('partial score survives reload on trusted snapshot without storing names or results',()=>{
+ const s=snapshot(),storage=store();
+ assert.equal(persistSocialScoreDraft(storage,s,first.id,'a','0',20),true);
+ assert.equal(persistSocialScoreDraft(storage,s,second.id,'b','11',21),true);
+ assert.deepEqual(recoverSocialScoreDrafts(storage,s,22),{inputs:{[first.id]:{a:'0'},[second.id]:{b:'11'}},available:true});
+ assert.equal(persistSocialScoreDraft(storage,s,first.id,'a','',23),true);
+ assert.deepEqual(recoverSocialScoreDrafts(storage,s,24).inputs,{[second.id]:{b:'11'}});
+ assert.equal(s.state.current.savedScores[first.id],undefined);
+});
+test('no account, different account or event cannot restore the local draft; saved or changed fixture prunes it',()=>{
+ const s=snapshot(),storage=store();
+ persistSocialScoreDraft(storage,s,first.id,'a','7',20);
+ persistSocialScoreDraft(storage,s,second.id,'b','4',21);
+ assert.deepEqual(recoverSocialScoreDrafts(storage,{...s,viewerAccountId:undefined},22),{inputs:{},available:false});
+ assert.deepEqual(recoverSocialScoreDrafts(storage,{...s,viewerAccountId:'other'},22).inputs,{});
+ assert.deepEqual(recoverSocialScoreDrafts(storage,{...s,event:'b'.repeat(32)},22).inputs,{});
+ const changed=structuredClone(s);changed.state.current.savedScores[first.id]={scoreA:11,scoreB:6};
+ assert.deepEqual(recoverSocialScoreDrafts(storage,changed,23).inputs,{[second.id]:{b:'4'}});
+ changed.state.waves[0].courts[1].teamA=['a','b'];
+ assert.deepEqual(recoverSocialScoreDrafts(storage,changed,24).inputs,{});
+ assert.equal(storage.m.size,0);
+});
+test('rolling match revision, court reassignment and completion invalidate stale drafts',()=>{
+ const s=snapshot(),storage=store();
+ s.state.rollingQualification={openedAt:2,matches:[{...first,status:'playing',revision:0,startedAt:3}]};
+ persistSocialScoreDraft(storage,s,first.id,'a','8',20);
+ assert.deepEqual(recoverSocialScoreDrafts(storage,s,21).inputs,{[first.id]:{a:'8'}});
+ s.state.rollingQualification.matches[0].revision=1;
+ assert.deepEqual(recoverSocialScoreDrafts(storage,s,22).inputs,{});
+ persistSocialScoreDraft(storage,s,first.id,'a','9',23);
+ s.state.rollingQualification.matches[0].status='completed';
+ assert.deepEqual(recoverSocialScoreDrafts(storage,s,24).inputs,{});
+});
+test('invalid input, corrupt records, expiry and storage failure never invent confirmed scores',()=>{
+ const storage=store(),s=snapshot();
+ assert.equal(persistSocialScoreDraft(storage,s,first.id,'a','100',20),null);
+ assert.equal(persistSocialScoreDraft(storage,s,first.id,'serving','U',20),null);
+ assert.equal(persistSocialScoreDraft(storage,s,'other','a','7',20),null);
+ persistSocialScoreDraft(storage,s,first.id,'a','7',20);
+ assert.deepEqual(recoverSocialScoreDrafts(storage,s,20+30*86400000).inputs,{});
+ persistSocialScoreDraft(storage,s,first.id,'a','7',21);
+ storage.m.set([...storage.m.keys()][0],'{not valid JSON');
+ assert.deepEqual(recoverSocialScoreDrafts(storage,s,22).inputs,{});
+ const failing={getItem(){throw Error('Storage disabled');}};
+ assert.equal(persistSocialScoreDraft(failing,s,first.id,'a','7',23),false);
+ assert.deepEqual(recoverSocialScoreDrafts(failing,s,23),{inputs:{},available:false});
+ persistSocialScoreDraft(storage,s,first.id,'a','7',24);removeSocialScoreDrafts(storage,s);assert.equal(storage.m.size,0);
+});
