@@ -52,3 +52,21 @@ test('list pagination, malformed state, revoked and expired events fail safely',
  for(const r of rows.slice(1,3))assert.equal((await m({user:owner,body:{action:'detail',event:r.event_slug}})).status,404);
 });
 
+test('rolling points qualification reports saved matches independently of wave completion',async()=>{
+ const f=makeSocialTrialFixture(),call=(user,body)=>f.handle({user,body});
+ await call(owner,{action:'host_approval',email:allowed.email,decision:'approved'});
+ const event=(await call(allowed,{action:'new_tournament',title:'Synthetic points'})).body.event;
+ let s=(await call(allowed,{action:'setup',event,revision:0,settings:{...DEFAULT_SOCIAL,name:'Synthetic points',format:'first_11_by2'}})).body;
+ s=(await call(allowed,{action:'start_rolling',event,revision:s.revision})).body;
+ const m=s.state.rollingQualification.matches.find(m=>m.status==='playing');
+ s=(await call(allowed,{action:'save_rolling_court',event,revision:s.revision,court:m.court,matchId:m.id,matchRevision:m.revision,score:{a:11,b:6}})).body;
+ const before=JSON.stringify([...f.rows]);
+ const monitor=makeMonitor({clock:()=>date,listRows:async()=>[...f.rows.values()],findRow:async id=>f.rows.get(id),hostNames:async()=>new Map()});
+ const item=(await monitor({user:owner,body:{action:'detail',event}})).body.event;
+ assert.equal(item.status,'Rolling qualification in progress');
+ assert.equal(item.saved,1);assert.equal(item.confirmed,1);
+ assert.ok(item.waves.flatMap(w=>w.courts).some(c=>c.score?.a===11&&c.score?.b===6));
+ assert.ok(item.waves.flatMap(w=>w.courts).some(c=>c.status==='In play'));
+ assert.equal(JSON.stringify([...f.rows]),before);
+});
+
