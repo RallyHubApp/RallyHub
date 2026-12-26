@@ -17,7 +17,7 @@ const invoke=async body=>{
 };
 
 createRoot(document.getElementById('fixture')).render(<AppearanceProvider><BrowserRouter><Routes>
- <Route path="/social-tournival" element={<SocialTournivalTrial invoke={invoke}/>}/>
+ <Route path="/social-tournival" element={<SocialTournivalTrial invoke={invoke} monitorInvoke={invoke}/>}/>
  <Route path="/social-tournival/host/:event" element={<SocialTournivalTrial view="host" invoke={invoke}/>}/>
  <Route path="/social-tournival/court-help/:event" element={<SocialTournivalCourtScore invoke={invoke} manage/>}/>
  <Route path="/social-tournival/score/:event" element={<SocialTournivalCourtScore invoke={invoke}/>}/>

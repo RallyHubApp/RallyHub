@@ -1,3 +1,5 @@
+import {makeMonitor} from '../base44/functions/socialTournivalAdminMonitor/core.mjs';
+import {DEFAULT_SOCIAL} from '../src/lib/socialTournivalExperience.mjs';
 import {test,expect} from '@playwright/test';
 import ExcelJS from 'exceljs';
 import {makeSocialTrialFixture,owner,allowed,stranger} from '../tests/fixtures/nativeSocialTrials.mjs';
@@ -1215,4 +1217,56 @@ test('responsive visual rehearsal, setup through podium',async({browser})=>{
  await pack(browser,'player',playerTiles);
  expect(net).toEqual([]);
  await hc.close();await pc.close();
+});
+
+test('Super Admin read-only monitor shows independently saved scores without changing host event',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ const call=(user,body)=>f.handle({user,body});
+ await call(owner,{action:'host_approval',email:allowed.email,decision:'approved'});
+ const event=(await call(allowed,{action:'new_tournament',title:'Synthetic oversight event'})).body.event;
+ let s=(await call(allowed,{action:'setup',event,revision:0,settings:{...DEFAULT_SOCIAL,name:'Synthetic oversight event',format:'timed'}})).body;
+ const monitor=makeMonitor({clock:()=>Date.parse('2026-12-11T16:55:00Z'),listRows:async()=>[...f.rows.values()],findRow:async id=>f.rows.get(id),hostNames:async()=>new Map([[allowed.id,'Synthetic host']])});
+ await prepare(context,'owner',{...f,handle:request=>['list','detail'].includes(request.body.action)?monitor(request):f.handle(request)},net);
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/social-tournival');
+ const section=page.getByRole('region',{name:'Tournament monitor'});
+ await section.getByRole('button',{name:'Open tournament monitor'}).click();
+ await expect(section.getByText('Synthetic oversight event')).toBeVisible();
+ await expect(section.getByText('No round started',{exact:true})).toBeVisible();
+ await section.getByRole('button',{name:'View progress'}).click();
+ await expect(section.getByText('No round started',{exact:true})).toBeVisible();
+ s=(await call(allowed,{action:'start',event,revision:s.revision,minutes:10})).body;
+ f.advance(11*60000);
+ const c=s.state.current,w=s.state.waves[s.state.index];
+ s=(await call(allowed,{action:'save_court',event,revision:s.revision,waveIndex:s.state.index,startedAt:c.startedAt,matchId:w.courts[0].id,score:{a:11,b:6}})).body;
+ const held=JSON.stringify([...f.rows]);
+ await section.getByRole('button',{name:'Refresh',exact:true}).click();
+ await expect(section.getByText(/1 scores saved/)).toBeVisible();
+ await expect(section.getByText(/Court .*11–6 · Saved/)).toBeVisible();
+ expect(JSON.stringify([...f.rows])).toBe(held);
+ expect(await section.getByRole('button').allTextContents()).not.toContain('Save score');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ await section.getByRole('button',{name:'Close monitor'}).click();
+ await expect(section.getByRole('button',{name:'Open tournament monitor'})).toBeVisible();
+});
+
+
+test('returning approved host resumes saved tournament before creating another',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await f.handle({user:owner,body:{action:'host_approval',email:allowed.email,decision:'approved'}});
+ const created=(await f.handle({user:allowed,body:{action:'new_tournament',title:'Synthetic saved event'}})).body;
+ const setup=await f.handle({user:allowed,body:{action:'setup',event:created.event,revision:0,settings:{...DEFAULT_SOCIAL,name:'Synthetic saved event'}}});
+ expect(setup.status).toBe(200);
+ await prepare(context,'allowed',f,net);
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/social-tournival');
+ const resume=page.getByRole('region',{name:'Resume saved tournament'}).getByRole('link',{name:'Resume Synthetic saved event'});
+ await expect(resume).toBeInViewport();
+ await resume.click();
+ await expect(page).toHaveURL(new RegExp('/social-tournival/host/'+created.event+'$'));
+ await expect(page.getByRole('link',{name:'My Social Tournaments',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Return to live scoring',exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('button',{name:'Return to live scoring',exact:true})).toBeVisible();
+ expect(f.rows.size).toBe(1);
 });

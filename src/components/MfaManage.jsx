@@ -35,9 +35,10 @@ export default function MfaManage({ session, returnTo }) {
   return (
     <div className="session-record-block">
       <MfaHeader title="Two-factor authentication"
-        description="Add an extra layer of protection when signing in. You'll be asked for a code each time you sign in." />
+        description="Keep your account secure. You can remember your private device for up to 30 days after verification, and clear remembered devices whenever you need to." />
       {view.name === "setup" && <MfaMethodSetup session={session} method={view.method} signInPath="/mfa" onDone={back} onBack={() => setView({ name: "list" })} />}
       {view.name === "disable" && <Disable session={session} method={view.method} onDone={back} onBack={() => setView({ name: "list" })} />}
+      {view.name === "forget" && <Disable session={session} method={view.method} forget onDone={back} onBack={() => setView({ name: "list" })} />}
       {view.name === "list" && (
         <div className="space-y-4">
           <MfaNotice error={error} signInPath="/mfa" />
@@ -67,6 +68,7 @@ export default function MfaManage({ session, returnTo }) {
               </div>
             );
           })}
+          {status?.methods?.length>0&&<div className="rounded-lg border p-4 space-y-2"><h3 className="font-semibold">Remembered devices</h3><p className="text-sm">If a device is lost or shared, clear remembered devices. A fresh verification code is required.</p><Button variant="outline" className="min-h-11 w-full" onClick={()=>setView({name:'forget',method:status.methods.includes('totp')?'totp':'sms'})}>Forget all remembered devices</Button></div>}
           <Button className="w-full h-12 font-medium" onClick={() => { window.location.href = returnTo; }}>
             Done
           </Button>
@@ -77,7 +79,7 @@ export default function MfaManage({ session, returnTo }) {
 }
 
 // Disables a method after a fresh code from that same method.
-function Disable({ session, method, onDone, onBack }) {
+function Disable({ session, method, onDone, onBack, forget=false }) {
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(method === "totp");
   const [error, setError] = useState(null);
@@ -106,7 +108,7 @@ function Disable({ session, method, onDone, onBack }) {
 
   const confirm = async (value = code) => {
     if (busy || value.length < 6) return;
-    if (await run(() => session.removeMethod(method, value, method))) onDone();
+    if (await run(() => forget?session.forgetDevices(value,method):session.removeMethod(method, value, method))) onDone();
     else setCode("");
   };
 
@@ -131,7 +133,7 @@ function Disable({ session, method, onDone, onBack }) {
         <Button variant="outline" className="h-11" disabled={busy} onClick={onBack}>Cancel</Button>
         <Button className="h-11" disabled={busy || !codeSent || code.length < 6} onClick={() => confirm()}>
           {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-          Verify & Disable
+          {forget?"Verify & forget devices":"Verify & Disable"}
         </Button>
       </div>
     </div>

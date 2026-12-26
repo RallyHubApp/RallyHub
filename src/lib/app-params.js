@@ -1,6 +1,10 @@
+import { consumeAccessTokenClear } from './authBootstrap.mjs';
 const isNode = typeof window === 'undefined';
 const windowObj = isNode ? { localStorage: new Map() } : window;
-const storage = /** @type {any} */ (windowObj.localStorage);
+const storage = (() => {
+ try { return windowObj.localStorage; }
+ catch { return {getItem:()=>null,setItem:()=>{},removeItem:()=>{}}; }
+})();
 
 const toSnakeCase = (str) => {
 	return str.replace(/([A-Z])/g, '_$1').toLowerCase();
@@ -20,14 +24,14 @@ const getAppParamValue = (paramName, { defaultValue = undefined, removeFromUrl =
 		window.history.replaceState({}, document.title, newUrl);
 	}
 	if (searchParam) {
-		storage.setItem(storageKey, searchParam);
+		try { storage.setItem(storageKey, searchParam); } catch {}
 		return searchParam;
 	}
 	if (defaultValue) {
-		storage.setItem(storageKey, defaultValue);
+		try { storage.setItem(storageKey, defaultValue); } catch {}
 		return defaultValue;
 	}
-	const storedValue = storage.getItem(storageKey);
+	let storedValue; try { storedValue=storage.getItem(storageKey); } catch {}
 	if (storedValue) {
 		return storedValue;
 	}
@@ -35,10 +39,7 @@ const getAppParamValue = (paramName, { defaultValue = undefined, removeFromUrl =
 }
 
 const getAppParams = () => {
-	if (getAppParamValue("clear_access_token") === 'true') {
-		storage.removeItem('base44_access_token');
-		storage.removeItem('token');
-	}
+	if (!isNode) consumeAccessTokenClear(window.location, window.history, storage);
 	return {
 		appId: getAppParamValue("app_id", { defaultValue: import.meta.env.VITE_BASE44_APP_ID }),
 		token: getAppParamValue("access_token", { removeFromUrl: true }),

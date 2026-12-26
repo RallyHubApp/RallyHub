@@ -1,0 +1,14 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {BrowserRouter,Routes,Route} from 'react-router-dom';
+import {AuthContext} from '@/lib/AuthContext';
+import {AppearanceProvider} from '@/lib/AppearanceContext';
+import Login from '@/pages/Login';
+import MfaManage from '@/components/MfaManage';
+import {mfaSession} from '@/lib/authMfaFlow';
+import ProtectedRoute from '@/components/ProtectedRoute';
+import '@/index.css';
+const page=new URLSearchParams(location.search);
+const management=mfaSession({mfa_session_token:"synthetic-management-grant"});
+const state=page.get('fixture')==='retry'?{isAuthenticated:false,isLoadingAuth:false,authChecked:true,authError:{type:'unavailable'},checkAppState:()=>location.replace('/social-tournival/host/synthetic?fixture=verified')}:{isAuthenticated:page.get('fixture')==='verified',isLoadingAuth:false,authChecked:true};
+createRoot(document.getElementById('fixture')).render(<AppearanceProvider><AuthContext.Provider value={state}><BrowserRouter><Routes><Route path="/login" element={<Login/>}/><Route path="/manage" element={<MfaManage session={management} returnTo="/"/>}/><Route element={<ProtectedRoute/>}><Route path="/retry" element={<p>Private session</p>}/></Route><Route path="/social-tournival/host/synthetic" element={<h1>Saved tournament destination</h1>}/></Routes></BrowserRouter></AuthContext.Provider></AppearanceProvider>);

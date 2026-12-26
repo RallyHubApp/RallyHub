@@ -9,7 +9,8 @@
 // //evil.com when assigned to location.href — an open redirect. So require the
 // resolved path to be exactly one leading slash (no "//" prefix, no backslash).
 export function safeReturnTo(defaultPath = "/") {
-  const raw = new URLSearchParams(window.location.search).get("returnTo");
+  const params=new URLSearchParams(window.location.search);
+  const raw=params.get("returnTo")||params.get("from_url");
   if (!raw) return defaultPath;
   try {
     const url = new URL(raw, window.location.origin);
@@ -20,6 +21,7 @@ export function safeReturnTo(defaultPath = "/") {
     for (const p of ["access_token", "clear_access_token", "app_id", "app_base_url", "functions_version", "from_url"]) {
       url.searchParams.delete(p);
     }
+    if (["/login","/register","/mfa","/forgot-password","/reset-password"].includes(url.pathname)) return defaultPath;
     const path = url.pathname + url.search;
     if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return "/";
     return path;
