@@ -1,6 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
+import { loginWithMfa } from "@/lib/authMfa";
+import { finishSignIn, signInWithProvider } from "@/lib/authMfaFlow";
+import { loginOutcome } from "@/lib/authBootstrap.mjs";
+import MfaFlow from "@/components/MfaFlow";
+import { MfaScreen } from "@/components/MfaParts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PasswordInput from "@/components/ui/password-input";
@@ -22,17 +27,23 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [challenge,setChallenge] = useState(null);
+  const auth=useAuth();
+  useEffect(()=>{
+    // This is a server-verified existing session, not a local trust flag.
+    if(auth?.authChecked&&auth.isAuthenticated&&!auth.authError&&!loading&&!challenge&&params.get('switch')!=='1')window.location.replace(returnTo);
+  },[auth?.authChecked,auth?.isAuthenticated,auth?.authError,challenge,loading,returnTo]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      const result = await base44.auth.loginViaEmailPassword(email, password);
-      if (result?.access_token) {
-        base44.auth.setToken(result.access_token);
-      }
-      window.location.replace(returnTo);
+      const result = await loginWithMfa(email,password);
+      const outcome=loginOutcome(result);
+      if(outcome==='challenge'){setPassword('');setChallenge(result);return;}
+      if(outcome!=='signed_in')throw Error('Sign-in is incomplete. Please try again.');
+      finishSignIn(result.access_token,returnTo);
     } catch (err) {
       setError(err.message || "Invalid email or password");
     } finally {
@@ -40,9 +51,12 @@ export default function Login() {
     }
   };
 
-  const handleGoogle = () => {
-    base44.auth.loginWithProvider("google", returnTo);
+  const handleGoogle = async () => {
+    setError('');setLoading(true);
+    try { await signInWithProvider('google',returnTo); }
+    catch(err){setError(err.message||'Unable to sign in with Google');setLoading(false);}
   };
+  if(challenge)return <MfaScreen><MfaFlow challenge={challenge} returnTo={returnTo}/></MfaScreen>;
 
   return (
     <AuthLayout
@@ -66,6 +80,7 @@ export default function Login() {
       <Button
         variant="outline"
         className="w-full h-12 text-sm font-medium mb-6"
+        disabled={loading}
         onClick={handleGoogle}
       >
         <GoogleIcon className="w-5 h-5 mr-2" />

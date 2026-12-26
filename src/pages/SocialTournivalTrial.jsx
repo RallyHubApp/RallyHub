@@ -333,6 +333,7 @@ function HostTrial({event,navigate,invoke}){
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,...row.setupDraft?.settings,name:row.setupDraft?.settings.name||row.state?.settings.name||row.title}));
    M(row.state?socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type):row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
    if(row.setupDraft)select('seeds');
+   else if(!row.state)select('setup');
    else if(row.state?.done)select('podium');
    else if(row.state&&!row.state.current&&!row.state.rollingQualification&&row.state.index===0)select('draw');
   }).catch(e=>{if(active)setError(errText(e));});
@@ -411,6 +412,7 @@ function HostTrial({event,navigate,invoke}){
  const journey=socialHostJourney(state,tab,state?socialSeedsConfirmed(state):false,!!setupDraft);
  const visit=step=>{if(journey.canVisit(step)&&journey.tabs[step])select(journey.tabs[step]);};
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle={name} hostName={snapshot?.manager?'Super Admin':'Event host'} hostTabs={tabs} activeTab={tab} onTab={select}>
+  {snapshot?.repeatHosting&&<div className="flex flex-wrap gap-2 mb-3"><Button variant="outline" className="min-h-11" asChild><Link to={base}>My Social Tournaments</Link></Button>{state&&!state.done&&<Button className="min-h-11" onClick={()=>select('run')}>Return to live scoring</Button>}</div>}
   {snapshot&&<div className="mb-3"><DelegatedHostHelp mode="social" rehearsal={snapshot.mode==='rehearsal'} controls={{sharedTimer:helpTimed,servingTie:helpTimed,pause:helpTimed,endEarly:helpTimed,scorePerCourt:true,podium:true,playerLink:true}}/></div>}
   {snapshot?.mode==='rehearsal'&&<section aria-label="Rehearsal player link" className="mb-3 space-y-2 rounded-lg border p-3 text-sm">
    <p className="font-semibold">Private rehearsal · RallyHub only</p>
@@ -461,7 +463,7 @@ function HostTrial({event,navigate,invoke}){
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
     </section>}
    {snapshot.mode!=='rehearsal'&&state&&<Button asChild variant="outline"><Link to={base+'/court-help/'+encodeURIComponent(event)}>Manage court scorers</Link></Button>}
-   {snapshot.repeatHosting&&<div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link to={base}>My Social Tournaments</Link></Button>{state?.done&&<Button asChild><Link to={base+'?from='+encodeURIComponent(event)}>Run another tournament</Link></Button>}</div>}
+   {snapshot.repeatHosting&&state?.done&&<Button asChild><Link to={base+'?from='+encodeURIComponent(event)}>Run another tournament</Link></Button>}
    {snapshot.mode==='rehearsal'&&state?.done&&snapshot.manager&&<section className={box} aria-label="Prepare a clean guest event">
     <h2 className="text-xl font-black">Create a clean host link</h2><p>Use your guest’s own existing RallyHub sign-in. The new event keeps the setup but not the practice names or scores. No email is sent.</p>
     <label className="grid gap-1">Guest’s RallyHub email<Input type="email" autoComplete="off" value={email} onChange={e=>E(e.target.value)}/></label>
@@ -630,6 +632,7 @@ function StartTrial({navigate,invoke,monitorInvoke}){
   {!home&&!homeError&&<p role="status">Checking Social Host access…</p>}
   {home&&!home.approved&&<p>Social Host approval is required to create tournaments. Register with your own RallyHub account and ask the organiser to approve it.</p>}
   {home?.approved&&<>
+   {home.events.some(e=>!e.done)&&<section className={box} aria-label="Resume saved tournament"><h2 className="text-xl font-black">Resume your tournament</h2><p>Open your saved draw and scores. You don't need to create the tournament again.</p>{home.events.filter(e=>!e.done).map(e=><Button key={e.event} asChild className="min-h-12 w-full sm:w-auto"><Link to={hostHref(e.event)}>Resume {e.title}</Link></Button>)}</section>}
    <form onSubmit={create} className={box}><h2 className="text-xl font-black">{from?'Run another tournament':'New tournament'}</h2>
     <label className="grid gap-1">Tournament name<Input value={title} required maxLength={90} onChange={e=>T(e.target.value)}/></label>
     {from&&<label className="grid gap-1">Starting point<select value={copy} onChange={e=>C(e.target.value)}>

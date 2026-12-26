@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Loader2 } from "lucide-react";
 import {
-  CodeField, CopyKeyButton, INVALID_PHONE, MfaNotice, PhoneField, ResendLine,
+  CodeField, CopyKeyButton, INVALID_PHONE, MfaNotice, PhoneField, ResendLine, RememberDevice,
   defaultDialCode, isPlausiblePhone, isTouchDevice, useCooldown,
 } from "@/components/MfaParts";
 
@@ -12,8 +12,9 @@ const FULL_CODE = "Enter the full 6-digit code";
 
 // Sets up one method: method is "totp" (authenticator app) or "sms" (text messages).
 // onDone receives the server's result once the code is confirmed; onBack leaves the setup.
-export default function MfaMethodSetup({ session, method, onDone, onBack, signInPath }) {
+export default function MfaMethodSetup({ session, method, onDone, onBack, signInPath, allowRememberDevice=false }) {
   const [setup, setSetup] = useState(null);
+  const [remember,setRemember]=useState(false);
   const [step, setStep] = useState("start");
   const [countryCode, setCountryCode] = useState(defaultDialCode);
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -88,7 +89,7 @@ export default function MfaMethodSetup({ session, method, onDone, onBack, signIn
     setFieldError(null);
     setError(null);
     const result = await run(
-      () => (method === "totp" ? session.confirmAuthenticator(value) : session.confirmPhone(value)),
+      () => (method === "totp" ? session.confirmAuthenticator(value,allowRememberDevice&&remember) : session.confirmPhone(value,allowRememberDevice&&remember)),
       (err) => (err.mustSignInAgain ? setError(err) : setFieldError(err.message || "Invalid code")),
     );
     if (result) onDone(result);
@@ -181,6 +182,7 @@ export default function MfaMethodSetup({ session, method, onDone, onBack, signIn
           : <ResendLine cooldown={cooldown} onResend={resend} error={resendError} />}
       </div>
       <MfaNotice error={error} signInPath={signInPath} />
+      {allowRememberDevice&&<RememberDevice checked={remember} onChange={setRemember}/>}
       {actions("Back", backToStart, "Verify", () => confirm())}
     </div>
   );

@@ -33,7 +33,7 @@ function Enroll({ session, onDone }) {
         description={method ? null : "Add a second sign-in step to keep your account secure. Choose how you want to get your codes."}
       />
       {method ? (
-        <MfaMethodSetup session={session} method={method} onDone={onDone} onBack={() => setMethod(null)} />
+        <MfaMethodSetup session={session} method={method} allowRememberDevice onDone={onDone} onBack={() => setMethod(null)} />
       ) : (
         <div className="space-y-3">
           <Button className="w-full h-12 font-medium" onClick={() => setMethod("totp")}>Set up your authenticator app</Button>
@@ -48,7 +48,7 @@ function Verify({ session, challenge, returnTo, onDone }) {
   const methods = challenge.mfa_methods;
   const [method, setMethod] = useState(methods.includes("totp") ? "totp" : "sms");
   const [code, setCode] = useState("");
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);

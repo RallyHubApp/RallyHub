@@ -95,6 +95,7 @@ export const AuthProvider = ({ children }) => {
     try {
       // Now check if the user is authenticated
       setIsLoadingAuth(true);
+      setAuthError(null);
       let currentUser = await base44.auth.me();
       // Resolve a server-verified Tenant/Club security context. The backend checks
       // ClubUserAccess/TenantUserAccess before writing any active scope fields.
@@ -122,11 +123,14 @@ export const AuthProvider = ({ children }) => {
       setAuthChecked(true);
       
       // If user auth fails, it might be an expired token
-      if (error.status === 401 || error.status === 403) {
+      const status=error.status??error.response?.status;
+      if (status === 401 || status === 403) {
         setAuthError({
           type: 'auth_required',
           message: 'Authentication required'
         });
+      } else {
+        setAuthError({type:'unavailable',message:'Unable to verify your sign-in. Please reconnect and retry.'});
       }
     }
   };

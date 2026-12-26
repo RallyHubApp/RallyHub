@@ -229,7 +229,7 @@ export function RememberDevice({ checked, onChange }) {
   return (
     <label className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
       <input type="checkbox" className="h-4 w-4 accent-primary" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      Remember this device for 30 days
+      Remember this private device for 30 days
     </label>
   );
 }

@@ -1,5 +1,6 @@
 import { appParams } from '@/lib/app-params';
 import { base44 } from '@/api/base44Client';
+import { loginOutcome } from './authBootstrap.mjs';
 
 function authPath(suffix) {
   if (!/^[a-f0-9]{24}$/i.test(appParams.appId)) throw new Error('Invalid app ID');
@@ -20,7 +21,7 @@ async function post(suffix, body, token) {
 
 export async function loginWithMfa(email, password) {
   const result = await post('login', { email, password });
-  if (result.access_token) base44.auth.setToken(result.access_token);
+  if (loginOutcome(result)==='signed_in') base44.auth.setToken(result.access_token);
   return result;
 }
 
