@@ -173,6 +173,7 @@ export default function MfaMethodSetup({ session, method, onDone, onBack, signIn
         {method === "totp" ? "Enter a code from your authenticator app" : "Verify your phone number"}
       </h2>
       {method === "sms" && <p className="text-sm text-muted-foreground text-center">A 6-digit code sent to {countryCode} {phoneNumber}</p>}
+      {allowRememberDevice&&<RememberDevice checked={remember} onChange={setRemember}/>}
       <div className="flex flex-col items-center gap-2">
         <CodeField id="mfa-setup-code" value={code} onChange={(value) => { setCode(value); setFieldError(null); }}
           onComplete={confirm} hasError={Boolean(fieldError)} />
@@ -182,7 +183,6 @@ export default function MfaMethodSetup({ session, method, onDone, onBack, signIn
           : <ResendLine cooldown={cooldown} onResend={resend} error={resendError} />}
       </div>
       <MfaNotice error={error} signInPath={signInPath} />
-      {allowRememberDevice&&<RememberDevice checked={remember} onChange={setRemember}/>}
       {actions("Back", backToStart, "Verify", () => confirm())}
     </div>
   );

@@ -99,8 +99,8 @@ function Verify({ session, challenge, returnTo, onDone }) {
           {method === "totp" ? "Enter the code from your authenticator app"
             : sending && !cooldown ? `Sending code to ${phone}…` : `Enter the code sent to ${phone}`}
         </p>
-        <CodeField id="mfa-code" value={code} onChange={setCode} onComplete={verify} />
         <RememberDevice checked={remember} onChange={setRemember} />
+        <CodeField id="mfa-code" value={code} onChange={setCode} onComplete={verify} />
         <Button className="w-full h-12 font-medium" disabled={busy || code.length < 6} onClick={() => verify()}>
           {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
           {busy ? "Verifying..." : "Verify"}

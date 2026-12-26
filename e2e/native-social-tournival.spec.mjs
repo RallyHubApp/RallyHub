@@ -1250,3 +1250,23 @@ test('Super Admin read-only monitor shows independently saved scores without cha
  await expect(section.getByRole('button',{name:'Open tournament monitor'})).toBeVisible();
 });
 
+
+test('returning approved host resumes saved tournament before creating another',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[];
+ await f.handle({user:owner,body:{action:'host_approval',email:allowed.email,decision:'approved'}});
+ const created=(await f.handle({user:allowed,body:{action:'new_tournament',title:'Synthetic saved event'}})).body;
+ const setup=await f.handle({user:allowed,body:{action:'setup',event:created.event,revision:0,settings:{...DEFAULT_SOCIAL,name:'Synthetic saved event'}}});
+ expect(setup.status).toBe(200);
+ await prepare(context,'allowed',f,net);
+ await page.setViewportSize({width:360,height:800});
+ await page.goto('/social-tournival');
+ const resume=page.getByRole('region',{name:'Resume saved tournament'}).getByRole('link',{name:'Resume Synthetic saved event'});
+ await expect(resume).toBeInViewport();
+ await resume.click();
+ await expect(page).toHaveURL(new RegExp('/social-tournival/host/'+created.event+'$'));
+ await expect(page.getByRole('link',{name:'My Social Tournaments',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Return to live scoring',exact:true})).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('button',{name:'Return to live scoring',exact:true})).toBeVisible();
+ expect(f.rows.size).toBe(1);
+});
