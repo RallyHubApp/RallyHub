@@ -60,7 +60,7 @@ function scorerView(row,state,court,stamp){
   waveIndex:state?.index??null,startedAt:state?.current?.startedAt??null};
 }
 const snapshot=(row,user,state=parse(row),now=Date.now())=>({
- event:row.event_slug,title:row.title,revision:row.revision,
+ event:row.event_slug,title:row.title,revision:row.revision,viewerAccountId:user.id,
  mode:row.rehearsal?'rehearsal':'single_event',manager:owner(row,user),
  courtScorers:courtGrants(row).filter(g=>g.expirationMs>now).map(({court,email,expirationMs})=>({court,email,expirationMs})),
  hasHost:!!row.host_user_id,hasPlayerLink:!!row.player_hash,playerLinkActive:!!row.player_hash&&row.player_expiration_ms>now,defaults:readSetup(row)?.settings??readSetup(row),setupDraft:savedSetup(row),state,

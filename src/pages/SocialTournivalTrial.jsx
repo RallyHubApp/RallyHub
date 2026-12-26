@@ -21,6 +21,7 @@ import SocialAdminMonitor from '@/components/tournival/SocialAdminMonitor';
 import SocialKnockoutReview from '@/components/tournival/SocialKnockoutReview';
 import SocialQualificationDraw from '@/components/tournival/SocialQualificationDraw';
 import {QualificationStandingsTable} from '@/components/tournival/TournivalLeaderboard';
+import {recoverSocialScoreDrafts,persistSocialScoreDraft,removeSocialScoreDrafts} from '@/lib/socialScoreDrafts.mjs';
 import {socialPlayerProjection,socialScoringObservationScope} from '@/lib/socialTournivalTrialService.mjs';
 import PlayerSport,{TournivalMatchCard} from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
@@ -273,8 +274,8 @@ function HostTrial({event,navigate,invoke}){
  const [snapshot,saveSnapshot]=useState(null),[form,setForm]=useState(defaults),[tab,select]=useState('run'),[error,setError]=useState(''),[notice,N]=useState('');
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
- const [copiedPreview,setCopiedPreview]=useState(null);
- const lock=useRef(false),audio=useRef(null),setupDraft=snapshot?.event===event?snapshot.setupDraft:null,state=setupDraft?null:snapshot?.state;
+ const [copiedPreview,setCopiedPreview]=useState(null),[draftStatus,setDraftStatus]=useState('');
+ const lock=useRef(false),audio=useRef(null),setupDraft=snapshot?.event===event?snapshot.setupDraft:null,state=setupDraft||snapshot?.event!==event?null:snapshot?.state;
  const draftSeeds=useMemo(()=>{
   if(!setupDraft)return null;
   const {id,ids,guests,settings}=makeSocialSetup(setupDraft.settings,event);
@@ -325,10 +326,14 @@ function HostTrial({event,navigate,invoke}){
  },[state?.current,now,saving]);
  useEffect(()=>{
   let active=true;
-  saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
+  saveSnapshot(null);setForm(defaults);I({});setDraftStatus('');P('');G('');setError('');Z(false);select('run');
   invoke({action:'load',event}).then(row=>{
    if(!active)return;
    saveSnapshot(row);
+   let recovered;try{recovered=recoverSocialScoreDrafts(window.localStorage,row);}catch{recovered={inputs:{},available:false};}
+   I(recovered.inputs);
+   if(Object.keys(recovered.inputs).length)setDraftStatus('Unsaved scores restored from this device. Review and save each court.');
+   else if(!recovered.available)setDraftStatus('Draft recovery is unavailable on this device. Save each court before leaving.');
    if(row.guestHandoff?.status==='ready')G(getURL(hostHref(row.guestHandoff.event)));
    setForm(old=>({...old,...(row.mode==='single_event'?{names:''}:{}),...row.defaults,...row.state?.settings,...row.setupDraft?.settings,name:row.setupDraft?.settings.name||row.state?.settings.name||row.title}));
    M(row.state?socialTimedMinutes(row.state.settings,row.state.waves[row.state.index]?.type):row.defaults?.minutes||DEFAULT_SOCIAL.minutes);
@@ -339,6 +344,10 @@ function HostTrial({event,navigate,invoke}){
   }).catch(e=>{if(active)setError(errText(e));});
   return ()=>{active=false;};
  },[event,invoke,reload]);
+ useEffect(()=>{
+  if(!snapshot||snapshot.event!==event)return;
+  try{const recovered=recoverSocialScoreDrafts(window.localStorage,snapshot);if(!recovered.available)setDraftStatus('Draft recovery is unavailable on this device. Save each court before leaving.');else if(!Object.keys(recovered.inputs).length)setDraftStatus('');}catch{setDraftStatus('Draft recovery is unavailable on this device. Save each court before leaving.');}
+ },[snapshot,event]);
  useEffect(()=>{if(!state?.current)return;const t=setInterval(()=>T(Date.now()),500);return()=>clearInterval(t);},[state?.current]);
  const preview=useMemo(()=>{try{return makeSocialSetup(form,'local-preview');}catch{return null;}},[form]);
  const call=async(action,extras={})=>{
@@ -400,7 +409,7 @@ function HostTrial({event,navigate,invoke}){
    }
    if(action==='revoke_host')P('');
    return true;
-  }catch(e){if(accessDenied(e)){saveSnapshot(null);I({});P("");clearTimeout(audio.current?.startSpeech);audio.current=null;}setError(errText(e));if(isConflict(e))Z(true);}
+  }catch(e){if(accessDenied(e)){try{removeSocialScoreDrafts(window.localStorage,snapshot);}catch{}saveSnapshot(null);I({});setDraftStatus('');P("");clearTimeout(audio.current?.startSpeech);audio.current=null;}setError(errText(e));if(isConflict(e))Z(true);}
   finally{lock.current=false;S(false);}
  };
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
@@ -456,8 +465,15 @@ function HostTrial({event,navigate,invoke}){
    {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&!state.rollingQualification&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
     <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
    </div>}
-   {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
-    enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
+   {state&&tab==='run'&&!state.pendingKnockout&&<>
+    {draftStatus&&<p role="status" className="text-sm rounded-lg border p-2">{draftStatus}</p>}
+    <CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
+    enter={(id,key,value)=>{
+     I(old=>({...old,[id]:{...old[id],[key]:value}}));
+     let persisted;try{persisted=persistSocialScoreDraft(window.localStorage,snapshot,id,key,value);}catch{persisted=false;}
+     if(persisted===true)setDraftStatus('Score draft saved on this device. Tap Save score to confirm.');
+     else if(persisted===false)setDraftStatus('Draft recovery is unavailable on this device. Save each court before leaving.');
+    }} run={call}/></>}
    {state&&tab==='standings'&&<QualificationStandingsTable leaderboard={socialTable(state)} earlyQualification={state.earlyQualification} accentColor={brand.navy}/>}
    {state&&tab==='knockout'&&<section className={box}><h2 className="text-xl font-black">Knockout</h2>
      {!state.bracket.length?<p>Finish the qualifying waves to make the knockout draw.</p>:state.waves.filter(w=>w.type!=='qualification').map(w=><div key={w.title}><h3 className="font-bold">{w.title}</h3>{w.courts.map(m=><p key={m.id}>{labelFor(state,m.teamA)} vs {labelFor(state,m.teamB)}{m.result?' · '+m.result.scoreA+'–'+m.result.scoreB:''}</p>)}</div>)}
