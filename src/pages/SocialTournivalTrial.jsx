@@ -634,8 +634,9 @@ function StartTrial({navigate,invoke,monitorInvoke}){
  };
  const eventCard=(e)=> <article key={e.event} aria-label={e.title} className="space-y-2 rounded-xl border p-3">
   <h3 className="font-bold break-words">{e.title}</h3>
+  {e.updatedDate&&Number.isFinite(Date.parse(e.updatedDate))&&<p className="text-sm text-muted-foreground">Last saved {new Date(e.updatedDate).toLocaleString('en-IE',{dateStyle:'medium',timeStyle:'short'})}</p>}
   <div className="flex flex-wrap gap-2">
-   <Button asChild className="min-h-12"><Link to={hostHref(e.event)}>{e.done?'View results':e.stage==='draft'?'Edit draft':'Resume'}{e.done?'':' '+e.title}</Link></Button>
+   <Button asChild className="min-h-12 max-w-full whitespace-normal break-words"><Link to={hostHref(e.event)}>{e.done?'View results':e.stage==='draft'?'Edit draft':'Resume'}{e.done?'':' '+e.title}</Link></Button>
    <Button asChild variant="outline" className="min-h-12"><Link to={base+'?from='+e.event}>Run another</Link></Button>
   </div>
   {(e.canDiscard||e.canDelete)&&<div className="flex flex-wrap gap-2">

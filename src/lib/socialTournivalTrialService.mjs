@@ -162,7 +162,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    const rows=await listHosted(user.id,stamp);
    return result(200,{approved:true,events:rows.filter(row=>active(row,stamp)&&!row.rehearsal&&row.host_user_id===user.id).map(row=>{
     const state=parse(row);
-    return {event:row.event_slug,title:state?.settings?.name||savedSetup(row)?.settings?.name||row.title,done:state?.done===true,revision:row.revision,...historyStatus(row,user,state)};
+    return {event:row.event_slug,title:state?.settings?.name||savedSetup(row)?.settings?.name||row.title,done:state?.done===true,revision:row.revision,createdDate:row.created_date??null,updatedDate:row.updated_date??null,...historyStatus(row,user,state)};
    })});
   }
   if(action==='new_tournament'){
