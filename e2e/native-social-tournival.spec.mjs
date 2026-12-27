@@ -1273,3 +1273,29 @@ test('returning approved host resumes saved tournament before creating another',
  await expect(page.getByRole('button',{name:'Return to live scoring',exact:true})).toBeVisible();
  expect(f.rows.size).toBe(1);
 });
+
+test('completed monitor presents roster, medals, named match cards and standings on a phone',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[],call=(user,body)=>f.handle({user,body});
+ await call(owner,{action:'host_approval',email:allowed.email,decision:'approved'});
+ const event=(await call(allowed,{action:'new_tournament',title:'Named monitor test'})).body.event;
+ let s=(await call(allowed,{action:'setup',event,revision:0,settings:{...DEFAULT_SOCIAL,names:'Ava\nBea\nCora\nDee\nEve\nFay\nGia\nHope\nIvy',games:4,name:'Named monitor test',format:'timed'}})).body;
+ const post=async(action,extras={})=>{const r=await call(allowed,{action,event,revision:s.revision,...extras});expect(r.status).toBe(200);s=r.body;};
+ for(let i=0;i<7;i++){
+  if(s.state.pendingKnockout){const players=s.state.pendingKnockout.draft.map(m=>[m.pair1.player1.id,m.pair1.player2.id,m.pair2.player1.id,m.pair2.player2.id]);await post('publish_knockout',{players});}
+  const w=s.state.waves[s.state.index];await post('start',{minutes:10});f.advance(11*60000);await post('finish',{scores:Object.fromEntries(w.courts.map(m=>[m.id,{a:11,b:6}]))});
+ }
+ const board=(await call(allowed,{action:'player_preview',event})).body.board, before=JSON.stringify([...f.rows]);
+ const monitor=makeMonitor({clock:()=>Date.parse('2026-12-11T16:55:00Z'),listRows:async()=>[...f.rows.values()],findRow:async id=>f.rows.get(id),hostNames:async()=>new Map([[allowed.id,'Synthetic host']])});
+ await prepare(context,'owner',{...f,handle:request=>['list','detail'].includes(request.body.action)?monitor(request):f.handle(request)},net);
+ await page.setViewportSize({width:360,height:800});await page.goto('/social-tournival');
+ const section=page.getByRole('region',{name:'Tournament monitor'});
+ await section.getByRole('button',{name:'Open tournament monitor'}).click();await section.getByRole('button',{name:'View progress'}).click();
+ const medals=section.getByRole('region',{name:'Medal winners'}),roster=section.getByRole('region',{name:'Player roster'}),matches=section.getByRole('region',{name:'Match results'});
+ await expect(medals).toBeVisible();for(const m of board.medals)await expect(medals).toContainText(m.names.join(' & '));
+ await expect(roster.getByRole('listitem')).toHaveCount(9);await expect(roster).toContainText('Ivy');await expect(matches).toContainText(board.waves.at(-1).courts[0].teams[0].join(' & '));
+ await expect(matches.getByText('Winner',{exact:true})).toHaveCount(13);
+ await section.getByText('Qualification standings',{exact:true}).click();
+ await expect(section.getByRole('table').getByRole('row')).toHaveCount(10);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ expect(JSON.stringify([...f.rows])).toBe(before);expect(net).toEqual([]);
+});
