@@ -12,6 +12,27 @@ const date=value=>{
  return Number.isNaN(d.getTime())?'Unavailable':new Intl.DateTimeFormat('en-IE',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Dublin'}).format(d)+' (Irish time)';
 };
 const style='rounded-xl border bg-card p-3 space-y-2';
+const medalIcon={Gold:'🥇',Silver:'🥈',Bronze:'🥉'};
+function NamedResults({detail}){
+ return <div className="space-y-4">
+  {!!detail.podium?.length&&<section aria-label="Medal winners" className="rounded-xl border bg-muted/30 p-3 space-y-2"><h4 className="font-bold text-lg">Medal winners</h4>
+   {detail.podium.map(p=><div key={p.medal} className="flex items-start gap-2"><span aria-hidden="true" className="text-xl">{medalIcon[p.medal]}</span><div className="min-w-0"><span className="font-semibold">{p.medal}</span><p className="break-words">{p.names.join(' & ')}</p></div></div>)}
+  </section>}
+  {!!detail.roster?.length&&<section aria-label="Player roster"><h4 className="font-bold text-lg mb-2">Players ({detail.roster.length})</h4><ul className="grid grid-cols-2 gap-2">{detail.roster.map((n,i)=><li className="rounded-lg border p-2 text-sm break-words" key={i}>{n}</li>)}</ul></section>}
+  {!!detail.qualification?.length&&<details className="rounded-lg border p-3"><summary className="font-bold cursor-pointer">Qualification standings</summary><div className="overflow-x-auto mt-2"><table className="w-full text-sm text-left"><thead><tr className="border-b"><th className="p-1">Player</th><th className="p-1 text-right">Played</th><th className="p-1 text-right">Won</th><th className="p-1 text-right">Lost</th><th className="p-1 text-right">+/−</th></tr></thead><tbody>{detail.qualification.map((p,i)=><tr className="border-b" key={i}><td className="p-1 break-words">{p.name}</td><td className="p-1 text-right">{p.played}</td><td className="p-1 text-right">{p.wins}</td><td className="p-1 text-right">{p.losses}</td><td className="p-1 text-right">{p.diff>0?'+'+p.diff:p.diff}</td></tr>)}</tbody></table></div></details>}
+  <section aria-label="Match results" className="space-y-3"><h4 className="font-bold text-lg">Match results</h4>{detail.waves.map((wave,i)=><div key={i} className="border-t pt-2 space-y-2"><h5 className="font-bold">{wave.title}</h5>
+    {wave.courts.map((court,j)=><div key={j} className="rounded-lg border p-2 space-y-1">
+     <p className="font-semibold">Court {court.court} · {court.score?court.score.a+'–'+court.score.b:'No score'} · {court.status}</p>
+     {court.teamA?.length>0&&court.teamB?.length>0&&<div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-sm">
+      <p className={'break-words '+(court.winner==='A'?'font-bold text-green-700 dark:text-green-300':'')}>{court.teamA.join(' & ')}{court.winner==='A'&&<span className="block text-xs">Winner</span>}</p>
+      <span className="text-muted-foreground">v</span>
+      <p className={'break-words '+(court.winner==='B'?'font-bold text-green-700 dark:text-green-300':'')}>{court.teamB.join(' & ')}{court.winner==='B'&&<span className="block text-xs">Winner</span>}</p>
+     </div>}
+    </div>)}
+    {!!wave.resting?.length&&<p className="text-sm break-words">Resting: {wave.resting.join(', ')}</p>}
+   </div>)}</section>
+ </div>;
+}
 function EventSummary({item}){
  return <><h3 className="font-bold break-words text-lg">{item.title}</h3>
   <p>Host: {item.host}</p><p className="font-semibold">{item.status}</p>
@@ -51,8 +72,7 @@ export default function SocialAdminMonitor({invoke=request}){
    {last&&<p className="text-sm">Last checked: {new Date(last).toLocaleTimeString('en-IE')}</p>}
    {selected?detail&&<article className={style}><EventSummary item={detail}/>
     <p className="text-sm">Updates every 30 seconds while this view is open.</p>
-    {detail.waves.map((wave,i)=><div key={i} className="border-t pt-2"><h4 className="font-bold">{wave.title}</h4>
-      {wave.courts.map((court,j)=><p key={j}>Court {court.court} · {court.score?court.score.a+'–'+court.score.b:'No score'} · {court.status}</p>)}</div>)}
+    <NamedResults detail={detail}/>
    </article>:list&&<>
     {!list.events.length&&<p>No independent tournaments found on this page.</p>}
     <div className="grid gap-3 sm:grid-cols-2">{list.events.map(item=><article key={item.event} className={style}><EventSummary item={item}/>

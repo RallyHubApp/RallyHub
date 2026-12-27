@@ -70,3 +70,29 @@ test('rolling points qualification reports saved matches independently of wave c
  assert.equal(JSON.stringify([...f.rows]),before);
 });
 
+test('completed independent event displays exact names, pairings, resting players, standings and podium; no raw identifiers',async()=>{
+ const f=makeSocialTrialFixture(),call=(user,body)=>f.handle({user,body});
+ await call(owner,{action:'host_approval',email:allowed.email,decision:'approved'});
+ const event=(await call(allowed,{action:'new_tournament',title:'Named synthetic tournament'})).body.event;
+ let s=(await call(allowed,{action:'setup',event,revision:0,settings:{...DEFAULT_SOCIAL,names:'Ava\nBea\nCora\nDee\nEve\nFay\nGia\nHope\nIvy',games:4,name:'Named synthetic tournament',format:'timed'}})).body;
+ const post=async(action,extras={})=>{const r=await call(allowed,{action,event,revision:s.revision,...extras});assert.equal(r.status,200,JSON.stringify(r.body));s=r.body;};
+ const monitor=makeMonitor({clock:()=>date,listRows:async()=>[...f.rows.values()],findRow:async id=>f.rows.get(id),hostNames:async()=>new Map()});
+ const detail=async()=> (await monitor({user:owner,body:{action:'detail',event}})).body.event;
+ assert.equal((await detail()).roster.length,9);assert.equal((await detail()).podium.length,0);
+ for(let i=0;i<7;i++){
+  if(s.state.pendingKnockout){const players=s.state.pendingKnockout.draft.map(m=>[m.pair1.player1.id,m.pair1.player2.id,m.pair2.player1.id,m.pair2.player2.id]);await post('publish_knockout',{players});}
+  const w=s.state.waves[s.state.index];await post('start',{minutes:10});f.advance(11*60000);await post('finish',{scores:Object.fromEntries(w.courts.map(m=>[m.id,{a:11,b:6}]))});
+ }
+ assert.equal(s.state.done,true);const before=JSON.stringify([...f.rows]),item=await detail();
+ const board=(await call(allowed,{action:'player_preview',event})).body.board;
+ assert.deepEqual(item.roster,board.players.map(p=>p.name));assert.deepEqual(item.podium,board.medals);
+ assert.deepEqual(item.qualification.map(x=>[x.name,x.played,x.wins,x.diff]),board.standings.map(x=>[x.name,x.played,x.wins,x.diff]));
+ assert.equal(item.confirmed,13);
+ assert.deepEqual(item.waves[0].resting,board.waves[0].bench);
+ assert.deepEqual(item.waves[0].courts[0].teamA,board.waves[0].courts[0].teams[0]);
+ assert.deepEqual(item.waves.at(-1).courts[0].teamB,board.waves.at(-1).courts[0].teams[1]);
+ assert.equal(item.waves.at(-1).courts[0].winner,board.waves.at(-1).courts[0].result.winner);
+ assert.equal(JSON.stringify(item).includes('guest-'),false);
+ const list=(await monitor({user:owner,body:{action:'list'}})).body.events[0];assert.equal(list.roster,undefined);assert.equal(list.podium,undefined);assert.equal(list.qualification,undefined);
+ assert.equal(JSON.stringify([...f.rows]),before);
+});
