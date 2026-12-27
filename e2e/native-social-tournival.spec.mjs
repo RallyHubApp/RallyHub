@@ -1235,6 +1235,8 @@ test('Super Admin read-only monitor shows independently saved scores without cha
  await expect(section.getByText('No round started',{exact:true})).toBeVisible();
  await section.getByRole('button',{name:'View progress'}).click();
  await expect(section.getByText('No round started',{exact:true})).toBeVisible();
+ await expect(section.getByRole('region',{name:'Player roster'})).toContainText('Alex');
+ await expect(section.getByRole('region',{name:'Match results'})).toContainText('Alex');
  s=(await call(allowed,{action:'start',event,revision:s.revision,minutes:10})).body;
  f.advance(11*60000);
  const c=s.state.current,w=s.state.waves[s.state.index];
@@ -1243,6 +1245,7 @@ test('Super Admin read-only monitor shows independently saved scores without cha
  await section.getByRole('button',{name:'Refresh',exact:true}).click();
  await expect(section.getByText(/1 scores saved/)).toBeVisible();
  await expect(section.getByText(/Court .*11–6 · Saved/)).toBeVisible();
+ await expect(section.getByRole('region',{name:'Match results'}).getByText('Winner',{exact:true})).toBeVisible();
  expect(JSON.stringify([...f.rows])).toBe(held);
  expect(await section.getByRole('button').allTextContents()).not.toContain('Save score');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
