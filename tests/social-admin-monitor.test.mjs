@@ -81,7 +81,7 @@ test('completed independent event displays exact names, pairings, resting player
  assert.equal((await detail()).roster.length,9);assert.equal((await detail()).podium.length,0);
  for(let i=0;i<7;i++){
   if(s.state.pendingKnockout){const players=s.state.pendingKnockout.draft.map(m=>[m.pair1.player1.id,m.pair1.player2.id,m.pair2.player1.id,m.pair2.player2.id]);await post('publish_knockout',{players});}
-  const w=s.state.waves[s.state.index];await post('start',{minutes:10});await post('finish',{scores:Object.fromEntries(w.courts.map(m=>[m.id,{a:11,b:6}]))});
+  const w=s.state.waves[s.state.index];await post('start',{minutes:10});f.advance(11*60000);await post('finish',{scores:Object.fromEntries(w.courts.map(m=>[m.id,{a:11,b:6}]))});
  }
  assert.equal(s.state.done,true);const before=JSON.stringify([...f.rows]),item=await detail();
  const board=(await call(allowed,{action:'player_preview',event})).body.board;
