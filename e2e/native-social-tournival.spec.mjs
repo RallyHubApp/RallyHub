@@ -1299,3 +1299,29 @@ test('completed monitor presents roster, medals, named match cards and standings
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
  expect(JSON.stringify([...f.rows])).toBe(before);expect(net).toEqual([]);
 });
+
+test('host history groups drafts and saved tournaments, confirms removal and preserves other events on mobile',async({page,context})=>{
+ const f=makeSocialTrialFixture(),net=[],ask=(user,body)=>f.handle({user,body});
+ await ask(owner,{action:'host_approval',email:allowed.email,decision:'approved'});
+ const draft=(await ask(allowed,{action:'new_tournament',title:'Unused draft'})).body;
+ const ready=(await ask(allowed,{action:'new_tournament',title:'Saved event'})).body;
+ await ask(allowed,{action:'setup',event:ready.event,revision:0,settings:{...DEFAULT_SOCIAL,name:'Saved event'}});
+ await prepare(context,'allowed',f,net);
+ await page.setViewportSize({width:360,height:800});await page.goto('/social-tournival');
+ const section=page.getByRole('region',{name:'Drafts',exact:true});
+ const card=section.getByRole('article',{name:'Unused draft'});
+ await expect(card.getByRole('link',{name:'Edit draft Unused draft'})).toBeVisible();
+ await expect(card.getByRole('button',{name:'Discard',exact:true})).toBeVisible();
+ page.once('dialog',d=>d.dismiss());await card.getByRole('button',{name:'Discard',exact:true}).click();
+ await expect(card).toBeVisible();expect(f.rows.get(draft.event).revoked).toBe(false);
+ page.once('dialog',d=>d.accept());await card.getByRole('button',{name:'Discard',exact:true}).click();
+ await expect(card).toHaveCount(0);expect(f.rows.get(draft.event).revoked).toBe(true);
+ const saved=page.getByRole('region',{name:'Resume saved tournament'}).getByRole('article',{name:'Saved event'});
+ await expect(saved.getByRole('link',{name:'Resume Saved event'})).toBeVisible();
+ await expect(page.getByRole('region',{name:'Completed',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+ page.once('dialog',d=>d.accept());await saved.getByRole('button',{name:'Delete',exact:true}).click();
+ await expect(saved).toHaveCount(0);expect(f.rows.get(ready.event).revoked).toBe(true);
+ await page.reload();await expect(page.getByText('No unused drafts.')).toBeVisible();
+ expect(net).toEqual([]);
+});
