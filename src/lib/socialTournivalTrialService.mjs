@@ -40,6 +40,14 @@ function seedDraft(row,draft){
  return changeSocialSeedMode(seeds,draft.mode??'standings');
 }
 const courtGrants=row=>row.court_grants_json?JSON.parse(row.court_grants_json):[];
+function historyStatus(row,user,state){
+ const playing=!!(state?.current||state?.rollingQualification);
+ const scored=!!(state&&((state.index??0)>0||Object.keys(state.results??{}).length||state.pendingKnockout));
+ const stage=state?.done?'completed':playing||scored?'in_progress':state?'ready':'draft';
+ const owns=row.rehearsal===false&&user.role!=='admin'&&row.owner_user_id===user.id&&row.host_user_id===user.id;
+ return {stage,canDiscard:owns&&!playing&&!scored&&!state?.done&&!row.player_hash&&!courtGrants(row).length,
+  canDelete:owns&&!playing};
+}
 function rollingCourt(state,court){
  return state?.rollingQualification?.matches.find(m=>m.status==='playing'&&m.court===court);
 }
@@ -154,7 +162,7 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
    const rows=await listHosted(user.id,stamp);
    return result(200,{approved:true,events:rows.filter(row=>active(row,stamp)&&!row.rehearsal&&row.host_user_id===user.id).map(row=>{
     const state=parse(row);
-    return {event:row.event_slug,title:state?.settings?.name||row.title,done:state?.done===true};
+    return {event:row.event_slug,title:state?.settings?.name||savedSetup(row)?.settings?.name||row.title,done:state?.done===true,revision:row.revision,createdDate:row.created_date??null,updatedDate:row.updated_date??null,...historyStatus(row,user,state)};
    })});
   }
   if(action==='new_tournament'){
@@ -261,6 +269,18 @@ export function makeSocialTrialService({findEvent,findPlayerEvent,insert,saveIfC
   }
   if(!Number.isSafeInteger(body.revision)||body.revision!==row.revision)return conflict();
   if(state?.rollingQualification&&['setup','update_timing','confirm_seed_order','set_seed_mode','edit_qualification','start','end_qualification','finish','save_court','correct_court','advance_scored_wave'].includes(action))return conflict();
+  if(action==='discard_tournament'||action==='delete_tournament'){
+   // Ordinary approved host may remove only a tournament they own. Never mutate another host's event.
+   if(approval!=='approved'||row.rehearsal!==false||row.owner_user_id!==user.id||row.host_user_id!==user.id||user.role==='admin')return missing();
+   const policy=historyStatus(row,user,state);
+   if(body.confirmed!==true)return result(422,{error:'Confirm removal of this tournament first.'});
+   if(!policy.canDelete)return result(409,{error:'A round is active. Finish the round before removing this tournament.'});
+   if(action==='discard_tournament'&&!policy.canDiscard)return result(409,{error:'This tournament has activity or shared links. Use Delete instead.'});
+   if(await findApproval(user.id)!=='approved')return missing();
+   const patch={revoked:true,revision:row.revision+1,player_hash:'',player_expiration_ms:0,court_grants_json:'[]'};
+   if(!await saveIfCurrent(row,patch,stamp))return conflict();
+   return result(200,{removed:true,event:row.event_slug});
+  }
   const draft=savedSetup(row);
   if(draft&&!['save_event_setup','confirm_seed_order','set_seed_mode','create_saved_draw','reset_rehearsal','revoke_host'].includes(action))
    return result(422,{error:'Finish Seed Order and create the draw first.'});

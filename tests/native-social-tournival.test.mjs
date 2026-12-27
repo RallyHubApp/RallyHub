@@ -374,3 +374,59 @@ test('Social approval register and revoke are admin-only and retain only current
   {account_id:'b',decision:'revoked',created_date:'2026-12-11'},
  ]),['a']);
 });
+
+test('history allows only an approved owner to discard unused drafts or delete non-active events with explicit confirmation and current revision',async()=>{
+ const f=makeSocialTrialFixture(),ask=(user,body)=>f.handle({user,body});
+ await ask(owner,{action:'host_approval',email:allowed.email,decision:'approved'});
+ await ask(owner,{action:'host_approval',email:stranger.email,decision:'approved'});
+ const make=async title=>(await ask(allowed,{action:'new_tournament',title})).body;
+ const draft=await make('Old setup'),ready=await make('Saved draw'),other=(await ask(stranger,{action:'new_tournament',title:'Other host'})).body;
+ const map=async()=>Object.fromEntries((await ask(allowed,{action:'my_tournaments'})).body.events.map(e=>[e.event,e]));
+ assert.equal((await map())[draft.event].stage,'draft');
+ const remove=(event,revision=0,action='discard_tournament',user=allowed,confirmed=true)=>ask(user,{action,event,revision,confirmed});
+ assert.equal((await remove(draft.event,0,'discard_tournament',allowed,false)).status,422);
+ assert.equal((await remove(draft.event,1)).status,409);
+ assert.equal((await remove(other.event)).status,404);
+ assert.equal((await remove(draft.event,0,'delete_tournament',stranger)).status,404);
+ assert.equal((await remove(draft.event,0,'delete_tournament',owner)).status,404);
+ assert.equal((await remove(draft.event,0,'discard_tournament',null)).status,401);
+ let s=(await ask(allowed,{action:'save_event_setup',event:draft.event,revision:0,settings:DEFAULT_SOCIAL})).body;
+ assert.equal((await map())[draft.event].canDiscard,true);
+ assert.equal((await remove(draft.event,s.revision)).status,200);
+ assert.equal((await ask(allowed,{action:'load',event:draft.event})).status,404);
+ assert.equal((await map())[draft.event],undefined);
+ s=(await ask(allowed,{action:'setup',event:ready.event,revision:0,settings:{...DEFAULT_SOCIAL,format:'timed'}})).body;
+ assert.equal((await map())[ready.event].stage,'ready');
+ const issued=await ask(allowed,{action:'issue_player',event:ready.event,revision:s.revision});s=issued.body;
+ assert.equal((await map())[ready.event].canDiscard,false);
+ assert.equal((await remove(ready.event,s.revision)).status,409);
+ assert.equal((await ask(null,{action:'player_public',token:issued.body.playerToken})).status,200);
+ const post=async(action,extras={})=>{const r=await ask(allowed,{action,event:ready.event,revision:s.revision,...extras});assert.equal(r.status,200);s=r.body;};
+ await post('start',{minutes:10});
+ assert.equal((await map())[ready.event].canDelete,false);
+ assert.equal((await remove(ready.event,s.revision,'delete_tournament')).status,409);
+ f.advance(11*60000);
+ await post('finish',{scores:Object.fromEntries(s.state.waves[s.state.index].courts.map(m=>[m.id,{a:11,b:6}]))});
+ assert.equal((await map())[ready.event].stage,'in_progress');
+ assert.equal((await map())[ready.event].canDelete,true);
+ assert.equal((await remove(ready.event,s.revision-1,'delete_tournament')).status,409);
+ assert.equal((await remove(ready.event,s.revision,'discard_tournament')).status,409);
+ for(let i=1;i<7;i++){
+  if(s.state.pendingKnockout){const players=s.state.pendingKnockout.draft.map(m=>[m.pair1.player1.id,m.pair1.player2.id,m.pair2.player1.id,m.pair2.player2.id]);await post('publish_knockout',{players});}
+  const w=s.state.waves[s.state.index];await post('start',{minutes:10});f.advance(11*60000);await post('finish',{scores:Object.fromEntries(w.courts.map(m=>[m.id,{a:11,b:6}]))});
+ }
+ assert.equal((await map())[ready.event].stage,'completed');
+ const before=f.rows.get(ready.event).state_json;
+ assert.equal((await remove(ready.event,s.revision,'delete_tournament')).status,200);
+ assert.equal(f.rows.get(ready.event).state_json,before);
+ assert.equal(f.rows.get(ready.event).revoked,true);
+ assert.equal(f.rows.get(ready.event).player_hash,'');
+ assert.equal(f.rows.get(ready.event).court_grants_json,'[]');
+ assert.equal((await ask(null,{action:'player_public',token:issued.body.playerToken})).status,404);
+ assert.equal((await ask(allowed,{action:'load',event:ready.event})).status,404);
+ assert.equal((await map())[ready.event],undefined);
+ assert.ok(f.rows.get(other.event)&&!f.rows.get(other.event).revoked);
+ const remaining=await make('Retained draft');
+ await ask(owner,{action:'host_approval',email:allowed.email,decision:'revoked'});
+ assert.equal((await remove(remaining.event)).status,404);
+});

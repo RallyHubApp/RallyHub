@@ -615,7 +615,36 @@ function StartTrial({navigate,invoke,monitorInvoke}){
  useEffect(()=>{let alive=true;invoke({action:'my_tournaments'}).then(data=>{if(alive)H(data);}).catch(e=>{if(alive)HE(errText(e));});return()=>{alive=false;};},[invoke]);
  useEffect(()=>{C(requestedFrom?'setup':'blank');},[requestedFrom]);
 
- const [err,E]=useState(''),[busy,B]=useState(false);
+ const [err,E]=useState(''),[busy,B]=useState(false),[removing,R]=useState(''),[notice,N]=useState('');
+ const remove=async(e,discard)=>{
+  const verb=discard?'Discard':'Delete';
+  const warning=discard?'This unused draft will be removed.':'This removes the tournament and its saved results from your history and disables shared player/scorer links.';
+  if(!window.confirm(verb+' '+e.title+'? '+warning+' You cannot undo this here.'))return;
+  R(e.event);E('');N('');
+  try{
+   const result=await invoke({action:discard?'discard_tournament':'delete_tournament',event:e.event,revision:e.revision,confirmed:true});
+   if(!result.removed||result.event!==e.event)throw Error('Removal could not be verified. Refresh your list.');
+   H(old=>({...old,events:old.events.filter(x=>x.event!==e.event)}));
+   N(e.title+' removed from your tournaments.');
+   if(requestedFrom===e.event)navigate(base,{replace:true});
+  }catch(error){
+   E(errText(error));
+   try{H(await invoke({action:'my_tournaments'}));}catch{/* preserve current visible list */}
+  }finally{R('');}
+ };
+ const eventCard=(e)=> <article key={e.event} aria-label={e.title} className="space-y-2 rounded-xl border p-3">
+  <h3 className="font-bold break-words">{e.title}</h3>
+  {e.updatedDate&&Number.isFinite(Date.parse(e.updatedDate))&&<p className="text-sm text-muted-foreground">Last saved {new Date(e.updatedDate).toLocaleString('en-IE',{dateStyle:'medium',timeStyle:'short'})}</p>}
+  <div className="flex flex-wrap gap-2">
+   <Button asChild className="min-h-12 max-w-full whitespace-normal break-words"><Link to={hostHref(e.event)}>{e.done?'View results':e.stage==='draft'?'Edit draft':'Resume'}{e.done?'':' '+e.title}</Link></Button>
+   <Button asChild variant="outline" className="min-h-12"><Link to={base+'?from='+e.event}>Run another</Link></Button>
+  </div>
+  {(e.canDiscard||e.canDelete)&&<div className="flex flex-wrap gap-2">
+   {e.canDiscard&&<Button type="button" variant="outline" className="min-h-11" disabled={!!removing||busy} onClick={()=>remove(e,true)}>Discard</Button>}
+   {e.canDelete&&<Button type="button" variant="destructive" className="min-h-11" disabled={!!removing||busy} onClick={()=>remove(e,false)}>Delete</Button>}
+  </div>}
+  {e.stage==='in_progress'&&!e.canDelete&&<p className="text-sm text-muted-foreground">Finish the active round before removing this tournament.</p>}
+ </article>;
  const start=async()=>{
   B(true);E('');
   try{const row=await invoke({action:'create_rehearsal',title:'Christmas Social Tournival — private rehearsal'});navigate(hostHref(row.event));}
@@ -632,19 +661,21 @@ function StartTrial({navigate,invoke,monitorInvoke}){
   {!home&&!homeError&&<p role="status">Checking Social Host access…</p>}
   {home&&!home.approved&&<p>Social Host approval is required to create tournaments. Register with your own RallyHub account and ask the organiser to approve it.</p>}
   {home?.approved&&<>
-   {home.events.some(e=>!e.done)&&<section className={box} aria-label="Resume saved tournament"><h2 className="text-xl font-black">Resume your tournament</h2><p>Open your saved draw and scores. You don't need to create the tournament again.</p>{home.events.filter(e=>!e.done).map(e=><Button key={e.event} asChild className="min-h-12 w-full sm:w-auto"><Link to={hostHref(e.event)}>Resume {e.title}</Link></Button>)}</section>}
+   {notice&&<p role="status" className="font-semibold text-green-700">{notice}</p>}
+   {home.events.some(e=>['in_progress','ready'].includes(e.stage))&&<section className={box} aria-label="Resume saved tournament"><h2 className="text-xl font-black">Resume your tournament</h2><p>Open your saved draw and scores. You don't need to create the tournament again.</p>
+    {['in_progress','ready'].map(stage=>{const events=home.events.filter(e=>e.stage===stage);return events.length>0&&<div key={stage} className="space-y-2"><h3 className="font-bold">{stage==='in_progress'?'In progress':'Ready to play'} ({events.length})</h3>{events.map(eventCard)}</div>;})}
+   </section>}
    <form onSubmit={create} className={box}><h2 className="text-xl font-black">{from?'Run another tournament':'New tournament'}</h2>
     <label className="grid gap-1">Tournament name<Input value={title} required maxLength={90} onChange={e=>T(e.target.value)}/></label>
     {from&&<label className="grid gap-1">Starting point<select value={copy} onChange={e=>C(e.target.value)}>
      <option value="blank">Start blank</option><option value="setup">Copy setup only</option><option value="players">Copy setup and players</option>
     </select></label>}
     {from&&<p>Review and edit names before making the draw. Seeds must be confirmed again. Scores, draws and links never carry over.</p>}
-    <Button disabled={busy||!title.trim()} type="submit">{busy?'Creating…':'Create draft'}</Button>
+    <Button disabled={busy||!!removing||!title.trim()} type="submit">{busy?'Creating…':'Create draft'}</Button>
    </form>
-   <section className={box}><h2 className="text-xl font-black">Your tournaments</h2>
-    {!home.events.length&&<p>No events yet.</p>}
-    {home.events.map(e=><div key={e.event} className="flex flex-wrap gap-3"><Link to={hostHref(e.event)}>{e.title} · {e.done?'Completed':'Open'}</Link><Link to={base+'?from='+e.event}>Run another</Link></div>)}
-   </section>
+   {['draft','completed'].map(stage=>{const events=home.events.filter(e=>e.stage===stage);return <section className={box} key={stage} aria-label={stage==='draft'?'Drafts':'Completed'}><h2 className="text-xl font-black">{stage==='draft'?'Drafts':'Completed'} ({events.length})</h2>
+    {!events.length&&<p>{stage==='draft'?'No unused drafts.':'No completed tournaments.'}</p>}{events.map(eventCard)}
+   </section>;})}
   </>}
  </BrandedHostFrame>;
  return <BrandedHostFrame brand={brand} wide title="Social Tournival" subtitle="Super Admin · RallyHub" hostTabs={[]} onTab={()=>{}}>
