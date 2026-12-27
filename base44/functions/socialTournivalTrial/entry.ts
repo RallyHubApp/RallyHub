@@ -56,7 +56,17 @@ Deno.serve(async(request)=>{
     }
     return hosts.sort((a,b)=>(a.full_name||a.email).localeCompare(b.full_name||b.email,'en-IE'));
    },
-   listHosted:(host_user_id:string,stamp:number)=>table().filter({trial_kind:SOCIAL_TRIAL_KIND,host_user_id,rehearsal:false,revoked:false,expiration_ms:{$gt:stamp}},'-created_date',100),
+   listHosted:async(host_user_id:string,stamp:number)=>{
+    const rows:any[]=[];
+    for(let offset=0;;offset+=100){
+     if(offset>=5000)throw Error('Social tournament history needs review.');
+     const page=await table().filter({trial_kind:SOCIAL_TRIAL_KIND,host_user_id,rehearsal:false,revoked:false,expiration_ms:{$gt:stamp}},'-created_date',100,offset);
+     if(!Array.isArray(page))throw Error('Social tournament history unavailable.');
+     rows.push(...page);
+     if(page.length<100)break;
+    }
+    return rows;
+   },
 
    findEvent:(slug:string)=>exact({event_slug:slug,revoked:false}),
    findPlayerEvent:(hash:string)=>exact({player_hash:hash,revoked:false,rehearsal:false}),
