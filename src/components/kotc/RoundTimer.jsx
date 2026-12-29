@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 import { base44 } from '@/api/base44Client';
 import { NATIVE_HALL_VOICE_MODE, warmRallyHubVoiceInventory, waitRallyHubFemaleVoices, chooseRallyHubVoice, isIdentifiedFemaleRallyHubVoice, speakRallyHub } from '@/lib/rallyHubHallAudio.js';
 
+import { createKotcAnnouncementPriority, readKotcPriority, writeKotcPriority } from '@/lib/kotcAnnouncementPriority.mjs';
+
 const DEFAULT_PLAY_MINUTES = 8;
 const DEFAULT_REST_MINUTES = 2;
 
@@ -76,9 +78,9 @@ function playSignal(ctx, type, volume) {
   beep(ctx, 330, now + 0.56, 0.35, volume);
 }
 
-function sayRoundTimer(text, {interrupt=true,voiceMode=NATIVE_HALL_VOICE_MODE}={}) {
+function sayRoundTimer(text, {interrupt=true,voiceMode=NATIVE_HALL_VOICE_MODE,...callbacks}={}) {
   // Use the same shared RallyHub announcer profile as Interclub and future formats.
-  speakRallyHub(text, { volume: 1, voiceMode, interrupt });
+  return speakRallyHub(text, { volume: 1, voiceMode, interrupt,...callbacks });
 }
 
 function playSharedStartAnnouncement(ctx, volume, speak) {
@@ -128,33 +130,61 @@ export function YellowTournivalSoundCheck() {
 
 export function KotcSoundCheck({ compact = false }) {
   const [checking,setChecking]=useState(false);
+  const [priorityEnabled,setPriorityEnabled]=useState(()=>readKotcPriority());
+  const [status,setStatus]=useState('');
   const pending=useRef(null);
+  const priorityRef=useRef(null);
+  const timers=useRef([]);
   useEffect(()=>{
     const unwatch=warmRallyHubVoiceInventory();
-    return()=>{unwatch();pending.current?.abort();};
+    return()=>{unwatch();pending.current?.abort();timers.current.forEach(clearTimeout);priorityRef.current?.release();if(pending.current)window.speechSynthesis?.cancel?.();};
   },[]);
+  const toggle=event=>{const value=event.target.checked;writeKotcPriority(value);setPriorityEnabled(value);setStatus('');};
   const testSound=async()=>{
     if(pending.current)return;
-    const check=new AbortController();
-    pending.current=check;setChecking(true);
+    const check=new AbortController();pending.current=check;setChecking(true);setStatus('');
+    const priority=createKotcAnnouncementPriority({onMode:mode=>{
+      if(!check.signal.aborted)setStatus(mode==='audio-session'?'Priority requested. Listen for the music to quieten and return.':mode==='short-media'?'Trying short-sound priority on this browser. Listen for the music to quieten and return.':'Priority was unavailable. Normal announcement may still play.');
+    }});priorityRef.current=priority;
+    const finish=message=>{
+      if(check.signal.aborted||pending.current!==check)return;
+      timers.current.forEach(clearTimeout);timers.current=[];priority.release();pending.current=null;setChecking(false);
+      if(message)setStatus(message);
+    };
     try {
       const ctx=createAudioContext();
       if(ctx?.state==='suspended')await ctx.resume();
       if(check.signal.aborted)return;
       const inventory=waitRallyHubFemaleVoices(1250,check.signal);
-      playSignal(ctx,'start',1);
-      if('vibrate' in navigator)navigator.vibrate(120);
-      const [voices]=await Promise.all([inventory,new Promise(resolve=>window.setTimeout(resolve,500))]);
-      if(!check.signal.aborted)speakRallyHub('5, 4, 3, 2, 1. Hand in your scores.',{volume:1,voiceMode:NATIVE_HALL_VOICE_MODE,voices});
-    } finally {
-      if(pending.current===check)pending.current=null;
-      if(!check.signal.aborted)setChecking(false);
-    }
+      if(!priorityEnabled){
+        playSignal(ctx,'start',1);if('vibrate' in navigator)navigator.vibrate(120);
+        const [voices]=await Promise.all([inventory,new Promise(resolve=>window.setTimeout(resolve,500))]);
+        if(check.signal.aborted)return;
+        if(!speakRallyHub('5, 4, 3, 2, 1. Hand in your scores.',{volume:1,voiceMode:NATIVE_HALL_VOICE_MODE,voices,onEnd:()=>finish('Announcement finished.'),onError:()=>finish('Speech did not play. Check this device’s volume and voice.')}))finish('Speech is unavailable in this browser.');
+        else timers.current.push(setTimeout(()=>finish('Announcement test complete. Check whether you heard it.'),12000));
+        return;
+      }
+      // Start immediately from the real button gesture; use the same number
+      // cues and end instruction as the timed KOTC round, not a 10-minute wait.
+      const ticket=priority.begin();priority.cue('countdown',1);
+      const voices=chooseRallyHubVoice(window.speechSynthesis?.getVoices?.()||[],NATIVE_HALL_VOICE_MODE);
+      const say=(text,opts)=>speakRallyHub(text,{volume:1,voiceMode:NATIVE_HALL_VOICE_MODE,voices:voices?[voices]:undefined,interrupt:false,...opts});
+      for(let n=5;n>=1;n--)timers.current.push(setTimeout(()=>{if(!check.signal.aborted)say(String(n))},(5-n)*1000));
+      timers.current.push(setTimeout(()=>{
+        if(check.signal.aborted)return;
+        priority.cue('end',1,()=>playSignal(ctx,'end',1));
+        const start=Date.now(),end=()=>{priority.finish(ticket,Math.max(0,3500-(Date.now()-start)));timers.current.push(setTimeout(()=>finish('Test finished. Did the music lower and return to normal?'),Math.max(0,3600-(Date.now()-start))));};
+        if(!say('Hand in your scores.',{onEnd:end,onError:end}))end();
+      },5000));
+      timers.current.push(setTimeout(()=>finish('Test ended. Check whether the announcement and music were audible.'),12500));
+    }catch{finish('Could not play audio. Check the speaker and try again.');}
   };
   return <div data-testid="kotc-sound-check" className={cn('rounded-xl border border-primary/25 bg-primary/5', compact ? 'p-2' : 'p-3')}>
-    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-      <div className="flex-1 min-w-0"><p className="text-xs font-bold">Audio & announcements check</p><p className="text-[10px] text-muted-foreground mt-0.5">Current KOTC announcement: “5, 4, 3, 2, 1. Hand in your scores.” No other automatic round warnings.</p></div>
-      <Button type="button" variant="outline" className="min-h-10" onClick={testSound} disabled={checking}><Volume2 className="w-4 h-4 mr-2"/>{checking?'Playing…':'Test Full Announcement'}</Button>
+    <div className="space-y-3">
+      <div><p className="text-sm font-bold">Audio & announcements check</p><p className="text-xs text-muted-foreground mt-1">5, 4, 3, 2, 1. Hand in your scores.</p></div>
+      <label className="flex items-center gap-3 min-h-12 cursor-pointer"><input data-testid="kotc-announcement-priority" type="checkbox" className="w-6 h-6 accent-primary" checked={priorityEnabled} disabled={checking} onChange={toggle}/><span><span className="block font-semibold text-sm">Announcement Priority</span><span className="block text-xs text-muted-foreground">Try to lower music during announcements. Device only; browser support varies.</span></span></label>
+      <Button type="button" variant="outline" className="w-full min-h-12" onClick={testSound} disabled={checking}><Volume2 className="w-4 h-4 mr-2"/>{checking?'Playing…':'Test Full Announcement'}</Button>
+      <p role="status" className="text-xs text-muted-foreground">{status||'Play music first, then test. No match or score changes.'}</p>
     </div>
   </div>;
 }
@@ -184,6 +214,7 @@ export default function RoundTimer({
   recordedSharedStartAt = null,
   preferFemaleEnglish = false,
   slim = false,
+  kotcAnnouncementPriority = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
   const [localStarted, setLocalStarted] = useState(false);
@@ -202,6 +233,10 @@ export default function RoundTimer({
   const [announcementByKey, setAnnouncementByKey] = useState({});
   const [femaleVoiceAvailable,setFemaleVoiceAvailable]=useState(null);
   const speak=(text, options)=>sayRoundTimer(text,{...options,voiceMode:NATIVE_HALL_VOICE_MODE});
+  const priorityRef=useRef(null);
+  if(!priorityRef.current)priorityRef.current=createKotcAnnouncementPriority();
+  const priority=priorityRef.current;
+  const priorityOn=()=>kotcAnnouncementPriority&&readKotcPriority();
   useEffect(()=>warmRallyHubVoiceInventory(voices=>{
     if(preferFemaleEnglish)setFemaleVoiceAvailable(isIdentifiedFemaleRallyHubVoice(chooseRallyHubVoice(voices,NATIVE_HALL_VOICE_MODE)));
   }),[preferFemaleEnglish]);
@@ -246,8 +281,10 @@ export default function RoundTimer({
     if (audioRef.current?.state === 'suspended') await audioRef.current.resume();
     setAudioReady(true);
     if (test) {
-      playSignal(audioRef.current, 'start', Math.max(0.75, volume));
-      window.setTimeout(() => speak('5, 4, 3, 2, 1. Hand in your scores.'), 500);
+      if(priorityOn()){
+        const ticket=priority.begin();priority.cue('start',volume,()=>playSignal(audioRef.current,'start',volume));
+        window.clearTimeout(startSpeechRef.current);startSpeechRef.current=window.setTimeout(()=>{if(!speak('5, 4, 3, 2, 1. Hand in your scores.',{onEnd:()=>priority.finish(ticket),onError:()=>priority.finish(ticket)}))priority.finish(ticket)},500);
+      }else{playSignal(audioRef.current, 'start', Math.max(0.75, volume));window.setTimeout(() => speak('5, 4, 3, 2, 1. Hand in your scores.'), 500);}
       if ('vibrate' in navigator) navigator.vibrate(120);
     }
   };
@@ -261,8 +298,12 @@ export default function RoundTimer({
   };
 
   const announce = (text, signal = 'warning', options) => {
-    playSignal(audioRef.current, signal, volume);
-    speak(text, options);
+    if(priorityOn()&&(signal==='start'||signal==='end')){
+      const ticket=priority.begin();priority.cue(signal,volume,()=>playSignal(audioRef.current,signal,volume));
+      const started=Date.now(),duration=signal==='end'?3500:2500;
+      const done=()=>priority.finish(ticket,Math.max(0,duration-(Date.now()-started)));
+      if(!speak(text,{...options,onEnd:done,onError:done}))done();
+    }else{playSignal(audioRef.current, signal, volume);speak(text, options);}
     if ('vibrate' in navigator) navigator.vibrate(signal === 'end' ? [250, 120, 250] : 120);
   };
 
@@ -294,6 +335,7 @@ export default function RoundTimer({
 
   const reset = () => {
     window.clearTimeout(startSpeechRef.current);
+    priority.release();
     persistTimer('reset', playSeconds);
     if (localClock) setLocalStarted(false);
     setRunning(false);
@@ -352,6 +394,7 @@ export default function RoundTimer({
       // start/rest chatter. Every playing round ends with 5-4-3-2-1, then the
       // single instruction to hand in scores.
       if (phase === 'play' && remaining <= 5) {
+        if(priorityOn()&&remaining>0&&!lastAnnouncedRef.current.size){priority.begin();priority.cue('countdown',volume);}
         // A hidden or slow tab can jump from 6 to 4. Queue from five in order,
         // without cancelling pending speech, and leave the horn at zero.
         for(let count=5; count>=Math.max(1,remaining); count--){
@@ -378,6 +421,7 @@ export default function RoundTimer({
 
   useEffect(() => () => {
     wakeLockRef.current?.release?.();
+    priority.release();
     window.speechSynthesis?.cancel();
   }, []);
 
@@ -425,6 +469,7 @@ export default function RoundTimer({
     } else {
       setSeconds(seconds === 0 || seconds === playSeconds ? next * 60 : Math.max(1, seconds + change));
     }
+    priority.release();
     lastAnnouncedRef.current = new Set();
   };
   const maxSeconds = phase === 'play' ? playSeconds : restSeconds;
@@ -489,12 +534,12 @@ export default function RoundTimer({
 
       {!fullscreen && !floating && (
         <div className="rounded-xl bg-secondary/50 px-3 py-2">
-          <p className="text-[10px] text-muted-foreground text-center">Cue and announcements play at full RallyHub volume using this device’s default voice. Set the actual hall loudness with the device media-volume buttons before play.</p>
+          <p className="text-[10px] text-muted-foreground text-center">Cue and announcements play at full RallyHub volume using this device’s default voice. {priorityOn()?'Announcement Priority is on for this device (browser dependent).':'Set the actual hall loudness with the device media-volume buttons before play.'}</p>
         </div>
       )}
 
       <div className="flex gap-2">
-        {running&&<Button data-testid="kotc-timer-pause" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {persistTimer('pause',seconds);setRunning(false);deadlineRef.current=null;}} disabled={disabled || !enabled}><Pause className="w-4 h-4" /> Pause Timer</Button>}
+        {running&&<Button data-testid="kotc-timer-pause" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {priority.release();persistTimer('pause',seconds);setRunning(false);deadlineRef.current=null;}} disabled={disabled || !enabled}><Pause className="w-4 h-4" /> Pause Timer</Button>}
         {!running&&(seconds>0||localClock)&&(freshStart&&renderFreshStart ? renderFreshStart(unlockAudio) : <Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(freshStart){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {freshStart?'Start Timer':'Resume Timer'}</Button>)}
         <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} disabled={!!(renderFreshStart && localStarted)} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
       </div>
