@@ -110,7 +110,7 @@ const serial=x=>JSON.stringify(x);
 const digest=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x))),b=>b.toString(16).padStart(2,'0')).join('');
 const compareSlot=(a,b)=>Number(a.ladder_court_rank)-Number(b.ladder_court_rank)||String(a.team_side).localeCompare(String(b.team_side))||Number(a.slot_number)-Number(b.slot_number);
 const keysFor=x=>Object.fromEntries(Object.entries(x).map(([k,v])=>[k,{$eq:v??null}]));
-const setupScopeOK=(s,r)=>scope(s,r)&&r.id===s.current_round_id&&Number(r.round_number)===Number(s.current_round_number)&&r.status==='proposed';
+const setupScopeOK=(s,r)=>['ready','in_progress','paused'].includes(s?.status)&&scope(s,r)&&r.id===s.current_round_id&&Number(r.round_number)===Number(s.current_round_number)&&r.status==='proposed';
 export async function saveKotcProposedLayout({e,session,round,expectedProposalRevision,commandId,actorId,requested={},mode,kind,now=Date.now(),finalPatch={}}){
  if(!setupScopeOK(session,round)||!validId(commandId)||!validId(actorId)||!['start','adjust'].includes(kind)||expectedProposalRevision!==Number(round.proposal_revision??1)||!requested||typeof requested!=='object'||Array.isArray(requested))fail('Round setup changed; refresh.');
  const slots=(await e.KotcRoundSlot.filter({round_id:round.id,session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',201)).sort(compareSlot);
@@ -184,4 +184,10 @@ export async function finishKotcProposalMutation({e,session,claim}){
 export async function confirmKotcProposal({e,session,round,patch}){
  if(!setupScopeOK(session,round)||round.setup_write_id||round.setup_write_json||patch?.status!=='confirmed')fail('Round setup changed; refresh.');
  return guardedWrite(e.KotcRound,guardRound(session,round),patch,roundQuery(session,round));
+}
+export async function closeKotcProposalMutation({e,session,claim,patch}){
+ if(!claim||!['abandoned','completed'].includes(patch?.status))fail('Round closure requires exact proposal review.');
+ const fresh=await actualRow(e.KotcRound,roundQuery(session,claim.round));
+ if(!setupScopeOK(session,fresh)||fresh.setup_write_id!==claim.id||fresh.setup_write_json!==claim.intent)fail('Round closure ownership changed.',503);
+ return guardedWrite(e.KotcRound,guardRound(session,fresh),{...patch,setup_write_id:null,setup_write_json:null},roundQuery(session,fresh));
 }
