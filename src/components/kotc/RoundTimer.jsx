@@ -396,7 +396,7 @@ export default function RoundTimer({
       // start/rest chatter. Every playing round ends with 5-4-3-2-1, then the
       // single instruction to hand in scores.
       if (phase === 'play' && remaining <= 5) {
-        if(priorityOn()&&remaining>0&&!lastAnnouncedRef.current.size){priority.release();priority.begin();priority.cue('countdown',volume);}
+        if(priorityOn()&&remaining>0&&(!lastAnnouncedRef.current.size||!priority.active)){priority.release();priority.begin();priority.cue('countdown',volume);}
         // A hidden or slow tab can jump from 6 to 4. Queue from five in order,
         // without cancelling pending speech, and leave the horn at zero.
         for(let count=5; count>=Math.max(1,remaining); count--){
