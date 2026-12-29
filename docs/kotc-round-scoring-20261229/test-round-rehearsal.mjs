@@ -4,6 +4,7 @@ import {transformSync} from 'esbuild';
 import * as helpers from '../../src/lib/kotcRoundScoring.mjs';
 import {webcrypto} from 'node:crypto';
 globalThis.crypto??=webcrypto;
+const realError=console.error;console.error=(...args)=>{if(!args[1]?.known)realError(...args)};
 const root=new URL('./candidate/',import.meta.url);
 let now=Date.now(), checks=0, seq=0, stores, entities;
 const RealDate=Date; class SimDate extends RealDate {constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
@@ -60,13 +61,16 @@ for(const [people,courts] of [[4,1],[9,2],[18,4]]){
    const rev=rr().proposal_revision;
    if(i%3===0){await toggle(mode,'admin');equal(helpers.kotcRoundProfile(s(),rr()).mode,mode);await toggle(mode,'host',409,rev);}
    const p=await readPublic();equal(p.current_round.status,'proposed');
+   check(!p.timer.running,'proposed round must not show previous clock');
    await player('claim',ms()[0],{},409); // no score before start, including later rounds
+   await command('host_claim_score','host',{matchId:ms()[0].id},409);
    await start(mode,'host');equal(helpers.kotcRoundProfile(s(),rr()).mode,mode);equal(s().scoring_mode,'timed');
    await toggle(mode==='timed'?'first_court_to_target':'timed','admin',409);
    await start(mode); // retry/no second start
    const before=await readPublic();equal(before.session.scoring_mode,mode);equal(before.current_round.status,'started');equal(before.current_matches.length,courts);
    if(mode==='timed'){const t=await timer('start');equal(t.state.durationSeconds,600);await timer('pause','host',200,{remainingSeconds:420});await timer('resume','host',200,{remainingSeconds:420});await timer('start');}
    else await timer('start','host',409);
+   if(mode!=='timed'){check(!(await readPublic()).timer.running);await command('autosave_score','host',{matchId:ms()[0].id,expectedMatchRevision:0,teamAScore:12,teamBScore:1},400);}
    let m=ms()[0];await player('claim',m);await player('claim',m,{},423,'second-device');
    await save(m,10,8,'host',423);
    if(mode!=='timed')await player('save',m,{teamAScore:12,teamBScore:8,expectedRevision:m.revision},400);

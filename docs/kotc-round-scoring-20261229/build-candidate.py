@@ -127,3 +127,18 @@ s=read('PublicKotcResults.jsx.txt')
 s=rep(s,"['timed','first_court_to_target'].includes(data?.session?.scoring_mode)&&Number(editA)===Number(editB)","['timed','first_court_to_target'].includes(m.scoring_mode??data?.session?.scoring_mode)&&Number(editA)===Number(editB)")
 s=rep(s,"['timed','first_court_to_target'].includes(data.session.scoring_mode)&&editA!==''","['timed','first_court_to_target'].includes(m.scoring_mode??data.session.scoring_mode)&&editA!==''")
 save('PublicKotcResults.jsx.txt',s)
+# Follow-up findings from the role/round rehearsal: do not surface a previous
+# round's remaining clock after switching to an untimed format (or before start).
+for n in ['kotcCommand','kotcPlayerScore','kotcScorer','saveKotcScore']:
+ s=(d/'candidate'/f'{n}.ts.txt').read_text()
+ s=s.replace("if (Math.max(a,b)>target) return", "if (a===target&&b===target) return {error:'Both teams cannot reach the first-to-11 target.'};\n    if (Math.max(a,b)>target) return")
+ if n=='kotcCommand':
+  s=rep(s,"      const correctionClaim=body.forCorrection===true;","      const correctionClaim=body.forCorrection===true;\n      await readKotcScoringRound(base44.asServiceRole.entities,session,match,{allowCompleted:correctionClaim});")
+  s=rep(s,"      await readKotcScoringRound(base44.asServiceRole.entities,session,match,{allowCompleted:false});\n      const a = int0", "      const scoringRound=await readKotcScoringRound(base44.asServiceRole.entities,session,match,{allowCompleted:false});\n      const a = int0")
+  s=rep(s,"      const updated = await base44.asServiceRole.entities.KotcMatch.update(match.id, { team_a_score:a, team_b_score:b, status:match.status", "      const profile=kotcRoundProfile(session,scoringRound);\n      if(profile.mode==='first_court_to_target'&&(Math.max(a,b)>profile.target||(a===profile.target&&b===profile.target)))return Response.json({error:'Invalid first-to-11 draft score.'},{status:400});\n      const updated = await base44.asServiceRole.entities.KotcMatch.update(match.id, { team_a_score:a, team_b_score:b, status:match.status")
+ if n=='kotcScorer':
+  s=s.replace("timer:timerState(session)", "timer:round?.status==='started'&&publicKotcRoundScoring(session,round).scoring_mode==='timed'&&timerState(session).roundId===round.id?timerState(session):{}")
+ save(f'{n}.ts.txt',s)
+s=(d/'candidate'/'kotcResultsShare.ts.txt').read_text()
+s=rep(s,"if(timer.running&&timer.deadlineAt)timer.remainingSeconds", "if(!currentRound||currentRound.status!=='started'||publicKotcRoundScoring(session,currentRound).scoring_mode!=='timed'||timer.roundId!==currentRound.id)timer={firstCourtCalledRoundId:timer.firstCourtCalledRoundId===currentRound?.id?timer.firstCourtCalledRoundId:null};if(timer.running&&timer.deadlineAt)timer.remainingSeconds")
+save('kotcResultsShare.ts.txt',s)

@@ -12,6 +12,7 @@ function correctionOpen(m:any,owner:string){return RESOLVED.has(m?.status)&&Stri
 
 function validScore(body:any,session:any){const a=int0(body.teamAScore),b=int0(body.teamBScore);if(a==null||b==null)return {error:'Scores must be non-negative whole numbers.'};if(a>99||b>99)return {error:'KOTC scores cannot exceed 99.'};if (session.scoring_mode === 'first_court_to_target') {
     const target=Number(session.score_target||11);
+    if (a===target&&b===target) return {error:'Both teams cannot reach the first-to-11 target.'};
     if (Math.max(a,b)>target) return {error:`No score may exceed ${target} in first-court-to-target mode.`};
     if (a===b) {
       if (!['A','B'].includes(body.servingSideAtHorn)) return {error:'Select the serving team to resolve this tied court.'};
