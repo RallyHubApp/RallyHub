@@ -90,3 +90,16 @@ test('host resumes exact interrupted court save after reload; admin and player c
  await Promise.all([admin.reload(),player.reload()]);await expect(admin.getByTestId('kotc-scores-courts')).toBeVisible();await expect(player.getByTestId('kotc-current-scoring-label')).toHaveText('First to 11 · All Stop');
  await Promise.all([hc.close(),ac.close(),pc.close()]);
 });
+test('failed legacy substitution recovered on real host screen, then first-to-11 start',async({browser})=>{
+ test.setTimeout(45000);await m.seed(5,1);
+ const ss=m.all('KotcRoundSlot'),outgoing=ss[0].participant_id,incoming=m.all('KotcSessionParticipant').find(p=>!ss.some(s=>s.participant_id===p.id)).id;
+ m.injectFault('KotcRoundSlot',(_,patch)=>!!patch.participant_id);
+ await m.call('kotcCommand','host',{roundId:m.rr().id,commandId:'browser-legacy-replace',commandType:'replace_proposed_player',expectedProposalRevision:1,expectedSessionRevision:m.s().revision,outgoingParticipantId:outgoing,incomingParticipantId:incoming},500);
+ expect(JSON.parse(m.rr().setup_write_json).failed).toBe(true);
+ const hc=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),pc=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const host=await hc.newPage(),player=await pc.newPage();await Promise.all([install(host,'host'),install(player,'player')]);await Promise.all([host.goto('/e2e/kotcHarness.html'),player.goto('/e2e/kotcLiveHarness.html')]);
+ await expect(host.getByRole('button',{name:'Recover interrupted setup'})).toBeVisible({timeout:8000});await expect(player.getByText('Host is saving court assignments')).toBeVisible();await host.getByRole('button',{name:'Recover interrupted setup'}).click();
+ await expect(host.getByTestId('kotc-start-round')).toBeVisible({timeout:8000});expect(m.rr().setup_write_id).toBeNull();expect(m.ms()[0].team_a_participant_ids).toContain(outgoing);
+ await host.getByTestId('kotc-prestart-scoring-mode').getByRole('button',{name:'First to 11 · All Stop',exact:true}).click();await host.getByTestId('kotc-start-round').click();await expect(host.getByTestId('kotc-scores-courts')).toBeVisible({timeout:8000});
+ await player.reload();await expect(player.getByTestId('kotc-current-scoring-label')).toHaveText('First to 11 · All Stop');await Promise.all([hc.close(),pc.close()]);
+});
