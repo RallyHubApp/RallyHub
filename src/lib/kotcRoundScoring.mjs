@@ -170,7 +170,15 @@ export async function saveKotcProposedLayout({e,session,round,expectedProposalRe
 export async function beginKotcProposalMutation({e,session,round,kind,commandId,actorId}){
  if(!round||round.status!=='proposed')return null;
  if(!setupScopeOK(session,round)||!validId(commandId)||!validId(actorId)||round.setup_write_id||round.setup_write_json)fail('Round setup is being saved. Refresh.');
- const intent=serial({version:1,kind:'legacy_'+kind,commandId,actorId,revision:Number(round.proposal_revision??1)});
+ const recoverable=!['finish','abandon','reset_setup'].includes(kind);
+ const q={round_id:round.id,session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id};
+ const [slots,matches]=recoverable?await Promise.all([e.KotcRoundSlot.filter(q,'id',201),e.KotcMatch.filter(q,'id',51)]):[[],[]];
+ const snapshot=recoverable?{
+  slots:slots.map(x=>({id:x.id,participant_id:x.participant_id,assignment_type:x.assignment_type,assignment_revision:x.assignment_revision??null,replacement_for_participant_id:x.replacement_for_participant_id??null})),
+  matches:matches.map(x=>({id:x.id,team_a_participant_ids:x.team_a_participant_ids,team_b_participant_ids:x.team_b_participant_ids,revision:x.revision??null}))
+ }:null;
+ const intent=serial({version:1,kind:'legacy_'+kind,commandId,actorId,revision:Number(round.proposal_revision??1),snapshot});
+ if(intent.length>30000)fail('Setup too large for safe recovery.',400);
  const id=await digest(intent);
  const saved=await guardedWrite(e.KotcRound,guardRound(session,round),{setup_write_id:id,setup_write_json:intent},roundQuery(session,round));
  return {id,intent,round:saved};
@@ -190,4 +198,50 @@ export async function closeKotcProposalMutation({e,session,claim,patch}){
  const fresh=await actualRow(e.KotcRound,roundQuery(session,claim.round));
  if(!setupScopeOK(session,fresh)||fresh.setup_write_id!==claim.id||fresh.setup_write_json!==claim.intent)fail('Round closure ownership changed.',503);
  return guardedWrite(e.KotcRound,guardRound(session,fresh),{...patch,setup_write_id:null,setup_write_json:null},roundQuery(session,fresh));
+}
+
+// A failed legacy operation is marked only after its handler has stopped writing.
+// A browser timeout alone is not evidence that a writer has stopped. No timeout
+// based unlock is allowed. A confirmed failed save can be reconciled in-place;
+// partial layout changes revert to the exact previously reviewed court mapping,
+// while roster and pair changes already committed are retained for host review.
+export async function markKotcProposalMutationFailed({e,session,claim}){
+ if(!claim)return;
+ const fresh=await actualRow(e.KotcRound,roundQuery(session,claim.round));
+ if(!setupScopeOK(session,fresh)||fresh.setup_write_id!==claim.id||fresh.setup_write_json!==claim.intent)return;
+ const original=parse(claim.intent);if(!original?.snapshot)return;
+ const failed=serial({...original,failed:true});
+ return guardedWrite(e.KotcRound,guardRound(session,fresh),{setup_write_json:failed,setup_write_id:await digest(failed)},roundQuery(session,fresh));
+}
+export async function recoverKotcLegacyProposal({e,session,round,expectedHoldId,actorId,isAdmin=false,now=Date.now()}){
+ if(!setupScopeOK(session,round)||!round.setup_write_json||round.setup_write_id!==expectedHoldId||await digest(round.setup_write_json)!==expectedHoldId)fail('Setup recovery changed. Refresh.');
+ const intent=parse(round.setup_write_json);
+ if(!intent||!String(intent.kind).startsWith('legacy_')||intent.failed!==true||!intent.snapshot||(!isAdmin&&intent.actorId!==actorId))fail('Only the original host or Super Admin may recover a verified failed setup.',403);
+ const q={round_id:round.id,session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id};
+ const slots=await e.KotcRoundSlot.filter(q,'id',201),matches=await e.KotcMatch.filter(q,'id',51);
+ const prior=intent.snapshot;
+ if(slots.length!==prior.slots.length||matches.length!==prior.matches.length||slots.length!==Number(round.active_court_count)*4||matches.length!==Number(round.active_court_count)||slots.some(x=>!prior.slots.find(y=>x.id===y.id))||matches.some(x=>!prior.matches.find(y=>x.id===y.id)||!pristine(x,now)))fail('The failed round is not safe to recover automatically. Review with Super Admin.',409);
+ const consistent=(ss,mm)=>new Set(ss.map(x=>String(x.participant_id))).size===ss.length&&mm.every(m=>{
+  const team=(side)=>ss.filter(x=>x.ladder_court_rank===m.ladder_court_rank&&x.team_side===side).sort(compareSlot).map(x=>String(x.participant_id));
+  return eq(team('A'),m.team_a_participant_ids)&&eq(team('B'),m.team_b_participant_ids);
+ });
+ let restoredLayout=false;
+ if(!consistent(slots,matches)){
+  restoredLayout=true;
+  // Verify original reviewed map itself is complete before changing a child.
+  const snapshotSlots=slots.map(x=>({...x,...prior.slots.find(z=>z.id===x.id)})),snapshotMatches=matches.map(x=>({...x,...prior.matches.find(z=>z.id===x.id)}));
+  if(!consistent(snapshotSlots,snapshotMatches))fail('Original round mapping is inconsistent. No recovery writes made.',409);
+  for(const x of slots){const old=prior.slots.find(y=>y.id===x.id);const fields={participant_id:old.participant_id,assignment_type:old.assignment_type,replacement_for_participant_id:old.replacement_for_participant_id};if(Object.entries(fields).every(([k,v])=>eq(x[k],v)))continue;
+   await guardedWrite(e.KotcRoundSlot,{...exactChildQuery(session,round,x),assignment_revision:{$eq:x.assignment_revision??null},participant_id:x.participant_id},{...fields,assignment_revision:Number(x.assignment_revision||0)+1},exactChildQuery(session,round,x));
+  }
+  for(const x of matches){const old=prior.matches.find(y=>y.id===x.id),fields={team_a_participant_ids:old.team_a_participant_ids,team_b_participant_ids:old.team_b_participant_ids};if(Object.entries(fields).every(([k,v])=>eq(x[k],v)))continue;
+   await guardedWrite(e.KotcMatch,{...exactChildQuery(session,round,x),revision:{$eq:x.revision??null},status:'scheduled',team_a_score:{$eq:null},team_b_score:{$eq:null},scoring_lock_owner:{$eq:x.scoring_lock_owner??null}}, {...fields,revision:Number(x.revision||0)+1,command_id:intent.commandId},exactChildQuery(session,round,x));
+  }
+ }
+ const latestSlots=await e.KotcRoundSlot.filter(q,'id',201),latestMatches=await e.KotcMatch.filter(q,'id',51);
+ if(latestSlots.length!==slots.length||latestMatches.length!==matches.length||latestMatches.some(x=>!pristine(x,now))||!consistent(latestSlots,latestMatches))fail('Recovered layout requires review; round remains held.',409);
+ const fresh=await actualRow(e.KotcRound,roundQuery(session,round));
+ if(fresh.setup_write_id!==expectedHoldId||fresh.setup_write_json!==round.setup_write_json||!setupScopeOK(session,fresh))fail('Recovery ownership changed.');
+ const released=await guardedWrite(e.KotcRound,guardRound(session,fresh),{setup_write_id:null,setup_write_json:null,proposal_revision:Number(fresh.proposal_revision??1)+1},roundQuery(session,fresh));
+ return {round:released,restoredLayout,reviewRequired:true};
 }

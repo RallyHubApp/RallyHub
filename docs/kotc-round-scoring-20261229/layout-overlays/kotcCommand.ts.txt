@@ -1,4 +1,4 @@
-import {kotcRoundProfile,kotcProfileFields,kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring,saveKotcRoundScoring,freezeKotcRoundStart,saveKotcProposedLayout,beginKotcProposalMutation,finishKotcProposalMutation,confirmKotcProposal} from '../../shared/kotcRoundScoring.mjs';
+import {kotcRoundProfile,kotcProfileFields,kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring,saveKotcRoundScoring,freezeKotcRoundStart,saveKotcProposedLayout,beginKotcProposalMutation,finishKotcProposalMutation,confirmKotcProposal,markKotcProposalMutationFailed,recoverKotcLegacyProposal} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const STRUCTURAL = new Set(['confirm_round','start_round','start_proposed_round','undo_start_round','generate_next_round','adjust_proposed_round','adjust_started_round','set_pair_lock','set_participant_status','bulk_roster_change','add_late_participant','replace_proposed_player','restore_participant_status','update_timer_settings','update_prestart_scoring_mode','end_first_court_round','pause_session','resume_session','finish_after_round','finish_session_now','abandon_session','takeover_host']);
@@ -134,7 +134,7 @@ async function createSnapshot(base44:any, session:any, commandId:string, checkpo
 }
 
 Deno.serve(async (req) => {
-  let commandLog:any = null;
+  let commandLog:any = null;let proposalMutation:any=null;let recoverySession:any=null;
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -159,6 +159,13 @@ Deno.serve(async (req) => {
     if (accessRole === 'assistant_host' && !['autosave_score','complete_match','correct_match'].includes(commandType)) return Response.json({ error:'Assistant hosts can enter and correct scores only.' }, { status:403 });
     if (session.status === 'finalised' && !(['correct_match','correct_match_players'].includes(commandType) && (user.role === 'admin' || user.kotc_role === 'super_admin'))) return Response.json({ error:'Finalised KOTC sessions are read-only except for audited Super Admin score corrections.' }, { status:409 });
 
+    if(commandType==='recover_legacy_proposal'){
+      if(!['admin','super_admin','session_host'].includes(accessRole))return Response.json({error:'Primary host access required.'},{status:403});
+      const rows=await base44.asServiceRole.entities.KotcRound.filter({id:String(body.roundId||''),session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',2);
+      const recovered=await recoverKotcLegacyProposal({e:base44.asServiceRole.entities,session,round:rows.length===1?rows[0]:null,expectedHoldId:String(body.expectedHoldId||''),actorId:user.id,isAdmin:['admin','super_admin'].includes(accessRole)});
+      try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_failed_setup_recovered',entity_type:'KotcRound',entity_id:recovered.round.id,reason:'Host explicitly reviewed interrupted pending setup; scores untouched',after_state:JSON.stringify({restoredLayout:recovered.restoredLayout})});}catch{}
+      return Response.json({success:true,session,...recovered});
+    }
     // Read-only, session-authorised late-arrival lookup. Never expose a global directory.
     if(commandType==='search_late_players'){
       const term=String(body.search||'').trim().toLocaleLowerCase();
@@ -324,8 +331,7 @@ Deno.serve(async (req) => {
     }));
 
     let result:any = null;
-    let proposalMutation:any=null;
-    const beginProposal=async(round:any)=>beginKotcProposalMutation({e:base44.asServiceRole.entities,session,round,kind:commandType,commandId,actorId:user.id});
+    const beginProposal=async(round:any)=>{recoverySession=session;return beginKotcProposalMutation({e:base44.asServiceRole.entities,session,round,kind:commandType,commandId,actorId:user.id});};
     const now = nowIso();
 
     if(commandType==='add_late_participant'){
@@ -950,6 +956,7 @@ Deno.serve(async (req) => {
     try{await base44.asServiceRole.entities.KotcCommandLog.update(commandLog.id,{status:'applied',applied_session_revision:Number(session.revision||currentSessionRevision),result_json:JSON.stringify(result),applied_at:nowIso()});}catch(error){console.warn('KOTC command-log finalisation skipped after successful sporting write',{sessionId:session.id,commandId,error:String((error as any)?.message||error)});}
     return Response.json(result);
   } catch (error) {
+    try{if(proposalMutation&&recoverySession)await markKotcProposalMutationFailed({e:createClientFromRequest(req).asServiceRole.entities,session:recoverySession,claim:proposalMutation});}catch{}
     try {
       if (commandLog) {
         const base44 = createClientFromRequest(req);
