@@ -1,3 +1,4 @@
+import {kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const RESOLVED=new Set(['completed','retired','abandoned','not_played']);
@@ -6,9 +7,10 @@ function int0(v:any){const n=Number(v);return Number.isInteger(n)&&n>=0?n:null;}
 function sleep(ms:number){return new Promise(resolve=>setTimeout(resolve,ms));}
 function isRateLimit(error:any){return /rate limit|too many requests|\b429\b/i.test(String(error?.message||error||''));}
 async function withRateLimitRetry<T>(label:string,fn:()=>Promise<T>,attempts=6){let last:any;for(let i=0;i<attempts;i++){try{return await fn();}catch(error){last=error;if(!isRateLimit(error)||i===attempts-1)throw error;const delay=Math.min(2600,300*Math.pow(2,i))+Math.floor(Math.random()*140);console.warn('KOTC scorer rate limit — retrying',{label,attempt:i+1,delay});await sleep(delay);}}throw last;}
-function scoringSessionForMatch(session:any,match:any){let original;try{original=JSON.parse(session.preset_finish_json||'{}').normal_scoring_mode}catch{}return {...session,scoring_mode:match.preset_finish_index?'timed':original||session.scoring_mode};}
+
 function validScore(body:any,session:any){const a=int0(body.teamAScore),b=int0(body.teamBScore);if(a==null||b==null)return {error:'Scores must be non-negative whole numbers.'};if(a>99||b>99)return {error:'KOTC scores cannot exceed 99.'};if (session.scoring_mode === 'first_court_to_target') {
     const target=Number(session.score_target||11);
+    if (a===target&&b===target) return {error:'Both teams cannot reach the first-to-11 target.'};
     if (Math.max(a,b)>target) return {error:`No score may exceed ${target} in first-court-to-target mode.`};
     if (a===b) {
       if (!['A','B'].includes(body.servingSideAtHorn)) return {error:'Select the serving team to resolve this tied court.'};
@@ -63,7 +65,7 @@ Deno.serve(async req=>{try{
   if(correcting&&!scorerCorrectionOpen(match,clientId))return Response.json({error:'The 90-second scorer correction window has closed. Ask the host to correct this result.',read_only:true},{status:423});
   if(!correcting&&RESOLVED.has(match.status))return Response.json({error:'This result is already saved. Use Undo / Update on the scorer screen.'},{status:409});
   const current=Number(match.revision||0);if(Number(body.expectedRevision)!==current)return Response.json({error:'This score changed since you opened it. Refresh and check the saved result.',conflict:true,currentRevision:current},{status:409});
-  const result:any=validScore(body,scoringSessionForMatch(session,match));if(result.error)return Response.json({error:result.error},{status:400});const now=new Date().toISOString();
+  const result:any=validScore(body,kotcRoundScoringSession(session,round));if(result.error)return Response.json({error:result.error},{status:400});const now=new Date().toISOString();
   const original=correcting?(match.original_result_json||JSON.stringify({team_a_score:match.team_a_score,team_b_score:match.team_b_score,winner_side:match.winner_side,result_method:match.result_method,revision:current})):undefined;
   const update:any={team_a_score:result.a,team_b_score:result.b,winner_side:result.winner,result_method:result.method,serving_side_at_horn:result.method==='timed_serving_tiebreak'?body.servingSideAtHorn:undefined,status:'completed',completed_at:match.completed_at||now,revision:current+1,command_id:`scorer-${scorer.id}-${Date.now()}`,scoring_lock_owner:null,scoring_lock_acquired_at:null,scoring_lock_expires_at:null,scorer_correction_owner_client_id:clientId};
   if(correcting)Object.assign(update,{correction_count:Number(match.correction_count||0)+1,last_corrected_at:now,last_corrected_by_user_id:`scorer-token:${scorer.id}`,last_correction_reason:'Scorer corrected saved score before next round',original_result_json:original});
@@ -77,5 +79,5 @@ Deno.serve(async req=>{try{
  const matches=round?await withRateLimitRetry('scorer state matches',()=>base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id},'ladder_court_rank',30)):[];const assigned=new Set((matches||[]).flatMap((m:any)=>[...(m.team_a_participant_ids||[]),...(m.team_b_participant_ids||[])]));const bench=(participants||[]).filter((p:any)=>['registered','confirmed','present','leaving_early'].includes(p.status)&&!assigned.has(p.id)).map((p:any)=>p.display_name);
  const publicMatches=(matches||[]).map((m:any)=>({id:m.id,court:Number(m.ladder_court_rank),status:m.status,revision:Number(m.revision||0),team_a:(m.team_a_participant_ids||[]).map((id:string)=>names[id]||'Player'),team_b:(m.team_b_participant_ids||[]).map((id:string)=>names[id]||'Player'),team_a_score:m.team_a_score,team_b_score:m.team_b_score,winner_side:m.winner_side,lock_status:lockActive(m)?(clientId&&String(m.scoring_lock_owner||'')===clientId?'mine':'other'):'free',lock_seconds:lockActive(m)?lockSeconds(m):0,can_correct:scorerCorrectionOpen(m,clientId),correction_seconds_remaining:scorerCorrectionSeconds(m,clientId)}));
  const clubs=session.club_id?await withRateLimitRetry('scorer club branding read',()=>base44.asServiceRole.entities.Club.filter({id:session.club_id})):[];const club=clubs?.[0]||null;const clubBrand=club?{id:club.id,name:club.name,logo_url:club.logo_url||'',primary_colour:club.primary_colour||'',secondary_colour:club.secondary_colour||''}:null;
- return Response.json({success:true,session:{name:session.name,status:session.status,current_round_number:session.current_round_number,planned_rounds:session.planned_rounds,scoring_mode:session.scoring_mode,score_target:session.score_target,win_by_two:session.win_by_two},club_brand:clubBrand,round:round?{id:round.id,round_number:round.round_number,status:round.status}:null,matches:publicMatches,bench,timer:timerState(session)});
-}catch(error){console.error('kotcScorer failed',error);return Response.json({error:'Unable to load or save court scoring right now.'},{status:500});}});
+ return Response.json({success:true,session:{name:session.name,status:session.status,current_round_number:session.current_round_number,planned_rounds:session.planned_rounds,...publicKotcRoundScoring(session,round)},club_brand:clubBrand,round:round?{id:round.id,round_number:round.round_number,status:round.status}:null,matches:publicMatches,bench,timer:round?.status==='started'&&publicKotcRoundScoring(session,round).scoring_mode==='timed'&&timerState(session).roundId===round.id?timerState(session):{}});
+}catch(error){console.error('kotcScorer failed',error);return Response.json({error:'Unable to load or save court scoring right now.'},{status:(error as any)?.known?(error as any).status:500});}});

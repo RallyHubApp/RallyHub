@@ -1,3 +1,4 @@
+import {kotcRoundProfile,kotcProfileFields,kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring,saveKotcRoundScoring,freezeKotcRoundStart,saveKotcProposedLayout,beginKotcProposalMutation,finishKotcProposalMutation,confirmKotcProposal,markKotcProposalMutationFailed,recoverKotcLegacyProposal} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const STRUCTURAL = new Set(['confirm_round','start_round','start_proposed_round','undo_start_round','generate_next_round','adjust_proposed_round','adjust_started_round','set_pair_lock','set_participant_status','bulk_roster_change','add_late_participant','replace_proposed_player','restore_participant_status','update_timer_settings','update_prestart_scoring_mode','end_first_court_round','pause_session','resume_session','finish_after_round','finish_session_now','abandon_session','takeover_host']);
@@ -57,13 +58,14 @@ function allowedAccess(a:any, tenantId:string, sessionId:string) {
   return true;
 }
 
-function scoringSessionForMatch(session:any,match:any){let original;try{original=JSON.parse(session.preset_finish_json||'{}').normal_scoring_mode}catch{}return {...session,scoring_mode:match.preset_finish_index?'timed':original||session.scoring_mode};}
+
 function validateFinalScore(body:any, session:any) {
   const a = int0(body.teamAScore), b = int0(body.teamBScore);
   if (a == null || b == null) return { error: 'Scores must be non-negative whole numbers.' };
   if (a > 99 || b > 99) return { error: 'KOTC scores cannot exceed 99.' };
   if (session.scoring_mode === 'first_court_to_target') {
     const target=Number(session.score_target||11);
+    if (a===target&&b===target) return {error:'Both teams cannot reach the first-to-11 target.'};
     if (Math.max(a,b)>target) return {error:`No score may exceed ${target} in first-court-to-target mode.`};
     if (a===b) {
       if (!['A','B'].includes(body.servingSideAtHorn)) return {error:'Select the serving team to resolve this tied court.'};
@@ -132,7 +134,7 @@ async function createSnapshot(base44:any, session:any, commandId:string, checkpo
 }
 
 Deno.serve(async (req) => {
-  let commandLog:any = null;
+  let commandLog:any = null;let proposalMutation:any=null;let recoverySession:any=null;
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -157,6 +159,13 @@ Deno.serve(async (req) => {
     if (accessRole === 'assistant_host' && !['autosave_score','complete_match','correct_match'].includes(commandType)) return Response.json({ error:'Assistant hosts can enter and correct scores only.' }, { status:403 });
     if (session.status === 'finalised' && !(['correct_match','correct_match_players'].includes(commandType) && (user.role === 'admin' || user.kotc_role === 'super_admin'))) return Response.json({ error:'Finalised KOTC sessions are read-only except for audited Super Admin score corrections.' }, { status:409 });
 
+    if(commandType==='recover_legacy_proposal'){
+      if(!['admin','super_admin','session_host'].includes(accessRole))return Response.json({error:'Primary host access required.'},{status:403});
+      const rows=await base44.asServiceRole.entities.KotcRound.filter({id:String(body.roundId||''),session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',2);
+      const recovered=await recoverKotcLegacyProposal({e:base44.asServiceRole.entities,session,round:rows.length===1?rows[0]:null,expectedHoldId:String(body.expectedHoldId||''),actorId:user.id,isAdmin:['admin','super_admin'].includes(accessRole)});
+      try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_failed_setup_recovered',entity_type:'KotcRound',entity_id:recovered.round.id,reason:'Host explicitly reviewed interrupted pending setup; scores untouched',after_state:JSON.stringify({restoredLayout:recovered.restoredLayout})});}catch{}
+      return Response.json({success:true,session,...recovered});
+    }
     // Read-only, session-authorised late-arrival lookup. Never expose a global directory.
     if(commandType==='search_late_players'){
       const term=String(body.search||'').trim().toLocaleLowerCase();
@@ -184,6 +193,7 @@ Deno.serve(async (req) => {
         return Response.json({success:true,released:true});
       }
       const correctionClaim=body.forCorrection===true;
+      await readKotcScoringRound(base44.asServiceRole.entities,session,match,{allowCompleted:correctionClaim});
       if(RESOLVED.has(match.status)&&!correctionClaim)return Response.json({error:`Court ${match.ladder_court_rank} has already been saved. Refresh player scores to load the result before making any correction.`,saved:true,refresh_required:true},{status:409});
       if(!RESOLVED.has(match.status)&&correctionClaim)return Response.json({error:`Court ${match.ladder_court_rank} has not been saved yet.`,saved:false},{status:409});
       const existingOwner=String(match.scoring_lock_owner||'');const lockActive=!!(existingOwner&&match.scoring_lock_expires_at&&Date.parse(match.scoring_lock_expires_at)>Date.now());
@@ -209,7 +219,7 @@ Deno.serve(async (req) => {
       if (RESOLVED.has(match.status) && String(match.command_id||'') === String(commandId)) return Response.json({ success:true, duplicate:true, match });
       if (expected !== current) return Response.json({ conflict:true, error:'Match changed since you opened it.', currentMatchRevision:current }, { status:409 });
       if (RESOLVED.has(match.status)) return Response.json({ error:'Match already resolved; use correction.' }, { status:409 });
-      const score:any = validateFinalScore(body, scoringSessionForMatch(session,match));
+      const score:any = validateFinalScore(body, await kotcScoringSessionForMatch(base44.asServiceRole.entities,session,match));
       if (score.error) return Response.json({ error:score.error }, { status:400 });
       const now = nowIso();
       const updated = await base44.asServiceRole.entities.KotcMatch.update(match.id, {
@@ -235,7 +245,7 @@ Deno.serve(async (req) => {
       if(!round)return Response.json({error:'Round not found.'},{status:404});
       if(round.status!=='started')return Response.json({error:'Only the current started round can be returned to setup.'},{status:409});
       if(Number(round.round_number)!==Number(session.current_round_number))return Response.json({error:'Only the current round can be returned to setup.'},{status:409});
-      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at);
+      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at||(m.scoring_lock_owner&&Date.parse(m.scoring_lock_expires_at||'')>Date.now()));
       if(touched.length)return Response.json({error:'A score has already been entered or saved. Use score correction instead of Undo Start.'},{status:409});
       const isRoundOne=Number(round.round_number)===1;
       const resetTimerState={roundId:round.id,roundNumber:Number(round.round_number||0),durationSeconds:Math.max(1,Number(session.play_minutes||8))*60,remainingSeconds:Math.max(1,Number(session.play_minutes||8))*60,running:false,deadlineAt:null,lastAction:'reset',updatedAt:nowIso(),updatedByUserId:user.id};
@@ -243,7 +253,7 @@ Deno.serve(async (req) => {
       if(isRoundOne)update.actual_first_round_start=null;
       // Base44 omits undefined fields on update, so explicit nulls are required to clear
       // stale start/confirm timestamps when a round is returned to setup.
-      const roundReset:any={status:'proposed',started_at:null,confirmed_at:null,confirmed_by_user_id:null};
+      const roundReset:any={status:'proposed',started_at:null,confirmed_at:null,confirmed_by_user_id:null,scoring_start_command_id:null,proposal_revision:Number(round.proposal_revision||1)+1};
       // Once validation passes, reverting the round, session and tournament are independent.
       // Commit them together and return the authoritative state straight back to the UI.
       const [updatedRound,updatedSession]=await Promise.all([
@@ -252,7 +262,7 @@ Deno.serve(async (req) => {
         isRoundOne&&session.tournament_id?base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'Draft',finalised_at:null}):Promise.resolve(null),
       ]);
       session=updatedSession;
-      try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_start_undone',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,reason:'Host returned unscored round to setup'});}catch{}
+      try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_start_undone',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,reason:'Host returned unscored round to setup; prior selected format remains editable until restart'});}catch{}
       return Response.json({success:true,session,round:updatedRound});
     }
 
@@ -264,7 +274,7 @@ Deno.serve(async (req) => {
       // have an 8-second poll land between opening the editor and tapping Start. The round
       // id + proposal revision below are the authoritative sporting guards, so an unrelated
       // session revision must not strand a valid proposed round.
-      if(round.status==='started'&&String(session.current_round_id||'')===String(round.id))return Response.json({success:true,alreadyStarted:true,session,round});
+      if(round.status==='started'&&String(session.current_round_id||'')===String(round.id)){if(body.scoringMode&&kotcRoundProfile(session,round).mode!==body.scoringMode)return Response.json({error:'Round has already started with a different scoring format.'},{status:409});return Response.json({success:true,alreadyStarted:true,session,round});}
       if(round.status!=='proposed')return Response.json({error:`Round cannot start from ${round.status}.`},{status:409});
       if(Number(body.expectedProposalRevision)!==Number(round.proposal_revision||1))return Response.json({error:'Round proposal changed since you opened it. Refresh and try again.',conflict:true,currentProposalRevision:Number(round.proposal_revision||1)},{status:409});
       // These reads are independent. Run them together so START ROUND is not held up by
@@ -284,17 +294,12 @@ Deno.serve(async (req) => {
       for(const team of Object.values(teams) as any[])if(team.length!==2)return Response.json({error:'Round not ready: every team must contain two players.'},{status:409});
       const locks=(lockRows||[]).filter((p:any)=>p.pair_source==='host_selected');
       for(const l of locks){const a=String(l.participant1_id),b=String(l.participant2_id);if(nextIds.includes(a)&&nextIds.includes(b)&&!Object.values(teams).some((t:any)=>t.includes(a)&&t.includes(b)))return Response.json({error:`Round not ready: locked pair ${l.pair_name||''} is split.`},{status:409});}
-      const changedCourts=new Set<number>();for(let i=0;i<slots.length;i++){const s=slots[i],id=nextIds[i];if(id!==String(s.participant_id)){await base44.asServiceRole.entities.KotcRoundSlot.update(s.id,{participant_id:id,assignment_type:'manual_override',assignment_revision:Number(s.assignment_revision||1)+1});changedCourts.add(Number(s.ladder_court_rank));}}
-      if(changedCourts.size){const ms=await base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id});for(const m of ms){const rank=Number(m.ladder_court_rank);if(!changedCourts.has(rank))continue;const court=slots.map((s:any,i:number)=>({...s,participant_id:nextIds[i]})).filter((s:any)=>Number(s.ladder_court_rank)===rank);await base44.asServiceRole.entities.KotcMatch.update(m.id,{team_a_participant_ids:court.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>s.participant_id),team_b_participant_ids:court.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>s.participant_id),revision:Number(m.revision||0)+1,command_id:commandId});}}
       const startedAt=nowIso();
       const sessionUpdate:any={status:session.status==='ready'?'in_progress':session.status,revision:currentRevision+1,last_command_id:commandId,current_round_number:round.round_number,current_round_id:round.id};if(!session.actual_first_round_start)sessionUpdate.actual_first_round_start=startedAt;
-      // The round, session and parent tournament updates are independent once validation
-      // has passed. Commit them in parallel to minimise the host-visible START delay.
-      const [updatedRound,updatedSession]=await Promise.all([
-        base44.asServiceRole.entities.KotcRound.update(round.id,{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}),
-        base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate),
-        session.tournament_id?base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'In Progress'}):Promise.resolve(null),
-      ]);
+      const committed=await saveKotcProposedLayout({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),commandId,actorId:user.id,requested:body.slotParticipantIds||{},mode:body.scoringMode,kind:'start',now:Date.now(),finalPatch:{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}});
+      const updatedRound=committed.round,changedCourts=new Set(committed.changes.map((c:any)=>slots.find((x:any)=>x.id===c.slotId)?.ladder_court_rank));
+      const updatedSession=await base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate);
+      if(session.tournament_id)await base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'In Progress'});
       session=updatedSession;
       try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_started',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,after_state:JSON.stringify({round_number:round.round_number,started_at:startedAt,manual_courts:[...changedCourts]})});}catch{}
       return Response.json({success:true,session,round:updatedRound});
@@ -303,7 +308,15 @@ Deno.serve(async (req) => {
     const duplicates = await withRateLimitRetry('command duplicate check',()=>base44.asServiceRole.entities.KotcCommandLog.filter({ session_id:session.id, command_id:commandId }));
     if (duplicates?.length) {
       const existing = duplicates[0];
-      return Response.json({ duplicate:true, commandId, status:existing.status, result:existing.result_json ? JSON.parse(existing.result_json) : null });
+      // Only an exact persisted layout intent can resume its own command log.
+      // Other commands, players and already published operations stay unchanged.
+      let resume=false;
+      if(duplicates.length===1&&commandType==='adjust_proposed_round'&&existing.issued_by_user_id===user.id&&['received','failed'].includes(existing.status)){
+       const r=(await base44.asServiceRole.entities.KotcRound.filter({id:body.roundId,session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',2));
+       try{const hold=JSON.parse(r.length===1?r[0].setup_write_json||'null':'null');resume=hold?.kind==='adjust'&&hold.commandId===commandId&&hold.actorId===user.id&&r[0].setup_write_id&&Number(body.expectedProposalRevision)===Number(r[0].proposal_revision);}catch{}
+      }
+      if(!resume)return Response.json({ duplicate:true, commandId, status:existing.status, result:existing.result_json ? JSON.parse(existing.result_json) : null });
+      commandLog=existing;
     }
 
     const currentSessionRevision = Number(session.revision || 0);
@@ -311,13 +324,14 @@ Deno.serve(async (req) => {
       return Response.json({ conflict:true, error:'Session changed since you opened it.', currentSessionRevision, expectedSessionRevision:Number(body.expectedSessionRevision) }, { status:409 });
     }
 
-    commandLog = await withRateLimitRetry('command log create',()=>base44.asServiceRole.entities.KotcCommandLog.create({
+    if(!commandLog)commandLog = await withRateLimitRetry('command log create',()=>base44.asServiceRole.entities.KotcCommandLog.create({
       tenant_id:session.tenant_id, club_id:session.club_id, session_id:session.id,
       command_id:commandId, command_type:commandType, expected_session_revision:Number(body.expectedSessionRevision ?? currentSessionRevision),
       status:'received', payload_json:JSON.stringify(body), issued_by_user_id:user.id, issued_at:nowIso(),
     }));
 
     let result:any = null;
+    const beginProposal=async(round:any)=>{recoverySession=session;return beginKotcProposalMutation({e:base44.asServiceRole.entities,session,round,kind:commandType,commandId,actorId:user.id});};
     const now = nowIso();
 
     if(commandType==='add_late_participant'){
@@ -332,6 +346,7 @@ Deno.serve(async (req) => {
       const name=String(player?.full_name||guestName);const normalise=(x:any)=>String(x||'').trim().toLocaleLowerCase().replace(/\s+/g,' ');
       if(existing.some((p:any)=>(player&&String(p.player_id)===playerId)||normalise(p.display_name)===normalise(name)))return Response.json({error:'This player is already registered for this session. Use Back Available to restore a removed player.'},{status:409});
       const currentRound=(await withRateLimitRetry('late join current round',()=>base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id})))?.[0];
+      proposalMutation=await beginProposal(currentRound);
       const joinedAtRound=Number(session.current_round_number||1)+(currentRound?.status==='started'?1:0);
       const newParticipant=await withRateLimitRetry('late join participant create',()=>base44.asServiceRole.entities.KotcSessionParticipant.create({tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,...(player?{player_id:player.id}:{}),display_name:name,participant_type:player?.relationship_type==='member'?'member':'guest',source_type:player?'member':'guest',registration_source:player?'host_late_join':'host_one_off_guest',registered_at:now,registration_order:existing.length+1,status:'present',rating_snapshot:player?.skill_rating!=null?Number(player.skill_rating):undefined,dupr_rating_snapshot:player?.dupr_rating!=null?Number(player.dupr_rating):undefined,seed_rank:existing.length+1,rounds_played:0,fairness_benches:0,voluntary_rest_rounds:0,consecutive_rounds_played:0,consecutive_court1_rounds:0,court1_rounds:0,recent_fairness_burden:0,joined_at_round:joinedAtRound}));
       session=await withRateLimitRetry('late join session revision',()=>base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId,max_registrations:Math.max(Number(session.max_registrations||0),existing.length+1)}));
@@ -344,9 +359,12 @@ Deno.serve(async (req) => {
       const expected = Number(body.expectedMatchRevision), current = Number(match.revision || 0);
       if (expected !== current) return Response.json({ conflict:true, error:'Match changed since you opened it.', currentMatchRevision:current }, { status:409 });
       if (RESOLVED.has(match.status)) return Response.json({ error:'Resolved matches require a correction command.' }, { status:409 });
+      const scoringRound=await readKotcScoringRound(base44.asServiceRole.entities,session,match,{allowCompleted:false});
       const a = int0(body.teamAScore), b = int0(body.teamBScore);
       if (a == null || b == null) return Response.json({ error:'Scores must be non-negative whole numbers.' }, { status:400 });
       if (a > 99 || b > 99) return Response.json({ error:'KOTC scores cannot exceed 99.' }, { status:400 });
+      const profile=kotcRoundProfile(session,scoringRound);
+      if(profile.mode==='first_court_to_target'&&(Math.max(a,b)>profile.target||(a===profile.target&&b===profile.target)))return Response.json({error:'Invalid first-to-11 draft score.'},{status:400});
       const updated = await base44.asServiceRole.entities.KotcMatch.update(match.id, { team_a_score:a, team_b_score:b, status:match.status === 'scheduled' ? 'in_progress' : match.status, revision:current + 1, command_id:commandId, autosaved_at:now });
       result = { success:true, match:updated };
       await createSnapshot(base44, session, commandId, 'score_saved', user.id);
@@ -367,7 +385,7 @@ Deno.serve(async (req) => {
         if(!activeLock||activeOwner!==hostOwner){const leaseNow=nowIso();await withRateLimitRetry('reclaim expired host correction lease',()=>base44.asServiceRole.entities.KotcMatch.update(match.id,{scoring_lock_owner:hostOwner,scoring_lock_acquired_at:leaseNow,scoring_lock_expires_at:new Date(Date.now()+90*1000).toISOString()}));const verified=(await withRateLimitRetry('verify correction lease',()=>base44.asServiceRole.entities.KotcMatch.filter({id:match.id,session_id:session.id})))?.[0];if(String(verified?.scoring_lock_owner||'')!==hostOwner||Date.parse(verified?.scoring_lock_expires_at||'')<=Date.now())return Response.json({error:'Court correction control changed. Please retry.',locked:true},{status:423});}
       }
       if (isCorrection && !String(body.reason || '').trim()) return Response.json({ error:'A correction reason is required.' }, { status:400 });
-      const score:any = validateFinalScore(body, scoringSessionForMatch(session,match));
+      const score:any = validateFinalScore(body, await kotcScoringSessionForMatch(base44.asServiceRole.entities,session,match));
       if (score.error) return Response.json({ error:score.error }, { status:400 });
       const original = isCorrection ? (match.original_result_json || JSON.stringify({ team_a_score:match.team_a_score, team_b_score:match.team_b_score, winner_side:match.winner_side, result_method:match.result_method, revision:current })) : undefined;
       const update:any = { team_a_score:score.a, team_b_score:score.b, winner_side:score.winner, result_method:score.method, serving_side_at_horn:score.method === 'timed_serving_tiebreak' ? body.servingSideAtHorn : undefined, status:'completed', completed_at:match.completed_at || now, revision:current + 1, command_id:commandId, scored_by_user_id:match.scored_by_user_id || user.id, scoring_lock_owner:null, scoring_lock_acquired_at:null, scoring_lock_expires_at:null, scorer_correction_owner_client_id:null };
@@ -428,10 +446,10 @@ Deno.serve(async (req) => {
       const matches = (await withRateLimitRetry('prepare current matches',()=>base44.asServiceRole.entities.KotcMatch.filter({ round_id:currentRound.id, session_id:session.id }))).sort((a:any,b:any)=>Number(a.ladder_court_rank)-Number(b.ladder_court_rank));
       const unresolved = matches.filter((m:any)=>!RESOLVED.has(m.status));
       if (unresolved.length) return Response.json({ error:`${unresolved.length} current-round match result(s) unresolved.` }, { status:409 });
-      if(session.scoring_mode==='first_court_to_target'){
+      if(kotcRoundProfile(session,currentRound).mode==='first_court_to_target'){
         let roundCall:any={};try{roundCall=JSON.parse(session.timer_state_json||'{}')}catch{}
         if(roundCall.firstCourtCalledRoundId!==currentRound.id)return Response.json({error:'Call End Round before preparing the next round.'},{status:409});
-        const target=Number(session.score_target||11);
+        const target=kotcRoundProfile(session,currentRound).target;
         if(!matches.some((m:any)=>m.status==='completed'&&Math.max(Number(m.team_a_score||0),Number(m.team_b_score||0))===target))return Response.json({error:`At least one court must have reached ${target} before preparing the next round.`},{status:409});
       }
       const playableMatches = matches.filter((m:any)=>m.status==='completed');
@@ -507,7 +525,7 @@ Deno.serve(async (req) => {
       if(activeCourts===currentActiveCourts){
         const destinations=sportingDestinations(courts,results); const sportingSlots:any[]=[];
         for(const [rankText,d] of Object.entries(destinations) as any){const rank=Number(rankText);const split=crossSplit(d.pairOne,d.pairTwo,partnerCounts,`${session.random_seed}|r${nextNumber}|c${rank}`,drawLocks);for(const [side,ids] of [['A',split.teamA],['B',split.teamB]] as any){for(let i=0;i<2;i++)sportingSlots.push({participant_id:ids[i],ladder_court_rank:rank,team_side:side,slot_number:i+1,destination_from_prior_round:rank});}}
-        const sportingSet=new Set(sportingSlots.map((s:any)=>s.participant_id)); const outgoing=sportingSlots.filter((s:any)=>selectedSet.has(s.participant_id)).sort((a:any,b:any)=>a.ladder_court_rank-b.ladder_court_rank||String(a.team_side).localeCompare(String(b.team_side))||a.slot_number-b.slot_number); const replacements=projected.filter((p:any)=>!sportingSet.has(p.id)&&!selectedSet.has(p.id)).map((p:any)=>p.id).sort((a:string,b:string)=>stableHash(`${session.random_seed}|r${nextNumber}|${a}`)-stableHash(`${session.random_seed}|r${nextNumber}|${b}`));
+        const sportingSet=new Set(sportingSlots.map((s:any)=>s.participant_id)); const outgoing=sportingSlots.filter((s:any)=>selectedSet.has(s.participant_id)||!projected.some((p:any)=>String(p.id)===String(s.participant_id))).sort((a:any,b:any)=>a.ladder_court_rank-b.ladder_court_rank||String(a.team_side).localeCompare(String(b.team_side))||a.slot_number-b.slot_number); const replacements=projected.filter((p:any)=>!sportingSet.has(p.id)&&!selectedSet.has(p.id)).map((p:any)=>p.id).sort((a:string,b:string)=>stableHash(`${session.random_seed}|r${nextNumber}|${a}`)-stableHash(`${session.random_seed}|r${nextNumber}|${b}`));
         if(outgoing.length!==replacements.length)return Response.json({ error:'Fairness substitution invariant failed while generating the next round.' }, { status:409 }); // Minimum-cost assignment of returning bench players to the vacated sporting slots.
         // Preferences are soft, never eligibility restrictions. Bench fairness is
         // already decided above. A bench return must not earn an easy promotion.
@@ -554,7 +572,7 @@ Deno.serve(async (req) => {
         await base44.asServiceRole.entities.KotcCommandLog.update(commandLog.id,{status:'applied',applied_session_revision:Number(session.revision||currentSessionRevision),result_json:JSON.stringify(result),applied_at:nowIso()});
         return Response.json(result);
       }
-      const newRound=await withRateLimitRetry('prepare create round',()=>base44.asServiceRole.entities.KotcRound.create({tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,round_number:nextNumber,status:'proposed',proposal_revision:1,active_court_count:activeCourts,bench_count:benchPlaces,generated_by_command_id:commandId,engine_input_hash:String(stableHash(JSON.stringify({results,selected,currentActiveCourts,activeCourts}))),engine_output_hash:String(stableHash(JSON.stringify(finalSlots)))}));
+      const newRound=await withRateLimitRetry('prepare create round',()=>base44.asServiceRole.entities.KotcRound.create({tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,round_number:nextNumber,status:'proposed',proposal_revision:1,scoring_profile_json:JSON.stringify(kotcRoundProfile(session,currentRound)),active_court_count:activeCourts,bench_count:benchPlaces,generated_by_command_id:commandId,engine_input_hash:String(stableHash(JSON.stringify({results,selected,currentActiveCourts,activeCourts}))),engine_output_hash:String(stableHash(JSON.stringify(finalSlots)))}));
       const slotCreates=finalSlots.map((s:any)=>({tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,round_id:newRound.id,round_number:nextNumber,ladder_court_rank:s.ladder_court_rank,team_side:s.team_side,slot_number:s.slot_number,participant_id:s.participant_id,assignment_type:s.assignment_type,assignment_revision:1,replacement_for_participant_id:s.replacement_for_participant_id,destination_from_prior_round:s.destination_from_prior_round}));
       const matchCreates=Array.from({length:activeCourts},(_,idx)=>{const rank=idx+1,ss=finalSlots.filter((s:any)=>s.ladder_court_rank===rank);return{tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,round_id:newRound.id,round_number:nextNumber,ladder_court_rank:rank,team_a_participant_ids:ss.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>a.slot_number-b.slot_number).map((s:any)=>s.participant_id),team_b_participant_ids:ss.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>a.slot_number-b.slot_number).map((s:any)=>s.participant_id),status:'scheduled',revision:0,correction_count:0};});
       const returningIds=new Set((participants||[]).filter((p:any)=>['temporarily_unavailable','voluntary_rest'].includes(p.status)&&Number(p.available_again_from_round||0)>0&&nextNumber>=Number(p.available_again_from_round)).map((p:any)=>String(p.id)));
@@ -592,6 +610,7 @@ Deno.serve(async (req) => {
       // Pre-start departure: replace only the affected slot with an available bench player.
       // Never regenerate the draw or change unrelated courts. If no bench player is
       // available, keep the removal and tell the host a court still needs attention.
+      proposalMutation=await beginProposal(round);
       let automaticSubstitution:any=null;
       if(['remove_from_roster','injured','no_show','leaving_early'].includes(action)&&round?.status==='proposed'){
         const [roundSlots,roster,roundMatches,pairLocks]=await Promise.all([
@@ -651,6 +670,7 @@ Deno.serve(async (req) => {
       const original=[...(match[side]||[])].map(String);
       if(!original.includes(outgoingId))return Response.json({error:'Court assignments are out of sync. Refresh before substituting.'},{status:409});
       const replacement=original.map((id:string)=>id===outgoingId?incomingId:id);
+      proposalMutation=await beginProposal(round);
       await withRateLimitRetry('substitute match',()=>base44.asServiceRole.entities.KotcMatch.update(match.id,{[side]:replacement,revision:Number(match.revision||0)+1,command_id:commandId}));
       await withRateLimitRetry('substitute slot',()=>base44.asServiceRole.entities.KotcRoundSlot.update(slot.id,{participant_id:incomingId,assignment_type:'manual_override',replacement_for_participant_id:outgoingId,assignment_revision:Number(slot.assignment_revision||1)+1}));
       const updatedRound=await withRateLimitRetry('substitution proposal revision',()=>base44.asServiceRole.entities.KotcRound.update(round.id,{proposal_revision:Number(round.proposal_revision||1)+1}));
@@ -678,6 +698,7 @@ Deno.serve(async (req) => {
         const conflicts=changes.filter((c:any)=>c.statusAction!=='back_available'&&assigned.has(String(c.participantId)));
         if(conflicts.length)return Response.json({error:'One or more departing players are assigned to the proposed round. Replace those court slots first; no roster statuses were changed.',requiresCourtSubstitution:true,participantIds:conflicts.map((c:any)=>String(c.participantId))},{status:409});
       }
+      proposalMutation=await beginProposal(round);
       const applied:any[]=[];
       for(const change of changes){
         const participant=byId.get(String(change.participantId));
@@ -698,6 +719,8 @@ Deno.serve(async (req) => {
       const participant=participants?.[0]; if(!participant)return Response.json({error:'Participant not found.'},{status:404});
       const allowedStatuses=['registered','confirmed','present','late_not_arrived','temporarily_unavailable','voluntary_rest','injured','leaving_early','left','no_show','withdrawn','replaced'];
       const restoreStatus=String(body.restoreStatus||'present');if(!allowedStatuses.includes(restoreStatus))return Response.json({error:'Cannot restore that participant status.'},{status:400});
+      const restoreRound=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];
+      proposalMutation=await beginProposal(restoreRound);
       const restored=await base44.asServiceRole.entities.KotcSessionParticipant.update(participant.id,{status:restoreStatus,availability_effective_from_round:body.restoreAvailabilityEffectiveFromRound??null,available_again_from_round:body.restoreAvailableAgainFromRound??null,left_after_round:body.restoreLeftAfterRound??null,scheduled_departure_at:body.restoreScheduledDepartureAt??null});
       await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_participant_status_restored',entity_type:'KotcSessionParticipant',entity_id:participant.id,scope_type:'KotcSession',scope_id:session.id,before_state:JSON.stringify({status:participant.status,availability_effective_from_round:participant.availability_effective_from_round,available_again_from_round:participant.available_again_from_round,left_after_round:participant.left_after_round,scheduled_departure_at:participant.scheduled_departure_at}),after_state:JSON.stringify({status:restoreStatus}),reason:String(body.reason||'Host undo roster change').trim()});
       session=await base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId});
@@ -723,25 +746,9 @@ Deno.serve(async (req) => {
       const pairLocks=(await base44.asServiceRole.entities.KotcFixedPair.filter({session_id:session.id,status:'active'})).filter((l:any)=>l.pair_source==='host_selected');
       const warnings=pairWarnings(slots.map((slot:any,i:number)=>({...slot,participant_id:nextIds[i]})),pairLocks);
       const before = slots.map((s:any)=>({slotId:s.id,court:Number(s.ladder_court_rank),team:s.team_side,slot:Number(s.slot_number),participantId:String(s.participant_id)}));
-      const changed:any[]=[];
-      for (let i=0;i<slots.length;i++) {
-        const slot=slots[i], participantId=nextIds[i];
-        if (participantId !== String(slot.participant_id)) {
-          const updated=await base44.asServiceRole.entities.KotcRoundSlot.update(slot.id,{participant_id:participantId,assignment_type:'manual_override',assignment_revision:Number(slot.assignment_revision||1)+1});
-          changed.push({slotId:slot.id,fromParticipantId:String(slot.participant_id),toParticipantId:participantId,court:Number(slot.ladder_court_rank),team:slot.team_side,slot:Number(slot.slot_number)});
-          slots[i]=updated;
-        }
-      }
-      if (!changed.length) return Response.json({ success:true, noChange:true, session, round });
-      const matches = await base44.asServiceRole.entities.KotcMatch.filter({ round_id:round.id, session_id:session.id });
-      for (const match of matches) {
-        const rank=Number(match.ladder_court_rank); const courtSlots=slots.filter((s:any)=>Number(s.ladder_court_rank)===rank);
-        const teamA=courtSlots.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>String(s.participant_id));
-        const teamB=courtSlots.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>String(s.participant_id));
-        if(teamA.length!==2||teamB.length!==2)return Response.json({ error:`Court ${rank} is incomplete after adjustment.` }, { status:409 });
-        await base44.asServiceRole.entities.KotcMatch.update(match.id,{team_a_participant_ids:teamA,team_b_participant_ids:teamB,revision:Number(match.revision||0)+1,command_id:commandId});
-      }
-      const updatedRound=await base44.asServiceRole.entities.KotcRound.update(round.id,{proposal_revision:currentProposalRevision+1,engine_output_hash:String(stableHash(JSON.stringify(slots.map((s:any)=>({court:s.ladder_court_rank,team:s.team_side,slot:s.slot_number,participant:s.participant_id})))))});
+      const committed=await saveKotcProposedLayout({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:currentProposalRevision,commandId,actorId:user.id,requested:body.slotParticipantIds||{},kind:'adjust',now:Date.now(),finalPatch:{engine_output_hash:String(stableHash(JSON.stringify(slots.map((slot:any,i:number)=>({court:slot.ladder_court_rank,team:slot.team_side,slot:slot.slot_number,participant:nextIds[i]}))))) }});
+      const updatedRound=committed.round,changed=committed.changes;
+      if(committed.noChange)return Response.json({success:true,noChange:true,session,round:updatedRound});
       session=await base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId});
       await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_host_adjustment',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,before_state:JSON.stringify(before),after_state:JSON.stringify(changed),reason:String(body.reason||'Host adjusted proposed round').trim()});
       result={success:true,session,round:updatedRound,changes:changed,warnings};
@@ -817,6 +824,8 @@ Deno.serve(async (req) => {
       if(!byId.has(p1)||!byId.has(p2))return Response.json({error:'Pair-lock players are not in this session.'},{status:400});
       const existing=await base44.asServiceRole.entities.KotcFixedPair.filter({session_id:session.id,status:'active'});
       const hostLocks=(existing||[]).filter((p:any)=>p.pair_source==='host_selected');
+      const pairRound=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];
+      proposalMutation=await beginProposal(pairRound);
       for(const lock of hostLocks){
         const overlaps=[String(lock.participant1_id),String(lock.participant2_id)].some(id=>id===p1||id===p2);
         if(overlaps)await base44.asServiceRole.entities.KotcFixedPair.update(lock.id,{status:'withdrawn'});
@@ -842,8 +851,8 @@ Deno.serve(async (req) => {
         await createSnapshot(base44, session, commandId, 'command', user.id);
       }
     } else if (commandType === 'end_first_court_round') {
-      if(session.scoring_mode!=='first_court_to_target'||session.status!=='in_progress')return Response.json({error:'Only a live first-court-to-target round can be called.'},{status:409});
       const round=(await withRateLimitRetry('call round lookup',()=>base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id})))?.[0];
+      if(!round||kotcRoundProfile(session,round).mode!=='first_court_to_target'||session.status!=='in_progress')return Response.json({error:'Only a live first-court-to-target round can be called.'},{status:409});
       if(round?.status!=='started')return Response.json({error:'The current round is not playing.'},{status:409});
       let timer:any={};try{timer=JSON.parse(session.timer_state_json||'{}')}catch{}
       if(timer.firstCourtCalledRoundId===round.id)return Response.json({success:true,alreadyCalled:true,session});
@@ -851,16 +860,12 @@ Deno.serve(async (req) => {
       session=await base44.asServiceRole.entities.KotcSession.update(session.id,{timer_state_json:JSON.stringify(timer),revision:currentSessionRevision+1,last_command_id:commandId});
       result={success:true,session};
     } else if (commandType === 'update_prestart_scoring_mode') {
-      const mode=String(body.scoringMode||'');
-      if(!['timed','first_court_to_target'].includes(mode))return Response.json({error:'Choose Timed or First to 11 (all courts stop).'},{status:400});
-      if(Number(session.current_round_number)!==1||!session.current_round_id)return Response.json({error:'Pre-start scoring change is only available before Round 1.'},{status:409});
-      const proposed=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];
-      if(proposed?.status!=='proposed')return Response.json({error:'Round 1 has already started.'},{status:409});
-      const recorded=await base44.asServiceRole.entities.KotcMatch.filter({session_id:session.id});
-      if((recorded||[]).some((m:any)=>m.status==='completed'||m.status==='started'))return Response.json({error:'Scoring mode cannot change after play has begun.'},{status:409});
-      session=await base44.asServiceRole.entities.KotcSession.update(session.id,{scoring_mode:mode,score_target:mode==='first_court_to_target'?11:null,win_by_two:false,score_cap:null,revision:currentSessionRevision+1,last_command_id:commandId});
-      result={success:true,session};
-      await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_prestart_scoring_mode_updated',entity_type:'KotcSession',entity_id:session.id,scope_type:'KotcSession',scope_id:session.id,after_state:JSON.stringify({scoringMode:mode})});
+      const proposedRows=await base44.asServiceRole.entities.KotcRound.filter({id:String(body.roundId||''),session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',2);
+      const proposed=proposedRows.length===1?proposedRows[0]:null;
+      const change=await saveKotcRoundScoring({e:base44.asServiceRole.entities,session,round:proposed,mode:body.scoringMode,expectedProposalRevision:Number(body.expectedProposalRevision)});
+      if(change.status!==200)return Response.json(change.body,{status:change.status});
+      result={...change.body,session};
+      if(!change.body.unchanged&&!change.body.alreadyApplied)try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_scoring_mode_updated',entity_type:'KotcRound',entity_id:proposed.id,scope_type:'KotcSession',scope_id:session.id,after_state:change.body.round.scoring_profile_json});}catch{}
     } else if (commandType === 'update_timer_settings') {
       const playMinutes = Number(body.playMinutes);
       const changeoverMinutes = Number(body.changeoverMinutes);
@@ -877,6 +882,7 @@ Deno.serve(async (req) => {
         finish_session_now:{ from:['in_progress','paused'], to:'completed' },
         abandon_session:{ from:['in_progress','paused'], to:'abandoned' },
       };
+      if(['finish_session_now','abandon_session'].includes(commandType)){const current=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];if(current?.status==='proposed')return Response.json({error:'Use the session Finish or Abandon action to close a proposed round safely.'},{status:409});}
       if (commandType === 'finish_after_round') {
         session = await base44.asServiceRole.entities.KotcSession.update(session.id, { finish_after_current_round:true, revision:currentSessionRevision + 1, last_command_id:commandId });
       } else {
@@ -909,18 +915,6 @@ Deno.serve(async (req) => {
       const round = rounds?.[0];
       if (!round) throw new Error('Round not found');
       if (Number(body.expectedProposalRevision) !== Number(round.proposal_revision || 1)) return Response.json({ conflict:true, error:'Round proposal changed since you opened it.', currentProposalRevision:Number(round.proposal_revision || 1) }, { status:409 });
-      if(commandType==='start_proposed_round'&&body.slotParticipantIds){
-        const slots=(await base44.asServiceRole.entities.KotcRoundSlot.filter({round_id:round.id,session_id:session.id})).sort((a:any,b:any)=>Number(a.ladder_court_rank)-Number(b.ladder_court_rank)||String(a.team_side).localeCompare(String(b.team_side))||Number(a.slot_number)-Number(b.slot_number));
-        const participants=await base44.asServiceRole.entities.KotcSessionParticipant.filter({session_id:session.id});const eligible=new Set((participants||[]).filter((p:any)=>['registered','confirmed','present','leaving_early'].includes(p.status)).map((p:any)=>String(p.id)));
-        const nextIds=slots.map((s:any)=>String(body.slotParticipantIds[s.id]||s.participant_id));
-        if(nextIds.length!==Number(round.active_court_count||0)*4||new Set(nextIds).size!==nextIds.length)return Response.json({error:'Round not ready: every active court needs four unique players.'},{status:409});
-        if(nextIds.some((id:string)=>!eligible.has(id)))return Response.json({error:'Round not ready: an unavailable player is assigned to court.'},{status:409});
-        const locks=(await base44.asServiceRole.entities.KotcFixedPair.filter({session_id:session.id,status:'active'})).filter((p:any)=>p.pair_source==='host_selected');
-        const teams:any={};for(let i=0;i<slots.length;i++){const s=slots[i],id=nextIds[i];const key=`${s.ladder_court_rank}-${s.team_side}`;(teams[key]||(teams[key]=[])).push(id);}
-        const startWarnings=pairWarnings(slots.map((slot:any,i:number)=>({...slot,participant_id:nextIds[i]})),locks);
-        for(let i=0;i<slots.length;i++)if(nextIds[i]!==String(slots[i].participant_id))await base44.asServiceRole.entities.KotcRoundSlot.update(slots[i].id,{participant_id:nextIds[i],assignment_type:'manual_override',assignment_revision:Number(slots[i].assignment_revision||1)+1});
-        const matches=await base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id});for(const m of matches.filter((m:any)=>!m.preset_finish_index)){const rank=Number(m.ladder_court_rank);const court=slots.map((s:any,i:number)=>({...s,participant_id:nextIds[i]})).filter((s:any)=>Number(s.ladder_court_rank)===rank);await base44.asServiceRole.entities.KotcMatch.update(m.id,{team_a_participant_ids:court.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>a.slot_number-b.slot_number).map((s:any)=>s.participant_id),team_b_participant_ids:court.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>a.slot_number-b.slot_number).map((s:any)=>s.participant_id),revision:Number(m.revision||0)+1,command_id:commandId});}
-      }
       const target = commandType === 'confirm_round' ? 'confirmed' : 'started';
       const valid = commandType === 'confirm_round' ? round.status === 'proposed' : commandType === 'start_proposed_round' ? round.status === 'proposed' : round.status === 'confirmed';
       if (!valid) return Response.json({ error:`Round cannot transition ${round.status} -> ${target}` }, { status:409 });
@@ -934,7 +928,7 @@ Deno.serve(async (req) => {
       const roundUpdate:any = { status:target };
       if (target === 'confirmed') { roundUpdate.confirmed_at = now; roundUpdate.confirmed_by_user_id = user.id; }
       if (target === 'started') { roundUpdate.started_at = now; if(commandType==='start_proposed_round'){roundUpdate.confirmed_at=now;roundUpdate.confirmed_by_user_id=user.id;} }
-      const updatedRound = await base44.asServiceRole.entities.KotcRound.update(round.id, roundUpdate);
+      const updatedRound = target==='started'?await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision??round.proposal_revision??1),mode:body.scoringMode,commandId,patch:roundUpdate}):await confirmKotcProposal({e:base44.asServiceRole.entities,session,round,patch:roundUpdate});
       const sessionUpdate:any = { revision:currentSessionRevision + 1, last_command_id:commandId, current_round_number:round.round_number, current_round_id:round.id };
       if (target === 'started' && session.status === 'ready') sessionUpdate.status = 'in_progress';
       if (target === 'started' && !session.actual_first_round_start) sessionUpdate.actual_first_round_start = now;
@@ -948,25 +942,27 @@ Deno.serve(async (req) => {
       if(round.status!=='started')return Response.json({error:'Only the current started round can be returned to setup.'},{status:409});
       if(Number(round.round_number)!==Number(session.current_round_number))return Response.json({error:'Only the current round can be returned to setup.'},{status:409});
       const matches=await base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id});
-      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at);
+      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at||(m.scoring_lock_owner&&Date.parse(m.scoring_lock_expires_at||'')>Date.now()));
       if(touched.length)return Response.json({error:'A score has already been entered or saved. Use score correction instead of Undo Start.'},{status:409});
-      const updatedRound=await base44.asServiceRole.entities.KotcRound.update(round.id,{status:'proposed',started_at:undefined,confirmed_at:undefined,confirmed_by_user_id:undefined});
+      const updatedRound=await base44.asServiceRole.entities.KotcRound.update(round.id,{status:'proposed',started_at:null,confirmed_at:null,confirmed_by_user_id:null,scoring_start_command_id:null,proposal_revision:Number(round.proposal_revision||1)+1});
       session=await base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId,status:session.status==='in_progress'&&Number(round.round_number)===1?'ready':session.status});
-      await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_start_undone',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,reason:'Host returned unscored round to setup'});
+      await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_start_undone',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,reason:'Host returned unscored round to setup; prior selected format remains editable until restart'});
       result={success:true,session,round:updatedRound}; await createSnapshot(base44,session,commandId,'command',user.id);
     } else {
       return Response.json({ error:`Command ${commandType} is not wired in Gate 2.4 yet.` }, { status:400 });
     }
 
+    if(proposalMutation){const released=await finishKotcProposalMutation({e:base44.asServiceRole.entities,session,claim:proposalMutation});if(result&&released)result.round=released;}
     try{await base44.asServiceRole.entities.KotcCommandLog.update(commandLog.id,{status:'applied',applied_session_revision:Number(session.revision||currentSessionRevision),result_json:JSON.stringify(result),applied_at:nowIso()});}catch(error){console.warn('KOTC command-log finalisation skipped after successful sporting write',{sessionId:session.id,commandId,error:String((error as any)?.message||error)});}
     return Response.json(result);
   } catch (error) {
+    try{if(proposalMutation&&recoverySession)await markKotcProposalMutationFailed({e:createClientFromRequest(req).asServiceRole.entities,session:recoverySession,claim:proposalMutation});}catch{}
     try {
       if (commandLog) {
         const base44 = createClientFromRequest(req);
         await base44.asServiceRole.entities.KotcCommandLog.update(commandLog.id, { status:'failed', error_message:error?.message || 'Unexpected KOTC command error', applied_at:nowIso() });
       }
     } catch (_) {}
-    return Response.json({ error:error?.message || 'Unexpected KOTC command error' }, { status:500 });
+    return Response.json({ error:error?.message || 'Unexpected KOTC command error' }, { status:error?.known?error.status:500 });
   }
 });

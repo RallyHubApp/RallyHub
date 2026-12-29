@@ -1,3 +1,4 @@
+import {kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const RESOLVED=new Set(['completed','retired','abandoned','not_played']);
@@ -7,11 +8,12 @@ function sleep(ms:number){return new Promise(resolve=>setTimeout(resolve,ms));}
 function isRateLimit(error:any){return /rate limit|too many requests|\b429\b/i.test(String(error?.message||error||''));}
 async function withRateLimitRetry<T>(label:string,fn:()=>Promise<T>,attempts=4){let last:any;for(let i=0;i<attempts;i++){try{return await fn();}catch(error){last=error;if(!isRateLimit(error)||i===attempts-1)throw error;const delay=Math.min(1600,250*Math.pow(2,i))+Math.floor(Math.random()*100);console.warn('KOTC score rate limit — retrying',{label,attempt:i+1,delay});await sleep(delay);}}throw last;}
 function validAccess(a:any,tenantId:string,sessionId:string){if(!a||a.status!=='active'||String(a.tenant_id)!==String(tenantId)||String(a.session_id)!==String(sessionId)||!['session_host','assistant_host'].includes(a.role))return false;const now=Date.now();if(a.starts_at&&Date.parse(a.starts_at)>now)return false;if(a.ends_at&&Date.parse(a.ends_at)<now)return false;return true;}
-function scoringSessionForMatch(session:any,match:any){let original;try{original=JSON.parse(session.preset_finish_json||'{}').normal_scoring_mode}catch{}return {...session,scoring_mode:match.preset_finish_index?'timed':original||session.scoring_mode};}
+
 function validateFinalScore(body:any,session:any){
   const a=int0(body.teamAScore),b=int0(body.teamBScore);if(a==null||b==null)return{error:'Scores must be non-negative whole numbers.'};if(a>99||b>99)return{error:'KOTC scores cannot exceed 99.'};
   if (session.scoring_mode === 'first_court_to_target') {
     const target=Number(session.score_target||11);
+    if (a===target&&b===target) return {error:'Both teams cannot reach the first-to-11 target.'};
     if (Math.max(a,b)>target) return {error:`No score may exceed ${target} in first-court-to-target mode.`};
     if (a===b) {
       if (!['A','B'].includes(body.servingSideAtHorn)) return {error:'Select the serving team to resolve this tied court.'};
@@ -42,7 +44,7 @@ Deno.serve(async(req)=>{try{
   let allowed=user.role==='admin';if(!allowed){const grants=await withRateLimitRetry('score access read',()=>base44.asServiceRole.entities.KotcSessionAccess.filter({session_id:session.id,user_id:user.id,status:'active'}));allowed=(grants||[]).some((a:any)=>validAccess(a,session.tenant_id,session.id));}if(!allowed)return Response.json({error:'KOTC scoring permission required'},{status:403});
   if(session.status!=='in_progress')return Response.json({error:`Scores can only be saved while the session is live. Current status: ${session.status}.`},{status:409});
   const match=(await withRateLimitRetry('score match read',()=>base44.asServiceRole.entities.KotcMatch.filter({id:matchId,session_id:session.id})))?.[0];if(!match)return Response.json({error:'Match not found'},{status:404});
-  const score:any=validateFinalScore(body,scoringSessionForMatch(session,match));if(score.error)return Response.json({error:score.error},{status:400});
+  const score:any=validateFinalScore(body,await kotcScoringSessionForMatch(base44.asServiceRole.entities,session,match));if(score.error)return Response.json({error:score.error},{status:400});
 
   // If the client timed out after Base44 committed the score, a retry with the same values
   // must report success instead of forcing the host into a confusing correction flow.
@@ -61,4 +63,4 @@ Deno.serve(async(req)=>{try{
   // keep a host standing courtside looking at "Saving…".
   void base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_score_completed',entity_type:'KotcMatch',entity_id:match.id,scope_type:'KotcSession',scope_id:session.id,after_state:JSON.stringify({team_a_score:score.a,team_b_score:score.b,winner_side:score.winner,revision:current+1})}).catch((error:any)=>console.warn('KOTC score audit skipped',{sessionId:session.id,matchId:match.id,error:String(error?.message||error)}));
   return Response.json({success:true,match:updated,displacedScorer});
-}catch(error){return Response.json({error:(error as any)?.message||'Unexpected KOTC score error'},{status:isRateLimit(error)?503:500});}});
+}catch(error){return Response.json({error:(error as any)?.message||'Unexpected KOTC score error'},{status:(error as any)?.known?(error as any).status:isRateLimit(error)?503:500});}});
