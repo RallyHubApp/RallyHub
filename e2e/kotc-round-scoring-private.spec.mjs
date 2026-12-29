@@ -23,15 +23,15 @@ async function install(page,role){
  page.on('dialog',d=>d.accept());
 }
 test('three independent role browsers, 90 minutes, alternating modes and actual score handlers',async({browser})=>{
- test.setTimeout(180000);await m.seed(4,1);
+ test.setTimeout(90000);await m.seed(4,1);console.log('seeded');
  const context=await browser.newContext({viewport:{width:1366,height:900}});
  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const adminContext=await browser.newContext({viewport:{width:1366,height:900}});
- const host=await context.newPage(),player=await mobile.newPage(),admin=await adminContext.newPage();
+ const host=await context.newPage(),player=await mobile.newPage(),admin=await adminContext.newPage();console.log('three pages created'); for(const page of [host,player,admin]){page.setDefaultTimeout(5000);page.on('pageerror',e=>console.log('PAGE ERROR',e.message));}
  await Promise.all([install(host,'host'),install(player,'player'),install(admin,'admin')]);
- await Promise.all([host.goto('/e2e/kotcHarness.html'),player.goto('/e2e/kotcLiveHarness.html'),admin.goto('/e2e/kotcHarness.html')]);
+ await Promise.all([host.goto('/e2e/kotcHarness.html',{waitUntil:'domcontentloaded',timeout:12000}),player.goto('/e2e/kotcLiveHarness.html',{waitUntil:'domcontentloaded',timeout:12000}),admin.goto('/e2e/kotcHarness.html',{waitUntil:'domcontentloaded',timeout:12000})]);console.log('three pages loaded');
  for(let i=1;i<=9;i++){
-   const timed=i%2===1,mode=timed?'timed':'first_court_to_target';
+   console.log('browser round',i);const timed=i%2===1,mode=timed?'timed':'first_court_to_target';
    const toggle=host.getByTestId('kotc-prestart-scoring-mode');
    await expect(toggle).toBeVisible({timeout:8000});
    await toggle.getByRole('button',{name:timed?'Timed':'First to 11 · All Stop',exact:true}).click();
