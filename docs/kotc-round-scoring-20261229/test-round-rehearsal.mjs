@@ -16,7 +16,7 @@ const fresh=()=>{fault=null;stores={};entities=new Proxy({}, {get(_,n){const row
  filter:async(q={},sort,limit)=>clone(rows.filter(x=>match(x,q)).slice(0,limit??Infinity)),
  list:async()=>clone(rows),
  create:async(x)=>{const row={id:n+'-'+(++seq),...clone(x)};rows.push(row);return clone(row);},
- update:async(id,x)=>{const row=rows.find(r=>r.id===id);if(!row)throw Error('Missing '+n+' '+id);Object.assign(row,clone(x));return clone(row);},
+ update:async(id,x)=>{const row=rows.find(r=>r.id===id);if(!row)throw Error('Missing '+n+' '+id);if(fault?.name===n&&fault.predicate({id},x)){const f=fault;fault=null;if(f.after)Object.assign(row,clone(x));throw Error('synthetic legacy transport loss');}Object.assign(row,clone(x));return clone(row);},
  updateMany:async(q,{ $set })=>{if(fault?.name===n&&fault.predicate(q,$set)){const f=fault;fault=null;if(!f.after)throw Error("synthetic transport loss before commit");const found=rows.filter(x=>match(x,q));for(const row of found)Object.assign(row,clone($set));throw Error("synthetic lost acknowledgement after commit");}const found=rows.filter(x=>match(x,q));for(const row of found)Object.assign(row,clone($set));return {updated:found.length};},
  bulkCreate:async(xs)=>Promise.all(xs.map(x=>entities[n].create(x))),
  bulkUpdate:async(xs)=>Promise.all(xs.map(({id,...x})=>entities[n].update(id,x))),

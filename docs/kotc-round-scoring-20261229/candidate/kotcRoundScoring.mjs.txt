@@ -225,8 +225,13 @@ export async function recoverKotcLegacyProposal({e,session,round,expectedHoldId,
   const team=(side)=>ss.filter(x=>x.ladder_court_rank===m.ladder_court_rank&&x.team_side===side).sort(compareSlot).map(x=>String(x.participant_id));
   return eq(team('A'),m.team_a_participant_ids)&&eq(team('B'),m.team_b_participant_ids);
  });
- let restoredLayout=false;
- if(!consistent(slots,matches)){
+ let restoredLayout=intent.restoreLayout===true;
+ if(!consistent(slots,matches)||restoredLayout){
+  if(!restoredLayout){
+   const next=serial({...intent,restoreLayout:true}),id=await digest(next);
+   round=await guardedWrite(e.KotcRound,guardRound(session,round),{setup_write_id:id,setup_write_json:next},roundQuery(session,round));
+   expectedHoldId=id;
+  }
   restoredLayout=true;
   // Verify original reviewed map itself is complete before changing a child.
   const snapshotSlots=slots.map(x=>({...x,...prior.slots.find(z=>z.id===x.id)})),snapshotMatches=matches.map(x=>({...x,...prior.matches.find(z=>z.id===x.id)}));
@@ -239,7 +244,7 @@ export async function recoverKotcLegacyProposal({e,session,round,expectedHoldId,
   }
  }
  const latestSlots=await e.KotcRoundSlot.filter(q,'id',201),latestMatches=await e.KotcMatch.filter(q,'id',51);
- if(latestSlots.length!==slots.length||latestMatches.length!==matches.length||latestMatches.some(x=>!pristine(x,now))||!consistent(latestSlots,latestMatches))fail('Recovered layout requires review; round remains held.',409);
+ if(latestSlots.length!==slots.length||latestMatches.length!==matches.length||latestMatches.some(x=>!pristine(x,now))||!consistent(latestSlots,latestMatches)||restoredLayout&&(latestSlots.some(x=>!eq(x.participant_id,prior.slots.find(y=>x.id===y.id)?.participant_id))||latestMatches.some(x=>!eq(x.team_a_participant_ids,prior.matches.find(y=>x.id===y.id)?.team_a_participant_ids)||!eq(x.team_b_participant_ids,prior.matches.find(y=>x.id===y.id)?.team_b_participant_ids))))fail('Recovered layout requires review; round remains held.',409);
  const fresh=await actualRow(e.KotcRound,roundQuery(session,round));
  if(fresh.setup_write_id!==expectedHoldId||fresh.setup_write_json!==round.setup_write_json||!setupScopeOK(session,fresh))fail('Recovery ownership changed.');
  const released=await guardedWrite(e.KotcRound,guardRound(session,fresh),{setup_write_id:null,setup_write_json:null,proposal_revision:Number(fresh.proposal_revision??1)+1},roundQuery(session,fresh));
