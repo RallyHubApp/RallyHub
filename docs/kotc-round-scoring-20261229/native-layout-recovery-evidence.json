@@ -1,0 +1,109 @@
+{
+  "initial": {
+    "status": 409,
+    "message": "Round setup save requires verification."
+  },
+  "held": true,
+  "select": 409,
+  "retry": {
+    "status": 200,
+    "round": "started"
+  },
+  "final": {
+    "status": "started",
+    "mode": "{\"version\":1,\"mode\":\"first_court_to_target\",\"target\":11,\"winByTwo\":false,\"cap\":null}",
+    "held": false,
+    "command": "native-layout-start-2"
+  },
+  "slots": [
+    {
+      "id": "6b33d768810df057f76e5cba",
+      "player": "6b33d76063cc40e9b06fbc7c",
+      "rev": 2
+    },
+    {
+      "id": "6b33d768810df057f76e5cbb",
+      "player": "6b33d76063cc40e9b06fbc7b",
+      "rev": 1
+    },
+    {
+      "id": "6b33d768810df057f76e5cbc",
+      "player": "6b33d76063cc40e9b06fbc7a",
+      "rev": 2
+    },
+    {
+      "id": "6b33d768810df057f76e5cbd",
+      "player": "6b33d76063cc40e9b06fbc7d",
+      "rev": 1
+    }
+  ],
+  "matches": [
+    {
+      "a": [
+        "6b33d76063cc40e9b06fbc7c",
+        "6b33d76063cc40e9b06fbc7b"
+      ],
+      "b": [
+        "6b33d76063cc40e9b06fbc7a",
+        "6b33d76063cc40e9b06fbc7d"
+      ],
+      "revision": 1
+    }
+  ],
+  "evidence": [
+    {
+      "entity_name": "KotcRound",
+      "updated": 1,
+      "keys": [
+        "setup_write_json",
+        "setup_write_id"
+      ]
+    },
+    {
+      "entity_name": "KotcRoundSlot",
+      "updated": 1,
+      "keys": [
+        "participant_id",
+        "assignment_type",
+        "assignment_revision"
+      ]
+    },
+    {
+      "entity_name": "KotcRoundSlot",
+      "updated": 1,
+      "keys": [
+        "participant_id",
+        "assignment_type",
+        "assignment_revision"
+      ]
+    },
+    {
+      "entity_name": "KotcMatch",
+      "injected": "before write"
+    },
+    {
+      "entity_name": "KotcMatch",
+      "updated": 1,
+      "keys": [
+        "revision",
+        "team_a_participant_ids",
+        "team_b_participant_ids",
+        "command_id"
+      ]
+    },
+    {
+      "entity_name": "KotcRound",
+      "updated": 1,
+      "keys": [
+        "status",
+        "started_at",
+        "confirmed_at",
+        "confirmed_by_user_id",
+        "scoring_profile_json",
+        "scoring_start_command_id",
+        "setup_write_json",
+        "setup_write_id"
+      ]
+    }
+  ]
+}

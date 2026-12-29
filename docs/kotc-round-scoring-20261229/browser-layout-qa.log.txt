@@ -1,0 +1,20 @@
+
+Running 2 tests using 1 worker
+
+seeded
+three pages created
+three pages loaded
+browser round 1
+browser round 2
+browser round 3
+browser round 4
+browser round 5
+browser round 6
+browser round 7
+browser round 8
+browser round 9
+Private role-browser rehearsal 120 actual handler requests
+  ✓  1 e2e/kotc-round-scoring-private.spec.mjs:23:1 › three independent role browsers, 90 minutes, alternating modes and actual score handlers (41.2s)
+  ✓  2 e2e/kotc-round-scoring-private.spec.mjs:73:1 › host resumes exact interrupted court save after reload; admin and player cannot see partial draw (3.6s)
+
+  2 passed (45.9s)

@@ -1,0 +1,4 @@
+PASS 240 edge assertions including 30 concurrent start/format races, stale retry, no-score undo, legacy, fixed presets, tenant rejection, verified player bench and scorer link
+PASS 253 combined edge assertions (including incomplete round, no court reaches 11, pause/resume, court reduction after two departures)
+PASS 260 combined edge assertions including same-size ladder replacement of departed player
+PASS 275 combined edge assertions including actual two-preset 15+15 sequence following first-to-11 and protected historical rules
