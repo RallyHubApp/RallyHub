@@ -22,7 +22,14 @@ Deno.serve(async(req)=>{try{
   if(action==='pause'){state={...state,durationSeconds:duration,remainingSeconds:requested,running:false,deadlineAt:null,lastAction:'pause'};}
   if(action==='reset'){state={...state,durationSeconds:duration,remainingSeconds:duration,running:false,deadlineAt:null,lastAction:'reset'};}
  }
+ // Reading a clock must never overwrite a newer timer, especially when the
+ // next round switches to first-to-11 while an old device is polling.
+ if(action==='get')return Response.json({success:true,state});
  state.updatedAt=new Date().toISOString();state.updatedByUserId=user.id;
- session=await base44.asServiceRole.entities.KotcSession.update(session.id,{timer_state_json:JSON.stringify(state)});
+ const timerJson=JSON.stringify(state);
+ const filter={id:session.id,tenant_id:session.tenant_id,club_id:session.club_id,current_round_id:round.id,status:session.status,revision:{$eq:session.revision??null},timer_state_json:{$eq:session.timer_state_json??null},play_minutes:{$eq:session.play_minutes??null}};
+ let result;try{result=await base44.asServiceRole.entities.KotcSession.updateMany(filter,{$set:{timer_state_json:timerJson}});}catch{}
+ const current=(await base44.asServiceRole.entities.KotcSession.filter({id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',2));
+ if(current.length!==1||current[0].current_round_id!==round.id||current[0].timer_state_json!==timerJson||result&&![0,1].includes(result.updated))return Response.json({error:'Timer changed. Refresh and retry the current round.',conflict:true},{status:409});
  return Response.json({success:true,state});
 }catch(e){return Response.json({error:e?.message||'KOTC timer error'},{status:e?.known?e.status:500});}});
