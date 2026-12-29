@@ -41,7 +41,7 @@ const save=(m,a,b,role='host',status=200,extra={})=>call('saveKotcScore',role,{m
 const player=(action,m,extra={},status=200,deviceToken='player-device')=>call('kotcPlayerScore','player',{action,shareToken:'share',deviceToken,matchId:m.id,...extra},status);
 const readPublic=()=>call('kotcResultsShare','player',{action:'public_state',token:'share'});
 const readAdmin=()=>call('kotcResultsShare','admin',{action:'management_state',token:'share'});
-const next=(status=200)=>call('prepareKotcNextRound','host',{fromRoundId:rr().id,fromRoundNumber:rr().round_number,commandId:'next-'+(++seq)},status);
+const next=(status=200)=>call('prepareKotcNextRound','host',{fromRoundId:rr().id,fromRoundNumber:rr().round_number,expectedSessionRevision:s().revision,commandId:'next-'+(++seq)},status);
 async function seed(people,courts,mode='timed'){
  fresh(); const round='first-round'; now=RealDate.now();
  await entities.KotcSession.create({id:'fixture',tenant_id:scope.tenant_id,club_id:scope.club_id,name:'Private 90 minute rehearsal',status:'ready',current_round_id:round,current_round_number:1,scoring_mode:mode,score_target:11,win_by_two:false,revision:0,planned_duration_minutes:90,planned_rounds:9,play_minutes:10,changeover_minutes:0,available_court_limit:courts,venue_court_limit:courts,random_seed:'rehearsal',exclude_from_aggregates:true});
