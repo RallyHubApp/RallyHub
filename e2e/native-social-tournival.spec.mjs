@@ -423,6 +423,7 @@ test('the starting host schedules three beeps, Start round, then the countdown a
  await prepare(context,'owner',f,net);
  await page.setViewportSize({width:390,height:900});
  await page.addInitScript(()=>{
+  window.localStorage.setItem('rallyhub-social-announcement-priority-v1','off');
   window.testRoundAudio=[];
   Object.defineProperty(window,'AudioContext',{configurable:true,value:class {
    currentTime=0; state='running'; destination={};
