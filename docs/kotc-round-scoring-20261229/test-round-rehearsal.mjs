@@ -24,7 +24,7 @@ const fresh=()=>{fault=null;stores={};entities=new Proxy({}, {get(_,n){const row
  }}})};
 const ids={admin:{id:'admin',role:'admin',kotc_role:'super_admin'},host:{id:'host',role:'user'},player:{id:'player',role:'user'},other:{id:'other',role:'user'}};
 const api={};
-for(const name of ['kotcCommand','startKotcRound','saveKotcScore','prepareKotcNextRound','kotcTimer','kotcPlayerScore','kotcScorer','kotcResultsShare','saveKotcPresetFinish','getKotcV2State','endKotcSession']){
+for(const name of ['kotcCommand','startKotcRound','saveKotcScore','prepareKotcNextRound','kotcTimer','kotcPlayerScore','kotcScorer','kotcResultsShare','saveKotcPresetFinish','getKotcV2State','endKotcSession','setKotcPairLock']){
  const src=fs.readFileSync(new URL(name+'.ts.txt',root),'utf8').replace(/^import .*$/gm,'');
  const code=transformSync('export default function wire(Deno,createClientFromRequest,helpers,Date){const {'+Object.keys(helpers).join(',')+'}=helpers;const renderBasicBrandedEmail=()=>{throw Error("email blocked")},requireConfiguredEmailTransport=renderBasicBrandedEmail,sendWithConfiguredEmailTransport=renderBasicBrandedEmail;'+src+'}',{loader:'ts',format:'cjs'}).code;
  const module={exports:{}};new Function('module','exports',code)(module,module.exports);const mod=module.exports;

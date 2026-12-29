@@ -26,3 +26,15 @@ for(const [entity,after] of [['KotcRoundSlot',false],['KotcMatch',false],['KotcR
  const retry=await start(map);if(retry.status!==200)console.log('retry failure',entity,retry.body);eq(retry.status,200);eq(m.rr().status,'started');assertConsistent();
 }
 console.log('PASS',n,'layout race/recovery assertions (60 concurrent actual handler starts, format saves and layout edits; four child faults)');
+for(let i=0;i<30;i++){
+ await m.seed(8,2);const slots=m.all('KotcRoundSlot'),map=swapped();
+ const lock=()=>raw('setKotcPairLock','admin',{participant1Id:slots[2].participant_id,participant2Id:slots[1].participant_id,locked:true,slotParticipantIds:map,commandId:'pair-lock'});
+ const [a,b]=await Promise.all([start(map),lock()]);
+ eq([a.status,b.status].sort(),[200,409]);assertConsistent();
+}
+await m.seed(8,2);const map=swapped();
+m.injectFault('KotcMatch',(_,patch)=>!!patch.team_a_participant_ids);
+eq((await start(map)).status,409);
+const pub=await m.readPublic();eq(pub.current_round.setup_saving,true);eq(pub.current_matches.length,0);eq(pub.bench.length,0);eq('setup_write_json' in pub.current_round,false);
+eq((await start(map)).status,200);eq((await m.readPublic()).current_matches.length,2);
+console.log('PASS',n,'combined layout, pair lock races and public partial-layout hold assertions');
