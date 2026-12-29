@@ -18,6 +18,7 @@ Deno.serve(async(req)=>{try{
  // Lost-response/retry repair: once the round is started, make the session pointer/status agree
  // and return success. The host must never be stranded by a partial final acknowledgement.
  if(round.status==='started'){
+   if(body.scoringMode&&kotcRoundProfile(session,round).mode!==body.scoringMode)return Response.json({error:'Round has already started with a different scoring format. Refresh to see the locked format.',runtimeVersion:RUNTIME_VERSION},{status:409});
    if(String(session.current_round_id||'')!==String(round.id)&&Number(session.current_round_number)>Number(round.round_number))return Response.json({error:'That round is no longer current.',runtimeVersion:RUNTIME_VERSION},{status:409});
    if(String(session.current_round_id||'')!==String(round.id)||Number(session.current_round_number)!==Number(round.round_number)||session.status==='ready'){
      session=await retry('repair started session',()=>base44.asServiceRole.entities.KotcSession.update(session.id,{status:'in_progress',current_round_id:round.id,current_round_number:round.round_number,revision:Number(session.revision||0)+1,last_command_id:commandId,actual_first_round_start:session.actual_first_round_start||round.started_at||nowIso()}));
