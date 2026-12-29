@@ -114,7 +114,7 @@ test('calculator adapts to actual roster and court count, applies a pooled draw;
  await page.getByText('Booking and changeover allowance',{exact:true}).click();
  await page.getByLabel('Expected wave minutes').fill('10');
  const panel=page.getByRole('region',{name:'Format recommendations'});
- await expect(panel.getByText('2 pools of 4 / 4 pairs',{exact:true})).toBeVisible();
+ await expect(panel.getByText('2 pools of 4 pairs',{exact:true})).toBeVisible();
  await expect(panel.getByText('3 qualifying games per entry · 12 matches · 3 waves',{exact:true})).toBeVisible();
  await panel.getByLabel('Include semi-finals, gold and bronze in estimate').check();
  await expect(panel.getByText('3 qualifying games per entry · 16 matches · 5 waves',{exact:true})).toBeVisible();
