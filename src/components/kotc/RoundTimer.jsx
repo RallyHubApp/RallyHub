@@ -215,13 +215,11 @@ export default function RoundTimer({
   preferFemaleEnglish = false,
   slim = false,
   kotcAnnouncementPriority = false,
-  rehearsalSeconds = null,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
   const [localStarted, setLocalStarted] = useState(false);
   const targetMinutes = adjustedMinutes ?? Math.max(1, Number(playMinutes) || DEFAULT_PLAY_MINUTES);
-  const shortPractice=localClock&&Number.isInteger(rehearsalSeconds)&&rehearsalSeconds>=6&&rehearsalSeconds<=60;
-  const playSeconds = shortPractice ? rehearsalSeconds : targetMinutes * 60;
+  const playSeconds = targetMinutes * 60;
   const restSeconds = Math.max(0, Number(restMinutes) || 0) * 60;
   const [phase, setPhase] = useState('play');
   const [seconds, setSeconds] = useState(playSeconds);
@@ -504,7 +502,7 @@ export default function RoundTimer({
       >
         <div className="min-w-0">
           <p className="text-[10px] sm:text-xs uppercase tracking-[0.25em] text-muted-foreground">{isRest ? 'Rest Time' : 'Play Time'}</p>
-          {!floating && !fullscreen && <p className="text-xs text-muted-foreground">{shortPractice?`${playSeconds}-second practice timer`:`${targetMinutes} min round timer`}</p>}
+          {!floating && !fullscreen && <p className="text-xs text-muted-foreground">{targetMinutes} min round timer</p>}
         </div>
         <div className="flex gap-1.5 shrink-0">
           {floating && !fullscreen && <Move className="w-4 h-4 text-muted-foreground self-center mr-1" />}
