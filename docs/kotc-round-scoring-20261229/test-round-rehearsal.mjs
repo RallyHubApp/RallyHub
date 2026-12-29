@@ -6,18 +6,18 @@ import {webcrypto} from 'node:crypto';
 globalThis.crypto??=webcrypto;
 const realError=console.error;console.error=(...args)=>{if(!args[1]?.known)realError(...args)};
 const root=new URL('./candidate/',import.meta.url);
-let now=Date.now(), checks=0, seq=0, stores, entities;
+let now=Date.now(), checks=0, seq=0, stores, entities, fault=null;
 const RealDate=Date; class SimDate extends RealDate {constructor(...a){super(...(a.length?a:[now]));}static now(){return now;}}
 const clone=structuredClone;
 const check=(x,msg)=>{assert.ok(x,msg);checks++};
 const equal=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++};
 const match=(row,q)=>Object.entries(q||{}).every(([k,v])=>v&&typeof v==='object'?(('$eq' in v)?JSON.stringify(row[k]??null)===JSON.stringify(v.$eq):('$in' in v)?v.$in.includes(row[k]):false):row[k]===v);
-const fresh=()=>{stores={};entities=new Proxy({}, {get(_,n){const rows=stores[n]??=[];return {
+const fresh=()=>{fault=null;stores={};entities=new Proxy({}, {get(_,n){const rows=stores[n]??=[];return {
  filter:async(q={},sort,limit)=>clone(rows.filter(x=>match(x,q)).slice(0,limit??Infinity)),
  list:async()=>clone(rows),
  create:async(x)=>{const row={id:n+'-'+(++seq),...clone(x)};rows.push(row);return clone(row);},
  update:async(id,x)=>{const row=rows.find(r=>r.id===id);if(!row)throw Error('Missing '+n+' '+id);Object.assign(row,clone(x));return clone(row);},
- updateMany:async(q,{ $set })=>{const found=rows.filter(x=>match(x,q));for(const row of found)Object.assign(row,clone($set));return {updated:found.length};},
+ updateMany:async(q,{ $set })=>{if(fault?.name===n&&fault.predicate(q,$set)){const f=fault;fault=null;if(!f.after)throw Error("synthetic transport loss before commit");const found=rows.filter(x=>match(x,q));for(const row of found)Object.assign(row,clone($set));throw Error("synthetic lost acknowledgement after commit");}const found=rows.filter(x=>match(x,q));for(const row of found)Object.assign(row,clone($set));return {updated:found.length};},
  bulkCreate:async(xs)=>Promise.all(xs.map(x=>entities[n].create(x))),
  bulkUpdate:async(xs)=>Promise.all(xs.map(({id,...x})=>entities[n].update(id,x))),
  delete:async(id)=>{const idx=rows.findIndex(x=>x.id===id);if(idx>=0)rows.splice(idx,1);}
@@ -97,3 +97,5 @@ if(!process.env.KOTC_BROWSER_HARNESS)for(const [people,courts] of [[4,1],[9,2],[
 if(!process.env.KOTC_BROWSER_HARNESS)console.log('PASS',checks,'assertions across actual staged handlers and SDK-shaped synthetic stores');
 export {seed,s,rr,ms,all,api,ids,entities,call,command,readPublic,readAdmin};
 export const advanceClock=()=>{now+=600000};
+
+export const injectFault=(name,predicate,after=false)=>{fault={name,predicate,after};};

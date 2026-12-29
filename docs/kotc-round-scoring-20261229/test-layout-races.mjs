@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+process.env.KOTC_BROWSER_HARNESS='1';
+const m=await import('./test-round-rehearsal.mjs');let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++};
+const raw=async(name,role,body)=>{const r=await m.api[name](new Request('https://isolated.invalid/'+name,{method:'POST',headers:{'content-type':'application/json','x-role':role},body:JSON.stringify({sessionId:'fixture',roundId:m.rr().id,expectedProposalRevision:1,expectedSessionRevision:m.s().revision,...body})}));return {status:r.status,body:await r.json()}};
+const start=(map,mode='timed',id='start')=>raw('startKotcRound','host',{slotParticipantIds:map,scoringMode:mode,commandId:id});
+const select=()=>raw('kotcCommand','admin',{commandType:'update_prestart_scoring_mode',scoringMode:'first_court_to_target',commandId:'select'});
+const adjust=map=>raw('kotcCommand','admin',{commandType:'adjust_proposed_round',slotParticipantIds:map,commandId:'adjust'});
+const layout=()=>m.all('KotcRoundSlot').map(s=>[s.id,s.participant_id]);
+const swapped=()=>{const slots=m.all('KotcRoundSlot');return {[slots[0].id]:slots[2].participant_id,[slots[2].id]:slots[0].participant_id}};
+const assertConsistent=()=>{for(const court of m.ms()){const slots=m.all('KotcRoundSlot').filter(s=>s.round_id===court.round_id&&s.ladder_court_rank===court.ladder_court_rank);eq(court.team_a_participant_ids,slots.filter(s=>s.team_side==='A').map(s=>s.participant_id));eq(court.team_b_participant_ids,slots.filter(s=>s.team_side==='B').map(s=>s.participant_id));}eq(m.rr().setup_write_id??null,null);eq(m.rr().setup_write_json??null,null)};
+for(let i=0;i<30;i++){
+ await m.seed(8,2);const before=layout(),map=swapped();
+ const [a,b]=await Promise.all([start(map),select()]);
+ eq([a.status,b.status].sort(),[200,409]);if(a.status===200){eq(m.rr().status,'started');eq(layout()[0][1],map[before[0][0]]);}else{eq(m.rr().status,'proposed');eq(layout(),before);}assertConsistent();
+}
+for(let i=0;i<30;i++){
+ await m.seed(8,2);const map=swapped(),before=layout();const [a,b]=await Promise.all([start(map),adjust(map)]);
+ eq([a.status,b.status].sort(),[200,409]);eq(layout()[0][1],map[before[0][0]]);eq(m.rr().status,a.status===200?'started':'proposed');assertConsistent();
+}
+for(const [entity,after] of [['KotcRoundSlot',false],['KotcMatch',false],['KotcRoundSlot',true],['KotcMatch',true]]){
+ await m.seed(8,2);const map=swapped();
+ m.injectFault(entity,(_,patch)=>!!patch.assignment_revision||!!patch.team_a_participant_ids,after);
+ const first=await start(map);if(after){eq(first.status,200);assertConsistent();continue;}
+ eq(first.status,409);eq(m.rr().status,'proposed');eq(typeof m.rr().setup_write_id,'string');eq((await select()).status,409);
+ eq((await start(map,'timed','other-command')).status,409);
+ const retry=await start(map);if(retry.status!==200)console.log('retry failure',entity,retry.body);eq(retry.status,200);eq(m.rr().status,'started');assertConsistent();
+}
+console.log('PASS',n,'layout race/recovery assertions (60 concurrent actual handler starts, format saves and layout edits; four child faults)');

@@ -97,7 +97,7 @@ export async function freezeKotcRoundStart({e,session,round,expectedProposalRevi
 // Proposed layout and scoring format share the same exact round CAS. The
 // persisted intent is deterministic and contains only synthetic-safe IDs and
 // expected revisions. Child mutations are compare-and-set, never blind retry.
-const guardRound=(s,r)=>({...roundQuery(s,r),round_number:r.round_number,status:r.status,proposal_revision:{$eq:r.proposal_revision??null},scoring_profile_json:{$eq:r.scoring_profile_json??null},setup_write_json:{$eq:r.setup_write_json??null}});
+const guardRound=(s,r)=>({...roundQuery(s,r),round_number:r.round_number,status:r.status,proposal_revision:{$eq:r.proposal_revision??null},scoring_profile_json:{$eq:r.scoring_profile_json??null},setup_write_id:{$eq:r.setup_write_id??null}});
 const actualRow=async(entity,q)=>{const a=await entity.filter(q,'id',2);if(a.length!==1)fail('Setup record requires review.',503);return a[0]};
 const guardedWrite=async(entity,q,patch,readQuery=q)=>{
  let attempt;try{attempt=await entity.updateMany(q,{$set:patch})}catch{}
