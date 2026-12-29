@@ -63,7 +63,7 @@ const pristine=(m,now)=>m.status==='scheduled'&&m.team_a_score==null&&m.team_b_s
 // scoring change, previous rounds, matches or timer mutation.
 export async function saveKotcRoundScoring({e,session,round,mode,expectedProposalRevision,now=Date.now()}){
  try{
-  if(!['ready','in_progress','paused'].includes(session.status)||!scope(session,round)||round.id!==session.current_round_id||Number(round.round_number)!==Number(session.current_round_number)||round.status!=='proposed'||round.preset_finish_index||round.setup_write_json)fail('Scoring format can only be changed on the current proposed sporting round.');
+  if(!['ready','in_progress','paused'].includes(session.status)||!scope(session,round)||round.id!==session.current_round_id||Number(round.round_number)!==Number(session.current_round_number)||round.status!=='proposed'||round.preset_finish_index||(round.setup_write_json||round.setup_write_id))fail('Scoring format can only be changed on the current proposed sporting round.');
   const rev=Number(round.proposal_revision??1);if(!integer(rev,1,100000)||expectedProposalRevision!==rev)fail('Round setup changed; refresh.');
   const matches=await e.KotcMatch.filter({round_id:round.id,session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',51);
   if(matches.length!==Number(round.active_court_count)||matches.some(m=>!scope(session,m)||m.round_id!==round.id||!pristine(m,now)))fail('A court score is already in progress. Scoring format is locked.');
@@ -83,7 +83,7 @@ export async function saveKotcRoundScoring({e,session,round,mode,expectedProposa
 // become durable together. Racing mode changes or duplicate starts cannot
 // silently select inconsistent rules. Prior layout-save behavior unchanged.
 export async function freezeKotcRoundStart({e,session,round,expectedProposalRevision,mode,commandId,patch}){
- if(!scope(session,round)||round.id!==session.current_round_id||Number(round.round_number)!==Number(session.current_round_number)||!['proposed','confirmed'].includes(round.status)||!validId(commandId)||expectedProposalRevision!==Number(round.proposal_revision??1)||patch?.status!=='started'||round.setup_write_json)fail('Round start changed; refresh.');
+ if(!scope(session,round)||round.id!==session.current_round_id||Number(round.round_number)!==Number(session.current_round_number)||!['proposed','confirmed'].includes(round.status)||!validId(commandId)||expectedProposalRevision!==Number(round.proposal_revision??1)||patch?.status!=='started'||(round.setup_write_json||round.setup_write_id))fail('Round start changed; refresh.');
  const selected=selectedKotcRoundProfile(session,round,mode),profile=JSON.stringify(selected);
  // Every call freezes its exact reviewed round. No historical profile rewrite.
  const final={...patch,scoring_profile_json:profile,scoring_start_command_id:commandId};
@@ -107,6 +107,7 @@ const guardedWrite=async(entity,q,patch,readQuery=q)=>{
 };
 const exactChildQuery=(s,r,x)=>({id:x.id,round_id:r.id,session_id:s.id,tenant_id:s.tenant_id,club_id:s.club_id});
 const serial=x=>JSON.stringify(x);
+const digest=async x=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x))),b=>b.toString(16).padStart(2,'0')).join('');
 const compareSlot=(a,b)=>Number(a.ladder_court_rank)-Number(b.ladder_court_rank)||String(a.team_side).localeCompare(String(b.team_side))||Number(a.slot_number)-Number(b.slot_number);
 const keysFor=x=>Object.fromEntries(Object.entries(x).map(([k,v])=>[k,{$eq:v??null}]));
 const setupScopeOK=(s,r)=>scope(s,r)&&r.id===s.current_round_id&&Number(r.round_number)===Number(s.current_round_number)&&r.status==='proposed';
@@ -128,8 +129,10 @@ export async function saveKotcProposedLayout({e,session,round,expectedProposalRe
  if(new Set(teams.map(t=>t.rank)).size!==matches.length||teams.some(t=>t.a.length!==2||t.b.length!==2))fail('Every active court must contain two complete teams.');
  if(kind==='start'&&lockRows.some(l=>l.pair_source==='host_selected'&&target.some(s=>s.participantId===String(l.participant1_id))&&target.some(s=>s.participantId===String(l.participant2_id))&&!teams.some(t=>[t.a,t.b].some(a=>a.includes(String(l.participant1_id))&&a.includes(String(l.participant2_id))))))fail('Round not ready: a locked pair is split.');
  let intent;
+ if(round.setup_write_id&&!round.setup_write_json||round.setup_write_json&&!round.setup_write_id)fail('Round setup intent requires review.',503);
  if(round.setup_write_json){
   if(!previous||previous.kind!==kind||previous.commandId!==commandId||previous.actorId!==actorId||!eq(previous.target,target)||!eq(previous.profile,profile))fail('Another round setup is being saved. Refresh; do not start a second round.');
+  if(await digest(round.setup_write_json)!==round.setup_write_id)fail('Round setup intent digest changed.',503);
   intent=previous;
  }else{
   const slotPlan=slots.flatMap(s=>String(s.participant_id)===bySlot.get(s.id)?[]:[{id:s.id,before:{participant_id:s.participant_id,assignment_revision:s.assignment_revision??null},after:{participant_id:bySlot.get(s.id),assignment_type:'manual_override',assignment_revision:Number(s.assignment_revision||1)+1}}]);
@@ -138,10 +141,10 @@ export async function saveKotcProposedLayout({e,session,round,expectedProposalRe
   intent={version:1,kind,commandId,actorId,target,profile,slotPlan,matchPlan,finalPatch,at:new Date(now).toISOString()};
   if(serial(intent).length>30000)fail('Round layout is too large to save safely.',400);
   const guard=guardRound(session,round);
-  round=await guardedWrite(e.KotcRound,guard,{setup_write_json:serial(intent)},roundQuery(session,round));
+  round=await guardedWrite(e.KotcRound,guard,{setup_write_json:serial(intent),setup_write_id:await digest(serial(intent))},roundQuery(session,round));
  }
  const claim=serial(intent);
- if(round.setup_write_json!==claim)fail('Round layout claim changed.');
+ if(round.setup_write_json!==claim||round.setup_write_id!==await digest(claim))fail('Round layout claim changed.');
  for(const [entity,list] of [[e.KotcRoundSlot,intent.slotPlan],[e.KotcMatch,intent.matchPlan]]){
   for(const plan of list){
    const q=exactChildQuery(session,round,plan);
@@ -155,7 +158,7 @@ export async function saveKotcProposedLayout({e,session,round,expectedProposalRe
  const freshMatches=await e.KotcMatch.filter({round_id:round.id,session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',51);
  if(!eq(freshSlots.map(s=>({id:s.id,participantId:String(s.participant_id)})),intent.target)||freshMatches.length!==teams.length||freshMatches.some(m=>{const t=teams.find(t=>t.match.id===m.id);return !t||!pristine(m,now)||!eq(m.team_a_participant_ids,t.a)||!eq(m.team_b_participant_ids,t.b)}))fail('Court layout readback requires review.',503);
  const changes=intent.slotPlan.map(p=>({slotId:p.id,fromParticipantId:p.before.participant_id,toParticipantId:p.after.participant_id}));
- const final=kind==='start'?{...intent.finalPatch,status:'started',scoring_profile_json:serial(intent.profile),scoring_start_command_id:commandId,setup_write_json:null}:{...intent.finalPatch,proposal_revision:Number(round.proposal_revision??1)+1,setup_write_json:null};
+ const final=kind==='start'?{...intent.finalPatch,status:'started',scoring_profile_json:serial(intent.profile),scoring_start_command_id:commandId,setup_write_json:null,setup_write_id:null}:{...intent.finalPatch,proposal_revision:Number(round.proposal_revision??1)+1,setup_write_json:null,setup_write_id:null};
  const saved=await guardedWrite(e.KotcRound,{...guardRound(session,round),setup_write_json:{$eq:claim}},final,roundQuery(session,round));
  return {round:saved,slots:freshSlots,matches:freshMatches,changes};
 }

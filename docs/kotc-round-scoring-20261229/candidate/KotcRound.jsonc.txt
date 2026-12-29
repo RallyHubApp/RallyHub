@@ -81,6 +81,10 @@
     "setup_write_json": {
       "type": "string",
       "description": "Private exact reviewed pending setup intent. No other scoring/start/layout changes while held; replay exact child CAS only."
+    },
+    "setup_write_id": {
+      "type": "string",
+      "description": "Bounded SHA-256 digest of pending round setup intent for atomic compare-and-set."
     }
   },
   "required": [

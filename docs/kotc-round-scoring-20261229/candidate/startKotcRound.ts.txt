@@ -43,7 +43,7 @@ Deno.serve(async(req)=>{try{
  const locks=(lockRows||[]).filter((p:any)=>p.pair_source==='host_selected');for(const l of locks){const a=String(l.participant1_id),b=String(l.participant2_id);if(nextIds.includes(a)&&nextIds.includes(b)&&!Object.values(teams).some((t:any)=>t.includes(a)&&t.includes(b)))return Response.json({error:`Round not ready: locked pair ${l.pair_name||''} is split.`,runtimeVersion:RUNTIME_VERSION},{status:409});}
  const now=nowIso();const firstSessionStart=!session.actual_first_round_start;
  const committed=await saveKotcProposedLayout({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),commandId,actorId:user.id,requested:body.slotParticipantIds||{},mode:body.scoringMode,kind:'start',now:Date.now(),finalPatch:{status:'started',confirmed_at:now,confirmed_by_user_id:user.id,started_at:now}});
- round=committed.round;const committedSlots=committed.slots,committedMatches=committed.matches;
+ round=committed.round;const committedSlots=committed.slots,committedMatches=committed.matches;const changedCourts=new Set(committed.changes.map((c:any)=>slots.find((x:any)=>x.id===c.slotId)?.ladder_court_rank));
  const sessionUpdate:any={status:'in_progress',revision:Number(session.revision||0)+1,last_command_id:commandId,current_round_number:round.round_number,current_round_id:round.id};if(!session.actual_first_round_start)sessionUpdate.actual_first_round_start=now;
  session=await retry('session start save',()=>base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate));
  // A time-limited trial receives live-event grace only after the first round has
