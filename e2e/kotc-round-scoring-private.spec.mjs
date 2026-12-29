@@ -43,6 +43,7 @@ test('three independent role browsers, 90 minutes, alternating modes and actual 
    await Promise.all([player.reload(),admin.reload()]);
    await expect(player.getByTestId('kotc-current-scoring-label')).toHaveText(timed?'Timed':'First to 11 · All Stop');
    await expect(admin.getByTestId('kotc-scores-courts')).toBeVisible();await expect(admin.getByTestId('kotc-prestart-scoring-mode')).toHaveCount(0);
+   if(i===2){await host.screenshot({path:'/tmp/kotc-qa-host.png',fullPage:true});await player.screenshot({path:'/tmp/kotc-qa-player.png',fullPage:true});await admin.screenshot({path:'/tmp/kotc-qa-admin.png',fullPage:true});}
    // score alternate rounds via player link and host, not a bypassed model write.
    if(i%2===0){
     await player.getByRole('button',{name:/^Scores$/}).click();
