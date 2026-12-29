@@ -8,6 +8,7 @@ import {KotcCourtLayoutEditor,ScoreCard} from '../src/components/kotc/KotcV2Sess
 import SpondImportModal from '../src/components/spond/SpondImportModal.jsx';
 import TournivalCourtGrid from '../src/components/tournival/TournivalCourtGrid.jsx';
 import {createRoundRobinCompetition,createRotatingRoundRobinCompetition,estimateRoundRobinBooking,applyRoundRobinCommand,roundRobinCourtState,roundRobinStandings} from '../src/lib/roundRobinCompetition.js';
+import {recommendRoundRobinFormats} from '../src/lib/roundRobinFormatPlanner.js';
 import {reviewRoundRobinStoredResults} from '../base44/functions/duprIntegration/storedCompetitionMatchReview.ts';
 import '../src/index.css';
 
@@ -22,7 +23,7 @@ const mockIdentities=Object.fromEntries(list.map((p,i)=>[p.id,{verified:i!==fixt
 
 function App(){
  const [ids,setIds]=useState([]),[guests,setGuests]=useState([]),[spondOpen,O]=useState(false),[courtCount,C]=useState(useShortFixture?2:3),[courtStart,B]=useState(2),
- [duration,D]=useState(90),[scoreMode,S]=useState('first_to'),[minutes,M]=useState(10),[byTwo,W]=useState(false),
+ [poolCount,PoolCount]=useState(1),[planPlayoffs,PlanPlayoffs]=useState(false),[duration,D]=useState(90),[scoreMode,S]=useState('first_to'),[minutes,M]=useState(10),[byTwo,W]=useState(false),
  [entryType,E]=useState('Fixed Partners'),[group,G]=useState(8),[rotationGames,RG]=useState(3),[dupr,U]=useState(false),[method,Method]=useState('SIDEOUT'),[sport,Sport]=useState(null),
  [editorSelection,EditSelect]=useState(null),[error,Err]=useState(''),[review,R]=useState(null),[selection,Select]=useState(''),[setupM,SetupM]=useState(15),[warmM,WarmM]=useState(5),[changeM,ChangeM]=useState(2),[waveM,WaveM]=useState(14);
  const tournament={...fakeTournament,player_ids:ids,kotc_guest_roster:guests,partnership_type:entryType};
@@ -32,7 +33,7 @@ function App(){
  const parseForm=()=>scoreMode==='timed'?('timed_'+Number(minutes)):'first_11_by'+(byTwo?'2':'1');
  const create=()=>{try{Err('');if(entryType==='Fixed Partners'&&roster.length%2)throw Error('Fixed doubles requires a complete partner for every player.');
   const build=entryType==='Rotating Partners'?createRotatingRoundRobinCompetition:createRoundRobinCompetition;
-  Sport(build({groupSize:group,games:rotationGames,tournament:{...tournament,player_ids:roster.map(p=>p.id),partner_pairs:partners},players:roster,courtCount,firstCourt:courtStart,matchFormat:parseForm(),duprEnabled:dupr}));
+  Sport(build({poolCount:entryType==='Rotating Partners'?1:poolCount,groupSize:group,games:rotationGames,tournament:{...tournament,player_ids:roster.map(p=>p.id),partner_pairs:partners},players:roster,courtCount,firstCourt:courtStart,matchFormat:parseForm(),duprEnabled:dupr}));
  }catch(e){Err(e.message);}};
  const doIt=(kind,matchId,extra={})=>{
   const next=applyRoundRobinCommand(sport,{kind,matchId,expectedRevision:sport.revision,...extra});
@@ -73,7 +74,12 @@ function App(){
  const roundCount=entryType==='Rotating Partners'?Number(rotationGames):entryCount-(entryCount%2===0?1:0);
  const perRound=entryType==='Rotating Partners'?Math.floor(roster.length/4):Math.floor(entryCount/2);
  const waves=perRound&&Number(courtCount)>0?roundCount*Math.ceil(perRound/Number(courtCount)):0;
- const forecast=estimateRoundRobinBooking({booking:duration,setupTakedown:setupM,warmUp:warmM,changeover:changeM,minutesPerWave:scoreMode==='timed'?minutes:waveM,waves});
+ const params={playerCount:roster.length,courtCount,booking:duration,setupTakedown:setupM,warmUp:warmM,changeover:changeM,minutesPerWave:scoreMode==='timed'?minutes:waveM,mode:entryType,playoffs:planPlayoffs,scoring:parseForm(),duprRated:dupr};
+ const plans=recommendRoundRobinFormats(params);
+ const current=recommendRoundRobinFormats({...params,playoffs:false}).options.find(o=>entryType==='Rotating Partners'?(o.groupSize===group&&o.games===Number(rotationGames)):o.poolCount===Number(poolCount));
+ const forecast=estimateRoundRobinBooking({booking:duration,setupTakedown:setupM,warmUp:warmM,changeover:changeM,minutesPerWave:scoreMode==='timed'?minutes:waveM,waves:current?.qualificationWaves??waves});
+ const usePlan=plan=>{if(!plan.engineReady)return;if(entryType==='Rotating Partners'){G(plan.groupSize);RG(plan.games);}else PoolCount(plan.poolCount);};
+
  return <main className="mx-auto max-w-5xl px-3 py-5 space-y-4">
   <h1 className="text-2xl font-bold">Round Robin private rehearsal</h1>
   <p>Synthetic Spond data and review-only DUPR. Nothing here changes a live record or a rating.</p>
@@ -84,8 +90,9 @@ function App(){
     {spondOpen&&<SpondImportModal open={spondOpen} onOpenChange={O} tournament={tournament} providerInvoke={accept} onImported={syncImport}/>}
     <KotcPlayerManagement tournament={tournament} players={roster} allPlayers={list} queryClient={facade}
       rosterWriter={async patch=>{if(patch.player_ids)setIds(patch.player_ids);if(patch.kotc_guest_roster)setGuests(patch.kotc_guest_roster);}}/>
-    <label>Entry type <select value={entryType} onChange={e=>E(e.target.value)}><option>Fixed Partners</option><option>Singles</option><option>Rotating Partners</option></select></label>
+    <label>Entry type <select value={entryType} onChange={e=>{E(e.target.value);PoolCount(1);PlanPlayoffs(false);}}><option>Fixed Partners</option><option>Singles</option><option>Rotating Partners</option></select></label>
     {entryType==='Rotating Partners'&&<div className="space-y-2"><label>Players per group <select value={group} onChange={e=>{G(Number(e.target.value));RG(3);}}><option value="4">4 players</option><option value="8">8 players</option><option value="16">16 players</option></select></label><label>Games per player <input type="number" min="2" max={group===4?3:group===8?7:5} value={rotationGames} onChange={e=>RG(e.target.value)}/></label><p>Every game has a different partner. Standings are individual.</p></div>}
+    {entryType!=='Rotating Partners'&&entryCount>=2&&<label className="block">Number of pools <select value={poolCount} onChange={e=>PoolCount(Number(e.target.value))}>{Array.from({length:Math.floor(entryCount/2)},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></label>}
     {partners.length>0&&<details><summary>Review locked pairs</summary>{partners.map(p=><p key={p.player1_id}>{p.pair_name}</p>)}</details>}
    </section>
    <KotcSetupPanel players={roster} courts={courtCount} requiredBench={0} venueCourts={courtCount} setVenueCourts={C} courtStartNumber={courtStart} setCourtStartNumber={B} duration={duration} setDuration={D}
@@ -99,6 +106,15 @@ function App(){
       <label>Changeover (minutes) <input aria-label="Changeover minutes" type="number" min="0" value={changeM} onChange={e=>ChangeM(e.target.value)}/></label>
       {scoreMode!=='timed'&&<label>Expected wave (minutes) <input aria-label="Expected wave minutes" type="number" min="1" value={waveM} onChange={e=>WaveM(e.target.value)}/></label>}
      </details>
+     <section aria-label="Format recommendations" className="rounded border bg-slate-50 p-3 space-y-3">
+      <h3 className="font-bold">Recommended Round Robin setup</h3>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={planPlayoffs} onChange={e=>PlanPlayoffs(e.target.checked)}/> Include semi-finals, gold and bronze in estimate</label>
+      <p className="text-sm">Based on your roster, courts, time and changeover allowance. Points scoring time is an estimate, not a guarantee.</p>
+      {plans.recommended?<div className="space-y-2"><p className="font-semibold">{plans.recommended.poolCount} {plans.recommended.poolCount===1?'pool':'pools'} of {plans.recommended.poolSizes.join(' / ')} {entryType==='Fixed Partners'?'pairs':'players'}</p><p>{plans.recommended.minGames===plans.recommended.maxGames?plans.recommended.minGames:plans.recommended.minGames+'–'+plans.recommended.maxGames} qualifying games per entry · {plans.recommended.totalMatches} matches · {plans.recommended.totalWaves} waves</p><p>{plans.recommended.totalMinutes} minutes total · {plans.recommended.spareMinutes} minutes spare</p>
+      {plans.recommended.advisories.map(s=><p key={s} className="text-sm">{s}</p>)}
+      <Button type="button" disabled={!plans.recommended.engineReady} onClick={()=>usePlan(plans.recommended)}>Use recommended qualification setup</Button>
+      <details><summary>Other options</summary>{plans.options.filter(p=>p.key!==plans.recommended.key).slice(0,8).map(p=><div key={p.key} className="border-t py-2"><p>{p.poolSizes.join(' / ')} · {p.minGames} guaranteed · {p.totalMinutes} min · {p.fit?p.spareMinutes+' min spare':-p.spareMinutes+' min over'}</p>{p.engineReady&&<Button type="button" variant="outline" onClick={()=>usePlan(p)}>Use {p.poolCount} pools, {p.minGames} games</Button>}</div>)}</details></div>:<p>{plans.message||'No complete format fits this booking with the current allowances. Adjust the setup; do not silently cut matches.'}</p>}
+     </section>
      {forecast&&<p role="status">{forecast.total} min estimated including setup · {forecast.overrun?`${forecast.overrun} min beyond booking`:`${forecast.spare} min spare`}. Estimate only.</p>}
      {dupr&&<label>Pickleball scoring type <select value={method} onChange={e=>Method(e.target.value)}><option value="SIDEOUT">Side-out</option><option value="RALLY">Rally</option></select></label>}</section>}/>
   </>}
@@ -121,7 +137,7 @@ function App(){
       scoreWriter={async body=>{const next=doIt('score',m.id,{a:body.teamAScore,b:body.teamBScore,serving:body.servingSideAtHorn});return {data:{match:withScores(next.matches.find(x=>x.id===m.id))}};}}/>;
    })}</TournivalCourtGrid>
    {queue.completed.length>0&&<section aria-label="Completed results"><h2 className="font-bold">Completed results</h2>{queue.completed.map(m=><p key={m.id}>{m.team1_names} vs {m.team2_names}: {m.scores[0].team1}–{m.scores[0].team2}</p>)}</section>}
-   <section aria-label="Standings"><h2 className="font-bold">Standings</h2>{roundRobinStandings(sport).map(r=><p key={r.id}>{r.rank}. {r.name} · {r.played} played · {r.wins} won</p>)}</section>
+   <section aria-label="Standings"><h2 className="font-bold">Standings</h2>{roundRobinStandings(sport).map(r=><p key={r.id}>{r.pool?'Pool '+r.pool+' · ':''}{r.rank}. {r.name} · {r.played} played · {r.wins} won</p>)}</section>
    {sport.status!=='Completed'&&<Button onClick={()=>run('finalise')} disabled={queue.completed.length!==sport.matches.length}>Finalise competition</Button>}
    {sport.status==='Completed'&&<section className="rounded border p-3" aria-label="DUPR review"><h2 className="font-bold">DUPR review</h2><p>{sport.duprEnabled?'Review enabled for this event':'DUPR is off for this event'}</p>
      {sport.duprEnabled&&<Button onClick={()=>R(reviewRoundRobinStoredResults(sport,{event:{name:fakeTournament.name,date:'2026-12-11',scoringType:method,clubAuthorised:true},identities:mockIdentities}))}>Preview eligible matches</Button>}
