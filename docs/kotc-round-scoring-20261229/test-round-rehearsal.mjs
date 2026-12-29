@@ -26,8 +26,8 @@ const ids={admin:{id:'admin',role:'admin',kotc_role:'super_admin'},host:{id:'hos
 const api={};
 for(const name of ['kotcCommand','startKotcRound','saveKotcScore','prepareKotcNextRound','kotcTimer','kotcPlayerScore','kotcScorer','kotcResultsShare','saveKotcPresetFinish']){
  const src=fs.readFileSync(new URL(name+'.ts.txt',root),'utf8').replace(/^import .*$/gm,'');
- const code=transformSync('export default function wire(Deno,createClientFromRequest,helpers,Date){const {'+Object.keys(helpers).join(',')+'}=helpers;const renderBasicBrandedEmail=()=>{throw Error("email blocked")},requireConfiguredEmailTransport=renderBasicBrandedEmail,sendWithConfiguredEmailTransport=renderBasicBrandedEmail;'+src+'}',{loader:'ts',format:'esm'}).code;
- const mod=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+ const code=transformSync('export default function wire(Deno,createClientFromRequest,helpers,Date){const {'+Object.keys(helpers).join(',')+'}=helpers;const renderBasicBrandedEmail=()=>{throw Error("email blocked")},requireConfiguredEmailTransport=renderBasicBrandedEmail,sendWithConfiguredEmailTransport=renderBasicBrandedEmail;'+src+'}',{loader:'ts',format:'cjs'}).code;
+ const module={exports:{}};new Function('module','exports',code)(module,module.exports);const mod=module.exports;
  mod.default({serve:f=>api[name]=f},req=>({auth:{me:async()=>ids[req.headers.get('x-role')]||null},asServiceRole:{entities},entities}),helpers,SimDate);
 }
 const scope={tenant_id:'fictional-tenant',club_id:'fictional-club',session_id:'fixture'};
