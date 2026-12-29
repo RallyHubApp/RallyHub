@@ -153,10 +153,10 @@ export function KotcSoundCheck({ compact = false }) {
     };
     try {
       const ctx=createAudioContext();
-      if(ctx?.state==='suspended')await ctx.resume();
+      if(ctx?.state==='suspended')ctx.resume().catch(()=>{});
       if(check.signal.aborted)return;
-      const inventory=waitRallyHubFemaleVoices(1250,check.signal);
       if(!priorityEnabled){
+        const inventory=waitRallyHubFemaleVoices(1250,check.signal);
         playSignal(ctx,'start',1);if('vibrate' in navigator)navigator.vibrate(120);
         const [voices]=await Promise.all([inventory,new Promise(resolve=>window.setTimeout(resolve,500))]);
         if(check.signal.aborted)return;
@@ -215,11 +215,13 @@ export default function RoundTimer({
   preferFemaleEnglish = false,
   slim = false,
   kotcAnnouncementPriority = false,
+  rehearsalSeconds = null,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
   const [localStarted, setLocalStarted] = useState(false);
   const targetMinutes = adjustedMinutes ?? Math.max(1, Number(playMinutes) || DEFAULT_PLAY_MINUTES);
-  const playSeconds = targetMinutes * 60;
+  const shortPractice=localClock&&Number.isInteger(rehearsalSeconds)&&rehearsalSeconds>=6&&rehearsalSeconds<=60;
+  const playSeconds = shortPractice ? rehearsalSeconds : targetMinutes * 60;
   const restSeconds = Math.max(0, Number(restMinutes) || 0) * 60;
   const [phase, setPhase] = useState('play');
   const [seconds, setSeconds] = useState(playSeconds);
@@ -394,7 +396,7 @@ export default function RoundTimer({
       // start/rest chatter. Every playing round ends with 5-4-3-2-1, then the
       // single instruction to hand in scores.
       if (phase === 'play' && remaining <= 5) {
-        if(priorityOn()&&remaining>0&&!lastAnnouncedRef.current.size){priority.begin();priority.cue('countdown',volume);}
+        if(priorityOn()&&remaining>0&&!lastAnnouncedRef.current.size){priority.release();priority.begin();priority.cue('countdown',volume);}
         // A hidden or slow tab can jump from 6 to 4. Queue from five in order,
         // without cancelling pending speech, and leave the horn at zero.
         for(let count=5; count>=Math.max(1,remaining); count--){
@@ -502,7 +504,7 @@ export default function RoundTimer({
       >
         <div className="min-w-0">
           <p className="text-[10px] sm:text-xs uppercase tracking-[0.25em] text-muted-foreground">{isRest ? 'Rest Time' : 'Play Time'}</p>
-          {!floating && !fullscreen && <p className="text-xs text-muted-foreground">{targetMinutes} min round timer</p>}
+          {!floating && !fullscreen && <p className="text-xs text-muted-foreground">{shortPractice?`${playSeconds}-second practice timer`:`${targetMinutes} min round timer`}</p>}
         </div>
         <div className="flex gap-1.5 shrink-0">
           {floating && !fullscreen && <Move className="w-4 h-4 text-muted-foreground self-center mr-1" />}
@@ -539,7 +541,7 @@ export default function RoundTimer({
       )}
 
       <div className="flex gap-2">
-        {running&&<Button data-testid="kotc-timer-pause" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {priority.release();persistTimer('pause',seconds);setRunning(false);deadlineRef.current=null;}} disabled={disabled || !enabled}><Pause className="w-4 h-4" /> Pause Timer</Button>}
+        {running&&<Button data-testid="kotc-timer-pause" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {priority.release();window.clearTimeout(startSpeechRef.current);persistTimer('pause',seconds);setRunning(false);deadlineRef.current=null;}} disabled={disabled || !enabled}><Pause className="w-4 h-4" /> Pause Timer</Button>}
         {!running&&(seconds>0||localClock)&&(freshStart&&renderFreshStart ? renderFreshStart(unlockAudio) : <Button data-testid="kotc-timer-start" className="flex-1 bg-primary text-primary-foreground gap-2 h-11 sm:h-12" onClick={() => {if(freshStart){startPhase('play');persistTimer('start',maxSeconds);}else{deadlineRef.current=Date.now()+seconds*1000;setRunning(true);persistTimer('resume',seconds);}}} disabled={disabled || !enabled}><Play className="w-4 h-4" /> {freshStart?'Start Timer':'Resume Timer'}</Button>)}
         <Button data-testid="kotc-timer-reset" variant="outline" onClick={reset} disabled={!!(renderFreshStart && localStarted)} className="gap-2 h-11 sm:h-12"><RotateCcw className="w-4 h-4" /> Reset</Button>
       </div>

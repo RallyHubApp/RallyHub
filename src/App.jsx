@@ -53,6 +53,7 @@ const PublicInterclubParticipantResult = lazy(() => import('@/pages/PublicInterc
 const PublicClubChallengeVote = lazy(() => import('@/pages/PublicClubChallengeVote'));
 const PublicClubChallengeShowcaseScorer = lazy(() => import('@/pages/PublicClubChallengeShowcaseScorer'));
 const PublicInterclubRegistration = lazy(() => import('@/pages/PublicInterclubRegistration'));
+const KotcAnnouncementPriorityPreview = lazy(() => import('@/pages/KotcAnnouncementPriorityPreview'));
 const TournivalRehearsalPreview = lazy(() => import('@/pages/TournivalRehearsalPreview'));
 const PublicTournivalRegistration = lazy(() => import('@/pages/PublicTournivalRegistration'));
 const PublicTournivalPlayer = lazy(() => import('@/pages/PublicTournivalPlayer'));
@@ -274,6 +275,8 @@ function RouteAwareCopyrightFooter() {
 }
 
 function App() {
+  // Private branch-only, deliberately no account, game, analytics or backend calls.
+  if(window.location.pathname==='/kotc-audio-rehearsal')return <Suspense fallback={<LoadingScreen />}><KotcAnnouncementPriorityPreview/></Suspense>;
   return (
     <AppearanceProvider>
     <AuthProvider>

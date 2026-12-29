@@ -1,8 +1,8 @@
 // Device-only, opt-in. The browser requests short-lived audio priority;
 // it cannot verify the external music application's actual volume.
 export const KOTC_PRIORITY_KEY='rallyhub-kotc-announcement-priority-v1';
-export function readKotcPriority(storage=globalThis.localStorage){try{return storage?.getItem(KOTC_PRIORITY_KEY)==='on'}catch{return false}}
-export function writeKotcPriority(enabled,storage=globalThis.localStorage){try{storage?.setItem(KOTC_PRIORITY_KEY,enabled?'on':'off')}catch{}}
+export function readKotcPriority(storage){try{return (storage??globalThis.localStorage)?.getItem(KOTC_PRIORITY_KEY)==='on'}catch{return false}}
+export function writeKotcPriority(enabled,storage){try{(storage??globalThis.localStorage)?.setItem(KOTC_PRIORITY_KEY,enabled?'on':'off')}catch{}}
 
 // Original non-musical paging cues. Each finite media clip is < 5 s; Android
 // Chromium may assign a transient rather than a persistent audio focus.
