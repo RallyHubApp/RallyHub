@@ -52,7 +52,7 @@ async function seed(people,courts,mode='timed'){
  for(let i=1;i<=people;i++)await entities.KotcSessionParticipant.create({...scope,id:'p'+i,display_name:'Test Player '+i,status:'present',participant_type:'guest',registration_order:i,seed_rank:i,rounds_played:0,fairness_benches:0,consecutive_rounds_played:0,consecutive_court1_rounds:0,court1_rounds:0});
  for(let c=1;c<=courts;c++){const ps=Array.from({length:4},(_,i)=>'p'+((c-1)*4+i+1));await entities.KotcMatch.create({...scope,round_id:round,round_number:1,status:'scheduled',revision:0,ladder_court_rank:c,team_a_participant_ids:ps.slice(0,2),team_b_participant_ids:ps.slice(2)});for(let i=0;i<4;i++)await entities.KotcRoundSlot.create({...scope,round_id:round,round_number:1,ladder_court_rank:c,team_side:i<2?'A':'B',slot_number:i%2+1,participant_id:ps[i]});}
 }
-for(const [people,courts] of [[4,1],[9,2],[18,4]]){
+if(!process.env.KOTC_BROWSER_HARNESS)for(const [people,courts] of [[4,1],[9,2],[18,4]]){
  await seed(people,courts); const begin=now; const history=[];
  for(let i=1;i<=9;i++){
    const mode=i%2?'timed':'first_court_to_target';
@@ -92,4 +92,6 @@ for(const [people,courts] of [[4,1],[9,2],[18,4]]){
  equal(all('KotcMatch').find(m=>m.id===first.id).team_a_score,15);equal(all('KotcMatch').find(m=>m.id===second.id).team_a_score,11);
  console.log('90-minute session passed',people,'players',courts,'courts',9*courts,'matches');
 }
-console.log('PASS',checks,'assertions across actual staged handlers and SDK-shaped synthetic stores');
+if(!process.env.KOTC_BROWSER_HARNESS)console.log('PASS',checks,'assertions across actual staged handlers and SDK-shaped synthetic stores');
+export {seed,s,rr,ms,all,api,ids,entities,call,command,readPublic,readAdmin};
+export const advanceClock=()=>{now+=600000};

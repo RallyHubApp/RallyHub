@@ -142,3 +142,9 @@ for n in ['kotcCommand','kotcPlayerScore','kotcScorer','saveKotcScore']:
 s=(d/'candidate'/'kotcResultsShare.ts.txt').read_text()
 s=rep(s,"if(timer.running&&timer.deadlineAt)timer.remainingSeconds", "if(!currentRound||currentRound.status!=='started'||publicKotcRoundScoring(session,currentRound).scoring_mode!=='timed'||timer.roundId!==currentRound.id)timer={firstCourtCalledRoundId:timer.firstCourtCalledRoundId===currentRound?.id?timer.firstCourtCalledRoundId:null};if(timer.running&&timer.deadlineAt)timer.remainingSeconds")
 save('kotcResultsShare.ts.txt',s)
+# Make rules clear for the participants too; no score-entry controls before START.
+s=(d/'candidate'/'PublicKotcResults.jsx.txt').read_text()
+s=rep(s,"{data.session.scoring_mode==='timed'&&!finished&&<Badge>{fmt(remaining)}</Badge>}", "{!finished&&<Badge data-testid=\"kotc-current-scoring-label\">{data.session.scoring_mode==='timed'?'Timed':data.session.scoring_mode==='first_court_to_target'?'First to 11 · All Stop':'First to '+(data.session.score_target||11)}</Badge>}{data.session.scoring_mode==='timed'&&!finished&&data.current_round?.status==='started'&&<Badge>{fmt(remaining)}</Badge>}")
+s=rep(s,"data.player_link?.scoring_access==='open_players'&&activeTab==='scores'&&!finished?", "data.player_link?.scoring_access==='open_players'&&activeTab==='scores'&&!finished&&data.current_round?.status==='started'?")
+s=rep(s,"data.player_link?.scoring_access==='verified_players'&&activeTab==='scores'&&!finished?", "data.player_link?.scoring_access==='verified_players'&&activeTab==='scores'&&!finished&&data.current_round?.status==='started'?")
+save('PublicKotcResults.jsx.txt',s)

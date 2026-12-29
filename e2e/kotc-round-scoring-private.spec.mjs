@@ -1,0 +1,73 @@
+import {test,expect} from '@playwright/test';
+process.env.KOTC_BROWSER_HARNESS='1';
+const m=await import('../docs/kotc-round-scoring-20261229/test-round-rehearsal.mjs');
+const local='http://127.0.0.1:5173';
+const capture=[];
+async function install(page,role){
+ await page.route('**/*',async route=>{
+  const req=route.request(),u=new URL(req.url());
+  if(u.pathname.includes('/api/apps/')){
+   const name=u.pathname.split('/functions/')[1]?.split('/')[0];
+   let body={};try{body=req.postDataJSON()||{}}catch{}
+   if(name==='getKotcV2State')return route.fulfill({json:{session:m.s(),participants:m.all('KotcSessionParticipant'),rounds:m.all('KotcRound'),slots:m.all('KotcRoundSlot'),matches:m.all('KotcMatch'),fixedPairs:[],contactDirectory:{},currentAccessRole:role==='admin'?'admin':'session_host',isAdmin:role==='admin',scorerLinkActive:true}});
+   if(name==='endKotcSession'){const j=await m.command('finish_session_now',role);return route.fulfill({json:j});}
+   if(m.api[name]){if(name==='kotcResultsShare'||name==='kotcPlayerScore'){body.token='share';if(body.shareToken)body.shareToken='share';}
+    const res=await m.api[name](new Request('https://isolated.invalid/'+name,{method:'POST',headers:{'content-type':'application/json','x-role':role},body:JSON.stringify(body)}));
+    const j=await res.json();capture.push({role,name,body,status:res.status});return route.fulfill({status:res.status,json:j});}
+   if(u.pathname.endsWith('/me'))return route.fulfill({json:m.ids[role]});
+   return route.fulfill({json:[]});
+  }
+  if(u.origin===local||u.protocol==='data:')return route.continue();
+  return route.abort();
+ });
+ page.on('dialog',d=>d.accept());
+}
+test('three independent role browsers, 90 minutes, alternating modes and actual score handlers',async({browser})=>{
+ test.setTimeout(180000);await m.seed(4,1);
+ const context=await browser.newContext({viewport:{width:1366,height:900}});
+ const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const adminContext=await browser.newContext({viewport:{width:1366,height:900}});
+ const host=await context.newPage(),player=await mobile.newPage(),admin=await adminContext.newPage();
+ await Promise.all([install(host,'host'),install(player,'player'),install(admin,'admin')]);
+ await Promise.all([host.goto('/e2e/kotcHarness.html'),player.goto('/e2e/kotcLiveHarness.html'),admin.goto('/e2e/kotcHarness.html')]);
+ for(let i=1;i<=9;i++){
+   const timed=i%2===1,mode=timed?'timed':'first_court_to_target';
+   const toggle=host.getByTestId('kotc-prestart-scoring-mode');
+   await expect(toggle).toBeVisible({timeout:8000});
+   await toggle.getByRole('button',{name:timed?'Timed':'First to 11 · All Stop',exact:true}).click();
+   if(i%3===0){const save=host.getByTestId('kotc-save-scoring-mode');if(await save.isEnabled())await save.click();await expect(save).toContainText('saved');await host.reload();}
+   await expect(host.getByTestId('kotc-start-round')).toContainText('START ROUND '+i);
+   await host.getByTestId('kotc-start-round').click();
+   await expect(host.getByTestId('kotc-scores-courts')).toBeVisible({timeout:8000});
+   await expect(host.getByTestId('kotc-prestart-scoring-mode')).toHaveCount(0);
+   if(timed)await expect(host.getByTestId('kotc-timer-value')).toBeVisible();else await expect(host.getByText('First Court to 11 — All Courts Stop')).toBeVisible();
+   expect(m.rr().scoring_profile_json).toContain(mode);
+   await Promise.all([player.reload(),admin.reload()]);
+   await expect(player.getByTestId('kotc-current-scoring-label')).toHaveText(timed?'Timed':'First to 11 · All Stop');
+   await expect(admin.getByTestId('kotc-scores-courts')).toBeVisible();await expect(admin.getByTestId('kotc-prestart-scoring-mode')).toHaveCount(0);
+   // score alternate rounds via player link and host, not a bypassed model write.
+   if(i%2===0){
+    await player.getByRole('button',{name:/^Scores$/}).click();
+    const card=player.getByTestId('kotc-open-player-scoring');
+    await card.getByRole('button',{name:/Enter Score/i}).click();
+    await card.locator('input').nth(0).fill('11');await card.locator('input').nth(1).fill('8');
+    await card.getByRole('button',{name:/Save/i}).click();
+    await expect.poll(()=>m.ms()[0].status).toBe('completed');
+    await host.getByTestId('kotc-refresh-player-scores').click();
+   }else{
+    await host.getByTestId('kotc-score-1-a').fill('13');await host.getByTestId('kotc-score-1-b').fill('8');
+    await host.getByTestId('kotc-complete-1').click();
+   }
+   await expect(host.getByTestId('kotc-score-card-1')).toContainText('Saved',{timeout:8000});
+   await admin.reload();await expect(admin.getByTestId('kotc-score-card-1')).toContainText('Saved');
+   m.advanceClock();
+   if(i<9){await host.getByTestId('kotc-prepare-next-round').click();await expect(host.getByTestId('kotc-start-round')).toContainText('START ROUND '+(i+1),{timeout:8000});}
+ }
+ await host.getByTestId('kotc-finish-after-scores').click();
+ await expect.poll(()=>m.s().status).toBe('completed');
+ await player.reload();await expect(player.getByTestId('public-kotc-podium')).toBeVisible({timeout:8000});
+ expect(m.all('KotcMatch').filter(x=>x.status==='completed')).toHaveLength(9);
+ expect(capture.filter(r=>r.name==='startKotcRound'&&r.status===200)).toHaveLength(9);
+ console.log('Private role-browser rehearsal',capture.length,'actual handler requests');
+ await Promise.all([context.close(),mobile.close(),adminContext.close()]);
+});
