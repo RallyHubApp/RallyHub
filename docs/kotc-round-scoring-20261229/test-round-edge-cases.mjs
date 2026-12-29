@@ -49,6 +49,6 @@ eq((await prepare()).status,409); // no court has reached 11
 const c=m.ms()[0];await m.command('correct_match','admin',{matchId:c.id,expectedMatchRevision:c.revision,teamAScore:11,teamBScore:10,reason:'Synthetic correction to called target'});
 await m.command('pause_session','host');eq(m.s().status,'paused');await m.command('resume_session','host');eq(m.s().status,'in_progress');
 await m.entities.KotcSessionParticipant.update('p8',{status:'left'});await m.entities.KotcSessionParticipant.update('p9',{status:'injured'});
-eq((await prepare()).status,200);eq(m.rr().active_court_count,1);eq(m.rr().bench_count,3);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'first_court_to_target');const revised=m.rr().proposal_revision;eq((await start('timed',revised,'transition-start')).status,200);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'timed');
+const prepared=await prepare();if(prepared.status!==200)console.log('Prepare failure',prepared.body);eq(prepared.status,200);eq(m.rr().active_court_count,1);eq(m.rr().bench_count,3);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'first_court_to_target');const revised=m.rr().proposal_revision;eq((await start('timed',revised,'transition-start')).status,200);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'timed');
 eq(m.all('KotcMatch').filter(x=>x.round_number===1).length,2);eq(m.all('KotcMatch').filter(x=>x.round_number===1).every(x=>x.status==='completed'),true);
 console.log('PASS',n,'combined edge assertions (including incomplete round, no court reaches 11, pause/resume, court reduction after two departures)');
