@@ -70,3 +70,23 @@ test('three independent role browsers, 90 minutes, alternating modes and actual 
  console.log('Private role-browser rehearsal',capture.length,'actual handler requests');
  await Promise.all([context.close(),mobile.close(),adminContext.close()]);
 });
+test('host resumes exact interrupted court save after reload; admin and player cannot see partial draw',async({browser})=>{
+ test.setTimeout(45000);await m.seed(4,1);
+ const slots=m.all('KotcRoundSlot'),draft={[slots[0].id]:slots[2].participant_id,[slots[2].id]:slots[0].participant_id};
+ m.injectFault('KotcMatch',(_,patch)=>!!patch.team_a_participant_ids);
+ await m.call('startKotcRound','host',{roundId:m.rr().id,commandId:'browser-recovery-start',expectedProposalRevision:1,slotParticipantIds:draft,scoringMode:'first_court_to_target'},409);
+ expect(m.rr().setup_write_id).toBeTruthy();
+ const hc=await browser.newContext({viewport:{width:1366,height:900}}),ac=await browser.newContext({viewport:{width:1200,height:800}}),pc=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const host=await hc.newPage(),admin=await ac.newPage(),player=await pc.newPage();
+ await Promise.all([install(host,'host'),install(admin,'admin'),install(player,'player')]);
+ await Promise.all([host.goto('/e2e/kotcHarness.html'),admin.goto('/e2e/kotcHarness.html'),player.goto('/e2e/kotcLiveHarness.html')]);
+ await expect(host.getByText('Round setup save needs confirmation')).toBeVisible({timeout:8000});await expect(host.getByTestId('kotc-start-round')).toHaveCount(0);
+ await expect(admin.getByText('Round setup save needs confirmation')).toBeVisible();await expect(admin.getByRole('button',{name:'Resume exact saved setup'})).toHaveCount(0);
+ await expect(player.getByText('Host is saving court assignments')).toBeVisible();
+ await host.getByRole('button',{name:'Resume exact saved setup'}).click();
+ await expect(host.getByTestId('kotc-scores-courts')).toBeVisible({timeout:8000});
+ expect(m.rr().setup_write_id).toBeNull();expect(m.rr().scoring_start_command_id).toBe('browser-recovery-start');
+ expect(m.ms()[0].team_a_participant_ids).toEqual(['p3','p2']);
+ await Promise.all([admin.reload(),player.reload()]);await expect(admin.getByTestId('kotc-scores-courts')).toBeVisible();await expect(player.getByTestId('kotc-current-scoring-label')).toHaveText('First to 11 · All Stop');
+ await Promise.all([hc.close(),ac.close(),pc.close()]);
+});
