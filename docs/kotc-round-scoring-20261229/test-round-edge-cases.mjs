@@ -40,3 +40,15 @@ eq((await scorer('save',{matchId:second.id,expectedRevision:0,teamAScore:12,team
 eq((await scorer('save',{matchId:second.id,expectedRevision:0,teamAScore:9,teamBScore:8})).status,200);
 eq((await m.readPublic()).matches.length,2);
 console.log('PASS',n,'edge assertions including 30 concurrent start/format races, stale retry, no-score undo, legacy, fixed presets, tenant rejection, verified player bench and scorer link');
+await m.seed(9,2);
+eq((await start('first_court_to_target')).status,200);
+const prepare=()=>raw('prepareKotcNextRound','host',{fromRoundId:m.rr().id,fromRoundNumber:m.rr().round_number,expectedSessionRevision:m.s().revision,commandId:'prepare-edge'});
+eq((await prepare()).status,409);
+for(const c of m.ms())await m.call('saveKotcScore','host',{matchId:c.id,expectedMatchRevision:c.revision,commandId:'short-'+c.id,teamAScore:9,teamBScore:8});
+eq((await prepare()).status,409); // no court has reached 11
+const c=m.ms()[0];await m.command('correct_match','admin',{matchId:c.id,expectedMatchRevision:c.revision,teamAScore:11,teamBScore:10,reason:'Synthetic correction to called target'});
+await m.command('pause_session','host');eq(m.s().status,'paused');await m.command('resume_session','host');eq(m.s().status,'in_progress');
+await m.entities.KotcSessionParticipant.update('p8',{status:'left'});await m.entities.KotcSessionParticipant.update('p9',{status:'injured'});
+eq((await prepare()).status,200);eq(m.rr().active_court_count,1);eq(m.rr().bench_count,3);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'first_court_to_target');const revised=m.rr().proposal_revision;eq((await start('timed',revised,'transition-start')).status,200);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'timed');
+eq(m.all('KotcMatch').filter(x=>x.round_number===1).length,2);eq(m.all('KotcMatch').filter(x=>x.round_number===1).every(x=>x.status==='completed'),true);
+console.log('PASS',n,'combined edge assertions (including incomplete round, no court reaches 11, pause/resume, court reduction after two departures)');
