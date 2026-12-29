@@ -64,6 +64,7 @@ for name in ['kotcCommand','saveKotcScore','kotcPlayerScore','kotcScorer']:
 # Primary live round start path. Start profiles and status written together
 # with the existing proposal revision + the prior profile exact CAS.
 s=imp(read('startKotcRound.ts.txt'),['freezeKotcRoundStart','kotcRoundProfile'])
+s=rep(s," if(round.status==='started'){"," if(round.status==='started'){\n   if(String(session.current_round_id||'')!==String(round.id)&&Number(session.current_round_number)>Number(round.round_number))return Response.json({error:'That round is no longer current.',runtimeVersion:RUNTIME_VERSION},{status:409});")
 s=rep(s," if(round.status!=='proposed')"," if(round.id!==session.current_round_id||Number(round.round_number)!==Number(session.current_round_number))return Response.json({error:'Only the current proposed round can start.',runtimeVersion:RUNTIME_VERSION},{status:409});\n if(round.status!=='proposed')")
 s=rep(s,"round=await retry('round start save',()=>base44.asServiceRole.entities.KotcRound.update(round.id,{status:'started',confirmed_at:now,confirmed_by_user_id:user.id,started_at:now}));","round=await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),mode:body.scoringMode,commandId,patch:{status:'started',confirmed_at:now,confirmed_by_user_id:user.id,started_at:now}});")
 s=rep(s,"{status:isRateLimit(error)?503:500}","{status:(error as any)?.known?(error as any).status:isRateLimit(error)?503:500}")
@@ -88,3 +89,41 @@ schema=json.loads(read('KotcRound.jsonc.txt'))
 schema['properties']['scoring_profile_json']={'type':'string','description':'Exact versioned scoring profile for this round. Frozen with start CAS; absent legacy sessions retain original session rules.'}
 schema['properties']['scoring_start_command_id']={'type':'string','description':'Start command which committed the round scoring profile; used for exact lost acknowledgement recovery.'}
 save('KotcRound.jsonc.txt',json.dumps(schema,indent=2)+'\n')
+# Public current-mode and each historical result projection. The public route
+# returns only scoring rule fields, not private profile metadata or host access.
+s=imp(read('kotcResultsShare.ts.txt'),['publicKotcRoundScoring'])
+s=rep(s,'scoring_mode:session.scoring_mode,score_target:session.score_target,win_by_two:session.win_by_two','...publicKotcRoundScoring(session,currentRound)')
+s=rep(s,"({id:m.id,round_number:m.round_number,court:m.ladder_court_rank,status:m.status,","({id:m.id,round_id:m.round_id,...publicKotcRoundScoring(session,(rounds||[]).find((r:any)=>r.id===m.round_id)),round_number:m.round_number,court:m.ladder_court_rank,status:m.status,",2)
+s=rep(s,"   const editableMatches=(matches||[])","   const managementRounds=await retry('management scoring rounds',()=>base44.asServiceRole.entities.KotcRound.filter({session_id:session.id}));\n   const editableMatches=(matches||[])")
+s=rep(s,"({id:m.id,round_id:m.round_id,round_number:m.round_number,court:m.ladder_court_rank,team_a_participant_ids:","({id:m.id,round_id:m.round_id,...publicKotcRoundScoring(session,(managementRounds||[]).find((r:any)=>r.id===m.round_id)),round_number:m.round_number,court:m.ladder_court_rank,team_a_participant_ids:")
+save('kotcResultsShare.ts.txt',s)
+s=imp(read('saveKotcPresetFinish.ts.txt'),['kotcRoundProfile'])
+s=rep(s," if(!['timed','first_court_to_target'].includes(session.scoring_mode))"," const currentRound=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];\n if(!currentRound||!['timed','first_court_to_target'].includes(kotcRoundProfile(session,currentRound).mode))")
+save('saveKotcPresetFinish.ts.txt',s)
+
+# Host frontend code keeps initial session default separate from effective current
+# mode and historical card correction rules; user sees selector every proposed
+# normal round, and formats are locked when Start is committed.
+s="import {kotcRoundScoringSession} from '@/lib/kotcRoundScoring.mjs';\n"+read('KotcV2SessionView.jsx.txt')
+s=rep(s,"{Number(round.round_number)===1&&<div className=\"grid grid-cols-2 gap-2\" data-testid=\"kotc-prestart-scoring-mode\">","{!round.preset_finish_index&&['timed','first_court_to_target'].includes(scoringMode)&&<div className=\"grid grid-cols-2 gap-2\" data-testid=\"kotc-prestart-scoring-mode\">")
+s=rep(s,"{Number(round.round_number)===1&&onSaveScoringMode&&","{!round.preset_finish_index&&['timed','first_court_to_target'].includes(scoringMode)&&onSaveScoringMode&&")
+s=rep(s,"disabled={saving||prestartMode===scoringMode} onClick={()=>onSaveScoringMode(prestartMode)}","disabled={saving||dirty||prestartMode===scoringMode} onClick={()=>onSaveScoringMode(prestartMode)}")
+s=rep(s,'Confirm the round time and hall sound before players begin.','Choose the scoring format for this round. Start locks it; save court layout first if you want to save the format separately.')
+s=rep(s,"const session=state?.session||null;const participants=state?.participants||[];const rounds=state?.rounds||[];","const baseSession=state?.session||null;const participants=state?.participants||[];const rounds=state?.rounds||[];const activeScoringRound=rounds.find(r=>r.id===baseSession?.current_round_id);const session=baseSession&&activeScoringRound?kotcRoundScoringSession(baseSession,activeScoringRound):baseSession;")
+a=s.index("  const saveScoringMode=async(mode)=>")
+b=s.index("  const startRound=async",a)
+s=s[:a]+"""  const saveScoringMode=async(mode)=>{if(commanding||startingRound||mode===session.scoring_mode||currentRound?.status!=='proposed')return;try{setStartingRound(true);const res=await base44.functions.invoke('kotcCommand',{sessionId:session.id,roundId:currentRound.id,expectedProposalRevision:Number(currentRound.proposal_revision||1),commandId:commandId('save-prestart-scoring-mode'),commandType:'update_prestart_scoring_mode',expectedSessionRevision:Number(session.revision||0),scoringMode:mode});if(!res.data?.success||!res.data.round)throw new Error(res.data?.error||'Could not save this round’s scoring format.');queryClient?.setQueryData(['kotc-v2-state',stateKey],old=>old?{...old,session:res.data.session||old.session,rounds:(old.rounds||[]).map(r=>r.id===currentRound.id?res.data.round:r)}:old);toast.success('Round scoring format saved');await refetch();}catch(e){toast.error(errMsg(e));}finally{setStartingRound(false);}};
+"""+s[b:]
+a=s.index("    if(Number(currentRound.round_number)===1&&desiredScoringMode!==session.scoring_mode)")
+b=s.index("    if(desiredScoringMode==='timed'",a)
+s=s[:a]+s[b:]
+s=rep(s,"expectedProposalRevision:Number(currentRound.proposal_revision||1),slotParticipantIds:draft});if(!res.data?.success)throw new Error(res.data?.error||'Round did not start.')","expectedProposalRevision:Number(currentRound.proposal_revision||1),slotParticipantIds:draft,...(['timed','first_court_to_target'].includes(desiredScoringMode)?{scoringMode:desiredScoringMode}:{})});if(!res.data?.success)throw new Error(res.data?.error||'Round did not start.')")
+# Only ScoreCards' own match round decides history correction validation.
+# The JSX contains three ScoreCard call sites, each with match={m}.
+s,n=re.subn(r'(<ScoreCard[^>]*?match=\{m\}[^>]*?)session=\{session\}',r'\1session={kotcRoundScoringSession(baseSession,rounds.find(r=>r.id===m.round_id))}',s)
+if n!=3:raise RuntimeError('Expected three ScoreCard call sites, '+str(n))
+save('KotcV2SessionView.jsx.txt',s)
+s=read('PublicKotcResults.jsx.txt')
+s=rep(s,"['timed','first_court_to_target'].includes(data?.session?.scoring_mode)&&Number(editA)===Number(editB)","['timed','first_court_to_target'].includes(m.scoring_mode??data?.session?.scoring_mode)&&Number(editA)===Number(editB)")
+s=rep(s,"['timed','first_court_to_target'].includes(data.session.scoring_mode)&&editA!==''","['timed','first_court_to_target'].includes(m.scoring_mode??data.session.scoring_mode)&&editA!==''")
+save('PublicKotcResults.jsx.txt',s)
