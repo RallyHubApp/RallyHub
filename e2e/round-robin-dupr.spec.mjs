@@ -100,7 +100,7 @@ test('reuses the KOTC round editor to move an unstarted match and swap singles b
  await expect(page.getByTestId('kotc-score-card-1')).toBeVisible();
 });
 
-test('calculator adapts to actual roster and court count, applies a pooled draw; playoff estimate clearly held',async({page})=>{
+test('calculator adapts to actual roster and court count, applies a pooled draw and optional playoffs',async({page})=>{
  const prefix='http://127.0.0.1:5187';
  await page.route(/https?:\/\//,r=>new URL(r.request().url()).origin===prefix?r.continue():r.abort());
  await page.setViewportSize({width:390,height:900});
@@ -116,12 +116,12 @@ test('calculator adapts to actual roster and court count, applies a pooled draw;
  const panel=page.getByRole('region',{name:'Format recommendations'});
  await expect(panel.getByText('2 pools of 4 pairs',{exact:true})).toBeVisible();
  await expect(panel.getByText('3 qualifying games per entry · 12 matches · 3 waves',{exact:true})).toBeVisible();
- await panel.getByLabel('Include semi-finals, gold and bronze in estimate').check();
+ await panel.getByLabel('Include semi-finals, gold and bronze').check();
  await expect(panel.getByText('3 qualifying games per entry · 16 matches · 5 waves',{exact:true})).toBeVisible();
  await expect(panel.getByText('78 minutes total · 12 minutes spare',{exact:true})).toBeVisible();
- await expect(panel.getByRole('button',{name:'Use recommended qualification setup'})).toBeDisabled();
- await panel.getByLabel('Include semi-finals, gold and bronze in estimate').uncheck();
- await panel.getByRole('button',{name:'Use recommended qualification setup'}).click();
+ await expect(panel.getByRole('button',{name:'Use recommended competition setup'})).toBeEnabled();
+ await panel.getByLabel('Include semi-finals, gold and bronze').uncheck();
+ await panel.getByRole('button',{name:'Use recommended competition setup'}).click();
  await expect(page.getByLabel('Number of pools')).toHaveValue('2');
  await page.getByRole('button',{name:'Create Round Robin draw'}).click();
  await expect(page.getByText('0 of 12 matches complete · 12 waiting',{exact:true})).toBeVisible();

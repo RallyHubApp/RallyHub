@@ -8,6 +8,7 @@ import {KotcCourtLayoutEditor,ScoreCard} from '../src/components/kotc/KotcV2Sess
 import SpondImportModal from '../src/components/spond/SpondImportModal.jsx';
 import TournivalCourtGrid from '../src/components/tournival/TournivalCourtGrid.jsx';
 import {createRoundRobinCompetition,createRotatingRoundRobinCompetition,estimateRoundRobinBooking,applyRoundRobinCommand,roundRobinCourtState,roundRobinStandings} from '../src/lib/roundRobinCompetition.js';
+import {roundRobinQualifierReview,roundRobinPodium} from '../src/lib/roundRobinKnockout.js';
 import {recommendRoundRobinFormats} from '../src/lib/roundRobinFormatPlanner.js';
 import {reviewRoundRobinStoredResults} from '../base44/functions/duprIntegration/storedCompetitionMatchReview.ts';
 import '../src/index.css';
@@ -25,7 +26,7 @@ function App(){
  const [ids,setIds]=useState([]),[guests,setGuests]=useState([]),[spondOpen,O]=useState(false),[courtCount,C]=useState(useShortFixture?2:3),[courtStart,B]=useState(2),
  [poolCount,PoolCount]=useState(1),[planPlayoffs,PlanPlayoffs]=useState(false),[duration,D]=useState(90),[scoreMode,S]=useState('first_to'),[minutes,M]=useState(10),[byTwo,W]=useState(false),
  [entryType,E]=useState('Fixed Partners'),[group,G]=useState(8),[rotationGames,RG]=useState(3),[dupr,U]=useState(false),[method,Method]=useState('SIDEOUT'),[sport,Sport]=useState(null),
- [editorSelection,EditSelect]=useState(null),[error,Err]=useState(''),[review,R]=useState(null),[selection,Select]=useState(''),[setupM,SetupM]=useState(15),[warmM,WarmM]=useState(5),[changeM,ChangeM]=useState(2),[waveM,WaveM]=useState(14);
+ [tieOrders,SetTieOrders]=useState({}),[tieReason,SetTieReason]=useState(''),[editorSelection,EditSelect]=useState(null),[error,Err]=useState(''),[review,R]=useState(null),[selection,Select]=useState(''),[setupM,SetupM]=useState(15),[warmM,WarmM]=useState(5),[changeM,ChangeM]=useState(2),[waveM,WaveM]=useState(14);
  const tournament={...fakeTournament,player_ids:ids,kotc_guest_roster:guests,partnership_type:entryType};
  const roster=[...ids.map(byId).filter(Boolean),...guests.map(g=>({id:g.guest_id,full_name:g.display_name}))];
  const partners=entryType==='Fixed Partners'?Array.from({length:Math.floor(roster.length/2)},(_,i)=>({player1_id:roster[i*2].id,player2_id:roster[i*2+1].id,pair_name:roster[i*2].full_name+' / '+roster[i*2+1].full_name,seed:i+1})):[];
@@ -33,7 +34,8 @@ function App(){
  const parseForm=()=>scoreMode==='timed'?('timed_'+Number(minutes)):'first_11_by'+(byTwo?'2':'1');
  const create=()=>{try{Err('');if(entryType==='Fixed Partners'&&roster.length%2)throw Error('Fixed doubles requires a complete partner for every player.');
   const build=entryType==='Rotating Partners'?createRotatingRoundRobinCompetition:createRoundRobinCompetition;
-  Sport(build({poolCount:entryType==='Rotating Partners'?1:poolCount,groupSize:group,games:rotationGames,tournament:{...tournament,player_ids:roster.map(p=>p.id),partner_pairs:partners},players:roster,courtCount,firstCourt:courtStart,matchFormat:parseForm(),duprEnabled:dupr}));
+  if(planPlayoffs&&entryType==='Rotating Partners')throw Error('Rotating-person playoffs require a separate reviewed pairing policy.');
+  Sport(build({playoffMode:planPlayoffs?'semis_gold_bronze':'none',poolCount:entryType==='Rotating Partners'?1:poolCount,groupSize:group,games:rotationGames,tournament:{...tournament,player_ids:roster.map(p=>p.id),partner_pairs:partners},players:roster,courtCount,firstCourt:courtStart,matchFormat:parseForm(),duprEnabled:dupr}));
  }catch(e){Err(e.message);}};
  const doIt=(kind,matchId,extra={})=>{
   const next=applyRoundRobinCommand(sport,{kind,matchId,expectedRevision:sport.revision,...extra});
@@ -52,6 +54,11 @@ function App(){
   team_a_participant_ids:m.team1_player_ids,team_b_participant_ids:m.team2_player_ids,team_a_score:m.scores[0]?.team1,team_b_score:m.scores[0]?.team2,winner_side:m.winner_team==='team1'?'A':m.winner_team==='team2'?'B':null});
  const syncImport=data=>{setIds(data.player_ids);O(false);};
  const queue=sport&&roundRobinCourtState(sport);
+ let qualifierReview=null;
+ if(sport?.playoff?.phase==='qualification'&&queue.completed.length===sport.matches.length){try{qualifierReview=roundRobinQualifierReview(sport);}catch{}}
+ const draftOrder=p=>tieOrders[p.pool]||p.rows.map(r=>r.id);
+ const changeTie=(p,i,id)=>{const a=[...draftOrder(p)],j=a.indexOf(id);if(j<0)return;[a[i],a[j]]=[a[j],a[i]];SetTieOrders({...tieOrders,[p.pool]:a});};
+ const podium=sport?roundRobinPodium(sport):null;
  const assigned=(queue?.active||[]).filter(m=>m.status==='Assigned');
  const editCourts=sport?.courts.filter(c=>!queue.active.some(m=>m.court===c&&m.status==='In Progress'))||[];
  const editorSlots=assigned.flatMap(m=>['A','B'].flatMap((side,i)=>m['team'+(i+1)+'_player_ids'].map((id,j)=>({
@@ -108,11 +115,11 @@ function App(){
      </details>
      <section aria-label="Format recommendations" className="rounded border bg-slate-50 p-3 space-y-3">
       <h3 className="font-bold">Recommended Round Robin setup</h3>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={planPlayoffs} onChange={e=>PlanPlayoffs(e.target.checked)}/> Include semi-finals, gold and bronze in estimate</label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={planPlayoffs} onChange={e=>PlanPlayoffs(e.target.checked)}/> Include semi-finals, gold and bronze</label>
       <p className="text-sm">Based on your roster, courts, time and changeover allowance. Points scoring time is an estimate, not a guarantee.</p>
       {plans.recommended?<div className="space-y-2"><p className="font-semibold">{plans.recommended.poolCount} {plans.recommended.poolCount===1?'pool':'pools'} of {(new Set(plans.recommended.poolSizes).size===1?plans.recommended.poolSizes[0]:plans.recommended.poolSizes.join(' / '))} {entryType==='Fixed Partners'?'pairs':'players'}</p><p>{plans.recommended.minGames===plans.recommended.maxGames?plans.recommended.minGames:plans.recommended.minGames+'–'+plans.recommended.maxGames} qualifying games per entry · {plans.recommended.totalMatches} matches · {plans.recommended.totalWaves} waves</p><p>{plans.recommended.totalMinutes} minutes total · {plans.recommended.spareMinutes} minutes spare</p>
       {plans.recommended.advisories.map(s=><p key={s} className="text-sm">{s}</p>)}
-      <Button type="button" disabled={!plans.recommended.engineReady} onClick={()=>usePlan(plans.recommended)}>Use recommended qualification setup</Button>
+      <Button type="button" disabled={!plans.recommended.engineReady} onClick={()=>usePlan(plans.recommended)}>Use recommended competition setup</Button>
       <details><summary>Other options</summary>{plans.options.filter(p=>p.key!==plans.recommended.key).slice(0,8).map(p=><div key={p.key} className="border-t py-2"><p>{p.poolSizes.join(' / ')} · {p.minGames} guaranteed · {p.totalMinutes} min · {p.fit?p.spareMinutes+' min spare':-p.spareMinutes+' min over'}</p>{p.engineReady&&<Button type="button" variant="outline" onClick={()=>usePlan(p)}>Use {p.poolCount} pools, {p.minGames} games</Button>}</div>)}</details></div>:<p>{plans.message||'No complete format fits this booking with the current allowances. Adjust the setup; do not silently cut matches.'}</p>}
      </section>
      {forecast&&<p role="status">{forecast.total} min estimated including setup · {forecast.overrun?`${forecast.overrun} min beyond booking`:`${forecast.spare} min spare`}. Estimate only.</p>}
@@ -122,7 +129,7 @@ function App(){
    <section className="rounded border p-3 space-y-2"><h2 className="font-bold">Court control</h2>
     <p>{queue.completed.length} of {sport.matches.length} matches complete · {queue.waiting.length} waiting</p>
     {!queue.availableCourts.length&&queue.waiting.length>0&&<p role="status">No free court. The next match stays in the queue.</p>}
-    {queue.waiting.length>0&&queue.availableCourts.length>0&&<div className="flex flex-wrap gap-2"><label>Waiting match <select value={selection} onChange={e=>Select(e.target.value)}><option value="">Next eligible match</option>{queue.waiting.map(m=><option key={m.id} value={m.id}>{m.team1_names} vs {m.team2_names}</option>)}</select></label>
+    {queue.waiting.length>0&&queue.availableCourts.length>0&&<div className="flex flex-wrap gap-2"><label>Waiting match <select value={selection} onChange={e=>Select(e.target.value)}><option value="">Next eligible match</option>{queue.waiting.map(m=><option key={m.id} value={m.id}>{m.stage?m.stage+' · ':m.group?'Pool '+m.group+' · ':''}{m.team1_names} vs {m.team2_names}</option>)}</select></label>
       {queue.availableCourts.map(c=><Button key={c} onClick={()=>{if(run('allocate',selection||queue.waiting[0].id,{court:c}))Select('');}}>Call match to Court {c}</Button>)}</div>}
    </section>
    {assigned.length>0&&<KotcCourtLayoutEditor session={{court_start_number:Number(courtStart)}} editorId="round-robin"
@@ -132,13 +139,17 @@ function App(){
     courtEditorHint="Move unstarted matches by their court handles. In singles and rotating doubles, tap two eligible players to swap their unplayed draw positions. Fixed doubles partners stay together."/>}
    <TournivalCourtGrid numCourts={sport.courts.length}>{sport.courts.map(c=>{const m=queue.active.find(x=>x.court===c);
     return !m?<section key={c} className="rounded border p-3">Court {c} available</section>:m.status==='Assigned'?
-     <section key={c} className="rounded border p-3 space-y-2"><p>Court {c}: {m.team1_names} vs {m.team2_names}</p><Button onClick={()=>run('start',m.id)}>Start match on Court {c}</Button> <Button variant="outline" onClick={()=>run('defer',m.id)}>Return match to queue</Button></section>:
+     <section key={c} className="rounded border p-3 space-y-2"><p>Court {c}: {m.stage?m.stage+' · ':m.group?'Pool '+m.group+' · ':''}{m.team1_names} vs {m.team2_names}</p><Button onClick={()=>run('start',m.id)}>Start match on Court {c}</Button> <Button variant="outline" onClick={()=>run('defer',m.id)}>Return match to queue</Button></section>:
      <ScoreCard key={m.id} match={withScores(m)} names={names} session={{id:sport.id,court_start_number:Number(courtStart),scoring_mode:scoreMode,score_target:11,win_by_two:byTwo}}
       scoreWriter={async body=>{const next=doIt('score',m.id,{a:body.teamAScore,b:body.teamBScore,serving:body.servingSideAtHorn});return {data:{match:withScores(next.matches.find(x=>x.id===m.id))}};}}/>;
    })}</TournivalCourtGrid>
-   {queue.completed.length>0&&<section aria-label="Completed results"><h2 className="font-bold">Completed results</h2>{queue.completed.map(m=><p key={m.id}>{m.team1_names} vs {m.team2_names}: {m.scores[0].team1}–{m.scores[0].team2}</p>)}</section>}
+   {queue.completed.length>0&&<section aria-label="Completed results"><h2 className="font-bold">Completed results</h2>{queue.completed.map(m=><p key={m.id}>{m.stage?m.stage+' · ':m.group?'Pool '+m.group+' · ':''}{m.team1_names} vs {m.team2_names}: {m.scores[0].team1}–{m.scores[0].team2}</p>)}</section>}
    <section aria-label="Standings"><h2 className="font-bold">Standings</h2>{roundRobinStandings(sport).map(r=><p key={r.id}>{r.pool?'Pool '+r.pool+' · ':''}{r.rank}. {r.name} · {r.played} played · {r.wins} won</p>)}</section>
-   {sport.status!=='Completed'&&<Button onClick={()=>run('finalise')} disabled={queue.completed.length!==sport.matches.length}>Finalise competition</Button>}
+   {qualifierReview&&<section aria-label="Review knockout draw" className="rounded border p-3 space-y-3"><h2 className="font-bold">Review qualification and semi-finals</h2><p>Wins, head-to-head among tied entries, then point difference and points scored. Exact ties need a recorded host decision before play.</p>{qualifierReview.map(p=><div key={p.pool}><h3 className="font-semibold">Pool {p.pool} · top {p.qualifiers} qualify</h3>{p.rows.map((r,i)=><div key={r.id} className="py-1">{p.requiresReview&&p.rows.some((other,j)=>j!==i&&other.rankKey===r.rankKey)?<label>Position {i+1} <select aria-label={'Pool '+p.pool+' position '+(i+1)} value={draftOrder(p)[i]} onChange={e=>changeTie(p,i,e.target.value)}>{p.rows.filter(other=>other.rankKey===r.rankKey).map(other=><option key={other.id} value={other.id}>{other.name}</option>)}</select></label>:<p>{i+1}. {r.name} · {r.wins} wins</p>}</div>)}</div>)}{qualifierReview.some(p=>p.requiresReview)&&<label className="block">Reason for tied order <input className="border rounded p-2 w-full" value={tieReason} maxLength={300} onChange={e=>SetTieReason(e.target.value)}/></label>}<Button onClick={()=>run('generatePlayoffs',null,{qualifierOrderByPool:Object.fromEntries(qualifierReview.map(p=>[p.pool,draftOrder(p)])),tieReason})}>Confirm and generate semi-finals</Button></section>}
+   {sport.playoff?.phase==='semis'&&<p role="status">Semi-finals: both confirmed results are needed before gold and bronze are generated.</p>}
+   {sport.playoff?.phase==='placement'&&<p role="status">Gold and bronze finals are ready.</p>}
+   {podium&&<section aria-label="Podium" className="rounded border p-3"><h2 className="font-bold">Podium</h2>{podium.map(r=><p key={r.id}>{r.place===1?'Gold':r.place===2?'Silver':r.place===3?'Bronze':'Fourth'} · {r.name}</p>)}</section>}
+   {sport.status!=='Completed'&&<Button onClick={()=>run('finalise')} disabled={queue.completed.length!==sport.matches.length||!!sport.playoff&&sport.playoff.phase!=='complete'}>Finalise competition</Button>}
    {sport.status==='Completed'&&<section className="rounded border p-3" aria-label="DUPR review"><h2 className="font-bold">DUPR review</h2><p>{sport.duprEnabled?'Review enabled for this event':'DUPR is off for this event'}</p>
      {sport.duprEnabled&&<Button onClick={()=>R(reviewRoundRobinStoredResults(sport,{event:{name:fakeTournament.name,date:'2026-12-11',scoringType:method,clubAuthorised:true},identities:mockIdentities}))}>Preview eligible matches</Button>}
      {review&&<><p>{review.candidates.length} eligible · {review.excluded.length} skipped</p><p>No results sent to DUPR.</p><ul>{review.excluded.map(m=><li key={m.matchId}>{m.matchId}: {m.reason==='verified_dupr_id_missing'?'verified DUPR link missing':m.reason}</li>)}</ul></>}</section>}
