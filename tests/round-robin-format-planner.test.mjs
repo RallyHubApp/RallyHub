@@ -13,7 +13,7 @@ test('16 players, eight pairs in two pools + cross-over semis and gold/bronze: f
  const r=plan({...opts,playoffs:true});
  const p=r.options.find(p=>p.poolCount===2);
  assert.deepEqual(p.poolSizes,[4,4]);assert.equal(p.qualifyingMatches,12);assert.equal(p.playoffMatches,4);
- assert.equal(p.totalWaves,5);assert.equal(p.totalMinutes,78);assert.equal(p.spareMinutes,12);assert.equal(p.engineReady,false);
+ assert.equal(p.totalWaves,5);assert.equal(p.totalMinutes,78);assert.equal(p.spareMinutes,12);assert.equal(p.engineReady,true);
  const single=plan({...opts,courtCount:1,playoffs:true,booking:240}).options.find(p=>p.poolCount===2);
  assert.equal(single.totalWaves,16);
 });
@@ -95,4 +95,53 @@ test('DUPR KOTC review follows actual locked rounds, excludes shared first-court
  assert.equal(reviewKotcStoredResults(session,matches,participants,{...c,rounds:[]}).candidates.length,0);
  const timedDefault={...session,scoring_mode:'timed'};
  assert.equal(reviewKotcStoredResults(timedDefault,matches,participants,c).candidates.length,1);
+});
+
+test('two pools cross over to semis, gold and bronze; all 16 scores eligible for review and qualification standings unchanged',async()=>{
+ const {roundRobinQualifierReview,roundRobinPodium}=await import('../src/lib/roundRobinKnockout.js');
+ const players=fixture(16);const partner_pairs=Array.from({length:8},(_,i)=>({player1_id:players[2*i].id,player2_id:players[2*i+1].id,seed:i+1}));
+ let s=create({players,courtCount:4,poolCount:2,duprEnabled:true,playoffMode:'semis_gold_bronze',tournament:{id:'qa-knockout',format:'Round Robin',partnership_type:'Fixed Partners',player_ids:players.map(p=>p.id),partner_pairs}});
+ const cmd=(kind,details={})=>{s=command(s,{kind,expectedRevision:s.revision,...details});};
+ assert.throws(()=>cmd('generatePlayoffs'),/Confirm every qualification/);
+ assert.throws(()=>cmd('finalise'),/knockout/);
+ const finish=(m,a=11,b=6)=>{cmd('allocate',{matchId:m.id,court:1});cmd('start',{matchId:m.id});cmd('score',{matchId:m.id,a,b});};
+ const strength=id=>Number(id.replace('fake',''));
+ for(const m of s.matches){const a=strength(m.team1_player_ids[0]),b=strength(m.team2_player_ids[0]);finish(m,a<b?11:6,a<b?6:11);}
+ const qualification=standings(s),r=roundRobinQualifierReview(s);
+ assert.ok(r.every(p=>!p.requiresReview));
+ cmd('generatePlayoffs');
+ const semi=s.matches.filter(m=>m.stage==='Semi-final');
+ assert.deepEqual(semi[0].knockoutEntryIds,[r[0].rows[0].id,r[1].rows[1].id]);
+ assert.deepEqual(semi[1].knockoutEntryIds,[r[1].rows[0].id,r[0].rows[1].id]);
+ assert.throws(()=>cmd('generatePlayoffs'),/No qualification/);
+ finish(semi[0]);assert.equal(s.matches.length,14);
+ finish(semi[1],6,11);assert.equal(s.matches.length,16);
+ const gold=s.matches.find(m=>m.id==='rr-ko-gold'),bronze=s.matches.find(m=>m.id==='rr-ko-bronze');
+ assert.deepEqual(gold.knockoutEntryIds,[semi[0].knockoutEntryIds[0],semi[1].knockoutEntryIds[1]]);
+ finish(gold);assert.equal(roundRobinPodium(s),null);
+ finish(bronze,6,11);assert.equal(roundRobinPodium(s).length,4);
+ assert.deepEqual(standings(s),qualification);
+ cmd('finalise');assert.equal(s.status,'Completed');
+ const identities=Object.fromEntries(players.map((p,i)=>[p.id,{verified:true,consent:true,duprId:'MOCK'+i}]));
+ const review=reviewRoundRobinStoredResults(s,{identities,event:{name:'Fictional playoff',date:'2026-12-29',scoringType:'SIDEOUT',clubAuthorised:true}});
+ assert.equal(review.candidates.length,16);assert.equal(review.providerCalled,false);
+ assert.equal(review.candidates.filter(c=>c.bracket==='Gold final').length,1);
+});
+test('exact ties require a documented host choice, may not displace a higher-ranked entry',async()=>{
+ const {roundRobinQualifierReview}=await import('../src/lib/roundRobinKnockout.js');
+ const players=fixture(8);const partner_pairs=Array.from({length:4},(_,i)=>({player1_id:players[2*i].id,player2_id:players[2*i+1].id,seed:i+1}));
+ let s=create({players,courtCount:2,playoffMode:'semis_gold_bronze',tournament:{id:'tie-test',format:'Round Robin',partnership_type:'Fixed Partners',player_ids:players.map(p=>p.id),partner_pairs}});
+ const cmd=(kind,details={})=>{s=command(s,{kind,expectedRevision:s.revision,...details});};
+ const winners=new Set(['0>2','2>4','4>0','0>6','2>6','4>6']);
+ for(const m of s.matches){
+  const a=m.team1_player_ids[0].replace('fake',''),b=m.team2_player_ids[0].replace('fake','');
+  const win=winners.has(a+'>'+b);
+  cmd('allocate',{matchId:m.id,court:1});cmd('start',{matchId:m.id});cmd('score',{matchId:m.id,a:win?11:6,b:win?6:11});
+ }
+ const [r]=roundRobinQualifierReview(s);assert.equal(r.requiresReview,true);
+ const ids=r.rows.map(x=>x.id);
+ assert.throws(()=>cmd('generatePlayoffs'),/record the reason/);
+ assert.throws(()=>cmd('generatePlayoffs',{tieReason:'Reviewed',qualifierOrderByPool:{1:[ids[3],ids[0],ids[1],ids[2]]}}),/Only tied/);
+ cmd('generatePlayoffs',{tieReason:'Host reviewed tied teams and recorded the agreed draw.',qualifierOrderByPool:{1:[ids[2],ids[1],ids[0],ids[3]]}});
+ assert.equal(s.playoff.phase,'semis');assert.ok(s.playoff.decision.tieReason);
 });
