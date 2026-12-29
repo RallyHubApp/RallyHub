@@ -175,3 +175,9 @@ save('prepareKotcNextRound.ts.txt',s)
 s=(d/'candidate'/'kotcCommand.ts.txt').read_text()
 s=rep(s,"outgoing=sportingSlots.filter((s:any)=>selectedSet.has(s.participant_id))","outgoing=sportingSlots.filter((s:any)=>selectedSet.has(s.participant_id)||!projected.some((p:any)=>String(p.id)===String(s.participant_id)))")
 save('kotcCommand.ts.txt',s)
+# The layout safety pass adds a digest-bound pending intent and exact child
+# CAS, plus primary/legacy proposal guard adapters and the recovery screen.
+# These overlays are the exact reviewed sources for this immutable original
+# checkpoint; do not rebase them onto a different live version silently.
+for overlay in sorted((d/'layout-overlays').glob('*.txt')):
+ save(overlay.name,overlay.read_text())
