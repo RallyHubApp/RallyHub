@@ -1,0 +1,6 @@
+
+> base44-app@0.0.0 build
+> node scripts/generateSeoSitemap.mjs && vite build && node scripts/prerenderSeoPages.mjs
+
+SEO sitemap generated: 325 URLs (124 public listings, 27 counties, 160 venues; 42 dynamic listings).
+Pre-rendered SEO HTML for 103 clubs and 21 other providers, 27 counties and 160 venues.

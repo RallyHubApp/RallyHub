@@ -1,0 +1,9 @@
+
+Running 5 tests using 1 worker
+
+[1/5] e2e/native-social-tournival.spec.mjs:421:1 › the starting host schedules three beeps, Start round, then the countdown and scores cue
+[2/5] e2e/native-social-tournival.spec.mjs:461:1 › mobile Social timer pause, reload, resume and early end preserve draft scores and avoid duplicate cue
+[3/5] e2e/native-social-tournival.spec.mjs:818:1 › approved host returns to copy an event; assigned scorer can score without host access
+[4/5] e2e/native-social-tournival.spec.mjs:871:1 › points rolling keeps other courts active and the player board shows real court assignments
+[5/5] e2e/native-social-tournival.spec.mjs:1333:1 › Social announcement priority defaults on, test is side-effect-free, host cues restore focus and followers stay silent
+  5 passed (34.3s)

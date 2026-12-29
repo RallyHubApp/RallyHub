@@ -1,0 +1,48 @@
+✔ approval, return to a second event, distinct accounts, revocation and legacy handoff (253.083341ms)
+✔ points: one completed court releases its next eligible fixture without waiting for the other three (10.55965ms)
+✔ points: blocked players, wrong court, stale and duplicate submits cannot move the schedule (0.685677ms)
+✔ timed, live legacy wave and knockouts stay outside the rolling adapter (0.161308ms)
+✔ rolling state bridge validates scoring and drains to the standard knockout once (3.548333ms)
+✔ rolling early close and score correction preserve saved point results and exclude benched players (105.794223ms)
+✔ device preference defaults off and is reversible, no remote write (0.770901ms)
+✔ native transient request restores exact previous type and stops finite cue (1.664094ms)
+✔ unsupported browser tries a finite media cue; play rejection immediately falls back (0.292121ms)
+✔ stale promise rejection or callback cannot stop next announcement (0.177357ms)
+✔ hard 12 second deadline and explicit cancellation restore music state even with missing callbacks (0.144503ms)
+✔ all paging tones are non-looping finite PCM below 5 seconds with audible payload (20.364343ms)
+✔ normal KOTC path alone enables priority; Tournival and public shared timer default unchanged (34.743561ms)
+✔ Social default ON, visible switch persists separately; no storage failure blocks audio (0.905107ms)
+✔ start retains three-tone start cue and restores prior state after finite audio (5.880321ms)
+✔ five digits reuse one focus request; exact end swaps cue and restores on completion (0.335601ms)
+✔ off preserves legacy normal cues and spoken sequence (0.170248ms)
+✔ unsupported/rejected media falls back to original signals, with normal speech (0.495281ms)
+✔ early end, pause, opt out and navigation cancel without stale start or callbacks (0.280773ms)
+✔ missing speech callbacks or unavailable voice cannot hold external focus indefinitely (0.159748ms)
+✔ private browsing without storage still honours the current device toggle (0.192487ms)
+✔ Super Admin runs five waves, both medal games and podium, with a same-event private player preview (221.46279ms)
+✔ clean guest only sees own event, can change their roster, and read-only link expires or revokes (202.126269ms)
+✔ early close uses saved scores and exact per-game rates, keeps unplayed people unranked, and review is private (71.021245ms)
+✔ Social roster order cannot enable blend; saved manual seeds are scoped, independent and used (113.797996ms)
+✔ legacy implicit blend is never silently used and a confirmed roster change invalidates seeds (171.212994ms)
+✔ one committed guest per completed rehearsal, same account retries recover and different account is rejected (132.142319ms)
+✔ ambiguous guest creation fails closed without a second insert (60.214044ms)
+✔ fair wave options match the engine across all supported field and court counts (7099.05558ms)
+✔ only authorised timing edits save without recreating a named existing draw (106.769054ms)
+✔ Social Compass shares all four main Tournival court paths and publishes only confirmed placements (91.513559ms)
+✔ setup and seed order stay private and separate until creating or replacing the draw (710.674889ms)
+✔ Social approval register and revoke are admin-only and retain only current grants (0.78508ms)
+✔ history allows only an approved owner to discard unused drafts or delete non-active events with explicit confirmation and current revision (109.674842ms)
+✔ monitor is admin-only, projects the exact saved scores, never writes and never returns secrets (134.286759ms)
+✔ list pagination, malformed state, revoked and expired events fail safely (0.679728ms)
+✔ rolling points qualification reports saved matches independently of wave completion (84.22308ms)
+✔ completed independent event displays exact names, pairings, resting players, standings and podium; no raw identifiers (66.738543ms)
+✔ only an assigned signed-in account may submit the matching final score after expiry of the timer; host revoke invalidates existing tabs (120.987859ms)
+✔ rolling helper can only save their match, changes the live projection, and leaves other courts playing (4.338835ms)
+ℹ tests 40
+ℹ suites 0
+ℹ pass 40
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10380.891264
