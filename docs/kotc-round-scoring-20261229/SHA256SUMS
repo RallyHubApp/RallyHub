@@ -1,4 +1,5 @@
-80de912170307846a28f2084aefd4db2fc1843d3d3eb308bb16b5c9f8ceb5bb7  docs/kotc-round-scoring-20261229/QA-20261229.md
+9dce3c345040cd1b311e072040807a5aca121d30654e8fb96efca233d1b6301e  docs/kotc-round-scoring-20261229/QA-20261229.md
+4f424d800d201121ae4eba80cf0744f94dd64a6199341ad5e5f6946379691cf9  docs/kotc-round-scoring-20261229/browser-layout-qa.log.txt
 949144874b6ed7ef7376107bf8524d6cdc252098056d0dcfe373416e237970f0  docs/kotc-round-scoring-20261229/build-candidate.py
 31168feadaddd290df1426e905af33a0e48686721caaeab8dd4e6c85b2b6691d  docs/kotc-round-scoring-20261229/candidate/KotcRound.jsonc.txt
 e7b8c5db952d580bfcd084fdf34d18bf0f37369a5750e8f7c9df2e0a47f14419  docs/kotc-round-scoring-20261229/candidate/KotcV2SessionView.jsx.txt
@@ -16,6 +17,7 @@ f2b96c804eac5170621505a532e36619f5523e80cacc1996989c61e6afc15be3  docs/kotc-roun
 665a33b415cf00b7a78a8d7b99b8171fdf502aa9cf635fffda4b4f5bf992e750  docs/kotc-round-scoring-20261229/candidate/saveKotcScore.ts.txt
 1f25e1796fb53b33cec84182b454b734034c275cace7dadc738b4942afa0b305  docs/kotc-round-scoring-20261229/candidate/setKotcPairLock.ts.txt
 c0201057f20831b87c5dd14ebd7909ee0f14cb8a6efb0efe1ffaf0fd52648606  docs/kotc-round-scoring-20261229/candidate/startKotcRound.ts.txt
+a62a4530afb20c044531c35565bdb084241d0c8bed932368d7f9a5a9b011a5af  docs/kotc-round-scoring-20261229/layout-edges.log.txt
 b1c7800d403601932d3ab157b55f1fcd2a365e6c415d35630a60a64339e24410  docs/kotc-round-scoring-20261229/layout-fence-addition.mjs.txt
 31168feadaddd290df1426e905af33a0e48686721caaeab8dd4e6c85b2b6691d  docs/kotc-round-scoring-20261229/layout-overlays/KotcRound.jsonc.txt
 e7b8c5db952d580bfcd084fdf34d18bf0f37369a5750e8f7c9df2e0a47f14419  docs/kotc-round-scoring-20261229/layout-overlays/KotcV2SessionView.jsx.txt
@@ -26,6 +28,7 @@ f35776c8170bb9ae4d23f76ed5a023d922e877b84498ace098201eb7b34df6ad  docs/kotc-roun
 7983ac460020632efc160741f0a931a13744079e7d5ea26ce6044bfa99e86427  docs/kotc-round-scoring-20261229/layout-overlays/kotcRoundScoring.mjs.txt
 1f25e1796fb53b33cec84182b454b734034c275cace7dadc738b4942afa0b305  docs/kotc-round-scoring-20261229/layout-overlays/setKotcPairLock.ts.txt
 c0201057f20831b87c5dd14ebd7909ee0f14cb8a6efb0efe1ffaf0fd52648606  docs/kotc-round-scoring-20261229/layout-overlays/startKotcRound.ts.txt
+8f0fdd1552fd1a3782143b038c9318222f588b94481879e498c352423849e439  docs/kotc-round-scoring-20261229/layout-races.log.txt
 8619681951f336a2907d92fe3e4304fd9f1d6c3ae0405d603acc079f8bff73cb  docs/kotc-round-scoring-20261229/native-layout-recovery-evidence.json
 c6ea97bcf9294f69a48988b805ecadb6f17f88261eab8302c129a35e56c093f0  docs/kotc-round-scoring-20261229/original/KotcMyPlayerPanel.jsx.txt
 4e18929f29cd5edfd7737243c6d3d0bb04dcd3b00daad7651b28953c2af50acb  docs/kotc-round-scoring-20261229/original/KotcRound.jsonc.txt
