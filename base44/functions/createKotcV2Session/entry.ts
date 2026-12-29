@@ -16,6 +16,7 @@ Deno.serve(async(req)=>{try{
  const base44=createClientFromRequest(req); const user=await base44.auth.me(); if(!user)return Response.json({error:'Unauthorized'},{status:401});
  const body=await req.json().catch(()=>({})); const tournamentId=String(body.tournamentId||''); if(!tournamentId)return Response.json({error:'tournamentId required'},{status:400});
  const tournament=(await retry('tournament read',()=>base44.asServiceRole.entities.Tournament.filter({id:tournamentId})))?.[0]; if(!tournament)return Response.json({error:'Tournament not found'},{status:404});
+ if(tournament.competition_engine==='shared_competition_v1')return Response.json({error:'Use the shared competition workspace.'},{status:409});
  const tournamentClubId=String(tournament.host_club_id||user.active_club_id||'');
  const capabilityDecision=await tenantCapabilityDecision(base44,user,'tournament.king_of_the_court',{tenantId:String(tournament.tenant_id||''),clubId:tournamentClubId,eventId:tournamentId});
  if(!capabilityDecision.allowed)return Response.json({error:'King of the Court is not enabled for this club or the trial has expired.'},{status:403});

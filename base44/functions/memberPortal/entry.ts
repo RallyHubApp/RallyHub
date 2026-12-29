@@ -498,12 +498,13 @@ async function buildSnapshot(base44:any, targetUser:any, forcedContext:any = {})
   });
 
   const myCompetitions = tournaments
-    .filter((t:any) => isEntered(t) && !['Completed','Cancelled'].includes(String(t.status || '')))
+    .filter((t:any) => isEntered(t) && (t.competition_engine!=='shared_competition_v1'||t.host_club_id===clubId&&player?.id&&t.player_ids?.includes(player.id)&&t.status==='In Progress') && !['Completed','Cancelled'].includes(String(t.status || '')))
     .map(publicTournament)
     .sort((a:any,b:any) => dateKey(a.start_date).localeCompare(dateKey(b.start_date)));
 
+  const nativeCompetitions = tournaments.filter((t:any)=>t.competition_engine==='shared_competition_v1'&&t.host_club_id===clubId&&player?.id&&t.player_ids?.includes(player.id)&&['In Progress','Completed'].includes(t.status)).map((t:any)=>({id:t.id,name:t.name,format:t.format,status:t.status,start_date:t.start_date||null}));
   const clubCalendar = tournaments
-    .filter((t:any) => t.status !== 'Cancelled' && (!t.start_date || String(t.start_date) >= today))
+    .filter((t:any) => (t.competition_engine!=='shared_competition_v1'||nativeCompetitions.some((n:any)=>n.id===t.id)) && t.status !== 'Cancelled' && (!t.start_date || String(t.start_date) >= today))
     .map(publicTournament)
     .sort((a:any,b:any) => dateKey(a.start_date).localeCompare(dateKey(b.start_date)))
     .slice(0, 40);
@@ -562,6 +563,7 @@ async function buildSnapshot(base44:any, targetUser:any, forcedContext:any = {})
     },
     playerDirectory,
     myCompetitions,
+    nativeCompetitions,
     clubCalendar,
   };
 }

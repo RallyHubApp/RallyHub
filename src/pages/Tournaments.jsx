@@ -89,6 +89,8 @@ export default function Tournaments() {
   const handleDelete = async (e, id) => {
     e.preventDefault();
     e.stopPropagation();
+    const target=(await base44.entities.Tournament.filter({id},'id',1))[0];
+    if(target?.competition_engine==='shared_competition_v1'){window.alert('Manage this competition from its sporting workspace.');return;}
     const linkedInterclub = await base44.entities.ClubChallengeEvent.filter({ tournament_id:id }, '-updated_date', 1).catch(() => []);
     if (linkedInterclub.length) {
       window.alert('This tournament contains a RallyHub Interclub event with its own teams, registrations and event data. It cannot be hard-deleted from this list. Open the Interclub control centre and archive it instead.');
@@ -99,7 +101,7 @@ export default function Tournaments() {
     queryClient.invalidateQueries({ queryKey: ['tournaments'] });
   };
 
-  const { data: tournaments = [], isLoading } = useQuery({
+  const { data: legacyTournaments = [], isLoading } = useQuery({
     queryKey: ['tournaments', currentUser?.active_tenant_id, currentUser?.active_club_id],
     queryFn: () => {
       if (!currentUser?.active_tenant_id) return [];
@@ -110,6 +112,8 @@ export default function Tournaments() {
     enabled: !!currentUser
   });
 
+  const nativeQuery=useQuery({queryKey:['tournaments','shared-formats',currentUser?.id,currentUser?.active_tenant_id,currentUser?.active_club_id],enabled:!!currentUser?.active_tenant_id&&!!currentUser?.active_club_id,staleTime:30000,retry:false,queryFn:async()=>{const r=await base44.functions.invoke('sharedCompetition',{action:'native_list'});if(!r?.data?.success||!Array.isArray(r.data.tournaments))throw Error(r?.data?.error||'Shared competitions unavailable');return r.data.tournaments;}});
+  const tournaments=[...legacyTournaments.filter(t=>t.competition_engine!=='shared_competition_v1'),...(nativeQuery.data||[])];
   const filtered = tournaments
     .filter(t => {
       const matchSearch = !search || t.name?.toLowerCase().includes(search.toLowerCase());
@@ -202,6 +206,7 @@ export default function Tournaments() {
         </Select>
       </div>
 
+      {nativeQuery.isError&&<div role="alert" className="rounded border border-amber-500 p-3 text-sm">Shared competitions could not be loaded. <Button type="button" variant="outline" onClick={()=>nativeQuery.refetch()}>Retry shared competitions</Button></div>}
       {!isLoading && filtered.length === 0 ? (
         <EmptyState icon={Trophy} title="No tournaments" description="Create your first tournament to get started" actionLabel="Create Tournament" onAction={() => setCreateOpen(true)} />
       ) : (
@@ -209,7 +214,7 @@ export default function Tournaments() {
           {filtered.map((t, i) => (
             <motion.div key={t.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
               <div className="relative">
-              {isAdmin && (
+              {isAdmin && t.competition_engine!=='shared_competition_v1' && (
                 <button
                   onClick={e => handleDelete(e, t.id)}
                   className="absolute top-3 right-3 z-10 p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
@@ -217,7 +222,7 @@ export default function Tournaments() {
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
-              <Link to={`/app/tournaments/${t.id}`} className="rounded-xl border border-border bg-card/60 p-4 sm:p-5 block hover:border-primary/30 hover:bg-card transition-all duration-200 group h-full">
+              <Link to={`/app/tournaments/${t.id}${t.competition_engine==='shared_competition_v1'?'?native=1':''}`} className="rounded-xl border border-border bg-card/60 p-4 sm:p-5 block hover:border-primary/30 hover:bg-card transition-all duration-200 group h-full">
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div className="min-w-0">
                     <Badge variant="outline" className="text-[10px] mb-2">{t.format}</Badge>
@@ -239,7 +244,7 @@ export default function Tournaments() {
                     </div>
                   )}
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Users className="w-3 h-3" /> {t.player_ids?.length || 0}{t.max_players ? `/${t.max_players}` : ''} players
+                    <Users className="w-3 h-3" /> {t.competition_engine==='shared_competition_v1'?(t.player_count??0):(t.player_ids?.length||0)}{t.max_players ? `/${t.max_players}` : ''} players
                   </div>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-xs">
@@ -259,7 +264,7 @@ export default function Tournaments() {
         onOpenChange={(open) => { setCreateOpen(open); if (!open) setCreateFormat(''); }}
         onCreated={(created) => {
           queryClient.invalidateQueries({ queryKey: ['tournaments'] });
-          if (created?.id) navigate(`/app/tournaments/${created.id}`);
+          if (created?.id) navigate(`/app/tournaments/${created.id}${created.competition_engine==='shared_competition_v1'?'?native=1':''}`);
         }}
       />
 

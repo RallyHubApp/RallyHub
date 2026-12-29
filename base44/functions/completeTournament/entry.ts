@@ -13,6 +13,7 @@ Deno.serve(async (req) => {
 
     const tournaments = await base44.asServiceRole.entities.Tournament.filter({ id: tournamentId });
     const tournament = tournaments[0];
+    if(tournament?.competition_engine==='shared_competition_v1')return Response.json({error:'Use the shared competition workspace to finalise.'},{status:409});
     if (!tournament) return Response.json({ error: 'Tournament not found' }, { status: 404 });
 
     const playerStats = {}; // playerId -> { wins, losses }

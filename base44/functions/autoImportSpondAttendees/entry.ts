@@ -185,6 +185,7 @@ Deno.serve(async (req) => {
 
     const tournaments = await base44.asServiceRole.entities.Tournament.list();
     const linkedTournaments = tournaments.filter(tournament =>
+      tournament.competition_engine!=='shared_competition_v1' &&
       tournament.kotc_auto_import_enabled === true &&
       tournament.kotc_spond_group_id &&
       tournament.kotc_spond_event_id &&

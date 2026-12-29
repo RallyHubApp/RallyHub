@@ -19,6 +19,7 @@ import MatchScorer from '@/components/matches/MatchScorer';
 import BracketView from '@/components/tournaments/BracketView';
 import InterClubUploadModal from '@/components/tournaments/InterClubUploadModal';
 import KotcView from '@/components/kotc/KotcView';
+import SharedCompetitionWorkspace from '@/components/sporting/SharedCompetitionWorkspace';
 import TournivalView from '@/components/tournival/TournivalView';
 import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import ClubChallengeView from '@/components/clubchallenge/ClubChallengeView';
@@ -39,6 +40,7 @@ const statusColors = {
 
 export default function TournamentDetail() {
   const tournamentId = window.location.pathname.split('/tournaments/')[1];
+  const nativeRequested=new URLSearchParams(window.location.search).get('native')==='1';
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [addPlayersOpen, setAddPlayersOpen] = useState(false);
@@ -50,6 +52,7 @@ export default function TournamentDetail() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [editForm, setEditForm] = useState(/** @type {any} */ ({}));
   const [isAdmin, setIsAdmin] = useState(false);
+  const [competitionUser,setCompetitionUser]=useState(null);
   const [selfRegisterOpen, setSelfRegisterOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [regLinkCopied, setRegLinkCopied] = useState(false);
@@ -86,7 +89,7 @@ export default function TournamentDetail() {
   };
 
   useEffect(() => {
-    base44.auth.me().then(u => setIsAdmin(u?.role === 'admin')).catch(() => {});
+    base44.auth.me().then(u => {setIsAdmin(u?.role === 'admin');setCompetitionUser(u);}).catch(() => {});
   }, []);
 
   const { data: tournament, isLoading } = useQuery({
@@ -101,7 +104,7 @@ export default function TournamentDetail() {
       }
       return row;
     },
-    enabled: !!tournamentId,
+    enabled: !!tournamentId&&!nativeRequested,
     // Only poll a live medal match. Rehearsal is isolated and syncs its own record.
     refetchInterval: query => {
       const row=query.state.data;
@@ -120,7 +123,8 @@ export default function TournamentDetail() {
     queryKey: ['players'],
     // Player directories are a name-based operational list, not a legacy-rating ranking.
     // KOTC filters active/archived status locally so searching 150+ players never calls Base44 per keystroke.
-    queryFn: () => base44.entities.Player.list('full_name', 500)
+    queryFn: () => base44.entities.Player.list('full_name', 500),
+    enabled:!!tournament && tournament.competition_engine!=='shared_competition_v1'
   });
 
   const tournivalRoster = useQuery({
@@ -141,7 +145,7 @@ export default function TournamentDetail() {
       if (!tournamentId) return [];
       return base44.entities.Match.filter({ tournament_id: tournamentId }, 'round', 200);
     },
-    enabled: !!tournamentId && !!tournament && tournament.format !== 'Tournival'
+    enabled: !!tournamentId && !!tournament && tournament.format !== 'Tournival' && tournament.competition_engine!=='shared_competition_v1'
   });
 
   const { data: headerChallengeEvent = null } = useQuery({
@@ -155,6 +159,9 @@ export default function TournamentDetail() {
     enabled: !!headerChallengeEvent?.id,
   });
 
+  if(nativeRequested||!isLoading&&!tournament){
+    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournamentId} user={competitionUser}/></div>;
+  }
   if (isLoading || !tournament) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -163,6 +170,9 @@ export default function TournamentDetail() {
     );
   }
 
+  if(tournament.competition_engine==='shared_competition_v1'){
+    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournament.id} user={competitionUser}/></div>;
+  }
   const isKotc = tournament.format === 'King of the Court';
   const isTournival = tournament.format === 'Tournival';
   const isClubChallenge = tournament.format === INTERCLUB_INTERNAL_FORMAT;

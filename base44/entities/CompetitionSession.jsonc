@@ -1,0 +1,131 @@
+{
+  "name": "CompetitionSession",
+  "type": "object",
+  "properties": {
+    "tenant_id": {
+      "type": "string"
+    },
+    "club_id": {
+      "type": "string"
+    },
+    "tournament_id": {
+      "type": "string"
+    },
+    "init_lock": {
+      "type": "string"
+    },
+    "engine": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "setup_json": {
+      "type": "string"
+    },
+    "state_json": {
+      "type": "string"
+    },
+    "receipts_json": {
+      "type": "string"
+    },
+    "consents_json": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "receipts_2_json": {
+      "type": "string"
+    },
+    "receipts_3_json": {
+      "type": "string"
+    },
+    "receipts_4_json": {
+      "type": "string"
+    },
+    "receipts_5_json": {
+      "type": "string"
+    },
+    "receipts_6_json": {
+      "type": "string"
+    },
+    "receipts_7_json": {
+      "type": "string"
+    },
+    "receipts_8_json": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "tenant_id",
+    "club_id",
+    "tournament_id",
+    "init_lock",
+    "engine",
+    "status",
+    "setup_json",
+    "state_json",
+    "receipts_json",
+    "consents_json",
+    "revision"
+  ],
+  "rls": {
+    "create": {
+      "$and": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "read": {
+      "$and": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$and": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$and": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    }
+  }
+}

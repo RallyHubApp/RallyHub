@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { base44 } from '@/api/base44Client';
+import { normalizeCreate } from '@/lib/competitionCreate';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Crown, Zap, Flag, Trophy, ArrowLeft, ArrowRight, User, Users, Shuffle, Plus } from 'lucide-react';
@@ -46,16 +47,19 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
   const [saving, setSaving] = useState(false);
   const [venues, setVenues] = useState([]);
   const [existingKotc, setExistingKotc] = useState([]);
+  const [nativePending,setNativePending]=useState(null);
 
   useEffect(() => {
     if (!open) return;
     setStep(initialFormat === 'King of the Court' ? 'kotc_choice' : initialFormat ? 'details' : 'format');
     setForm({ ...initialForm, format: initialFormat || '' });
+    setNativePending(null);
     let cancelled = false;
     (async () => {
       try {
         const user = await base44.auth.me().catch(() => null);
         if (!user?.active_tenant_id) return;
+        try{const saved=JSON.parse(localStorage.getItem('rallyhub-shared-create:'+user.id)||'null');if(saved?.input?.operationId)setNativePending(saved);}catch{}
         const filters = { tenant_id: user.active_tenant_id, status: 'active' };
         if (user.active_club_id) filters.club_id = user.active_club_id;
         const rows = await base44.entities.Venue.filter(filters, 'name', 100);
@@ -73,12 +77,23 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
   const selectedFeatured = FEATURED_FORMATS.find(f => f.value === form.format);
   const selectedOther = OTHER_FORMATS.find(f => f.value === form.format);
   const selectedLabel = selectedFeatured?.label || selectedOther?.label || '';
+  const nativeFormat=['Round Robin','Compass Draw'].includes(form.format);
   const usesGenericPartnership = !['King of the Court', INTERCLUB_INTERNAL_FORMAT, 'Tournival', 'Mixed Doubles'].includes(form.format);
 
   const chooseFormat = (format) => {
-    update('format', format);
+    setForm(prev=>({...prev,format,...(format==='Compass Draw'&&prev.partnership_type==='Random Partners'?{partnership_type:'Fixed Partners'}:{})}));
     setStep(format === 'King of the Court' ? 'kotc_choice' : 'details');
   };
+
+  const recoverNative=async (saved,user)=>{
+    if(!saved?.input||!saved?.userId)throw Error('No saved creation request.');
+    if(user?.id!==saved.userId||user.active_tenant_id!==saved.tenantId||user.active_club_id!==saved.clubId)throw Error('Switch to the original club and account to recover this request.');
+    normalizeCreate(saved.input);
+    const res=await base44.functions.invoke('sharedCompetition',saved.input);const out=res?.data;if(!out?.success||!out.tournament?.id)throw Error(out?.error||'Creation not verified; recover the same request.');
+    localStorage.removeItem('rallyhub-shared-create:'+saved.userId);setNativePending(null);
+    toast.success(out.tournament.format+' created');onCreated?.(out.tournament);onOpenChange(false);
+  };
+  const recoverClick=async()=>{setSaving(true);try{const u=await base44.auth.me();if(u?.id!==nativePending?.userId)throw Error('Sign in to the original account.');await recoverNative(nativePending,u);}catch(e){toast.error(e?.message||'Creation not verified. Your request is retained.');}finally{setSaving(false);}};
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -91,6 +106,16 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
     try {
       const currentUser = await base44.auth.me().catch(() => null);
       const typedLocation = form.location.trim();
+      if(nativeFormat){
+        if(!currentUser?.id||!currentUser.active_tenant_id||!currentUser.active_club_id)throw Error('Select your verified club first.');
+        const key='rallyhub-shared-create:'+currentUser.id,previous=JSON.parse(localStorage.getItem(key)||'null');
+        if(previous?.input?.operationId){setNativePending(previous);throw Error('Recover the previous saved competition request first.');}
+        const venue=venues.find(v=>v.name?.trim().toLowerCase()===typedLocation.toLowerCase());
+        const input={action:'create',operationId:crypto.randomUUID(),name:form.name.trim(),format:form.format,mode:form.partnership_type,location:typedLocation,description:form.description??'',...(venue?.id?{venueId:venue.id}:{}),...(form.start_date?{startDate:form.start_date}:{}),...(form.end_date?{endDate:form.end_date}:{}),...(form.max_players?{maxPlayers:Number(form.max_players)}:{})};
+        normalizeCreate(input);
+        const saved={userId:currentUser.id,tenantId:currentUser.active_tenant_id,clubId:currentUser.active_club_id,input};localStorage.setItem(key,JSON.stringify(saved));setNativePending(saved);await recoverNative(saved,currentUser);return;
+      }
+
       let matchedVenue = venues.find(v => v.name?.trim().toLowerCase() === typedLocation.toLowerCase()) || null;
       if (typedLocation && !matchedVenue && currentUser?.active_tenant_id && currentUser?.active_club_id) {
         try {
@@ -137,6 +162,7 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-1rem)] sm:max-w-2xl bg-card border-border max-h-[94dvh] overflow-y-auto p-4 sm:p-6 rounded-2xl">
+        {nativePending&&<div className="rounded border border-amber-500 p-3 text-sm space-y-2"><p>A competition creation is awaiting verification: {nativePending.input.name}</p><Button type="button" disabled={saving} onClick={recoverClick}>Recover saved creation</Button></div>}
         {step === 'format' ? (
           <>
             <DialogHeader>
@@ -247,7 +273,7 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
                 <div>
                   <Label className="text-foreground text-sm">Partnership type</Label>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1">
-                    {PARTNERSHIP_TYPES.map(pt => (
+                    {PARTNERSHIP_TYPES.filter(pt=>form.format!=='Compass Draw'||pt.value!=='Random Partners').map(pt => (
                       <button key={pt.value} type="button" onClick={() => update('partnership_type', pt.value)} className={cn('rounded-xl border p-3 text-left transition-all', form.partnership_type === pt.value ? 'border-primary bg-primary/5' : 'border-border bg-secondary/20')}>
                         <pt.icon className={cn('w-4 h-4 mb-2', form.partnership_type === pt.value ? 'text-primary' : 'text-muted-foreground')} />
                         <p className="text-xs font-semibold text-foreground">{pt.label}</p>
@@ -259,13 +285,13 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
 
               {!['King of the Court', INTERCLUB_INTERNAL_FORMAT, 'Tournival'].includes(form.format) && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div><Label className="text-foreground text-sm">Max players</Label><Input type="number" value={form.max_players} onChange={e => update('max_players', e.target.value)} className="bg-secondary border-border mt-1" /></div>
-                  <div><Label className="text-foreground text-sm">Min rating</Label><Input type="number" step="0.1" value={form.skill_range_min} onChange={e => update('skill_range_min', e.target.value)} className="bg-secondary border-border mt-1" /></div>
-                  <div><Label className="text-foreground text-sm">Max rating</Label><Input type="number" step="0.1" value={form.skill_range_max} onChange={e => update('skill_range_max', e.target.value)} className="bg-secondary border-border mt-1" /></div>
+                  <div><Label className="text-foreground text-sm">Max players</Label><Input aria-label="Max players" type="number" min={nativeFormat?4:undefined} max={nativeFormat?32:undefined} value={form.max_players} onChange={e => update('max_players', e.target.value)} className="bg-secondary border-border mt-1" /></div>
+                  {!nativeFormat&&<><div><Label className="text-foreground text-sm">Min rating</Label><Input type="number" step="0.1" value={form.skill_range_min} onChange={e => update('skill_range_min', e.target.value)} className="bg-secondary border-border mt-1" /></div>
+                  <div><Label className="text-foreground text-sm">Max rating</Label><Input type="number" step="0.1" value={form.skill_range_max} onChange={e => update('skill_range_max', e.target.value)} className="bg-secondary border-border mt-1" /></div></>}
                 </div>
               )}
 
-              <label className="flex items-start gap-3 rounded-xl border border-border bg-secondary/20 p-3 cursor-pointer">
+              {!nativeFormat&&<><label className="flex items-start gap-3 rounded-xl border border-border bg-secondary/20 p-3 cursor-pointer">
                 <input
                   type="checkbox"
                   className="mt-1 h-4 w-4 accent-primary"
@@ -288,7 +314,7 @@ export default function CreateTournamentModal({ open, onOpenChange, onCreated, i
                   <span className="text-sm font-semibold text-foreground">Include in performance intelligence</span>
                   <span className="block text-[11px] text-muted-foreground mt-0.5">Feeds RallyHub rating, form, head-to-head, partnerships and forecasting. This is independent of the official club leaderboard.</span>
                 </span>
-              </label>
+              </label></>}
 
               <div>
                 <Label className="text-foreground text-sm">Description</Label>

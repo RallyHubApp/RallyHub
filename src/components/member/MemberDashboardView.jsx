@@ -301,6 +301,7 @@ export default function MemberDashboardView({ snapshot, play = null, playLoading
         </GlassCard>
       </div>
 
+      {!preview&&Array.isArray(snapshot.nativeCompetitions)&&snapshot.nativeCompetitions.length>0&&<GlassCard><h2 className="font-bold mb-3 flex items-center gap-2"><Trophy className="w-5 h-5 text-primary"/> My competition fixtures &amp; results</h2><div className="space-y-2">{snapshot.nativeCompetitions.slice(0,8).map(event=><Link key={event.id} to={`/app/tournaments/${encodeURIComponent(event.id)}?native=1`} className="min-h-12 flex items-center justify-between gap-2 rounded-xl border p-3"><span className="min-w-0"><strong className="block break-words">{event.name}</strong><span className="text-xs text-muted-foreground">{event.format} · {event.status}</span></span><ChevronRight className="w-5 h-5 shrink-0 text-primary"/></Link>)}</div></GlassCard>}
       <section className="grid sm:grid-cols-2 gap-3">
         <Link to="/app/learn" className="glass rounded-xl p-4 flex items-center gap-3 hover:bg-secondary/50 transition-colors">
           <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center"><UserRound className="w-5 h-5 text-primary" /></div>

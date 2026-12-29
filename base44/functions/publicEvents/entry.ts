@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
         event_publish_status: 'published',
       }, 'start_date', 500));
       const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Dublin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-      const visible = (rows || []).filter((event:any) => event.status !== 'Archived' && String(event.end_date || event.start_date || '') >= today);
+      const visible = (rows || []).filter((event:any) => event.competition_engine!=='shared_competition_v1' && event.status !== 'Archived' && String(event.end_date || event.start_date || '') >= today);
       const hostMap = await loadHosts(base44, visible);
       return Response.json({
         success: true,
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
       const query:any = { event_public_visible:true, event_publish_status:'published' };
       if (id) query.id = id; else query.event_slug = slug;
       const rows = await retry(()=>base44.asServiceRole.entities.Tournament.filter(query, '-updated_date', 2));
-      const event = (rows || []).find((row:any)=>row.status !== 'Archived');
+      const event = (rows || []).find((row:any)=>row.competition_engine!=='shared_competition_v1'&&row.status !== 'Archived');
       if (!event) return Response.json({ error:'Public event not found' }, { status:404 });
       const hostRows = event.host_club_id ? await base44.asServiceRole.entities.Club.filter({id:event.host_club_id}, '-updated_date', 1).catch(()=>[]) : [];
       const output=publicEvent(event,hostRows?.[0]||null);

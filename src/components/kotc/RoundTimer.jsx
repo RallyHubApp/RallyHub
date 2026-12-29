@@ -215,6 +215,7 @@ export default function RoundTimer({
   preferFemaleEnglish = false,
   slim = false,
   kotcAnnouncementPriority = false,
+  suppressRecoveredStartCue = false,
 }) {
   const [adjustedMinutes, setAdjustedMinutes] = useState(null);
   const [localStarted, setLocalStarted] = useState(false);
@@ -321,9 +322,10 @@ export default function RoundTimer({
 
     // Fire the audible start cue before any best-effort wake-lock work so the
     // host hears the instruction at the same moment the sporting timer starts.
-    if (remaining>0 && sharedStartCue && announceStart) {
+    const recovering = suppressRecoveredStartCue && recorded && now-recordedStartAt>3000;
+    if (!recovering && remaining>0 && sharedStartCue && announceStart) {
       startSpeechRef.current = playSharedStartAnnouncement(audioRef.current, volume, speak);
-    } else if(remaining>0||!recorded)announce(label, 'start');
+    } else if(!recovering&&(remaining>0||!recorded))announce(label, 'start');
     setPhase(nextPhase);
     setSeconds(remaining);
     setRunning(remaining>0||!recorded);

@@ -170,7 +170,7 @@ Deno.serve(async (req) => {
       const baseProfile=parseJson(listing.base_json,{});
       const savedProfile=parseJson(profileRows?.[0]?.public_json,{});
       const mergedProfile={...baseProfile,...savedProfile,contact:{...(baseProfile?.contact||{}),...(savedProfile?.contact||{})}};
-      return Response.json({ success:true, canManage:true, role:access.role, listing:{slug:listing.slug,name:listing.name,county:listing.county,visibility:listing.visibility||'public',listingType:listing.listing_type||mergedProfile.listingType||'club',serviceArea:listing.service_area||mergedProfile.serviceArea||'',profile:{contact:mergedProfile.contact||{},website:mergedProfile.website||'',facebook:mergedProfile.facebook||'',instagram:mergedProfile.instagram||'',logoUrl:mergedProfile.logoUrl||''}}, host:club, tenant, events:events||[], venues });
+      return Response.json({ success:true, canManage:true, role:access.role, listing:{slug:listing.slug,name:listing.name,county:listing.county,visibility:listing.visibility||'public',listingType:listing.listing_type||mergedProfile.listingType||'club',serviceArea:listing.service_area||mergedProfile.serviceArea||'',profile:{contact:mergedProfile.contact||{},website:mergedProfile.website||'',facebook:mergedProfile.facebook||'',instagram:mergedProfile.instagram||'',logoUrl:mergedProfile.logoUrl||''}}, host:club, tenant, events:(events||[]).filter((event:any)=>event.competition_engine!=='shared_competition_v1'), venues });
     }
 
     if (action === 'save') {
@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
       let existing:any = null;
       if (eventId) {
         existing = (await base44.asServiceRole.entities.Tournament.filter({ id:eventId, tenant_id:tenant.id, host_club_id:club.id }, '-updated_date', 2))?.[0];
-        if (!existing) return Response.json({ error:'Event not found or not editable from this Directory listing.' }, { status:404 });
+        if (!existing||existing.competition_engine==='shared_competition_v1') return Response.json({ error:'Event not found or not editable from this Directory listing.' }, { status:404 });
       }
       // Global reconciliation: a club and the super-admin discovery queue must not publish the same event twice.
       // Match authoritative event URL first, then name + date + location; exclude the record being edited.
@@ -240,7 +240,7 @@ Deno.serve(async (req) => {
       if (!club || !tenant) return Response.json({ error:'Event not found.' }, { status:404 });
       const eventId = clean(body.eventId, 180);
       const event = (await base44.asServiceRole.entities.Tournament.filter({ id:eventId, tenant_id:tenant.id, host_club_id:club.id }, '-updated_date', 2))?.[0];
-      if (!event) return Response.json({ error:'Event not found.' }, { status:404 });
+      if (!event||event.competition_engine==='shared_competition_v1') return Response.json({ error:'Event not found.' }, { status:404 });
       const linked = await base44.asServiceRole.entities.ClubChallengeEvent.filter({ tournament_id:eventId }, '-updated_date', 2).catch(()=>[]);
       if (linked?.length) return Response.json({ error:'This event is connected to a live RallyHub Interclub competition and must be managed from its competition controls.' }, { status:409 });
       await base44.asServiceRole.entities.Tournament.delete(eventId);

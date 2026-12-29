@@ -403,7 +403,7 @@ Deno.serve(async req=>{
    if(record.recurrence_batch_key)return fail('Recurring source template cannot be linked to an event',409);
    if(!['draft','ready','scheduled'].includes(record.status))return fail('Cannot link activity in current state',409);
    const event=(await sdk.asServiceRole.entities.Tournament.filter({id:event_id,tenant_id,host_club_id:club_id},'-created_date',1))?.[0];
-   if(!event)return fail('Event not found in selected club',404);
+   if(!event||event.competition_engine==='shared_competition_v1')return fail('Event not found in selected club',404);
    const [venueRows,templateRows,hostVerified]=await Promise.all([
     sdk.asServiceRole.entities.Venue.filter({id:record.venue_id,tenant_id,club_id,status:'active'},'-created_date',1),
     record.communication_template_id?sdk.asServiceRole.entities.CommunicationTemplate.filter({id:record.communication_template_id,tenant_id,owner_scope:'tenant',status:'approved'},'-created_date',1):Promise.resolve([]),

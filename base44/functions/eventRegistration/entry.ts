@@ -33,6 +33,7 @@ Deno.serve(async(req)=>{
   if(!id)return fail('Event required');
   const base44=createClientFromRequest(req);
   const t=(await base44.asServiceRole.entities.Tournament.filter({id},'-created_date',1))?.[0];
+  if(t?.competition_engine==='shared_competition_v1')return fail('Bookings are not open for this event',404);
   const adminActions=['admin_list','admin_page','admin_roster','admin_approve','admin_verify','admin_refund_payment','admin_notice_preview','admin_resend_payment_link','admin_get_payment_link','admin_reissue_payment_link','admin_alternative_dates','admin_transfer_date','admin_repeat_prepare','admin_withdraw','admin_comms_templates','admin_comms_save_draft','admin_comms_send'];
   const isAdminAction=adminActions.includes(action);
   const privateAccess=!!(t?.event_private_invitation_token&&clean(b.invitationToken,100)===t.event_private_invitation_token);
@@ -115,6 +116,7 @@ Deno.serve(async(req)=>{
    const originalPayment=(await base44.asServiceRole.entities.PaymentRecord.filter({id:source.payment_record_id,purpose_type:'event',purpose_id:source.id,tenant_id:t.tenant_id,club_id:t.host_club_id},'-created_date',1))?.[0];
    if(!originalPayment||originalPayment.payment_status!=='paid')return fail('Original paid booking requires reconciliation',409);
    const destination=(await base44.asServiceRole.entities.Tournament.filter({id:destinationId,tenant_id:t.tenant_id,host_club_id:t.host_club_id},'-created_date',1))?.[0];
+   if(destination?.competition_engine==='shared_competition_v1')return fail('Bookings are not open for this destination',404);
    if(!destination||destination.event_publish_status!=='published'||destination.event_booking_enabled!==true||destination.event_registration_mode!=='rallyhub'||destination.location!==t.location||!destination.event_slug||String(destination.start_date||'')<new Date().toISOString().slice(0,10))return fail('Select an open future event at the same venue',409);
    const amount=Number(destination.event_fee_amount||0);
    if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==Math.round(Number(t.event_fee_amount||0)*100))return fail('Repeat booking requires an equal positive event fee; do not reuse an earlier payment',409);
@@ -192,6 +194,7 @@ Deno.serve(async(req)=>{
    if(!source)return fail('Original registration not found',404);
    if(!['approved_payment_hold','waitlisted'].includes(source.registration_status))return fail('Only unpaid or waitlisted bookings can use this transfer. Paid bookings require payment reconciliation.',409);
    const destination=(await base44.asServiceRole.entities.Tournament.filter({id:destinationId,tenant_id:t.tenant_id,host_club_id:t.host_club_id},'-created_date',1))?.[0];
+   if(destination?.competition_engine==='shared_competition_v1')return fail('Bookings are not open for this destination',404);
    if(!destination||destination.event_publish_status!=='published'||!destination.event_booking_enabled||destination.event_registration_mode!=='rallyhub'||destination.location!==t.location)return fail('Destination is not an available matching event',409);
    if(String(destination.start_date||'')<new Date().toISOString().slice(0,10))return fail('Destination date has passed',409);
    if(Math.round(Number(destination.event_fee_amount||0)*100)!==Math.round(Number(t.event_fee_amount||0)*100))return fail('Different event fee requires a new checkout',409);

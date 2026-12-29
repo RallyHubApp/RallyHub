@@ -28,6 +28,7 @@ Deno.serve(async req=>{try{
   if(id){
     const rows=await b.asServiceRole.entities.Tournament.filter({id},'-created_date',1);
     existing=rows?.[0];
+    if(existing?.competition_engine==='shared_competition_v1')return Response.json({error:'Edit the shared competition from its sporting workspace.'},{status:409});
     if(!existing)return Response.json({error:'Event not found'},{status:404});
     const permitted=u.role==='admin'||(u.active_club_role==='club_admin'&&u.active_club_id===existing.host_club_id&&u.active_tenant_id===existing.tenant_id);
     if(!permitted)return Response.json({error:'Not authorised to edit this event'},{status:403});

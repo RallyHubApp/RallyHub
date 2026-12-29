@@ -70,7 +70,10 @@
       "type": "number",
       "description": "Monotonic unique waitlist ticket allocator; never decrease or recycle tickets"
     },
-    "tournival_registration_lock": {"type":"string","description":"Shared registration write lock"},
+    "tournival_registration_lock": {
+      "type": "string",
+      "description": "Shared registration write lock"
+    },
     "tournival_reserved_count": {
       "type": "number",
       "description": "Atomic confirmed or pending-payment capacity reservations for Tournival only"
@@ -475,7 +478,13 @@
       "additionalProperties": true,
       "description": "Reusable tenant Events booking wizard policy; requires server-side enforcement before activation"
     },
-    "event_payment_confirmation_lease": {"type": ["string", "null"], "description": "Atomic event confirmation lease; transient coordination only"},
+    "event_payment_confirmation_lease": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Atomic event confirmation lease; transient coordination only"
+    },
     "event_reserved_count": {
       "type": [
         "number",
@@ -483,132 +492,262 @@
       ],
       "description": "Atomic count of reserved tenant event places"
     },
-    "event_private_invitation_token": {"type": "string", "description": "Unlisted booking access token. Never include in public event responses."},
+    "event_private_invitation_token": {
+      "type": "string",
+      "description": "Unlisted booking access token. Never include in public event responses."
+    },
     "event_booking_enabled": {
       "type": "boolean",
       "default": false,
       "description": "Explicit activation gate for verified tenant booking engine"
+    },
+    "competition_engine": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Native shared competition v1 authority marker",
+      "rls": {
+        "update": {
+          "$and": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "user"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "competition_init_lock": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Native shared competition v1 authority marker",
+      "rls": {
+        "update": {
+          "$and": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "user"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "competition_state_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Native shared competition v1 authority marker",
+      "rls": {
+        "update": {
+          "$and": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "user"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "competition_creation_key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "rls": {
+        "update": {
+          "$and": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "user"
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "required": [],
   "rls": {
     "create": {
-      "$or": [
+      "$and": [
         {
-          "user_condition": {
-            "role": "admin"
+          "data.competition_engine": {
+            "$ne": "shared_competition_v1"
           }
         },
         {
-          "$and": [
+          "$or": [
             {
               "user_condition": {
-                "role": "user"
+                "role": "admin"
               }
             },
             {
-              "user_condition": {
-                "data.approval_status": "approved"
-              }
-            },
-            {
-              "user_condition": {
-                "data.active_club_role": "club_admin"
-              }
+              "$and": [
+                {
+                  "user_condition": {
+                    "role": "user"
+                  }
+                },
+                {
+                  "user_condition": {
+                    "data.approval_status": "approved"
+                  }
+                },
+                {
+                  "user_condition": {
+                    "data.active_club_role": "club_admin"
+                  }
+                }
+              ]
             }
           ]
         }
       ]
     },
     "read": {
-      "$or": [
+      "$and": [
         {
-          "user_condition": {
-            "role": "admin"
-          }
-        },
-        {
-          "$and": [
+          "$or": [
             {
               "user_condition": {
-                "role": "user"
+                "role": "admin"
               }
             },
             {
-              "data.tenant_id": "{{user.data.active_tenant_id}}"
-            },
-            {
-              "user_condition": {
-                "data.approval_status": "approved"
-              }
+              "$and": [
+                {
+                  "user_condition": {
+                    "role": "user"
+                  }
+                },
+                {
+                  "data.tenant_id": "{{user.data.active_tenant_id}}"
+                },
+                {
+                  "user_condition": {
+                    "data.approval_status": "approved"
+                  }
+                }
+              ]
             }
           ]
+        },
+        {
+          "data.competition_engine": {
+            "$ne": "shared_competition_v1"
+          }
         }
       ]
     },
     "update": {
-      "$or": [
+      "$and": [
         {
-          "user_condition": {
-            "role": "admin"
+          "data.competition_engine": {
+            "$ne": "shared_competition_v1"
           }
         },
         {
-          "$and": [
+          "$or": [
             {
               "user_condition": {
-                "role": "user"
+                "role": "admin"
               }
             },
             {
-              "data.tenant_id": "{{user.data.active_tenant_id}}"
-            },
-            {
-              "data.host_club_id": "{{user.data.active_club_id}}"
-            },
-            {
-              "user_condition": {
-                "data.approval_status": "approved"
-              }
-            },
-            {
-              "user_condition": {
-                "data.active_club_role": "club_admin"
-              }
+              "$and": [
+                {
+                  "user_condition": {
+                    "role": "user"
+                  }
+                },
+                {
+                  "data.tenant_id": "{{user.data.active_tenant_id}}"
+                },
+                {
+                  "data.host_club_id": "{{user.data.active_club_id}}"
+                },
+                {
+                  "user_condition": {
+                    "data.approval_status": "approved"
+                  }
+                },
+                {
+                  "user_condition": {
+                    "data.active_club_role": "club_admin"
+                  }
+                }
+              ]
             }
           ]
         }
       ]
     },
     "delete": {
-      "$or": [
+      "$and": [
         {
-          "user_condition": {
-            "role": "admin"
+          "data.competition_engine": {
+            "$ne": "shared_competition_v1"
           }
         },
         {
-          "$and": [
+          "$or": [
             {
               "user_condition": {
-                "role": "user"
+                "role": "admin"
               }
             },
             {
-              "data.tenant_id": "{{user.data.active_tenant_id}}"
-            },
-            {
-              "data.host_club_id": "{{user.data.active_club_id}}"
-            },
-            {
-              "user_condition": {
-                "data.approval_status": "approved"
-              }
-            },
-            {
-              "user_condition": {
-                "data.active_club_role": "club_admin"
-              }
+              "$and": [
+                {
+                  "user_condition": {
+                    "role": "user"
+                  }
+                },
+                {
+                  "data.tenant_id": "{{user.data.active_tenant_id}}"
+                },
+                {
+                  "data.host_club_id": "{{user.data.active_club_id}}"
+                },
+                {
+                  "user_condition": {
+                    "data.approval_status": "approved"
+                  }
+                },
+                {
+                  "user_condition": {
+                    "data.active_club_role": "club_admin"
+                  }
+                }
+              ]
             }
           ]
         }

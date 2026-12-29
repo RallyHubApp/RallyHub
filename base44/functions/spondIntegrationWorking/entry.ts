@@ -708,6 +708,7 @@ Deno.serve(async (req) => {
     if(!tournamentId||!groupId||!eventId)return Response.json({error:'tournamentId, groupId and eventId required'},{status:400});
     const tournament=(await base44.asServiceRole.entities.Tournament.filter({id:tournamentId}))?.[0];
     if(!tournament)return Response.json({error:'Tournament not found'},{status:404});
+    if(tournament.competition_engine==='shared_competition_v1')return Response.json({error:'Use the shared competition roster controls.'},{status:409});
     if(user.role!=='admin'&&(tournament.tenant_id!==activeTenantId||tournament.host_club_id!==activeClubId))return Response.json({error:'Forbidden: tournament belongs to another tenant/club'},{status:403});
     const [event,group]=await Promise.all([fetchEventOccurrence(groupId,eventId,effectiveSpondToken,selectedStartTimestamp,selectedHeading),fetchGroupForAttendees(groupId,effectiveSpondToken)]);
     const authoritativeStart=selectedStartTimestamp||eventStart(event);
