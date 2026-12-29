@@ -59,3 +59,16 @@ const same=await prepare();if(same.status!==200)console.log('same court departur
 const assigned=m.all('KotcRoundSlot').filter(x=>x.round_id===m.rr().id).map(x=>x.participant_id);
 eq(assigned.length,16);eq(new Set(assigned).size,16);eq(assigned.includes('p1'),false);
 console.log('PASS',n,'combined edge assertions including same-size ladder replacement of departed player');
+await m.seed(8,2);eq((await start('first_court_to_target')).status,200);
+const presets=[{minutes:15,courts:[{A:['p1','p2'],B:['p3','p4']},{A:['p5','p6'],B:['p7','p8']}]},{minutes:15,courts:[{A:['p1','p3'],B:['p2','p4']},{A:['p5','p7'],B:['p6','p8']}]}];
+await m.call('saveKotcPresetFinish','host',{expectedSessionRevision:m.s().revision,presets});
+for(const c of m.ms())await m.call('saveKotcScore','host',{matchId:c.id,expectedMatchRevision:c.revision,commandId:'preset-source-'+c.id,teamAScore:11,teamBScore:8});
+const activate=idx=>raw('prepareKotcNextRound','host',{fromRoundId:m.rr().id,fromRoundNumber:m.rr().round_number,expectedSessionRevision:m.s().revision,commandId:'preset-'+idx,presetIndex:idx});
+const firstPreset=await activate(1);eq(firstPreset.status,200);eq(m.rr().preset_finish_index,1);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'timed');eq(m.s().play_minutes,15);eq((await select('first_court_to_target',m.rr().proposal_revision)).status,409);
+eq((await start('timed',m.rr().proposal_revision,'start-preset-1')).status,200);
+for(const c of m.ms())await m.call('saveKotcScore','host',{matchId:c.id,expectedMatchRevision:c.revision,commandId:'preset-score-'+c.id,teamAScore:14,teamBScore:9});
+eq((await activate(2)).status,200);eq(m.rr().preset_finish_index,2);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'timed');
+eq((await start('timed',m.rr().proposal_revision,'start-preset-2')).status,200);
+for(const c of m.ms())await m.call('saveKotcScore','host',{matchId:c.id,expectedMatchRevision:c.revision,commandId:'preset-score-'+c.id,teamAScore:15,teamBScore:9});
+await m.call('endKotcSession','host',{action:'finish'});const results=await m.readPublic();eq(results.completed_rounds,3);eq(results.matches.length,6);eq(results.matches.filter(x=>x.round_number===1).every(x=>x.scoring_mode==='first_court_to_target'),true);eq(results.matches.filter(x=>x.round_number>1).every(x=>x.scoring_mode==='timed'),true);
+console.log('PASS',n,'combined edge assertions including actual two-preset 15+15 sequence following first-to-11 and protected historical rules');
