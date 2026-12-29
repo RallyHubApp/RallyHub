@@ -52,3 +52,10 @@ await m.entities.KotcSessionParticipant.update('p8',{status:'left'});await m.ent
 const prepared=await prepare();if(prepared.status!==200)console.log('Prepare failure',prepared.body);eq(prepared.status,200);eq(m.rr().active_court_count,1);eq(m.rr().bench_count,3);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'first_court_to_target');const revised=m.rr().proposal_revision;eq((await start('timed',revised,'transition-start')).status,200);eq(h.kotcRoundProfile(m.s(),m.rr()).mode,'timed');
 eq(m.all('KotcMatch').filter(x=>x.round_number===1).length,2);eq(m.all('KotcMatch').filter(x=>x.round_number===1).every(x=>x.status==='completed'),true);
 console.log('PASS',n,'combined edge assertions (including incomplete round, no court reaches 11, pause/resume, court reduction after two departures)');
+await m.seed(18,4);eq((await start('timed')).status,200);
+for(const c of m.ms())await m.call('saveKotcScore','host',{matchId:c.id,expectedMatchRevision:c.revision,commandId:'same-court-'+c.id,teamAScore:13,teamBScore:8});
+await m.entities.KotcSessionParticipant.update('p1',{status:'left'});
+const same=await prepare();if(same.status!==200)console.log('same court departure',same.body);eq(same.status,200);eq(m.rr().active_court_count,4);eq(m.rr().bench_count,1);
+const assigned=m.all('KotcRoundSlot').filter(x=>x.round_id===m.rr().id).map(x=>x.participant_id);
+eq(assigned.length,16);eq(new Set(assigned).size,16);eq(assigned.includes('p1'),false);
+console.log('PASS',n,'combined edge assertions including same-size ladder replacement of departed player');
