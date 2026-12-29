@@ -161,3 +161,17 @@ s=s.replace("scoring_start_command_id:null}", "scoring_start_command_id:null,pro
 # A claimed score is in progress even if no numbers have been entered yet.
 s=s.replace("m.team_b_score!=null||m.autosaved_at);","m.team_b_score!=null||m.autosaved_at||(m.scoring_lock_owner&&Date.parse(m.scoring_lock_expires_at||'')>Date.now()));")
 save('kotcCommand.ts.txt',s)
+# Roster/court-count edge found during mixed-mode rehearsal: the older next-round
+# validator demanded a court which no longer existed after two departures.
+# Keep the existing movement/fairness engine and strict earned-court invariant
+# for unchanged court count. For a resized ladder, validate exact eligibility,
+# court capacity and uniqueness instead of impossible old court numbers.
+s=(d/'candidate'/'prepareKotcNextRound.ts.txt').read_text()
+s=rep(s,"outgoing=sporting.filter((s:any)=>selectedSet.has(s.participant_id))","outgoing=sporting.filter((s:any)=>selectedSet.has(s.participant_id)||!eligible.some((p:any)=>String(p.id)===String(s.participant_id)))")
+s=rep(s," const finalCourtByPlayer:any={};"," const eligibleIds=new Set(eligible.map((p:any)=>String(p.id)));\n if(finalSlots.length!==activeCourts*4||new Set(finalSlots.map((x:any)=>String(x.participant_id))).size!==finalSlots.length||finalSlots.some((x:any)=>!eligibleIds.has(String(x.participant_id))||selectedSet.has(String(x.participant_id)))||Array.from({length:activeCourts},(_,i)=>i+1).some(rank=>finalSlots.filter((x:any)=>Number(x.ladder_court_rank)===rank).length!==4))return Response.json({error:'Court transition roster invariant failed.'},{status:409});\n const finalCourtByPlayer:any={};")
+s=rep(s," for(const c of courts){const rank=Number(c.courtRank),side=results[rank]", " if(activeCourts===currentActive)for(const c of courts){const rank=Number(c.courtRank),side=results[rank]")
+s=rep(s,"if(selectedSet.has(id))continue;const expected=", "if(selectedSet.has(id)||!eligibleIds.has(String(id)))continue;const expected=",2)
+save('prepareKotcNextRound.ts.txt',s)
+s=(d/'candidate'/'kotcCommand.ts.txt').read_text()
+s=rep(s,"outgoing=sportingSlots.filter((s:any)=>selectedSet.has(s.participant_id))","outgoing=sportingSlots.filter((s:any)=>selectedSet.has(s.participant_id)||!projected.some((p:any)=>String(p.id)===String(s.participant_id)))")
+save('kotcCommand.ts.txt',s)
