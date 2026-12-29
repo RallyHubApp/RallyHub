@@ -830,8 +830,9 @@ test('approved host returns to copy an event; assigned scorer can score without 
  const setup=await call('setup',{event:created.event,revision:0,settings:{name:'Original social',names,courts:2,games:4,knockoutPairs:4,format:'timed',minutes:2}});
  expect(setup.status,JSON.stringify(setup.body)).toBe(200);
  await h.goto('/social-tournival');
- await expect(h.getByText('Original social · Open')).toBeVisible();
- await h.getByRole('link',{name:'Run another',exact:true}).click();
+ const originalCard=h.getByRole('article',{name:'Original social',exact:true});
+ await expect(originalCard.getByRole('link',{name:'Resume Original social',exact:true})).toBeVisible();
+ await originalCard.getByRole('link',{name:'Run another',exact:true}).click();
  await h.getByLabel('Starting point').selectOption('players');
  await h.getByLabel('Tournament name').fill('Next social');
  await h.getByRole('button',{name:'Create draft'}).click();
@@ -852,6 +853,7 @@ test('approved host returns to copy an event; assigned scorer can score without 
  f.advance(121_000);
  await s.goto('/social-tournival/score/'+created.event);
  await expect(s.getByRole('heading',{name:'Court 1 · Enter final score'})).toBeVisible();
+ await expect(s.getByTestId('social-announcement-priority')).toHaveCount(0);
  await s.getByRole('textbox').nth(0).fill('11');
  await s.getByRole('textbox').nth(1).fill('7');
  await s.getByRole('button',{name:'Save final score'}).click();
@@ -888,6 +890,7 @@ test('points rolling keeps other courts active and the player board shows real c
  await expect(player.getByRole('heading',{name:'Playing now'})).toBeVisible();
  await expect(player.getByRole('region',{name:'Playing now',exact:true}).getByRole('article',{name:'Court 4 · Round 1',exact:true})).toContainText('In play');
  page.on('dialog',dialog=>dialog.accept());
+ await expect(active.getByTestId('social-announcement-priority')).toHaveCount(0);
  await active.getByRole('button',{name:'Stop calling new matches'}).click();
  await expect(active.getByText('No new matches will be called.',{exact:false})).toBeVisible();
  await active.getByText('Saved qualifying scores',{exact:true}).click();

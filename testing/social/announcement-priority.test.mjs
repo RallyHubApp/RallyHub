@@ -50,3 +50,16 @@ test('missing speech callbacks or unavailable voice cannot hold external focus i
   const r=rig({voice});r.channel.end(null);r.tick(12000);assert.equal(r.session.type,'playback');assert.equal(r.channel.active,false);
  }
 });
+test('private browsing without storage still honours the current device toggle',()=>{
+ const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw Error('Denied')}});
+ try{
+  writeSocialPriority(false);assert.equal(readSocialPriority(),false);
+  writeSocialPriority(true);assert.equal(readSocialPriority(),true);
+ }finally{
+  if(old)Object.defineProperty(globalThis,'localStorage',old);else delete globalThis.localStorage;
+  // Clear the document fallback for subsequent scenarios with usable storage.
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem(){},getItem(){return 'on'}}});
+  writeSocialPriority(true);if(old)Object.defineProperty(globalThis,'localStorage',old);else delete globalThis.localStorage;
+ }
+});

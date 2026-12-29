@@ -1,8 +1,17 @@
 // Device-only Social host announcement controller. Never writes sporting state.
 import {createKotcAnnouncementPriority} from './kotcAnnouncementPriority.mjs';
 export const SOCIAL_PRIORITY_KEY='rallyhub-social-announcement-priority-v1';
-export function readSocialPriority(storage){try{return (storage??globalThis.localStorage)?.getItem(SOCIAL_PRIORITY_KEY)!=='off'}catch{return true}}
-export function writeSocialPriority(enabled,storage){try{(storage??globalThis.localStorage)?.setItem(SOCIAL_PRIORITY_KEY,enabled?'on':'off')}catch{}}
+let volatilePreference=null;
+export function readSocialPriority(storage){
+ if(storage==null&&volatilePreference!==null)return volatilePreference;
+ try{return (storage??globalThis.localStorage)?.getItem(SOCIAL_PRIORITY_KEY)!=='off'}catch{return true}
+}
+export function writeSocialPriority(enabled,storage){
+ try{
+  const target=storage??globalThis.localStorage;if(!target)throw Error('Storage unavailable');
+  target.setItem(SOCIAL_PRIORITY_KEY,enabled?'on':'off');if(storage==null)volatilePreference=null;
+ }catch{if(storage==null)volatilePreference=!!enabled;}
+}
 
 // Preserve Social's existing three-beep start, five-second countdown and end cue.
 // The already field-tested KOTC priority transport requests transient audio focus,
