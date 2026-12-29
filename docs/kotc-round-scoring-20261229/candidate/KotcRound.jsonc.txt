@@ -77,6 +77,10 @@
     "scoring_start_command_id": {
       "type": "string",
       "description": "Start command which committed the round scoring profile; used for exact lost acknowledgement recovery."
+    },
+    "setup_write_json": {
+      "type": "string",
+      "description": "Private exact reviewed pending setup intent. No other scoring/start/layout changes while held; replay exact child CAS only."
     }
   },
   "required": [

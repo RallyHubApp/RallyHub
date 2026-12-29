@@ -1,4 +1,4 @@
-import {freezeKotcRoundStart,kotcRoundProfile} from '../../shared/kotcRoundScoring.mjs';
+import {freezeKotcRoundStart,kotcRoundProfile,saveKotcProposedLayout} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const RUNTIME_VERSION='kotc-start-2026-09-10-r8';
@@ -41,24 +41,9 @@ Deno.serve(async(req)=>{try{
  const teams:any={};for(let i=0;i<slots.length;i++){const s=slots[i],key=`${s.ladder_court_rank}-${s.team_side}`;(teams[key]||(teams[key]=[])).push(nextIds[i]);}
  for(const team of Object.values(teams) as any[])if(team.length!==2)return Response.json({error:'Round not ready: every team must contain two players.',runtimeVersion:RUNTIME_VERSION},{status:409});
  const locks=(lockRows||[]).filter((p:any)=>p.pair_source==='host_selected');for(const l of locks){const a=String(l.participant1_id),b=String(l.participant2_id);if(nextIds.includes(a)&&nextIds.includes(b)&&!Object.values(teams).some((t:any)=>t.includes(a)&&t.includes(b)))return Response.json({error:`Round not ready: locked pair ${l.pair_name||''} is split.`,runtimeVersion:RUNTIME_VERSION},{status:409});}
- const changedIndexes:number[]=[];const changedCourts=new Set<number>();for(let i=0;i<slots.length;i++)if(nextIds[i]!==String(slots[i].participant_id)){changedIndexes.push(i);changedCourts.add(Number(slots[i].ladder_court_rank));}
- let committedSlots=slots;
- let committedMatches:any[]=[];
- if(changedIndexes.length){
-   const slotUpdates=changedIndexes.map(i=>({id:slots[i].id,participant_id:nextIds[i],assignment_type:'manual_override',assignment_revision:Number(slots[i].assignment_revision||1)+1}));
-   await retry('manual slots bulk save',()=>base44.asServiceRole.entities.KotcRoundSlot.bulkUpdate(slotUpdates));
-   committedSlots=slots.map((s:any,i:number)=>changedIndexes.includes(i)?{...s,participant_id:nextIds[i],assignment_type:'manual_override',assignment_revision:Number(s.assignment_revision||1)+1}:s);
-   const matches=await retry('changed matches read',()=>base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id}));
-   const matchUpdates=(matches||[]).filter((m:any)=>changedCourts.has(Number(m.ladder_court_rank))).map((m:any)=>{const court=committedSlots.filter((s:any)=>Number(s.ladder_court_rank)===Number(m.ladder_court_rank));return{id:m.id,team_a_participant_ids:court.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>s.participant_id),team_b_participant_ids:court.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>s.participant_id),revision:Number(m.revision||0)+1,command_id:commandId};});
-   if(matchUpdates.length)await retry('manual matches bulk save',()=>base44.asServiceRole.entities.KotcMatch.bulkUpdate(matchUpdates));
-   const updateById=Object.fromEntries(matchUpdates.map((m:any)=>[m.id,m]));committedMatches=(matches||[]).map((m:any)=>updateById[m.id]?{...m,...updateById[m.id]}:m);
- }else{
-   committedMatches=await retry('current matches read',()=>base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id}));
- }
  const now=nowIso();const firstSessionStart=!session.actual_first_round_start;
- // Critical sporting commit is sequential to avoid Base44 request bursts. Tournament status was
- // already set when the KOTC session was created, so no redundant tournament write is needed here.
- round=await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),mode:body.scoringMode,commandId,patch:{status:'started',confirmed_at:now,confirmed_by_user_id:user.id,started_at:now}});
+ const committed=await saveKotcProposedLayout({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),commandId,actorId:user.id,requested:body.slotParticipantIds||{},mode:body.scoringMode,kind:'start',now:Date.now(),finalPatch:{status:'started',confirmed_at:now,confirmed_by_user_id:user.id,started_at:now}});
+ round=committed.round;const committedSlots=committed.slots,committedMatches=committed.matches;
  const sessionUpdate:any={status:'in_progress',revision:Number(session.revision||0)+1,last_command_id:commandId,current_round_number:round.round_number,current_round_id:round.id};if(!session.actual_first_round_start)sessionUpdate.actual_first_round_start=now;
  session=await retry('session start save',()=>base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate));
  // A time-limited trial receives live-event grace only after the first round has

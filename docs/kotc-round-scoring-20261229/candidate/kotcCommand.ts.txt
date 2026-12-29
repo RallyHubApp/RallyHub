@@ -1,4 +1,4 @@
-import {kotcRoundProfile,kotcProfileFields,kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring,saveKotcRoundScoring,freezeKotcRoundStart} from '../../shared/kotcRoundScoring.mjs';
+import {kotcRoundProfile,kotcProfileFields,kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring,saveKotcRoundScoring,freezeKotcRoundStart,saveKotcProposedLayout} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const STRUCTURAL = new Set(['confirm_round','start_round','start_proposed_round','undo_start_round','generate_next_round','adjust_proposed_round','adjust_started_round','set_pair_lock','set_participant_status','bulk_roster_change','add_late_participant','replace_proposed_player','restore_participant_status','update_timer_settings','update_prestart_scoring_mode','end_first_court_round','pause_session','resume_session','finish_after_round','finish_session_now','abandon_session','takeover_host']);
@@ -287,13 +287,10 @@ Deno.serve(async (req) => {
       for(const team of Object.values(teams) as any[])if(team.length!==2)return Response.json({error:'Round not ready: every team must contain two players.'},{status:409});
       const locks=(lockRows||[]).filter((p:any)=>p.pair_source==='host_selected');
       for(const l of locks){const a=String(l.participant1_id),b=String(l.participant2_id);if(nextIds.includes(a)&&nextIds.includes(b)&&!Object.values(teams).some((t:any)=>t.includes(a)&&t.includes(b)))return Response.json({error:`Round not ready: locked pair ${l.pair_name||''} is split.`},{status:409});}
-      const changedCourts=new Set<number>();for(let i=0;i<slots.length;i++){const s=slots[i],id=nextIds[i];if(id!==String(s.participant_id)){await base44.asServiceRole.entities.KotcRoundSlot.update(s.id,{participant_id:id,assignment_type:'manual_override',assignment_revision:Number(s.assignment_revision||1)+1});changedCourts.add(Number(s.ladder_court_rank));}}
-      if(changedCourts.size){const ms=await base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id});for(const m of ms){const rank=Number(m.ladder_court_rank);if(!changedCourts.has(rank))continue;const court=slots.map((s:any,i:number)=>({...s,participant_id:nextIds[i]})).filter((s:any)=>Number(s.ladder_court_rank)===rank);await base44.asServiceRole.entities.KotcMatch.update(m.id,{team_a_participant_ids:court.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>s.participant_id),team_b_participant_ids:court.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>s.participant_id),revision:Number(m.revision||0)+1,command_id:commandId});}}
       const startedAt=nowIso();
       const sessionUpdate:any={status:session.status==='ready'?'in_progress':session.status,revision:currentRevision+1,last_command_id:commandId,current_round_number:round.round_number,current_round_id:round.id};if(!session.actual_first_round_start)sessionUpdate.actual_first_round_start=startedAt;
-      // The round, session and parent tournament updates are independent once validation
-      // has passed. Commit them in parallel to minimise the host-visible START delay.
-      const updatedRound=await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),mode:body.scoringMode,commandId,patch:{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}});
+      const committed=await saveKotcProposedLayout({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),commandId,actorId:user.id,requested:body.slotParticipantIds||{},mode:body.scoringMode,kind:'start',now:Date.now(),finalPatch:{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}});
+      const updatedRound=committed.round,changedCourts=new Set(committed.changes.map((c:any)=>slots.find((x:any)=>x.id===c.slotId)?.ladder_court_rank));
       const updatedSession=await base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate);
       if(session.tournament_id)await base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'In Progress'});
       session=updatedSession;
@@ -727,25 +724,9 @@ Deno.serve(async (req) => {
       const pairLocks=(await base44.asServiceRole.entities.KotcFixedPair.filter({session_id:session.id,status:'active'})).filter((l:any)=>l.pair_source==='host_selected');
       const warnings=pairWarnings(slots.map((slot:any,i:number)=>({...slot,participant_id:nextIds[i]})),pairLocks);
       const before = slots.map((s:any)=>({slotId:s.id,court:Number(s.ladder_court_rank),team:s.team_side,slot:Number(s.slot_number),participantId:String(s.participant_id)}));
-      const changed:any[]=[];
-      for (let i=0;i<slots.length;i++) {
-        const slot=slots[i], participantId=nextIds[i];
-        if (participantId !== String(slot.participant_id)) {
-          const updated=await base44.asServiceRole.entities.KotcRoundSlot.update(slot.id,{participant_id:participantId,assignment_type:'manual_override',assignment_revision:Number(slot.assignment_revision||1)+1});
-          changed.push({slotId:slot.id,fromParticipantId:String(slot.participant_id),toParticipantId:participantId,court:Number(slot.ladder_court_rank),team:slot.team_side,slot:Number(slot.slot_number)});
-          slots[i]=updated;
-        }
-      }
-      if (!changed.length) return Response.json({ success:true, noChange:true, session, round });
-      const matches = await base44.asServiceRole.entities.KotcMatch.filter({ round_id:round.id, session_id:session.id });
-      for (const match of matches) {
-        const rank=Number(match.ladder_court_rank); const courtSlots=slots.filter((s:any)=>Number(s.ladder_court_rank)===rank);
-        const teamA=courtSlots.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>String(s.participant_id));
-        const teamB=courtSlots.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>Number(a.slot_number)-Number(b.slot_number)).map((s:any)=>String(s.participant_id));
-        if(teamA.length!==2||teamB.length!==2)return Response.json({ error:`Court ${rank} is incomplete after adjustment.` }, { status:409 });
-        await base44.asServiceRole.entities.KotcMatch.update(match.id,{team_a_participant_ids:teamA,team_b_participant_ids:teamB,revision:Number(match.revision||0)+1,command_id:commandId});
-      }
-      const updatedRound=await base44.asServiceRole.entities.KotcRound.update(round.id,{proposal_revision:currentProposalRevision+1,engine_output_hash:String(stableHash(JSON.stringify(slots.map((s:any)=>({court:s.ladder_court_rank,team:s.team_side,slot:s.slot_number,participant:s.participant_id})))))});
+      const committed=await saveKotcProposedLayout({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:currentProposalRevision,commandId,actorId:user.id,requested:body.slotParticipantIds||{},kind:'adjust',now:Date.now(),finalPatch:{engine_output_hash:String(stableHash(JSON.stringify(slots.map((slot:any,i:number)=>({court:slot.ladder_court_rank,team:slot.team_side,slot:slot.slot_number,participant:nextIds[i]}))))) }});
+      const updatedRound=committed.round,changed=committed.changes;
+      if(committed.noChange)return Response.json({success:true,noChange:true,session,round:updatedRound});
       session=await base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId});
       await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_host_adjustment',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,before_state:JSON.stringify(before),after_state:JSON.stringify(changed),reason:String(body.reason||'Host adjusted proposed round').trim()});
       result={success:true,session,round:updatedRound,changes:changed,warnings};
@@ -909,18 +890,6 @@ Deno.serve(async (req) => {
       const round = rounds?.[0];
       if (!round) throw new Error('Round not found');
       if (Number(body.expectedProposalRevision) !== Number(round.proposal_revision || 1)) return Response.json({ conflict:true, error:'Round proposal changed since you opened it.', currentProposalRevision:Number(round.proposal_revision || 1) }, { status:409 });
-      if(commandType==='start_proposed_round'&&body.slotParticipantIds){
-        const slots=(await base44.asServiceRole.entities.KotcRoundSlot.filter({round_id:round.id,session_id:session.id})).sort((a:any,b:any)=>Number(a.ladder_court_rank)-Number(b.ladder_court_rank)||String(a.team_side).localeCompare(String(b.team_side))||Number(a.slot_number)-Number(b.slot_number));
-        const participants=await base44.asServiceRole.entities.KotcSessionParticipant.filter({session_id:session.id});const eligible=new Set((participants||[]).filter((p:any)=>['registered','confirmed','present','leaving_early'].includes(p.status)).map((p:any)=>String(p.id)));
-        const nextIds=slots.map((s:any)=>String(body.slotParticipantIds[s.id]||s.participant_id));
-        if(nextIds.length!==Number(round.active_court_count||0)*4||new Set(nextIds).size!==nextIds.length)return Response.json({error:'Round not ready: every active court needs four unique players.'},{status:409});
-        if(nextIds.some((id:string)=>!eligible.has(id)))return Response.json({error:'Round not ready: an unavailable player is assigned to court.'},{status:409});
-        const locks=(await base44.asServiceRole.entities.KotcFixedPair.filter({session_id:session.id,status:'active'})).filter((p:any)=>p.pair_source==='host_selected');
-        const teams:any={};for(let i=0;i<slots.length;i++){const s=slots[i],id=nextIds[i];const key=`${s.ladder_court_rank}-${s.team_side}`;(teams[key]||(teams[key]=[])).push(id);}
-        const startWarnings=pairWarnings(slots.map((slot:any,i:number)=>({...slot,participant_id:nextIds[i]})),locks);
-        for(let i=0;i<slots.length;i++)if(nextIds[i]!==String(slots[i].participant_id))await base44.asServiceRole.entities.KotcRoundSlot.update(slots[i].id,{participant_id:nextIds[i],assignment_type:'manual_override',assignment_revision:Number(slots[i].assignment_revision||1)+1});
-        const matches=await base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id});for(const m of matches.filter((m:any)=>!m.preset_finish_index)){const rank=Number(m.ladder_court_rank);const court=slots.map((s:any,i:number)=>({...s,participant_id:nextIds[i]})).filter((s:any)=>Number(s.ladder_court_rank)===rank);await base44.asServiceRole.entities.KotcMatch.update(m.id,{team_a_participant_ids:court.filter((s:any)=>s.team_side==='A').sort((a:any,b:any)=>a.slot_number-b.slot_number).map((s:any)=>s.participant_id),team_b_participant_ids:court.filter((s:any)=>s.team_side==='B').sort((a:any,b:any)=>a.slot_number-b.slot_number).map((s:any)=>s.participant_id),revision:Number(m.revision||0)+1,command_id:commandId});}
-      }
       const target = commandType === 'confirm_round' ? 'confirmed' : 'started';
       const valid = commandType === 'confirm_round' ? round.status === 'proposed' : commandType === 'start_proposed_round' ? round.status === 'proposed' : round.status === 'confirmed';
       if (!valid) return Response.json({ error:`Round cannot transition ${round.status} -> ${target}` }, { status:409 });

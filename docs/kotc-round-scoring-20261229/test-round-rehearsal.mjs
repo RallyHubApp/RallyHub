@@ -11,7 +11,7 @@ const RealDate=Date; class SimDate extends RealDate {constructor(...a){super(...
 const clone=structuredClone;
 const check=(x,msg)=>{assert.ok(x,msg);checks++};
 const equal=(a,b,msg)=>{assert.deepEqual(a,b,msg);checks++};
-const match=(row,q)=>Object.entries(q||{}).every(([k,v])=>v&&typeof v==='object'?(('$eq' in v)?(row[k]??null)===v.$eq:('$in' in v)?v.$in.includes(row[k]):false):row[k]===v);
+const match=(row,q)=>Object.entries(q||{}).every(([k,v])=>v&&typeof v==='object'?(('$eq' in v)?JSON.stringify(row[k]??null)===JSON.stringify(v.$eq):('$in' in v)?v.$in.includes(row[k]):false):row[k]===v);
 const fresh=()=>{stores={};entities=new Proxy({}, {get(_,n){const rows=stores[n]??=[];return {
  filter:async(q={},sort,limit)=>clone(rows.filter(x=>match(x,q)).slice(0,limit??Infinity)),
  list:async()=>clone(rows),
