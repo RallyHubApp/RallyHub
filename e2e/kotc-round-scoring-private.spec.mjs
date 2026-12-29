@@ -9,8 +9,6 @@ async function install(page,role){
   if(u.pathname.includes('/api/apps/')){
    const name=u.pathname.split('/functions/')[1]?.split('/')[0];
    let body={};try{body=req.postDataJSON()||{}}catch{}
-   if(name==='getKotcV2State')return route.fulfill({json:{session:m.s(),participants:m.all('KotcSessionParticipant'),rounds:m.all('KotcRound'),slots:m.all('KotcRoundSlot'),matches:m.all('KotcMatch'),fixedPairs:[],contactDirectory:{},currentAccessRole:role==='admin'?'admin':'session_host',isAdmin:role==='admin',scorerLinkActive:true}});
-   if(name==='endKotcSession'){const j=await m.command('finish_session_now',role);return route.fulfill({json:j});}
    if(m.api[name]){if(name==='kotcResultsShare'||name==='kotcPlayerScore'){body.token='share';if(body.shareToken)body.shareToken='share';}
     const res=await m.api[name](new Request('https://isolated.invalid/'+name,{method:'POST',headers:{'content-type':'application/json','x-role':role},body:JSON.stringify(body)}));
     const j=await res.json();capture.push({role,name,body,status:res.status});return route.fulfill({status:res.status,json:j});}

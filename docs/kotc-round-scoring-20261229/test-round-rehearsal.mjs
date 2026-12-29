@@ -24,7 +24,7 @@ const fresh=()=>{stores={};entities=new Proxy({}, {get(_,n){const rows=stores[n]
  }}})};
 const ids={admin:{id:'admin',role:'admin',kotc_role:'super_admin'},host:{id:'host',role:'user'},player:{id:'player',role:'user'},other:{id:'other',role:'user'}};
 const api={};
-for(const name of ['kotcCommand','startKotcRound','saveKotcScore','prepareKotcNextRound','kotcTimer','kotcPlayerScore','kotcScorer','kotcResultsShare','saveKotcPresetFinish']){
+for(const name of ['kotcCommand','startKotcRound','saveKotcScore','prepareKotcNextRound','kotcTimer','kotcPlayerScore','kotcScorer','kotcResultsShare','saveKotcPresetFinish','getKotcV2State','endKotcSession']){
  const src=fs.readFileSync(new URL(name+'.ts.txt',root),'utf8').replace(/^import .*$/gm,'');
  const code=transformSync('export default function wire(Deno,createClientFromRequest,helpers,Date){const {'+Object.keys(helpers).join(',')+'}=helpers;const renderBasicBrandedEmail=()=>{throw Error("email blocked")},requireConfiguredEmailTransport=renderBasicBrandedEmail,sendWithConfiguredEmailTransport=renderBasicBrandedEmail;'+src+'}',{loader:'ts',format:'cjs'}).code;
  const module={exports:{}};new Function('module','exports',code)(module,module.exports);const mod=module.exports;
@@ -45,7 +45,9 @@ const readAdmin=()=>call('kotcResultsShare','admin',{action:'management_state',t
 const next=(status=200)=>call('prepareKotcNextRound','host',{fromRoundId:rr().id,fromRoundNumber:rr().round_number,expectedSessionRevision:s().revision,commandId:'next-'+(++seq)},status);
 async function seed(people,courts,mode='timed'){
  fresh(); const round='first-round'; now=RealDate.now();
- await entities.KotcSession.create({id:'fixture',tenant_id:scope.tenant_id,club_id:scope.club_id,name:'Private 90 minute rehearsal',status:'ready',current_round_id:round,current_round_number:1,scoring_mode:mode,score_target:11,win_by_two:false,revision:0,planned_duration_minutes:90,planned_rounds:9,play_minutes:10,changeover_minutes:0,available_court_limit:courts,venue_court_limit:courts,random_seed:'rehearsal',exclude_from_aggregates:true});
+ await entities.KotcSession.create({id:'fixture',tenant_id:scope.tenant_id,club_id:scope.club_id,name:'Private 90 minute rehearsal',tournament_id:'e2e-kotc-tournament',status:'ready',current_round_id:round,current_round_number:1,scoring_mode:mode,score_target:11,win_by_two:false,revision:0,planned_duration_minutes:90,planned_rounds:9,play_minutes:10,changeover_minutes:0,available_court_limit:courts,venue_court_limit:courts,random_seed:'rehearsal',exclude_from_aggregates:true});
+ await entities.Tournament.create({id:'e2e-kotc-tournament',tenant_id:scope.tenant_id,status:'Draft',counts_toward_leaderboard:false});
+ await entities.KotcScorerToken.create({...scope,token:'legacy-scorer',status:'active'});
  await entities.KotcRound.create({...scope,id:round,round_number:1,status:'proposed',proposal_revision:1,active_court_count:courts,bench_count:people-courts*4});
  await entities.KotcSessionAccess.create({...scope,user_id:'host',status:'active',role:'session_host'});
  await entities.KotcSessionShare.create({...scope,id:'share-id',token:'share',status:'active',scoring_access:'open_players',visible_tabs_json:JSON.stringify(['live','scores','rounds','players','leaderboard'])});
@@ -84,7 +86,7 @@ if(!process.env.KOTC_BROWSER_HARNESS)for(const [people,courts] of [[4,1],[9,2],[
    for(const h of history)equal(all('KotcRound').find(r=>r.id===h.id).scoring_profile_json,h.profile);
    if(i<9){await next();equal(rr().status,'proposed');equal(helpers.kotcRoundProfile(s(),rr()).mode,mode);equal(new Set(all('KotcRoundSlot').filter(x=>x.round_id===rr().id).map(x=>x.participant_id)).size,courts*4);}
  }
- equal(now-begin,90*60*1000);await command('finish_session_now','host');
+ equal(now-begin,90*60*1000);await call('endKotcSession','host',{action:'finish',commandId:'end-'+(++seq)});
  equal(s().status,'completed');const final=await readPublic();equal(final.matches.length,9*courts);equal(final.completed_rounds,9);equal(final.finished,true);
  const first=all('KotcMatch').find(m=>m.round_number===1),second=all('KotcMatch').find(m=>m.round_number===2);
  await command('correct_match','admin',{matchId:first.id,expectedMatchRevision:first.revision,teamAScore:15,teamBScore:9,reason:'Synthetic historical correction'});
