@@ -38,3 +38,8 @@ eq((await start(map)).status,409);
 const pub=await m.readPublic();eq(pub.current_round.setup_saving,true);eq(pub.current_matches.length,0);eq(pub.bench.length,0);eq('setup_write_json' in pub.current_round,false);
 eq((await start(map)).status,200);eq((await m.readPublic()).current_matches.length,2);
 console.log('PASS',n,'combined layout, pair lock races and public partial-layout hold assertions');
+await m.seed(8,2);const adjMap=swapped();
+m.injectFault('KotcMatch',(_,patch)=>!!patch.team_a_participant_ids);
+eq((await adjust(adjMap)).status,409);eq(m.rr().status,'proposed');eq((await select()).status,409);
+const recovered=await adjust(adjMap);if(recovered.status!==200)console.log('adjust recovery',recovered.body);eq(recovered.status,200);eq(m.rr().proposal_revision,2);assertConsistent();eq(m.all('KotcCommandLog').filter(x=>x.command_id==='adjust').length,1);
+console.log('PASS',n,'combined layout and exact interrupted adjustment recovery assertions');

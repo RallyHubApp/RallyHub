@@ -301,7 +301,15 @@ Deno.serve(async (req) => {
     const duplicates = await withRateLimitRetry('command duplicate check',()=>base44.asServiceRole.entities.KotcCommandLog.filter({ session_id:session.id, command_id:commandId }));
     if (duplicates?.length) {
       const existing = duplicates[0];
-      return Response.json({ duplicate:true, commandId, status:existing.status, result:existing.result_json ? JSON.parse(existing.result_json) : null });
+      // Only an exact persisted layout intent can resume its own command log.
+      // Other commands, players and already published operations stay unchanged.
+      let resume=false;
+      if(duplicates.length===1&&commandType==='adjust_proposed_round'&&existing.issued_by_user_id===user.id&&['received','failed'].includes(existing.status)){
+       const r=(await base44.asServiceRole.entities.KotcRound.filter({id:body.roundId,session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id},'id',2));
+       try{const hold=JSON.parse(r.length===1?r[0].setup_write_json||'null':'null');resume=hold?.kind==='adjust'&&hold.commandId===commandId&&hold.actorId===user.id&&r[0].setup_write_id&&Number(body.expectedProposalRevision)===Number(r[0].proposal_revision);}catch{}
+      }
+      if(!resume)return Response.json({ duplicate:true, commandId, status:existing.status, result:existing.result_json ? JSON.parse(existing.result_json) : null });
+      commandLog=existing;
     }
 
     const currentSessionRevision = Number(session.revision || 0);
@@ -309,7 +317,7 @@ Deno.serve(async (req) => {
       return Response.json({ conflict:true, error:'Session changed since you opened it.', currentSessionRevision, expectedSessionRevision:Number(body.expectedSessionRevision) }, { status:409 });
     }
 
-    commandLog = await withRateLimitRetry('command log create',()=>base44.asServiceRole.entities.KotcCommandLog.create({
+    if(!commandLog)commandLog = await withRateLimitRetry('command log create',()=>base44.asServiceRole.entities.KotcCommandLog.create({
       tenant_id:session.tenant_id, club_id:session.club_id, session_id:session.id,
       command_id:commandId, command_type:commandType, expected_session_revision:Number(body.expectedSessionRevision ?? currentSessionRevision),
       status:'received', payload_json:JSON.stringify(body), issued_by_user_id:user.id, issued_at:nowIso(),
