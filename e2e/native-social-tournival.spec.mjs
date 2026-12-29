@@ -1326,3 +1326,58 @@ test('host history groups drafts and saved tournaments, confirms removal and pre
  await page.reload();await expect(page.getByText('No unused drafts.')).toBeVisible();
  expect(net).toEqual([]);
 });
+
+test('Social announcement priority defaults on, test is side-effect-free, host cues restore focus and followers stay silent',async({page,context,browser})=>{
+ const f=makeSocialTrialFixture(),net=[];await prepare(context,'owner',f,net);
+ await page.setViewportSize({width:360,height:800});
+ const mockAudio=()=>{
+  window.socialAudio=[];
+  let type='playback';
+  Object.defineProperty(navigator,'audioSession',{configurable:true,value:{get type(){return type},set type(value){type=value;window.socialAudio.push('focus:'+value);}}});
+  Object.defineProperty(window,'Audio',{configurable:true,value:class{play(){window.socialAudio.push('media:play');return Promise.resolve();}pause(){window.socialAudio.push('media:stop');}removeAttribute(){}load(){}}});
+  Object.defineProperty(window,'AudioContext',{configurable:true,value:class{currentTime=0;state='running';destination={};createOscillator(){return{frequency:{setValueAtTime(){}},connect(){},start(){window.socialAudio.push('beep');},stop(){}}}createGain(){return{gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}}});
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{getVoices:()=>[],cancel(){},resume(){},speak(u){window.socialAudio.push('speech:'+u.text);u.onend?.({});}}});
+ };
+ await page.addInitScript(mockAudio);
+ await page.clock.install({time:new Date('2026-12-11T16:55:00Z')});
+ await page.goto('/social-tournival');await page.getByRole('button',{name:'Start private rehearsal',exact:true}).click();
+ await unseededDraw(page);await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ const preference=page.getByTestId('social-announcement-priority');
+ await expect(preference).toBeChecked();
+ const assertFocus=async value=>expect(await page.evaluate(()=>navigator.audioSession.type)).toBe(value);
+ const testSound=page.getByRole('button',{name:'Test Full Announcement',exact:true});
+ const before=JSON.stringify([...f.rows.values()]);
+ await testSound.click();await assertFocus('transient');await page.clock.runFor(12600);
+ await assertFocus('playback');
+ await expect(testSound).toBeEnabled();
+ expect(JSON.stringify([...f.rows.values()])).toBe(before);
+ expect(await page.evaluate(()=>window.socialAudio.filter(x=>x.startsWith('speech:')))).toEqual(['speech:5','speech:4','speech:3','speech:2','speech:1','speech:Hand in your scores.']);
+ await preference.uncheck();await page.reload();
+ await page.getByRole('button',{name:'Continue to live scoring',exact:true}).click();
+ await expect(preference).not.toBeChecked();
+ await preference.check();await page.evaluate(()=>window.socialAudio=[]);
+ // Synchronise the fictional fixture clock after the local-only sound check.
+ f.advance(12600);
+ await page.getByLabel('Next unstarted wave (minutes)').fill('2');
+ await page.getByRole('button',{name:'Start this wave',exact:true}).click();
+ await expect(page.getByText('Wave started on all listed courts.',{exact:true})).toBeVisible();
+ await expect(testSound).toBeDisabled();await assertFocus('transient');
+ await page.clock.runFor(2700);await assertFocus('playback');
+ expect(await page.evaluate(()=>window.socialAudio.filter(x=>x.startsWith('speech:')))).toEqual(['speech:Start round.']);
+ const follower=await browser.newContext();await prepare(follower,'owner',f,net);
+ try{
+  const other=await follower.newPage();await other.addInitScript(mockAudio);await other.clock.install({time:new Date('2026-12-11T16:55:15.300Z')});await other.goto(page.url());
+  await expect(other.getByRole('timer')).toContainText('2 minutes on the courts');
+  const player=await follower.newPage();await player.addInitScript(mockAudio);const playerPath=new URL(page.url()).pathname.replace('/host/','/player/');await player.goto(playerPath);
+  await expect(player.getByTestId('social-announcement-priority')).toHaveCount(0);
+  await expect(player.getByRole('button',{name:'Test Full Announcement',exact:true})).toHaveCount(0);
+  await page.clock.runFor(119000);
+  await expect(page.getByText('Time is up. Enter and save the scores.',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>window.socialAudio.filter(x=>x.startsWith('speech:')))).toEqual(['speech:Start round.','speech:5','speech:4','speech:3','speech:2','speech:1','speech:Hand in your scores.']);
+  await page.clock.runFor(4000);await assertFocus('playback');
+  await other.clock.runFor(125000);
+  expect(await other.evaluate(()=>window.socialAudio)).toEqual([]);
+  expect(await player.evaluate(()=>window.socialAudio)).toEqual([]);
+ }finally{await follower.close();}
+ expect(net).toEqual([]);
+});
