@@ -1,9 +1,11 @@
+import {kotcRoundProfile} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 Deno.serve(async req=>{try{
  const base44=createClientFromRequest(req),user=await base44.auth.me();if(!user)return Response.json({error:'Unauthorised'},{status:401});
  const body=await req.json(),session=(await base44.asServiceRole.entities.KotcSession.filter({id:String(body.sessionId||'')}))?.[0];if(!session)return Response.json({error:'Session not found'},{status:404});
  let allowed=user.role==='admin';if(!allowed){const grants=await base44.asServiceRole.entities.KotcSessionAccess.filter({session_id:session.id,user_id:user.id,status:'active'});allowed=(grants||[]).some((a:any)=>a.role==='session_host'&&String(a.tenant_id)===String(session.tenant_id)&&(!a.ends_at||Date.parse(a.ends_at)>Date.now())&&(!a.starts_at||Date.parse(a.starts_at)<=Date.now()));}if(!allowed)return Response.json({error:'Primary host access required'},{status:403});
- if(!['timed','first_court_to_target'].includes(session.scoring_mode))return Response.json({error:'Preset Finish requires timed or First Court to Target scoring.'},{status:409});
+ const currentRound=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];
+ if(!currentRound||!['timed','first_court_to_target'].includes(kotcRoundProfile(session,currentRound).mode))return Response.json({error:'Preset Finish requires timed or First Court to Target scoring.'},{status:409});
  if(Number(body.expectedSessionRevision)!==Number(session.revision||0))return Response.json({error:'Session changed. Refresh and retry.',conflict:true},{status:409});
  const presets=body.presets;if(!Array.isArray(presets)||presets.length<1||presets.length>2)return Response.json({error:'Save one or two presets.'},{status:400});
  const rounds=await base44.asServiceRole.entities.KotcRound.filter({session_id:session.id});if(rounds.some((r:any)=>r.preset_finish_index&& !['abandoned','superseded'].includes(r.status)))return Response.json({error:'Cannot edit saved presets after a preset has been activated.'},{status:409});

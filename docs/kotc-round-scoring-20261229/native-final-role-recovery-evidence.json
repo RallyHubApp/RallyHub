@@ -1,0 +1,58 @@
+{
+  "native_checkpoint": "6b33dfe1a7edd579315b9dd5",
+  "native_head": "c7de1f4be603aee75d93a77fc758ca30f041143a",
+  "role": {
+    "ok": true,
+    "assertions": 42,
+    "evidence": [
+      {
+        "name": "player",
+        "role": "user",
+        "identity": "6b33ddc9dd0b64be2f00bf06"
+      },
+      {
+        "name": "superadmin",
+        "role": "admin",
+        "identity": "6b33ddc96fdc0fea84dead77"
+      },
+      {
+        "name": "host",
+        "role": "user",
+        "identity": "6b33dd34a9b2974cac475b91"
+      },
+      {
+        "name": "outsider",
+        "role": "user",
+        "identity": "6b33ddc97dd0789904e08fa5"
+      }
+    ],
+    "sessionId": "6b33dd71573bb754ba56db93",
+    "roundId": "6b33dd78e82f6f098b1ddf49",
+    "matchId": "6b33dd7a680d21476afcdcf5",
+    "result": "Native authenticated roles, selected scoring and verified-player exact persisted result"
+  },
+  "recovery": {
+    "ok": true,
+    "assertions": 33,
+    "evidence": [
+      {
+        "name": "player",
+        "role": "user",
+        "identity": "6b33ddc9dd0b64be2f00bf06"
+      },
+      {
+        "name": "host",
+        "role": "user",
+        "identity": "6b33dd34a9b2974cac475b91"
+      },
+      {
+        "name": "superadmin",
+        "role": "admin",
+        "identity": "6b33ddc96fdc0fea84dead77"
+      }
+    ],
+    "fixtureId": "6b33df7aa7edd579315b9d2b",
+    "roundId": "6b33df7affce74162a98d01f",
+    "results": "Native failed partial pair write, recovery by authorised Super Admin, exact restored draw, timed start and timer control race"
+  }
+}

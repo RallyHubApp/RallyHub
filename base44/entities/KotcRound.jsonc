@@ -69,6 +69,22 @@
     "preset_finish_index": {
       "type": "number",
       "description": "1 or 2 for host-selected preset rounds; omitted for sporting rounds"
+    },
+    "scoring_profile_json": {
+      "type": "string",
+      "description": "Exact versioned scoring profile for this round. Frozen with start CAS; absent legacy sessions retain original session rules."
+    },
+    "scoring_start_command_id": {
+      "type": "string",
+      "description": "Start command which committed the round scoring profile; used for exact lost acknowledgement recovery."
+    },
+    "setup_write_json": {
+      "type": "string",
+      "description": "Private exact reviewed pending setup intent. No other scoring/start/layout changes while held; replay exact child CAS only."
+    },
+    "setup_write_id": {
+      "type": "string",
+      "description": "Bounded SHA-256 digest of pending round setup intent for atomic compare-and-set."
     }
   },
   "required": [
