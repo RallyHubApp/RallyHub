@@ -70,7 +70,7 @@ export async function saveKotcRoundScoring({e,session,round,mode,expectedProposa
   const profile=selectedKotcRoundProfile(session,round,mode),json=JSON.stringify(profile);
   if(round.scoring_profile_json===json)return {status:200,body:{success:true,unchanged:true,round}};
   const patch={scoring_profile_json:json,proposal_revision:rev+1};
-  const guard={...roundQuery(session,round),round_number:round.round_number,status:'proposed',proposal_revision:{$eq:round.proposal_revision??null},scoring_profile_json:{$eq:round.scoring_profile_json??null}};
+  const guard={...roundQuery(session,round),round_number:round.round_number,status:'proposed',proposal_revision:{$eq:round.proposal_revision??null},scoring_profile_json:{$eq:round.scoring_profile_json??null},setup_write_id:{$eq:null}};
   let saved;try{saved=await e.KotcRound.updateMany(guard,{$set:patch});}catch{/* independently check exact result */}
   const fresh=await e.KotcRound.filter(roundQuery(session,round),'id',2);
   if(fresh.length!==1||fresh[0].status!=='proposed'||!Object.entries(patch).every(([k,v])=>eq(fresh[0][k],v)))fail('Round setup changed or save requires verification.');
@@ -87,7 +87,7 @@ export async function freezeKotcRoundStart({e,session,round,expectedProposalRevi
  const selected=selectedKotcRoundProfile(session,round,mode),profile=JSON.stringify(selected);
  // Every call freezes its exact reviewed round. No historical profile rewrite.
  const final={...patch,scoring_profile_json:profile,scoring_start_command_id:commandId};
- const guard={...roundQuery(session,round),round_number:round.round_number,status:round.status,proposal_revision:{$eq:round.proposal_revision??null},scoring_profile_json:{$eq:round.scoring_profile_json??null}};
+ const guard={...roundQuery(session,round),round_number:round.round_number,status:round.status,proposal_revision:{$eq:round.proposal_revision??null},scoring_profile_json:{$eq:round.scoring_profile_json??null},setup_write_id:{$eq:null}};
  let result;try{result=await e.KotcRound.updateMany(guard,{$set:final});}catch{/* read actual committed state once */}
  const fresh=await e.KotcRound.filter(roundQuery(session,round),'id',2);
  if(fresh.length!==1||!Object.entries(final).every(([k,v])=>eq(fresh[0][k],v))||result&&result.updated!==1&&result.updated!==0)fail('Round start or scoring format changed; refresh before retrying.');
@@ -159,6 +159,7 @@ export async function saveKotcProposedLayout({e,session,round,expectedProposalRe
  if(!eq(freshSlots.map(s=>({id:s.id,participantId:String(s.participant_id)})),intent.target)||freshMatches.length!==teams.length||freshMatches.some(m=>{const t=teams.find(t=>t.match.id===m.id);return !t||!pristine(m,now)||!eq(m.team_a_participant_ids,t.a)||!eq(m.team_b_participant_ids,t.b)}))fail('Court layout readback requires review.',503);
  const changes=intent.slotPlan.map(p=>({slotId:p.id,fromParticipantId:p.before.participant_id,toParticipantId:p.after.participant_id}));
  const final=kind==='start'?{...intent.finalPatch,status:'started',scoring_profile_json:serial(intent.profile),scoring_start_command_id:commandId,setup_write_json:null,setup_write_id:null}:{...intent.finalPatch,proposal_revision:Number(round.proposal_revision??1)+1,setup_write_json:null,setup_write_id:null};
- const saved=await guardedWrite(e.KotcRound,{...guardRound(session,round),setup_write_json:{$eq:claim}},final,roundQuery(session,round));
+ const held=await actualRow(e.KotcRound,roundQuery(session,round));if(held.setup_write_id!==round.setup_write_id||held.setup_write_json!==claim)fail('Round setup intent changed.',409);
+ const saved=await guardedWrite(e.KotcRound,guardRound(session,round),final,roundQuery(session,round));
  return {round:saved,slots:freshSlots,matches:freshMatches,changes};
 }
