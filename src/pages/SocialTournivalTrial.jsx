@@ -24,6 +24,8 @@ import {QualificationStandingsTable} from '@/components/tournival/TournivalLeade
 import {socialPlayerProjection,socialScoringObservationScope} from '@/lib/socialTournivalTrialService.mjs';
 import PlayerSport,{TournivalMatchCard} from '@/components/tournival/PlayerSport';
 import {NATIVE_HALL_VOICE_MODE,warmRallyHubVoiceInventory,unlockRallyHubAudio,playRallyHubSignal,speakRallyHub} from '@/lib/rallyHubHallAudio.js';
+import {createSocialAnnouncementChannel} from '@/lib/socialAnnouncementPriority.mjs';
+import SocialAnnouncementControls from '@/components/tournival/SocialAnnouncementControls';
 import {RALLYHUB_BRAND} from '@/lib/rallyhubBrand';
 import {DEFAULT_SOCIAL,FORMATS,makeSocialSetup,forecastSocial,socialTable,needsSocialKnockoutRebuild,socialQualificationOptions,socialTimedMinutes,SOCIAL_TIMING_KEYS} from '@/lib/socialTournivalExperience.mjs';
 
@@ -274,7 +276,9 @@ function HostTrial({event,navigate,invoke}){
  const [saving,S]=useState(false),[next,M]=useState(DEFAULT_SOCIAL.minutes),[inputs,I]=useState({}),[now,T]=useState(Date.now);
  const [email,E]=useState(''),[guestLink,G]=useState(''),[share,P]=useState(''),[reload,Q]=useState(0),[stale,Z]=useState(false);
  const [copiedPreview,setCopiedPreview]=useState(null);
- const lock=useRef(false),audio=useRef(null),setupDraft=snapshot?.event===event?snapshot.setupDraft:null,state=setupDraft?null:snapshot?.state;
+ const lock=useRef(false),audio=useRef(null),announcement=useRef(null),setupDraft=snapshot?.event===event?snapshot.setupDraft:null,state=setupDraft?null:snapshot?.state;
+ if(!announcement.current)announcement.current=createSocialAnnouncementChannel({speak:(text,options)=>speakRallyHub(text,{voiceMode:NATIVE_HALL_VOICE_MODE,...options}),signal:playRallyHubSignal,cancelSpeech:()=>window.speechSynthesis?.cancel?.()});
+ const stopAudio=()=>{announcement.current.stop();audio.current=null;};
  const draftSeeds=useMemo(()=>{
   if(!setupDraft)return null;
   const {id,ids,guests,settings}=makeSocialSetup(setupDraft.settings,event);
@@ -313,19 +317,22 @@ function HostTrial({event,navigate,invoke}){
  },[event,invoke,scoringScope]);
 
  useEffect(()=>warmRallyHubVoiceInventory(),[]);
- useEffect(()=>()=>{clearTimeout(audio.current?.startSpeech);audio.current=null;},[event]);
+ useEffect(()=>()=>stopAudio(),[event]);
  useEffect(()=>{
   const cue=audio.current;
   const c=state?.current;
-  if(!cue||cue.startedAt!==c?.startedAt||cue.ended||c.pausedRemainingMs!=null||saving)return;
-  if(c.endAt!==cue.endAt){cue.endAt=c.endAt;cue.last=6;}
+  if(!cue||saving)return;
+  if(cue.startedAt!==c?.startedAt){stopAudio();return;}
+  if(cue.ended)return;
+  if(c.pausedRemainingMs!=null){if(!cue.paused){cue.paused=true;announcement.current.stop();}return;}
+  if(cue.paused||c.endAt!==cue.endAt){cue.paused=false;cue.endAt=c.endAt;cue.last=6;}
   const left=Math.ceil((cue.endAt-now)/1000);
-  if(left<=0){cue.ended=true;playRallyHubSignal(cue.ctx,'end');speakRallyHub('Hand in your scores.',{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
-  else if(left<=5&&left<cue.last){cue.last=left;speakRallyHub(String(left),{interrupt:false,voiceMode:NATIVE_HALL_VOICE_MODE});}
+  if(left<=0){cue.ended=true;announcement.current.end(cue.ctx);}
+  else if(left<=5&&left<cue.last){cue.last=left;announcement.current.countdown(left);}
  },[state?.current,now,saving]);
  useEffect(()=>{
   let active=true;
-  saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
+  stopAudio();saveSnapshot(null);setForm(defaults);I({});P('');G('');setError('');Z(false);select('run');
   invoke({action:'load',event}).then(row=>{
    if(!active)return;
    saveSnapshot(row);
@@ -372,7 +379,7 @@ function HostTrial({event,navigate,invoke}){
    saveSnapshot(row);
    if(row.playerToken)P(getURL(playerHref('shared')+'#'+row.playerToken));
    if(['setup','create_saved_draw','reset_rehearsal','finish','advance_scored_wave'].includes(action))I({});
-   if(action==='adjust_clock'&&audio.current?.endAt===state?.current?.endAt&&audio.current)audio.current.endAt=row.state.current.endAt;
+   if(action==='pause_clock'&&audio.current){audio.current.paused=true;announcement.current.stop();}
    if(row.state?.done)select('podium');
    else if(row.state?.pendingKnockout)select('run');
    if(action==='publish_knockout')select('run');
@@ -388,19 +395,18 @@ function HostTrial({event,navigate,invoke}){
     T(Date.now());
     const endAt=row.state?.current?.endAt;
     if(hostCue&&Number.isFinite(endAt)&&endAt>Date.now()){
-     clearTimeout(audio.current?.startSpeech);
-     const cue={ctx:null,startedAt:row.state.current.startedAt,endAt,last:6,ended:false,startSpeech:null};
+     stopAudio();
+     const cue={ctx:null,startedAt:row.state.current.startedAt,endAt,last:6,ended:false,paused:false};
      audio.current=cue;
      void unlocked.then(ctx=>{
-      if(audio.current!==cue||cue.ended)return;
-      cue.ctx=ctx;playRallyHubSignal(ctx,'round_start_three');
-      cue.startSpeech=setTimeout(()=>{if(audio.current===cue&&!cue.ended)speakRallyHub('Start round.',{voiceMode:NATIVE_HALL_VOICE_MODE});},620);
+      if(audio.current!==cue||cue.ended||cue.paused)return;
+      cue.ctx=ctx;announcement.current.start(ctx);
      });
     }
    }
    if(action==='revoke_host')P('');
    return true;
-  }catch(e){if(accessDenied(e)){saveSnapshot(null);I({});P("");clearTimeout(audio.current?.startSpeech);audio.current=null;}setError(errText(e));if(isConflict(e))Z(true);}
+  }catch(e){if(accessDenied(e)){saveSnapshot(null);I({});P("");stopAudio();}setError(errText(e));if(isConflict(e))Z(true);}
   finally{lock.current=false;S(false);}
  };
  const copy=async value=>{try{await navigator.clipboard.writeText(value);N('Link copied. Nothing was sent.');}catch{N('Open the link to copy it from the address bar.');}};
@@ -456,6 +462,7 @@ function HostTrial({event,navigate,invoke}){
    {state&&tab==='run'&&!state.pendingKnockout&&!state.current&&!state.rollingQualification&&state.index>0&&state.index<state.rounds.length&&<div className={box}>
     <Button variant="outline" onClick={()=>{if(window.confirm('End qualification on saved scores only? Players may have played different numbers of games. Rankings will use wins and points difference per game, and players with no results cannot qualify.'))void call('end_qualification',{confirmed:true});}}>End qualification &amp; review knockouts</Button>
    </div>}
+   {state&&tab==='run'&&!state.done&&!state.pendingKnockout&&state.settings.format==='timed'&&<SocialAnnouncementControls allowTest={!saving&&!stale&&!state.current} onToggle={value=>{if(!value)announcement.current.releasePriority();}}/>}
    {state&&tab==='run'&&!state.pendingKnockout&&<CurrentWave busy={saving||stale} state={state} now={now} next={next} setNext={M} inputs={inputs}
     enter={(id,key,value)=>I(old=>({...old,[id]:{...old[id],[key]:value}}))} run={call}/>}
    {state&&tab==='standings'&&<QualificationStandingsTable leaderboard={socialTable(state)} earlyQualification={state.earlyQualification} accentColor={brand.navy}/>}

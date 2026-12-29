@@ -9,6 +9,7 @@ export function writeKotcPriority(enabled,storage){try{(storage??globalThis.loca
 // No Spotify/YouTube access, loop, microphone, volume writes or background media.
 const patterns={
  start:{duration:2.5,tones:[[0,880,.18],[.22,1175,.22]]},
+ round_start_three:{duration:2.5,tones:[0,.22,.44].map(t=>[t,880,.16])},
  countdown:{duration:4.7,tones:[0,1,2,3,4].map(t=>[t,740,.08])},
  end:{duration:3.5,tones:[[0,440,.22],[.28,440,.22],[.56,330,.35]]},
  warning:{duration:.3,tones:[[0,740,.14]]}
