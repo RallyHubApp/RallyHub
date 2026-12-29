@@ -60,7 +60,7 @@ export function prepareStoredCompetitionDuprReview(input:any){
 
 export function reviewRoundRobinStoredResults(state:any,context:any){
  const event={...context.event,id:state?.id,reportingEnabled:state?.duprEnabled===true,finalised:state?.status==='Completed',sandbox:state?.sandbox===true};
- const rows=(state?.matches||[]).map((m:any)=>({id:m.id,stage:(m.group?'Pool '+m.group+' · ':'')+'Round '+m.round,completed:m.status==='Completed',
+ const rows=(state?.matches||[]).map((m:any)=>({id:m.id,stage:m.stage||((m.group?'Pool '+m.group+' · ':'')+'Round '+m.round),completed:m.status==='Completed',
     teamA:m.team1_player_ids,teamB:m.team2_player_ids,a:m.scores?.[0]?.team1,b:m.scores?.[0]?.team2,
     winner:m.winner_team==='team1'?'A':m.winner_team==='team2'?'B':null,rule:state.matchFormat,finishMethod:m.finishMethod,
     forfeit:m.forfeit,retired:m.retired,withdrawal:m.withdrawal,is_bye:m.is_bye}));

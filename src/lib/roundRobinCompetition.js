@@ -1,3 +1,4 @@
+import {validateRoundRobinPlayoff,generateRoundRobinSemis,advanceRoundRobinPlayoffs} from './roundRobinKnockout.js';
 import {buildEntries,generateRoundRobin} from './drawEngine.js';
 import {buildTournivalResult,validateTournivalScore,generateQualificationFixtures} from './tournivalEngine.js';
 import {estimateAvailableRounds} from './kotcV2Phases.js';
@@ -5,7 +6,7 @@ import {estimateAvailableRounds} from './kotcV2Phases.js';
 export const ROUND_ROBIN_SCORING=['first_11_by1','first_11_by2','timed_10','timed_15'];
 const keys=ids=>JSON.stringify([...ids].sort());
 const shortText=x=>String(x??'').trim();
-export function createRoundRobinCompetition({tournament,players,courtCount,firstCourt=1,matchFormat='first_11_by1',duprEnabled=false,sandbox=false,poolCount=1}){
+export function createRoundRobinCompetition({tournament,players,courtCount,firstCourt=1,matchFormat='first_11_by1',duprEnabled=false,sandbox=false,poolCount=1,playoffMode='none'}){
  const limit=Number(courtCount),start=Number(firstCourt);
  if(tournament?.format!=='Round Robin'||!tournament?.id)throw Error('Choose a Round Robin event.');
  if(!Number.isInteger(limit)||!Number.isInteger(start)||limit<1||start<1||start+limit-1>20)throw Error('Use one to twenty physical courts.');
@@ -33,12 +34,13 @@ export function createRoundRobinCompetition({tournament,players,courtCount,first
  const ordered=entries.map((e,i)=>({e,i})).sort((a,b)=>(a.e.seed??999)-(b.e.seed??999)||a.i-b.i).map(x=>x.e);
  const pools=Array.from({length:count},()=>[]);
  ordered.forEach((entry,i)=>{const slot=i%count;const group=Math.floor(i/count)%2?count-1-slot:slot;pools[group].push(entry);});
+ validateRoundRobinPlayoff(entries,pools,playoffMode);
  const matches=count===1?generateRoundRobin(tournament.id,entries).map(m=>({...m,id:'rr-'+m.match_number,court:null,revision:0})):
   pools.flatMap((pool,i)=>generateRoundRobin(tournament.id,pool).map(m=>({...m,id:'rr-p'+(i+1)+'-'+m.match_number,group:i+1,section:'Pool '+(i+1),court:null,revision:0})))
     .sort((a,b)=>a.round-b.round||a.group-b.group||a.match_number-b.match_number).map((m,i)=>({...m,match_number:i+1}));
 
  return {id:tournament.id,format:'Round Robin',entries,matchFormat,sandbox:sandbox===true,duprEnabled:duprEnabled===true,
-  courts:Array.from({length:limit},(_,i)=>start+i),matches,revision:0,status:'Ready',...(count>1?{poolCount:count,poolEntries:pools.map(p=>p.map(e=>e.id))}:{})};
+  courts:Array.from({length:limit},(_,i)=>start+i),matches,revision:0,status:'Ready',...(count>1?{poolCount:count,poolEntries:pools.map(p=>p.map(e=>e.id))}:{}),...(playoffMode!=='none'?{playoff:{type:playoffMode,phase:'qualification'}}:{})};
 }
 // Rotating partners is an individual competition. Use the existing Tournival draw generator.
 export function createRotatingRoundRobinCompetition({tournament,players,courtCount,firstCourt=1,matchFormat='first_11_by1',duprEnabled=false,sandbox=false,groupSize=8,games=3}){
@@ -81,7 +83,12 @@ export function applyRoundRobinCommand(state,command,clock=()=>new Date().toISOS
  const matches=state.matches.map(m=>({...m})),old=matches.find(m=>m.id===command.matchId),kind=command.kind;
  if(Number(command.expectedRevision)!==state.revision)throw Error('The event changed. Refresh first.');
  if(state.status==='Completed')throw Error('The event is already finalised.');
+ if(kind==='generatePlayoffs'){
+  const next=generateRoundRobinSemis(state,command,clock);
+  return {...next,status:'In Progress',revision:state.revision+1};
+ }
  if(kind==='finalise'){
+  if(state.playoff&&state.playoff.phase!=='complete')throw Error('Complete the knockout stages before finalising.');
   if(!matches.length||matches.some(m=>m.status!=='Completed'))throw Error('Confirm every match before finalising.');
   return {...state,status:'Completed',revision:state.revision+1};
  }
@@ -143,11 +150,11 @@ export function applyRoundRobinCommand(state,command,clock=()=>new Date().toISOS
   old.finishMethod=score.method||'normal';old.status='Completed';old.completedAt=clock();
  }else throw Error('Unsupported Round Robin action.');
  old.revision++;
- return {...state,status:'In Progress',revision:state.revision+1,matches};
+ return advanceRoundRobinPlayoffs({...state,status:'In Progress',revision:state.revision+1,matches});
 }
 export function roundRobinStandings(state){
  const rows=new Map(state.entries.map(p=>[keys([p.player1_id,p.player2_id].filter(Boolean)),{id:p.id,name:p.name,played:0,wins:0,losses:0,pointsFor:0,pointsAgainst:0}]));
- for(const m of state.matches.filter(m=>m.status==='Completed'&&m.scores.length)){
+ for(const m of state.matches.filter(m=>m.status==='Completed'&&m.scores.length&&!m.stage)){
   const s=m.scores[0], side=ids=>state.mode==='rotating'?ids.map(id=>rows.get(keys([id]))):[rows.get(keys(ids))];
   const a=side(m.team1_player_ids),b=side(m.team2_player_ids);
   if([...a,...b].some(r=>!r))continue;
