@@ -49,7 +49,7 @@ test('three independent role browsers, 90 minutes, alternating modes and actual 
    if(i%2===0){
     await player.getByRole('button',{name:/^Scores$/}).click();
     const card=player.getByTestId('kotc-open-player-scoring');
-    await card.getByRole('button',{name:/Enter Score/i}).click();
+    await card.getByRole('button',{name:/Enter Court 1 Score/i}).click();
     await card.locator('input').nth(0).fill('11');await card.locator('input').nth(1).fill('8');
     await card.getByRole('button',{name:/Save/i}).click();
     await expect.poll(()=>m.ms()[0].status).toBe('completed');
