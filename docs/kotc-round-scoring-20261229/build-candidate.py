@@ -43,7 +43,7 @@ for name in ['kotcCommand','saveKotcScore','kotcPlayerScore','kotcScorer']:
   s=rep(s,"status:'proposed',proposal_revision:1,active_court_count:activeCourts,bench_count:benchPlaces,generated_by_command_id:commandId,engine_input_hash:","status:'proposed',proposal_revision:1,scoring_profile_json:JSON.stringify(kotcRoundProfile(session,currentRound)),active_court_count:activeCourts,bench_count:benchPlaces,generated_by_command_id:commandId,engine_input_hash:")
   # First, atomic start commit, then session/parent writes; no mode switch on a
   # round already started. Legacy confirm path below uses the same helper.
-  a=s.index('      const [updatedRound,updatedSession]=await Promise.all([')
+  a=s.index('      const [updatedRound,updatedSession]=await Promise.all([',s.index("    if (commandType === 'start_proposed_round') {") )
   b=s.index('      session=updatedSession;',a)
   s=s[:a]+"""      const updatedRound=await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),mode:body.scoringMode,commandId,patch:{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}});
       const updatedSession=await base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate);
@@ -154,3 +154,10 @@ save('PublicKotcResults.jsx.txt',s)
 s=(d/'candidate'/'startKotcRound.ts.txt').read_text()
 s=rep(s," if(round.status==='started'){", " if(round.status==='started'){\n   if(body.scoringMode&&kotcRoundProfile(session,round).mode!==body.scoringMode)return Response.json({error:'Round has already started with a different scoring format. Refresh to see the locked format.',runtimeVersion:RUNTIME_VERSION},{status:409});")
 save('startKotcRound.ts.txt',s)
+s=(d/'candidate'/'kotcCommand.ts.txt').read_text()
+s=rep(s,"if(round.status==='started'&&String(session.current_round_id||'')===String(round.id))return Response.json({success:true,alreadyStarted:true,session,round});", "if(round.status==='started'&&String(session.current_round_id||'')===String(round.id)){if(body.scoringMode&&kotcRoundProfile(session,round).mode!==body.scoringMode)return Response.json({error:'Round has already started with a different scoring format.'},{status:409});return Response.json({success:true,alreadyStarted:true,session,round});}")
+# An unscored round explicitly returned to setup requires a fresh revision.
+s=s.replace("scoring_start_command_id:null}", "scoring_start_command_id:null,proposal_revision:Number(round.proposal_revision||1)+1}")
+# A claimed score is in progress even if no numbers have been entered yet.
+s=s.replace("m.team_b_score!=null||m.autosaved_at);","m.team_b_score!=null||m.autosaved_at||(m.scoring_lock_owner&&Date.parse(m.scoring_lock_expires_at||'')>Date.now()));")
+save('kotcCommand.ts.txt',s)

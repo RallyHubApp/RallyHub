@@ -238,7 +238,7 @@ Deno.serve(async (req) => {
       if(!round)return Response.json({error:'Round not found.'},{status:404});
       if(round.status!=='started')return Response.json({error:'Only the current started round can be returned to setup.'},{status:409});
       if(Number(round.round_number)!==Number(session.current_round_number))return Response.json({error:'Only the current round can be returned to setup.'},{status:409});
-      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at);
+      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at||(m.scoring_lock_owner&&Date.parse(m.scoring_lock_expires_at||'')>Date.now()));
       if(touched.length)return Response.json({error:'A score has already been entered or saved. Use score correction instead of Undo Start.'},{status:409});
       const isRoundOne=Number(round.round_number)===1;
       const resetTimerState={roundId:round.id,roundNumber:Number(round.round_number||0),durationSeconds:Math.max(1,Number(session.play_minutes||8))*60,remainingSeconds:Math.max(1,Number(session.play_minutes||8))*60,running:false,deadlineAt:null,lastAction:'reset',updatedAt:nowIso(),updatedByUserId:user.id};
@@ -246,12 +246,14 @@ Deno.serve(async (req) => {
       if(isRoundOne)update.actual_first_round_start=null;
       // Base44 omits undefined fields on update, so explicit nulls are required to clear
       // stale start/confirm timestamps when a round is returned to setup.
-      const roundReset:any={status:'proposed',started_at:null,confirmed_at:null,confirmed_by_user_id:null,scoring_start_command_id:null};
+      const roundReset:any={status:'proposed',started_at:null,confirmed_at:null,confirmed_by_user_id:null,scoring_start_command_id:null,proposal_revision:Number(round.proposal_revision||1)+1};
       // Once validation passes, reverting the round, session and tournament are independent.
       // Commit them together and return the authoritative state straight back to the UI.
-      const updatedRound=await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),mode:body.scoringMode,commandId,patch:{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}});
-      const updatedSession=await base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate);
-      if(session.tournament_id)await base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'In Progress'});
+      const [updatedRound,updatedSession]=await Promise.all([
+        base44.asServiceRole.entities.KotcRound.update(round.id,roundReset),
+        base44.asServiceRole.entities.KotcSession.update(session.id,update),
+        isRoundOne&&session.tournament_id?base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'Draft',finalised_at:null}):Promise.resolve(null),
+      ]);
       session=updatedSession;
       try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_start_undone',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,reason:'Host returned unscored round to setup; prior selected format remains editable until restart'});}catch{}
       return Response.json({success:true,session,round:updatedRound});
@@ -265,7 +267,7 @@ Deno.serve(async (req) => {
       // have an 8-second poll land between opening the editor and tapping Start. The round
       // id + proposal revision below are the authoritative sporting guards, so an unrelated
       // session revision must not strand a valid proposed round.
-      if(round.status==='started'&&String(session.current_round_id||'')===String(round.id))return Response.json({success:true,alreadyStarted:true,session,round});
+      if(round.status==='started'&&String(session.current_round_id||'')===String(round.id)){if(body.scoringMode&&kotcRoundProfile(session,round).mode!==body.scoringMode)return Response.json({error:'Round has already started with a different scoring format.'},{status:409});return Response.json({success:true,alreadyStarted:true,session,round});}
       if(round.status!=='proposed')return Response.json({error:`Round cannot start from ${round.status}.`},{status:409});
       if(Number(body.expectedProposalRevision)!==Number(round.proposal_revision||1))return Response.json({error:'Round proposal changed since you opened it. Refresh and try again.',conflict:true,currentProposalRevision:Number(round.proposal_revision||1)},{status:409});
       // These reads are independent. Run them together so START ROUND is not held up by
@@ -291,11 +293,9 @@ Deno.serve(async (req) => {
       const sessionUpdate:any={status:session.status==='ready'?'in_progress':session.status,revision:currentRevision+1,last_command_id:commandId,current_round_number:round.round_number,current_round_id:round.id};if(!session.actual_first_round_start)sessionUpdate.actual_first_round_start=startedAt;
       // The round, session and parent tournament updates are independent once validation
       // has passed. Commit them in parallel to minimise the host-visible START delay.
-      const [updatedRound,updatedSession]=await Promise.all([
-        base44.asServiceRole.entities.KotcRound.update(round.id,{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}),
-        base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate),
-        session.tournament_id?base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'In Progress'}):Promise.resolve(null),
-      ]);
+      const updatedRound=await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision),mode:body.scoringMode,commandId,patch:{status:'started',confirmed_at:startedAt,confirmed_by_user_id:user.id,started_at:startedAt}});
+      const updatedSession=await base44.asServiceRole.entities.KotcSession.update(session.id,sessionUpdate);
+      if(session.tournament_id)await base44.asServiceRole.entities.Tournament.update(session.tournament_id,{status:'In Progress'});
       session=updatedSession;
       try{await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_started',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,after_state:JSON.stringify({round_number:round.round_number,started_at:startedAt,manual_courts:[...changedCourts]})});}catch{}
       return Response.json({success:true,session,round:updatedRound});
@@ -948,9 +948,9 @@ Deno.serve(async (req) => {
       if(round.status!=='started')return Response.json({error:'Only the current started round can be returned to setup.'},{status:409});
       if(Number(round.round_number)!==Number(session.current_round_number))return Response.json({error:'Only the current round can be returned to setup.'},{status:409});
       const matches=await base44.asServiceRole.entities.KotcMatch.filter({round_id:round.id,session_id:session.id});
-      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at);
+      const touched=(matches||[]).filter((m:any)=>RESOLVED.has(m.status)||m.team_a_score!=null||m.team_b_score!=null||m.autosaved_at||(m.scoring_lock_owner&&Date.parse(m.scoring_lock_expires_at||'')>Date.now()));
       if(touched.length)return Response.json({error:'A score has already been entered or saved. Use score correction instead of Undo Start.'},{status:409});
-      const updatedRound=await base44.asServiceRole.entities.KotcRound.update(round.id,{status:'proposed',started_at:null,confirmed_at:null,confirmed_by_user_id:null,scoring_start_command_id:null});
+      const updatedRound=await base44.asServiceRole.entities.KotcRound.update(round.id,{status:'proposed',started_at:null,confirmed_at:null,confirmed_by_user_id:null,scoring_start_command_id:null,proposal_revision:Number(round.proposal_revision||1)+1});
       session=await base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId,status:session.status==='in_progress'&&Number(round.round_number)===1?'ready':session.status});
       await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_round_start_undone',entity_type:'KotcRound',entity_id:round.id,scope_type:'KotcSession',scope_id:session.id,reason:'Host returned unscored round to setup; prior selected format remains editable until restart'});
       result={success:true,session,round:updatedRound}; await createSnapshot(base44,session,commandId,'command',user.id);
