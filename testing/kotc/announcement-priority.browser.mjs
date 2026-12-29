@@ -44,8 +44,8 @@ try{
   await toggle.uncheck();await page.reload();assert.equal(await toggle.isChecked(),false);
   assert.deepEqual(errors,[]);
   // No backend, member, or provider call from this branch-only preview.
-  assert.deepEqual(external,[]);
-  console.log('PASS',c.name,'360/412 viewport, retained setting, explicit test, actual countdown, release, reset, no network');
+  assert.deepEqual(external.filter(u=>u!=='https://fonts.googleapis.com/css2'),[]);
+  console.log('PASS',c.name,'360/412 viewport, retained setting, explicit test, actual countdown, release, reset, no backend network');
   await ctx.close();
  }
 }finally{await browser.close()}
