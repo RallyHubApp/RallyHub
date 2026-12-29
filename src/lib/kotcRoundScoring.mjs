@@ -163,3 +163,25 @@ export async function saveKotcProposedLayout({e,session,round,expectedProposalRe
  const saved=await guardedWrite(e.KotcRound,guardRound(session,round),final,roundQuery(session,round));
  return {round:saved,slots:freshSlots,matches:freshMatches,changes};
 }
+// Existing surgical substitutions, pair selection and roster moves keep their
+// existing behavior, but acquire the same proposed-round fence before writing.
+// They cannot race a newly started round. An interrupted multi-record legacy
+// operation is held for review rather than silently permitting play.
+export async function beginKotcProposalMutation({e,session,round,kind,commandId,actorId}){
+ if(!round||round.status!=='proposed')return null;
+ if(!setupScopeOK(session,round)||!validId(commandId)||!validId(actorId)||round.setup_write_id||round.setup_write_json)fail('Round setup is being saved. Refresh.');
+ const intent=serial({version:1,kind:'legacy_'+kind,commandId,actorId,revision:Number(round.proposal_revision??1)});
+ const id=await digest(intent);
+ const saved=await guardedWrite(e.KotcRound,guardRound(session,round),{setup_write_id:id,setup_write_json:intent},roundQuery(session,round));
+ return {id,intent,round:saved};
+}
+export async function finishKotcProposalMutation({e,session,claim}){
+ if(!claim)return null;
+ const fresh=await actualRow(e.KotcRound,roundQuery(session,claim.round));
+ if(!setupScopeOK(session,fresh)||fresh.setup_write_id!==claim.id||fresh.setup_write_json!==claim.intent)fail('Round setup mutation ownership changed.',503);
+ return guardedWrite(e.KotcRound,guardRound(session,fresh),{setup_write_id:null,setup_write_json:null,proposal_revision:Math.max(Number(fresh.proposal_revision??1),Number(claim.round.proposal_revision??1)+1)},roundQuery(session,fresh));
+}
+export async function confirmKotcProposal({e,session,round,patch}){
+ if(!setupScopeOK(session,round)||round.setup_write_id||round.setup_write_json||patch?.status!=='confirmed')fail('Round setup changed; refresh.');
+ return guardedWrite(e.KotcRound,guardRound(session,round),patch,roundQuery(session,round));
+}

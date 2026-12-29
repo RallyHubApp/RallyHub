@@ -1,4 +1,4 @@
-import {kotcRoundProfile,kotcProfileFields,kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring,saveKotcRoundScoring,freezeKotcRoundStart,saveKotcProposedLayout} from '../../shared/kotcRoundScoring.mjs';
+import {kotcRoundProfile,kotcProfileFields,kotcRoundScoringSession,kotcScoringSessionForMatch,readKotcScoringRound,publicKotcRoundScoring,saveKotcRoundScoring,freezeKotcRoundStart,saveKotcProposedLayout,beginKotcProposalMutation,finishKotcProposalMutation,confirmKotcProposal} from '../../shared/kotcRoundScoring.mjs';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const STRUCTURAL = new Set(['confirm_round','start_round','start_proposed_round','undo_start_round','generate_next_round','adjust_proposed_round','adjust_started_round','set_pair_lock','set_participant_status','bulk_roster_change','add_late_participant','replace_proposed_player','restore_participant_status','update_timer_settings','update_prestart_scoring_mode','end_first_court_round','pause_session','resume_session','finish_after_round','finish_session_now','abandon_session','takeover_host']);
@@ -316,6 +316,8 @@ Deno.serve(async (req) => {
     }));
 
     let result:any = null;
+    let proposalMutation:any=null;
+    const beginProposal=async(round:any)=>beginKotcProposalMutation({e:base44.asServiceRole.entities,session,round,kind:commandType,commandId,actorId:user.id});
     const now = nowIso();
 
     if(commandType==='add_late_participant'){
@@ -330,6 +332,7 @@ Deno.serve(async (req) => {
       const name=String(player?.full_name||guestName);const normalise=(x:any)=>String(x||'').trim().toLocaleLowerCase().replace(/\s+/g,' ');
       if(existing.some((p:any)=>(player&&String(p.player_id)===playerId)||normalise(p.display_name)===normalise(name)))return Response.json({error:'This player is already registered for this session. Use Back Available to restore a removed player.'},{status:409});
       const currentRound=(await withRateLimitRetry('late join current round',()=>base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id})))?.[0];
+      proposalMutation=await beginProposal(currentRound);
       const joinedAtRound=Number(session.current_round_number||1)+(currentRound?.status==='started'?1:0);
       const newParticipant=await withRateLimitRetry('late join participant create',()=>base44.asServiceRole.entities.KotcSessionParticipant.create({tenant_id:session.tenant_id,club_id:session.club_id,session_id:session.id,...(player?{player_id:player.id}:{}),display_name:name,participant_type:player?.relationship_type==='member'?'member':'guest',source_type:player?'member':'guest',registration_source:player?'host_late_join':'host_one_off_guest',registered_at:now,registration_order:existing.length+1,status:'present',rating_snapshot:player?.skill_rating!=null?Number(player.skill_rating):undefined,dupr_rating_snapshot:player?.dupr_rating!=null?Number(player.dupr_rating):undefined,seed_rank:existing.length+1,rounds_played:0,fairness_benches:0,voluntary_rest_rounds:0,consecutive_rounds_played:0,consecutive_court1_rounds:0,court1_rounds:0,recent_fairness_burden:0,joined_at_round:joinedAtRound}));
       session=await withRateLimitRetry('late join session revision',()=>base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId,max_registrations:Math.max(Number(session.max_registrations||0),existing.length+1)}));
@@ -593,6 +596,7 @@ Deno.serve(async (req) => {
       // Pre-start departure: replace only the affected slot with an available bench player.
       // Never regenerate the draw or change unrelated courts. If no bench player is
       // available, keep the removal and tell the host a court still needs attention.
+      proposalMutation=await beginProposal(round);
       let automaticSubstitution:any=null;
       if(['remove_from_roster','injured','no_show','leaving_early'].includes(action)&&round?.status==='proposed'){
         const [roundSlots,roster,roundMatches,pairLocks]=await Promise.all([
@@ -652,6 +656,7 @@ Deno.serve(async (req) => {
       const original=[...(match[side]||[])].map(String);
       if(!original.includes(outgoingId))return Response.json({error:'Court assignments are out of sync. Refresh before substituting.'},{status:409});
       const replacement=original.map((id:string)=>id===outgoingId?incomingId:id);
+      proposalMutation=await beginProposal(round);
       await withRateLimitRetry('substitute match',()=>base44.asServiceRole.entities.KotcMatch.update(match.id,{[side]:replacement,revision:Number(match.revision||0)+1,command_id:commandId}));
       await withRateLimitRetry('substitute slot',()=>base44.asServiceRole.entities.KotcRoundSlot.update(slot.id,{participant_id:incomingId,assignment_type:'manual_override',replacement_for_participant_id:outgoingId,assignment_revision:Number(slot.assignment_revision||1)+1}));
       const updatedRound=await withRateLimitRetry('substitution proposal revision',()=>base44.asServiceRole.entities.KotcRound.update(round.id,{proposal_revision:Number(round.proposal_revision||1)+1}));
@@ -679,6 +684,7 @@ Deno.serve(async (req) => {
         const conflicts=changes.filter((c:any)=>c.statusAction!=='back_available'&&assigned.has(String(c.participantId)));
         if(conflicts.length)return Response.json({error:'One or more departing players are assigned to the proposed round. Replace those court slots first; no roster statuses were changed.',requiresCourtSubstitution:true,participantIds:conflicts.map((c:any)=>String(c.participantId))},{status:409});
       }
+      proposalMutation=await beginProposal(round);
       const applied:any[]=[];
       for(const change of changes){
         const participant=byId.get(String(change.participantId));
@@ -699,6 +705,8 @@ Deno.serve(async (req) => {
       const participant=participants?.[0]; if(!participant)return Response.json({error:'Participant not found.'},{status:404});
       const allowedStatuses=['registered','confirmed','present','late_not_arrived','temporarily_unavailable','voluntary_rest','injured','leaving_early','left','no_show','withdrawn','replaced'];
       const restoreStatus=String(body.restoreStatus||'present');if(!allowedStatuses.includes(restoreStatus))return Response.json({error:'Cannot restore that participant status.'},{status:400});
+      const restoreRound=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];
+      proposalMutation=await beginProposal(restoreRound);
       const restored=await base44.asServiceRole.entities.KotcSessionParticipant.update(participant.id,{status:restoreStatus,availability_effective_from_round:body.restoreAvailabilityEffectiveFromRound??null,available_again_from_round:body.restoreAvailableAgainFromRound??null,left_after_round:body.restoreLeftAfterRound??null,scheduled_departure_at:body.restoreScheduledDepartureAt??null});
       await base44.asServiceRole.entities.AuditLog.create({tenant_id:session.tenant_id,club_id:session.club_id,user_id:user.id,action:'kotc_participant_status_restored',entity_type:'KotcSessionParticipant',entity_id:participant.id,scope_type:'KotcSession',scope_id:session.id,before_state:JSON.stringify({status:participant.status,availability_effective_from_round:participant.availability_effective_from_round,available_again_from_round:participant.available_again_from_round,left_after_round:participant.left_after_round,scheduled_departure_at:participant.scheduled_departure_at}),after_state:JSON.stringify({status:restoreStatus}),reason:String(body.reason||'Host undo roster change').trim()});
       session=await base44.asServiceRole.entities.KotcSession.update(session.id,{revision:currentSessionRevision+1,last_command_id:commandId});
@@ -802,6 +810,8 @@ Deno.serve(async (req) => {
       if(!byId.has(p1)||!byId.has(p2))return Response.json({error:'Pair-lock players are not in this session.'},{status:400});
       const existing=await base44.asServiceRole.entities.KotcFixedPair.filter({session_id:session.id,status:'active'});
       const hostLocks=(existing||[]).filter((p:any)=>p.pair_source==='host_selected');
+      const pairRound=(await base44.asServiceRole.entities.KotcRound.filter({id:session.current_round_id,session_id:session.id}))?.[0];
+      proposalMutation=await beginProposal(pairRound);
       for(const lock of hostLocks){
         const overlaps=[String(lock.participant1_id),String(lock.participant2_id)].some(id=>id===p1||id===p2);
         if(overlaps)await base44.asServiceRole.entities.KotcFixedPair.update(lock.id,{status:'withdrawn'});
@@ -903,7 +913,7 @@ Deno.serve(async (req) => {
       const roundUpdate:any = { status:target };
       if (target === 'confirmed') { roundUpdate.confirmed_at = now; roundUpdate.confirmed_by_user_id = user.id; }
       if (target === 'started') { roundUpdate.started_at = now; if(commandType==='start_proposed_round'){roundUpdate.confirmed_at=now;roundUpdate.confirmed_by_user_id=user.id;} }
-      const updatedRound = target==='started'?await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision??round.proposal_revision??1),mode:body.scoringMode,commandId,patch:roundUpdate}):await base44.asServiceRole.entities.KotcRound.update(round.id, roundUpdate);
+      const updatedRound = target==='started'?await freezeKotcRoundStart({e:base44.asServiceRole.entities,session,round,expectedProposalRevision:Number(body.expectedProposalRevision??round.proposal_revision??1),mode:body.scoringMode,commandId,patch:roundUpdate}):await confirmKotcProposal({e:base44.asServiceRole.entities,session,round,patch:roundUpdate});
       const sessionUpdate:any = { revision:currentSessionRevision + 1, last_command_id:commandId, current_round_number:round.round_number, current_round_id:round.id };
       if (target === 'started' && session.status === 'ready') sessionUpdate.status = 'in_progress';
       if (target === 'started' && !session.actual_first_round_start) sessionUpdate.actual_first_round_start = now;
@@ -927,6 +937,7 @@ Deno.serve(async (req) => {
       return Response.json({ error:`Command ${commandType} is not wired in Gate 2.4 yet.` }, { status:400 });
     }
 
+    if(proposalMutation){const released=await finishKotcProposalMutation({e:base44.asServiceRole.entities,session,claim:proposalMutation});if(result&&released)result.round=released;}
     try{await base44.asServiceRole.entities.KotcCommandLog.update(commandLog.id,{status:'applied',applied_session_revision:Number(session.revision||currentSessionRevision),result_json:JSON.stringify(result),applied_at:nowIso()});}catch(error){console.warn('KOTC command-log finalisation skipped after successful sporting write',{sessionId:session.id,commandId,error:String((error as any)?.message||error)});}
     return Response.json(result);
   } catch (error) {
