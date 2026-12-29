@@ -78,3 +78,21 @@ test('larger draws work without touching existing single-pool format; constraint
  state=command(state,{kind:'allocate',matchId:second.id,court:2,expectedRevision:1});
  assert.throws(()=>command(state,{kind:'swapPlayers',playerIds:[first.team1_player_ids[0],second.team1_player_ids[0]],expectedRevision:2}),/different pools/);
 });
+
+test('DUPR KOTC review follows actual locked rounds, excludes shared first-court, timed, malformed and cross-tenant rounds',async()=>{
+ const {reviewKotcStoredResults}=await import('../base44/functions/duprIntegration/storedCompetitionMatchReview.ts');
+ const session={id:'synthetic-kotc',tenant_id:'qa-tenant',club_id:'qa-club',status:'completed',scoring_mode:'first_to',score_target:11};
+ const scope={session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id};
+ const make=(i,mode,extra={})=>({...scope,id:'round-'+i,round_number:i,status:'completed',scoring_start_command_id:'start-'+i,scoring_profile_json:JSON.stringify({version:1,mode,target:mode==='timed'?null:11,winByTwo:false,cap:null}),...extra});
+ const rounds=[make(1,'first_to'),make(2,'timed'),make(3,'first_court_to_target'),make(4,'first_to',{tenant_id:'foreign'}),make(5,'first_to',{scoring_profile_json:'bad'}),make(6,'first_to',{scoring_start_command_id:null}),make(7,'first_to',{status:'proposed'})];
+ const participants=fixture(4).map((p,i)=>({...scope,id:'part-'+i,player_id:p.id}));
+ const matches=rounds.map((r,i)=>({...scope,id:'match-'+(i+1),round_id:r.id,round_number:r.round_number,status:'completed',team_a_participant_ids:['part-0','part-1'],team_b_participant_ids:['part-2','part-3'],team_a_score:11,team_b_score:6,winner_side:'A'}));
+ const identities=Object.fromEntries(fixture(4).map((p,i)=>[p.id,{verified:true,consent:true,duprId:'MOCK'+i}]));
+ const c={event:{reportingEnabled:true,name:'Fictional KOTC',date:'2026-12-29',scoringType:'SIDEOUT',clubAuthorised:true},identities,rounds};
+ const review=reviewKotcStoredResults(session,matches,participants,c);
+ assert.equal(review.candidates.length,1);assert.ok(review.candidates[0].identifier.endsWith('match-1'));assert.equal(review.providerCalled,false);
+ assert.deepEqual(review.excluded.map(x=>x.reason),['non_points_scoring','non_points_scoring','round_scoring_unverified','round_scoring_unverified','round_scoring_unverified','round_scoring_unverified']);
+ assert.equal(reviewKotcStoredResults(session,matches,participants,{...c,rounds:[]}).candidates.length,0);
+ const timedDefault={...session,scoring_mode:'timed'};
+ assert.equal(reviewKotcStoredResults(timedDefault,matches,participants,c).candidates.length,1);
+});

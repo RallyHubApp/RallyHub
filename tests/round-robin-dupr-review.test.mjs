@@ -80,12 +80,14 @@ test('report keys remain stable after correction; acknowledged or uncertain atte
  assert.equal(v.candidates.length,26);assert.deepEqual(v.excluded.map(x=>x.reason),['already_reported','reconcile_existing_attempt']);
 });
 test('KOTC uses the same review only for opted-in finalised first-to matches',()=>{
- const session={id:'practice-kotc',status:'completed',scoring_mode:'first_to',score_target:11,win_by_two:false};
- const party=ids.slice(0,4).map((id,i)=>({id:'participant-'+i,player_id:id,session_id:session.id}));
- const match={id:'practice-match',status:'completed',session_id:session.id,round_number:1,team_a_participant_ids:party.slice(0,2).map(p=>p.id),
+ const session={id:'practice-kotc',tenant_id:'fictional-tenant',club_id:'fictional-club',status:'completed',scoring_mode:'first_to',score_target:11,win_by_two:false};
+ const scope={session_id:session.id,tenant_id:session.tenant_id,club_id:session.club_id};
+ const rounds=[{...scope,id:'practice-round',round_number:1,status:'completed'}];
+ const party=ids.slice(0,4).map((id,i)=>({id:'participant-'+i,player_id:id,...scope}));
+ const match={id:'practice-match',status:'completed',...scope,round_id:'practice-round',round_number:1,team_a_participant_ids:party.slice(0,2).map(p=>p.id),
    team_b_participant_ids:party.slice(2).map(p=>p.id),team_a_score:11,team_b_score:8,winner_side:'A'};
  assert.equal(reviewKotcStoredResults(session,[match],party,ctx).gate,'event_not_opted_in');
- const ready={...ctx,event:{...ctx.event,reportingEnabled:true}};
+ const ready={...ctx,event:{...ctx.event,reportingEnabled:true},rounds};
  const r=reviewKotcStoredResults(session,[match],party,ready);
  assert.equal(r.candidates.length,1);assert.equal(r.providerCalled,false);
  assert.ok(r.candidates[0].identifier.startsWith('RH-KOTC-'));
