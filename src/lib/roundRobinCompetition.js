@@ -5,7 +5,7 @@ import {estimateAvailableRounds} from './kotcV2Phases.js';
 export const ROUND_ROBIN_SCORING=['first_11_by1','first_11_by2','timed_10','timed_15'];
 const keys=ids=>JSON.stringify([...ids].sort());
 const shortText=x=>String(x??'').trim();
-export function createRoundRobinCompetition({tournament,players,courtCount,firstCourt=1,matchFormat='first_11_by1',duprEnabled=false,sandbox=false}){
+export function createRoundRobinCompetition({tournament,players,courtCount,firstCourt=1,matchFormat='first_11_by1',duprEnabled=false,sandbox=false,poolCount=1}){
  const limit=Number(courtCount),start=Number(firstCourt);
  if(tournament?.format!=='Round Robin'||!tournament?.id)throw Error('Choose a Round Robin event.');
  if(!Number.isInteger(limit)||!Number.isInteger(start)||limit<1||start<1||start+limit-1>20)throw Error('Use one to twenty physical courts.');
@@ -14,7 +14,10 @@ export function createRoundRobinCompetition({tournament,players,courtCount,first
  if(!fixed&&tournament.partnership_type!=='Singles')throw Error('Use singles or fixed doubles pairs for Round Robin.');
  const entries=buildEntries(tournament,players);
  const expected=fixed?(tournament.partner_pairs||[]).length:(tournament.player_ids||[]).length;
- if(entries.length<2||entries.length!==expected||entries.length>24)throw Error('Use 2 to 24 complete singles entries or fixed doubles pairs.');
+ const count=Number(poolCount);
+ if(!Number.isInteger(count)||count<1||count>Math.floor(entries.length/2)||entries.length<2||entries.length!==expected||
+    entries.length>64||Math.ceil(entries.length/count)>24)throw Error('Use complete entries: 2 to 24 per pool, up to 64 entries in total.');
+
  const roster=new Map(players.map(p=>[p.id,p]));
  const used=new Set();
  const uniqueEntries=new Set();
@@ -25,9 +28,17 @@ export function createRoundRobinCompetition({tournament,players,courtCount,first
   ids.forEach(id=>used.add(id));uniqueEntries.add(entry.id);
  }
  if(duprEnabled&&(!matchFormat.startsWith('first_')||sandbox))throw Error('DUPR reporting is only available for eligible official point-scored events.');
- const matches=generateRoundRobin(tournament.id,entries).map(m=>({...m,id:'rr-'+m.match_number,court:null,revision:0}));
+ // Preserve the original single pool draw exactly. For multiple pools, the
+ // host's ordered entries are distributed in a snake so the groups are balanced.
+ const ordered=entries.map((e,i)=>({e,i})).sort((a,b)=>(a.e.seed??999)-(b.e.seed??999)||a.i-b.i).map(x=>x.e);
+ const pools=Array.from({length:count},()=>[]);
+ ordered.forEach((entry,i)=>{const slot=i%count;const group=Math.floor(i/count)%2?count-1-slot:slot;pools[group].push(entry);});
+ const matches=count===1?generateRoundRobin(tournament.id,entries).map(m=>({...m,id:'rr-'+m.match_number,court:null,revision:0})):
+  pools.flatMap((pool,i)=>generateRoundRobin(tournament.id,pool).map(m=>({...m,id:'rr-p'+(i+1)+'-'+m.match_number,group:i+1,section:'Pool '+(i+1),court:null,revision:0})))
+    .sort((a,b)=>a.round-b.round||a.group-b.group||a.match_number-b.match_number).map((m,i)=>({...m,match_number:i+1}));
+
  return {id:tournament.id,format:'Round Robin',entries,matchFormat,sandbox:sandbox===true,duprEnabled:duprEnabled===true,
-  courts:Array.from({length:limit},(_,i)=>start+i),matches,revision:0,status:'Ready'};
+  courts:Array.from({length:limit},(_,i)=>start+i),matches,revision:0,status:'Ready',...(count>1?{poolCount:count,poolEntries:pools.map(p=>p.map(e=>e.id))}:{})};
 }
 // Rotating partners is an individual competition. Use the existing Tournival draw generator.
 export function createRotatingRoundRobinCompetition({tournament,players,courtCount,firstCourt=1,matchFormat='first_11_by1',duprEnabled=false,sandbox=false,groupSize=8,games=3}){
@@ -83,9 +94,9 @@ export function applyRoundRobinCommand(state,command,clock=()=>new Date().toISOS
   if(!byPlayer.has(a)||!byPlayer.has(b)||!onCourt(a)||!onCourt(b))throw Error('Choose players on assigned courts.');
   if(matches.some(m=>['In Progress','Completed'].includes(m.status)&&[...m.team1_player_ids,...m.team2_player_ids].some(id=>id===a||id===b)))
    throw Error('A player who has already started a match cannot swap draw positions.');
-  if(state.mode==='rotating'){
+  if(state.mode==='rotating'||state.poolCount>1){
    const groupFor=id=>matches.find(m=>[...m.team1_player_ids,...m.team2_player_ids].includes(id))?.group;
-   if(groupFor(a)!==groupFor(b))throw Error('Players in different rotating groups cannot swap.');
+   if(groupFor(a)!==groupFor(b))throw Error('Players in different pools or rotating groups cannot swap.');
   }
   const swap=id=>id===a?b:id===b?a:id;
   for(const match of matches){
@@ -146,7 +157,15 @@ export function roundRobinStandings(state){
  }
  // Win count preserves the legacy table. Equal records remain tied until a
  // competition-level tiebreak rule is agreed, not silently decided by a name.
- const sorted=[...rows.values()].sort((a,b)=>b.wins-a.wins||shortText(a.name).localeCompare(shortText(b.name),'en-IE'));
- let rank=0;
- return sorted.map((r,i)=>{if(!i||r.wins!==sorted[i-1].wins)rank=i+1;return {...r,rank};});
+ const sortRank=list=>{
+  const sorted=list.sort((a,b)=>b.wins-a.wins||shortText(a.name).localeCompare(shortText(b.name),'en-IE'));
+  let rank=0;
+  return sorted.map((r,i)=>{if(!i||r.wins!==sorted[i-1].wins)rank=i+1;return {...r,rank};});
+ };
+ if(state.poolCount>1&&state.poolEntries){
+  const indexed=new Map([...rows.values()].map(r=>[r.id,r]));
+  return state.poolEntries.flatMap((p,i)=>sortRank(p.map(id=>({...indexed.get(id),pool:i+1}))));
+ }
+ return sortRank([...rows.values()]);
+
 }

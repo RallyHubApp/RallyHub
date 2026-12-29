@@ -52,7 +52,7 @@ export function recommendRoundRobinFormats({playerCount,courtCount,booking=90,se
   const entries=mode==='Fixed Partners'?n/2:n;
   for(let k=1;k<=Math.floor(entries/2);k++){
    const sizes=balanced(entries,k);
-   option({sizes,...poolStats(sizes,c),key:'pool-'+k,engineReady:k===1&&entries<=24});
+   option({sizes,...poolStats(sizes,c),key:'pool-'+k,engineReady:entries<=64&&Math.ceil(entries/k)<=24});
   }
  }
  // Prefer a complete, balanced round robin with at least three guaranteed games.
