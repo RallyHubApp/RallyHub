@@ -17,7 +17,7 @@ export function buildKotcPriorityCue(type,volume=1){
  const plan=patterns[type]||patterns.warning,rate=16000,samples=Math.round(rate*plan.duration),buf=new ArrayBuffer(44+samples*2),dv=new DataView(buf);
  const write=(off,s)=>[...s].forEach((ch,i)=>dv.setUint8(off+i,ch.charCodeAt(0)));
  write(0,'RIFF');dv.setUint32(4,36+samples*2,true);write(8,'WAVE');write(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,rate,true);dv.setUint32(28,rate*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);write(36,'data');dv.setUint32(40,samples*2,true);
- const v=Math.max(0,Math.min(1,Number(volume)||0))*(type==='countdown'?.12:.42);
+ const v=Math.max(0,Math.min(1,Number(volume)||0))*(type==='countdown'?.12:.68);
  for(const [at,f,dur] of plan.tones){const count=Math.floor(rate*dur),base=Math.round(rate*at);for(let i=0;i<count;i++){const t=i/rate,envelope=Math.min(1,t/.01,(dur-t)/.025),wave=Math.sin(2*Math.PI*f*t)+.18*Math.sin(6*Math.PI*f*t);dv.setInt16(44+2*(base+i),Math.round(32767*v*envelope*wave/1.18),true);}}
  return buf;
 }
@@ -44,7 +44,6 @@ export function createKotcAnnouncementPriority({getSession=()=>globalThis.naviga
  }
  function cue(type,volume,fallback=()=>{}){
   if(!active)return fallback();
-  if(mode==='audio-session')return fallback();
   stopMedia();const seq=mediaSeq,ticket=generation;
   try{
    media=createMedia(type,volume);
