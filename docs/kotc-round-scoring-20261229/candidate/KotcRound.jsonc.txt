@@ -1,0 +1,112 @@
+{
+  "name": "KotcRound",
+  "type": "object",
+  "properties": {
+    "tenant_id": {
+      "type": "string"
+    },
+    "club_id": {
+      "type": "string"
+    },
+    "session_id": {
+      "type": "string"
+    },
+    "round_number": {
+      "type": "number"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "confirmed",
+        "started",
+        "completed",
+        "superseded",
+        "abandoned"
+      ],
+      "default": "proposed"
+    },
+    "proposal_revision": {
+      "type": "number",
+      "default": 1
+    },
+    "supersedes_round_id": {
+      "type": "string"
+    },
+    "generated_by_command_id": {
+      "type": "string"
+    },
+    "active_court_count": {
+      "type": "number"
+    },
+    "bench_count": {
+      "type": "number"
+    },
+    "confirmed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "confirmed_by_user_id": {
+      "type": "string"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "abandonment_reason": {
+      "type": "string"
+    },
+    "engine_input_hash": {
+      "type": "string"
+    },
+    "engine_output_hash": {
+      "type": "string"
+    },
+    "preset_finish_index": {
+      "type": "number",
+      "description": "1 or 2 for host-selected preset rounds; omitted for sporting rounds"
+    },
+    "scoring_profile_json": {
+      "type": "string",
+      "description": "Exact versioned scoring profile for this round. Frozen with start CAS; absent legacy sessions retain original session rules."
+    },
+    "scoring_start_command_id": {
+      "type": "string",
+      "description": "Start command which committed the round scoring profile; used for exact lost acknowledgement recovery."
+    }
+  },
+  "required": [
+    "tenant_id",
+    "club_id",
+    "session_id",
+    "round_number",
+    "status",
+    "proposal_revision"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
