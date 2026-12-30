@@ -11,6 +11,7 @@ import {draftFor,editDraft,readyScores,pruneDrafts,scoreCommand,readDurable,writ
 import {validateTournivalScore} from '@/lib/tournivalEngine';
 import RoundTimer,{KotcSoundCheck} from '@/components/kotc/RoundTimer';
 import {base44} from '@/api/base44Client';
+import DuprFormatUatPanel from '@/components/profile/DuprFormatUatPanel';
 
 async function api(input){
  try{const res=await base44.functions.invoke('sharedCompetition',input),j=res?.data;if(!j?.success)throw Object.assign(Error(j?.error||'Competition unavailable.'),{status:res?.status,retryAfterSeconds:j?.retryAfterSeconds});return j;}
@@ -42,6 +43,7 @@ function Workspace({user,data,setData,refresh,api}){
  const generate=async()=>{const saved=await save();if(saved)await command('create_draw',{},saved.revision)};
  return <><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{data.role==='player'?'Player view':data.role==='admin'?'Super Admin':'Authorised host'} · {data.status} · Revision {data.revision}</p><Button variant="outline" className="min-h-11" onClick={refresh}>Refresh saved event</Button></div>
  {data.role==='admin'&&<HostAppointments tournamentId={data.tournamentId} api={api}/>}
+ {['Round Robin','Compass Draw'].includes(data.format)&&user?.active_tenant_id&&user?.active_club_id&&<DuprFormatUatPanel kind={data.format==='Compass Draw'?'COMPASS':'ROUND_ROBIN'} eventId={data.tournamentId} tenantId={user.active_tenant_id} clubId={user.active_club_id}/>}
  {pending&&!busy&&<div role="status" className="rounded border border-amber-500 p-3"><strong>Save not verified</strong><p>Recover the exact command without entering it again.</p><Button disabled={!!retryAt} onClick={()=>send(pending)}>{retryAt?'Automatic recovery scheduled':'Retry exact save'}</Button></div>}
  {error&&<p role="alert" className="rounded border border-red-400 p-2 text-red-700">{error}</p>}{notice&&<p role="status" className="text-green-700">{notice}</p>}
  {data.role==='player'?<PlayerView data={data}/>:data.status==='Draft'&&config?<Setup data={data} config={config} set={set} setConfig={C} rankingOpen={rankingOpen} setRankingOpen={Rank} seed={seed} setSeed={S} busy={busy||!!pending} save={save} generate={generate}/>:data.state&&<LiveBoard data={data} command={doCmd} busy={busy||!!pending} review={review} readReview={readReview} storageKey={storageKey+':drafts'}/>}</>;
