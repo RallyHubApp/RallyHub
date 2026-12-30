@@ -7,6 +7,7 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
  const [status,S]=useState(null),[review,R]=useState(null),[error,E]=useState(''),[notice,N]=useState('');
  const [enabled,Enable]=useState(false),[matchType,Type]=useState('RALLY'),[sourceKind,Source]=useState('PARTNER');
  const [confirmed,Confirm]=useState(false),[selected,Select]=useState([]),[busy,B]=useState(false);
+ const [managementChoice,Choose]=useState(null),[managementConfirm,ConfirmManagement]=useState(false);
  const lock=useRef(false);
  const ref={kind,eventId,tenantId,clubId};
  async function call(action,extra={}){
@@ -32,12 +33,18 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
   N(accepted?'Your UAT consent was recorded.':'Your UAT consent was withdrawn.');
  });
  const preview=()=>run(async()=>{
-  const r=await call('uat_format_preview');R(r);Select([]);Confirm(false);
+  const r=await call('uat_format_preview');R(r);Select([]);Confirm(false);Choose(null);ConfirmManagement(false);
  });
  const submit=()=>run(async()=>{
   const r=await call('uat_format_submit',{reviewDigest:review.reviewDigest,identifiers:selected,confirmUatTest:true});
   N(r.acknowledged?'DUPR UAT acknowledged the selected results.':'Provider outcome needs review; do not retry automatically.');
   R(null);Select([]);Confirm(false);
+ });
+ const manage=()=>run(async()=>{
+  const {identifier,operation,digest}=managementChoice;
+  const r=await call('uat_format_manage',{identifier,operation,managementDigest:digest,confirmUatTest:true});
+  N(r.acknowledged?'DUPR UAT '+operation+' acknowledged.':'Outcome requires reconciliation.');
+  R(null);Choose(null);ConfirmManagement(false);
  });
  return <details className="rounded-xl border border-border p-3 space-y-3" onToggle={opened}>
   <summary className="cursor-pointer font-semibold min-h-10">DUPR · private UAT</summary>
@@ -56,7 +63,7 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
    {kind!=='TOURNIVAL'&&<label className="block text-sm">Submission source <select className="rounded border bg-background p-2" value={sourceKind} onChange={e=>Source(e.target.value)}>
     <option value="PARTNER">Partner</option><option value="CLUB">Verified UAT club</option></select></label>}
    <Button variant="outline" disabled={busy} onClick={save}>Save UAT settings</Button>
-   <Button variant="outline" disabled={busy||!status.enabled} onClick={preview}>Review saved eligible matches</Button>
+   <Button variant="outline" disabled={busy} onClick={preview}>Review saved eligible matches</Button>
    {review&&<div className="space-y-2">
     <p className="text-sm">{review.matches.length} eligible · {review.excluded.length} excluded</p>
     {review.excluded.slice(0,30).map((m,i)=><p key={i} className="text-xs text-muted-foreground">{m.matchId}: {m.reason}</p>)}
@@ -65,6 +72,19 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
       onChange={e=>{Select(v=>e.target.checked?[...v,m.identifier]:v.filter(id=>id!==m.identifier));Confirm(false);}}/>
      <span>{m.teamA.join(' / ')} {m.scoreA}–{m.scoreB} {m.teamB.join(' / ')} · {m.status}</span>
     </label>)}
+    {status.canSubmit&&review.management?.length>0&&<div className="space-y-2 border-t pt-3">
+     <p className="font-medium">Manage acknowledged UAT results</p>
+     {review.management.map(m=><div key={m.identifier} className="space-y-1 rounded border p-2">
+      <p className="text-xs break-all">{m.identifier} · {m.status}</p>
+      {['update','delete'].map(operation=>m[operation+'Digest']&&<Button key={operation} type="button" variant="outline" className="mr-2" disabled={busy}
+       onClick={()=>{Choose({identifier:m.identifier,operation,digest:m[operation+'Digest']});ConfirmManagement(false);}}>
+       {operation==='update'?'Review update':'Review deletion'}</Button>)}
+     </div>)}
+     {managementChoice&&<><p className="text-sm break-all">Confirm {managementChoice.operation} for {managementChoice.identifier} in DUPR UAT only.</p>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={managementConfirm} onChange={e=>ConfirmManagement(e.target.checked)}/> I approve this UAT action</label>
+      <Button disabled={busy||!managementConfirm} onClick={manage}>Confirm {managementChoice.operation}</Button>
+      <Button variant="outline" onClick={()=>Choose(null)}>Cancel</Button></>}
+    </div>}
     {status.canSubmit&&<><label className="flex gap-2 text-xs"><input type="checkbox" checked={confirmed} onChange={e=>Confirm(e.target.checked)}/> I approve these selected results for DUPR UAT only.</label>
      <Button disabled={busy||!confirmed||!selected.length||!review.reviewDigest} onClick={submit}>Submit selected to DUPR UAT</Button></>}
    </div>}
