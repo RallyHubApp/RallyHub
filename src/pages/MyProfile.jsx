@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { motion } from 'framer-motion';
-import { User, Calendar, Trophy, RefreshCw, Link2, CheckCircle2, Loader2 } from 'lucide-react';
+import { User, Calendar, Trophy, Link2, CheckCircle2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/lib/AuthContext';
 import PageHeader from '@/components/shared/PageHeader';
@@ -16,6 +16,7 @@ import GlassCard from '@/components/shared/GlassCard';
 import ProfileAvatarUpload from '@/components/profile/ProfileAvatarUpload';
 import LinkPlayerModal from '@/components/profile/LinkPlayerModal';
 import MemberPerformanceDetails from '@/components/member/MemberPerformanceDetails';
+import DuprPlayerUatPanel from '@/components/profile/DuprPlayerUatPanel';
 
 export default function MyProfile() {
   const { user } = useAuth();
@@ -114,7 +115,7 @@ export default function MyProfile() {
         secondary_emergency_contact_mobile: person?.secondary_emergency_contact_mobile || '',
         age_group: person?.derived_age_group || player?.age_group || '',
         preferred_position: player?.preferred_position || '',
-        dupr_id: player?.dupr_id || ''
+        // DUPR identity is supplied only by verified provider sign-in.
       });
     }
   }, [memberSnapshot, linkedPlayer, user]);
@@ -154,7 +155,6 @@ export default function MyProfile() {
           email: form.primary_email || user?.email || '',
           phone: form.mobile || '',
           gender: form.gender || undefined,
-          dupr_id: form.dupr_id || undefined,
           age_group: form.age_group || undefined,
           preferred_position: form.preferred_position || undefined,
           user_id: user.id,
@@ -173,12 +173,6 @@ export default function MyProfile() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const syncDupr = () => {
-    if (!form.dupr_id) { toast.error('Enter your DUPR ID first'); return; }
-    if (!activePlayer) { toast.error('Save your profile first'); return; }
-    toast.info('Live DUPR rating sync is not connected yet. Your DUPR ID can be saved in RallyHub, but ratings will not update automatically until the official DUPR API integration is enabled.');
   };
 
   const handleLinked = () => {
@@ -243,7 +237,6 @@ export default function MyProfile() {
       title: 'Playing profile',
       description: 'Your own playing details. Club and official ratings remain separately controlled.',
       fields: [
-        { label: 'DUPR ID', field: 'dupr_id', type: 'text', mono: true },
         { label: 'Preferred side', field: 'preferred_position', options: ['Left Side','Right Side','No Preference'] },
       ]
     }
@@ -429,30 +422,7 @@ export default function MyProfile() {
                     ))}
                   </div>
 
-                  {section.title === 'Playing profile' && (
-                    <div className="mt-4 rounded-lg border border-border bg-secondary/20 p-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div>
-                          <p className="text-xs font-semibold">Ratings</p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Official DUPR {activePlayer?.dupr_rating != null ? Number(activePlayer.dupr_rating).toFixed(3) : '—'} · Club rating {activePlayer?.skill_rating != null ? Number(activePlayer.skill_rating).toFixed(1) : '—'}
-                          </p>
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={syncDupr}
-                          disabled={!activePlayer}
-                          className="shrink-0 gap-1.5"
-                          title="Live DUPR rating sync will be enabled when the official DUPR API integration is available."
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          Sync DUPR
-                        </Button>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground mt-2">Your DUPR ID is member-editable. Live DUPR rating sync is not connected yet.</p>
-                    </div>
-                  )}
+                  {section.title === 'Playing profile' && <DuprPlayerUatPanel />}
                 </section>
               ))}
             </div>
