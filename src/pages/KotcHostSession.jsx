@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/api/base44Client';
 import KotcV2SessionView from '@/components/kotc/KotcV2SessionView';
 import KotcHostGuide from '@/components/kotc/KotcHostGuide';
+import DuprFormatUatPanel from '@/components/profile/DuprFormatUatPanel';
 import BrandedHostFrame from '@/components/sporting/BrandedHostFrame';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/AuthContext';
@@ -48,5 +49,6 @@ export default function KotcHostSession(){
   return <BrandedHostFrame tenantId={session.tenant_id} title="King of the Court" subtitle={subtitle} roundNote={`${session.play_minutes||8}-minute rounds`} hostName={user?.full_name||user?.email} activeTab={activeTab} onTab={onTab} onSignOut={()=>logout()} communicationsUrl={communicationsUrl}>
     <div data-testid="kotc-host-mode-indicator" className="mb-3 flex items-center justify-between rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2"><span className="text-xs font-extrabold tracking-wider text-green-700 dark:text-green-300">HOST MODE · AUTHORISED ACCESS</span><span className="text-xs text-muted-foreground">Session access</span></div><div style={{display:activeTab==='guide'?'none':'block'}} aria-hidden={activeTab==='guide'}><KotcV2SessionView tournament={tournament} players={players} queryClient={queryClient} sessionId={session.id} rosterOpenRequest={rosterOpenRequest}/></div>
     {activeTab==='guide'&&<KotcHostGuide tenantId={session.tenant_id}/>}
+    {activeTab!=='guide'&&!session.demo_mode&&<DuprFormatUatPanel kind="KOTC" eventId={session.id} tenantId={session.tenant_id} clubId={session.club_id}/>} 
   </BrandedHostFrame>;
 }
