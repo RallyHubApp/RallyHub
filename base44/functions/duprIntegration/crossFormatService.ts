@@ -186,6 +186,20 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
   const s=scope(body,user),e=b.asServiceRole.entities;
   const loaded=await loadEvent(e,s);
   const config=await one(e.DuprFormatUatConfig,s);
+  if(action==='uat_format_status'){
+   const manager=await canManage(e,s,user);
+   const {owners}=await resolve(e,s,loaded.participants,config);
+   const ownIds=Object.keys(owners).filter(id=>owners[id]===user.id);
+   if(!manager&&ownIds.length!==1)fail(403,'Authorised event access required');
+   let accepted=false;
+   if(ownIds.length===1&&config?.policy_version){
+    const c=await one(e.DuprFormatUatConsent,{...s,participant_id:ownIds[0],owner_user_id:user.id});
+    const l=await one(e.DuprPlayerUatLink,{owner_user_id:user.id,status:'connected'});
+    accepted=c?.accepted===true&&c.version===config.policy_version&&c.dupr_id===l?.dupr_id;
+   }
+   return json({success:true,environment:'uat',manager,participant:ownIds.length===1,accepted,
+    enabled:config?.enabled===true,matchType:config?.match_type||null,sourceKind:config?.source_kind||null});
+  }
   if(action==='uat_format_consent'){
    const {owners}=await resolve(e,s,loaded.participants,config);
    const ids=Object.keys(owners).filter(id=>owners[id]===user.id);
@@ -200,13 +214,15 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     if(prev)await e.DuprFormatUatConsent.update(prev.id,data);else await e.DuprFormatUatConsent.create(data);
    }
    return json({success:true,environment:'uat',enabled:config?.enabled===true,
-    accepted:typeof body.accepted==='boolean'?body.accepted:prev?.accepted===true&&prev.dupr_id===link.dupr_id});
+    accepted:typeof body.accepted==='boolean'?body.accepted:prev?.accepted===true&&prev.dupr_id===link.dupr_id&&prev.version===config?.policy_version});
   }
   if(!await canManage(e,s,user))fail(403,'Authorised event organiser required');
   if(action==='uat_format_config'){
    if(body.confirmUatTest!==true||typeof body.enabled!=='boolean'||!['SIDEOUT','RALLY'].includes(body.matchType)||
       !['PARTNER','CLUB'].includes(body.sourceKind)||s.event_kind==='TOURNIVAL'&&body.sourceKind!=='PARTNER')
     fail(400,'Explicit UAT configuration required');
+   if(config&&config.enabled===body.enabled&&config.match_type===body.matchType&&config.source_kind===body.sourceKind)
+    return json({success:true,environment:'uat',enabled:config.enabled});
    const data={...s,enabled:body.enabled,match_type:body.matchType,source_kind:body.sourceKind,
     configured_by:user.id,configured_at:now(),policy_version:crypto.randomUUID()};
    if(config)await e.DuprFormatUatConfig.update(config.id,data);else await e.DuprFormatUatConfig.create(data);
@@ -214,9 +230,20 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
   }
   if(!config)fail(409,'Configure this event for UAT first');
   const review=await buildFormatReview(e,s,loaded,config);
+  const identifiers=review.matches.map((m:any)=>m.identifier);
+  const ledger=identifiers.length?await rows(e.DuprUatSubmission,{identifier:{$in:identifiers}}):[];
+  const byIdentifier=new Map<string,any>();
+  for(const row of ledger){if(byIdentifier.has(row.identifier))fail(409,'Duplicate submission ledger requires review');byIdentifier.set(row.identifier,row);}
   if(action==='uat_format_preview'){
+   const labels=new Map<string,string>();
+   for(const [id,identity] of Object.entries(review.identities) as [string,any][]){
+    if(identity.verified)labels.set(identity.duprId,loaded.participants[id]?.name||'Player');
+   }
+   const side=(t:any)=>[t.player1,t.player2].filter(Boolean).map(id=>labels.get(id)||'Player');
    return json({success:true,environment:'uat',enabled:config.enabled,reviewDigest:review.digest,
-    matches:review.matches.map((m:any)=>({identifier:m.identifier,scoreA:m.teamA.game1,scoreB:m.teamB.game1})),
+    matches:review.matches.map((m:any)=>({identifier:m.identifier,scoreA:m.teamA.game1,scoreB:m.teamB.game1,
+     teamA:side(m.teamA),teamB:side(m.teamB),status:byIdentifier.get(m.identifier)?.status||'not_submitted',
+     matchCode:byIdentifier.get(m.identifier)?.match_code||null})),
     excluded:review.excluded,submissionPerformed:false});
   }
   if(action==='uat_format_submit'){
@@ -225,6 +252,8 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
    if(!Array.isArray(body.identifiers)||!body.identifiers.length||body.identifiers.length>100||
       body.identifiers.some((id:any)=>typeof id!=='string')||new Set(body.identifiers).size!==body.identifiers.length)
     fail(400,'Select reviewed results');
+   if(body.identifiers.some((id:string)=>!identifiers.includes(id)||byIdentifier.has(id)))
+    fail(409,'Selected result is already submitted or requires reconciliation');
    return await submitTournivalUatBatch(b,user,review.matches,body.identifiers,'cross-format');
   }
   return fail(400,'Unsupported UAT action');
