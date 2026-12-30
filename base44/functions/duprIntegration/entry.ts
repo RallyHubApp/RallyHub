@@ -2,6 +2,7 @@ import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import { prepareTournivalDuprBatch } from './tournivalMatchAdapter.ts';
 import { handleIndependentDuprUat, submitTournivalUatBatch } from './uatService.ts';
 import { handlePlayerUat } from './playerUat.ts';
+import { handleFormatUat } from './crossFormatService.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const UAT_BASE = 'https://uat.mydupr.com/api';
@@ -18,6 +19,8 @@ Deno.serve(async (req) => {
     const user = await base44.auth.me().catch(() => null);
     const body = await req.json().catch(() => ({}));
     const action = String(body.action || 'status');
+    const formatUat = await handleFormatUat(action, body, base44, user);
+    if (formatUat) return formatUat;
     const playerUat = await handlePlayerUat(action, body, base44, user);
     if (playerUat) return playerUat;
     if (!user || !(user.role === 'admin' || user.kotc_role === 'super_admin')) {
