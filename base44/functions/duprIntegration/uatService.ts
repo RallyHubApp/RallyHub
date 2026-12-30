@@ -343,7 +343,7 @@ export async function handleIndependentDuprUat(action:string,body:any,b:any,user
  * persistent TournivalSession by the server, never provided by a browser.
  * Uses the same DUPR transport and ledger as independent Stage 5 testing.
  */
-export async function submitTournivalUatBatch(b:any,user:any,matches:any[],selection:string[]|null,mode:'tournival'|'cross-format'='tournival'){
+export async function submitTournivalUatBatch(b:any,user:any,matches:any[],selection:string[]|null,mode:'tournival'|'cross-format'='tournival',scope?:any){
  const abort=(error:string,status=409)=>reply({success:false,error,environment:'uat'},status);
  if(user?.role!=='admin')return abort('Platform Super Admin required',403);
  const preflight=await handleIndependentDuprUat('uat_match_preflight',{},b,user);
@@ -381,7 +381,7 @@ export async function submitTournivalUatBatch(b:any,user:any,matches:any[],selec
  if(!reserved.length)return reply({success:true,environment:'uat',acknowledged:true,alreadySubmitted:true,submitted:acknowledged});
  const records=[];
  for(const m of reserved){
-  records.push(await ledger.create({identifier:m.identifier,status:'needs_reconciliation',
+  records.push(await ledger.create({...((mode==='cross-format'&&scope)?scope:{}),identifier:m.identifier,status:'needs_reconciliation',
    submitted_by_user_id:user.id,submitted_at:now(),last_action_at:now(),
    notes:'Tournival UAT; awaiting DUPR batch reconciliation'}));
  }
