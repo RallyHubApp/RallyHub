@@ -2,6 +2,18 @@
   "name": "DuprUatSubmission",
   "type": "object",
   "properties": {
+    "tenant_id": {
+      "type": "string"
+    },
+    "club_id": {
+      "type": "string"
+    },
+    "event_kind": {
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string"
+    },
     "identifier": {
       "type": "string"
     },
