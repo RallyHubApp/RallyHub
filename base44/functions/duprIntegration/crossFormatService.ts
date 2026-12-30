@@ -48,6 +48,8 @@ function kotcRule(round:any,session:any){
  if(round?.preset_finish_index!=null)return 'unsupported';
  let p:any={mode:session.scoring_mode,target:session.score_target,winByTwo:session.win_by_two,cap:session.score_cap};
  if(round?.scoring_profile_json){try{p=JSON.parse(round.scoring_profile_json)}catch{return 'unsupported';}}
+ // The native first-court-to-target mode is exactly first to 11, win by one.
+ if(p.mode==='first_court_to_target')return Number(p.target||11)===11&&!p.winByTwo&&!Number(p.cap||0)?'first_11_by1':'unsupported';
  if(p.mode!=='first_to'||Number(p.cap||0)>0)return 'unsupported';
  return rule(p.target,p.winByTwo?2:1);
 }
