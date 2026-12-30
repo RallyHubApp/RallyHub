@@ -1,5 +1,5 @@
 import {createClientFromRequest} from 'npm:@base44/sdk@0.8.48';
-import {validRatingEnvelope} from './ratingEnvelope.ts';
+import {validRatingEnvelope,playerRatingSnapshot} from './ratingEnvelope.ts';
 /** Only the independent DUPR UAT webhook. Not installed in production. */
 Deno.serve(async req=>{
  const secret=Deno.env.get('DUPR_UAT_WEBHOOK_KEY')||'';
@@ -44,10 +44,20 @@ Deno.serve(async req=>{
  }
  const base44=createClientFromRequest(req);
  const matched=await base44.asServiceRole.entities.DuprUatConnection.filter({dupr_id:msg.duprId,status:'connected'},'-verified_at',10);
- if(!matched?.length)return Response.json({success:true,ignored:true});
+ const playerLinks=matchesPartner?await base44.asServiceRole.entities.DuprPlayerUatLink.filter({dupr_id:msg.duprId,status:'connected'},'-verified_at',3):[];
+ if(!matched?.length&&playerLinks.length!==1)return Response.json({success:true,ignored:true});
  const raw=JSON.stringify({clientId:payload.clientId,event:payload.event,message:msg});
  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(raw)));
  const digest=Array.from(bytes).map(x=>x.toString(16).padStart(2,'0')).join('');
+ // Player-facing ratings are updated only for the authenticated partner and
+ // an unambiguous linked identity. Old/replayed events cannot overwrite newer data.
+ if(matchesPartner&&playerLinks.length===1){
+  const link=playerLinks[0],snapshot=playerRatingSnapshot(msg,link.rating_observed_at);
+  if(snapshot)await base44.asServiceRole.entities.DuprPlayerUatLink.updateMany(
+   {id:link.id,status:'connected',rating_observed_at:link.rating_observed_at||null},
+   {$set:{rating_snapshot_json:JSON.stringify({singles:snapshot.singles,doubles:snapshot.doubles}),
+    rating_observed_at:snapshot.observedAt,rating_event_id:digest}});
+ }
  const existing=await base44.asServiceRole.entities.DuprRatingUatAudit.filter({event_id:digest},'-created_date',1);
  if(existing?.length)return Response.json({success:true,duplicate:true});
  const rating=msg.rating||{};
@@ -58,7 +68,7 @@ Deno.serve(async req=>{
  const snapshot:any={
   event_id:digest,provider_id:String(msg.duprId),topic:String(payload.event),
   observed_at:new Date(typeof msg.timestamp==='number'?msg.timestamp*1000:Date.now()).toISOString(),
-  connection_slot:String(matched[0].test_slot||''),
+  connection_slot:String(matched?.[0]?.test_slot||'player'),
   raw_json:JSON.stringify({rating:msg.rating??null,metrics:msg.metrics??null}).slice(0,16000)
  };
  const singles=number(rating.singles),doubles=number(rating.doubles);
