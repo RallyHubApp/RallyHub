@@ -57,7 +57,7 @@ export function prepareCrossFormat(event:Event,records:Match[],identities:Record
      ![...m.a,...m.b].every(cleanId)||
      new Set([...m.a,...m.b]).size!==m.a.length*2){reject(m.id,'invalid_roster');continue;}
   const linked=[...m.a,...m.b].map(id=>Object.hasOwn(identities,id)?identities[id]:undefined);
-  if(linked.some(x=>x?.verified!==true||x?.consented!==true||!^[A-Za-z0-9]{6,12}$/.test(x.duprId||''))||
+  if(linked.some(x=>x?.verified!==true||x?.consented!==true||!/^[A-Za-z0-9]{6,12}$/.test(x.duprId||''))||
      new Set(linked.map(x=>x?.duprId)).size!==linked.length){reject(m.id,'verified_consent_missing_or_duplicate');continue;}
   const identifier='RH-X-'+event.id.length+'_'+event.id+'_'+m.id;
   if(identifier.length>180){reject(m.id,'identifier_too_long');continue;}
