@@ -161,7 +161,7 @@ export default function TournamentDetail() {
   });
 
   if(nativeRequested||!isLoading&&!tournament){
-    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournamentId} user={competitionUser}/>{tournament?.competition_engine==='shared_competition_v1'&&tournament?.host_club_id&&<DuprFormatUatPanel kind={tournament.format==='Compass Draw'?'COMPASS':'ROUND_ROBIN'} eventId={tournament.id} tenantId={tournament.tenant_id} clubId={tournament.host_club_id}/>}</div>;
+    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournamentId} user={competitionUser}/></div>;
   }
   if (isLoading || !tournament) {
     return (
@@ -172,7 +172,7 @@ export default function TournamentDetail() {
   }
 
   if(tournament.competition_engine==='shared_competition_v1'){
-    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournament.id} user={competitionUser}/>{tournament.host_club_id&&<DuprFormatUatPanel kind={tournament.format==='Compass Draw'?'COMPASS':'ROUND_ROBIN'} eventId={tournament.id} tenantId={tournament.tenant_id} clubId={tournament.host_club_id}/>}</div>;
+    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournament.id} user={competitionUser}/></div>;
   }
   const isKotc = tournament.format === 'King of the Court';
   const isTournival = tournament.format === 'Tournival';
