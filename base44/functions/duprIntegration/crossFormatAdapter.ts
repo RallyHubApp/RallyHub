@@ -26,17 +26,17 @@ export function validPoints(a:number,b:number,rule:string){
 // Adapters preserve the recorded sides and scores; no score conversion.
 export function nativeMatch(m:any,rule:string):Match{
  return {id:m.id,status:m.status,rule,a:m.team1_player_ids,b:m.team2_player_ids,
-  scoreA:m.scores?.[0]?.team1,scoreB:m.scores?.[0]?.team2,method:m.finishMethod,
+  scoreA:m.scores?.[0]?.team1,scoreB:m.scores?.[0]?.team2,method:m.finishMethod||'normal',
   showcase:m.is_showcase===true};
 }
 export function kotcMatch(m:any,roundRule:string):Match{
  return {id:m.id,status:m.status,rule:roundRule,a:m.team_a_participant_ids,b:m.team_b_participant_ids,
   scoreA:m.team_a_score,scoreB:m.team_b_score,method:m.result_method,
-  showcase:m.is_showcase===true};
+  showcase:m.is_showcase===true||m.preset_finish_index!=null};
 }
 export function interclubMatch(m:any,rule:string):Match{
  return {id:m.id,status:m.status,rule,a:m.club_a_participant_ids,b:m.club_b_participant_ids,
-  scoreA:m.score_a,scoreB:m.score_b,method:m.result_method,showcase:m.is_showcase===true};
+  scoreA:m.score_a,scoreB:m.score_b,method:m.result_method||'normal',showcase:m.is_showcase===true};
 }
 export function prepareCrossFormat(event:Event,records:Match[],identities:Record<string,Identity>){
  const excluded:{matchId:string;reason:string}[]=[],matches:any[]=[];
@@ -44,7 +44,7 @@ export function prepareCrossFormat(event:Event,records:Match[],identities:Record
  if(!formats.has(event.format)||!cleanId(event.id)||!validDate(event.date)||
     !event.name?.trim()||!event.location?.trim()||event.rehearsal||!event.optedIn||!event.completed||
     !['SIDEOUT','RALLY'].includes(event.matchType)||!event.source||
-    (event.source.kind==='CLUB'&&(!/^\d+$/.test(event.source.clubId)||!event.source.authorised))||
+    (event.source.kind==='CLUB'&&(!/^\d+$/.test(event.source.clubId)||!Number.isSafeInteger(Number(event.source.clubId))||Number(event.source.clubId)<=0||event.source.authorised!==true))||
     !['PARTNER','CLUB'].includes(event.source.kind))
   return {matches,excluded:[{matchId:'*',reason:'event_not_eligible'}]};
  const counts=new Map<string,number>();
@@ -54,9 +54,10 @@ export function prepareCrossFormat(event:Event,records:Match[],identities:Record
   if(String(m.status).toLowerCase()!=='completed'||m.showcase||(m.method&&m.method!=='normal')){reject(m.id,'not_normal_completed_match');continue;}
   if(!validPoints(m.scoreA,m.scoreB,m.rule)){reject(m.id,'unsupported_or_invalid_score');continue;}
   if(!Array.isArray(m.a)||!Array.isArray(m.b)||![1,2].includes(m.a.length)||m.a.length!==m.b.length||
+     ![...m.a,...m.b].every(cleanId)||
      new Set([...m.a,...m.b]).size!==m.a.length*2){reject(m.id,'invalid_roster');continue;}
-  const linked=[...m.a,...m.b].map(id=>identities[id]);
-  if(linked.some(x=>!x?.verified||!x?.consented||!/^\w{6,12}$/.test(x.duprId||''))||
+  const linked=[...m.a,...m.b].map(id=>Object.hasOwn(identities,id)?identities[id]:undefined);
+  if(linked.some(x=>x?.verified!==true||x?.consented!==true||!^[A-Za-z0-9]{6,12}$/.test(x.duprId||''))||
      new Set(linked.map(x=>x?.duprId)).size!==linked.length){reject(m.id,'verified_consent_missing_or_duplicate');continue;}
   const identifier='RH-X-'+event.id.length+'_'+event.id+'_'+m.id;
   if(identifier.length>180){reject(m.id,'identifier_too_long');continue;}
