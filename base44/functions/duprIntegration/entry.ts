@@ -36,7 +36,10 @@ Deno.serve(async (req) => {
     if (action === 'status') {
       return Response.json({ success: true, environment: 'uat', apiVersion: API_VERSION, configured, ready: configured.clientId && configured.clientKey && configured.clientSecret });
     }
-    if (action === 'preview_tournival_uat' || action === 'submit_tournival_uat') {
+    if(action==='submit_tournival_uat')return Response.json({
+      success:false,error:'Use the authorised cross-format review and approval flow.'
+    },{status:409});
+    if (action === 'preview_tournival_uat') {
       const id=String(body.tournamentId||'').trim();
       if(!id)return Response.json({error:'Tournival ID required'},{status:400});
       const submitting=action==='submit_tournival_uat';
