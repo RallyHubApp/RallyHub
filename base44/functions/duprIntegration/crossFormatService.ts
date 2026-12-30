@@ -3,6 +3,7 @@ import {prepareTournivalDuprBatch} from './tournivalMatchAdapter.ts';
 import {decodeSportState} from './sportStorage.ts';
 import {submitTournivalUatBatch} from './uatService.ts';
 import {UAT_TEST_CLUB} from './uatCore.ts';
+import {kotcRoundProfile} from '../../shared/kotcRoundScoring.mjs';
 
 /** UAT-only, server-authoritative format review. No caller-supplied scores or IDs. */
 const KINDS=new Set(['KOTC','INTERCLUB','TOURNIVAL','ROUND_ROBIN','COMPASS']);
@@ -45,13 +46,12 @@ async function canManage(e:any,s:any,user:any){
 const rule=(target:any,by:any)=>[11,15,21].includes(Number(target))&&[1,2].includes(Number(by))
  ?'first_'+Number(target)+'_by'+Number(by):'unsupported';
 function kotcRule(round:any,session:any){
- if(round?.preset_finish_index!=null)return 'unsupported';
- let p:any={mode:session.scoring_mode,target:session.score_target,winByTwo:session.win_by_two,cap:session.score_cap};
- if(round?.scoring_profile_json){try{p=JSON.parse(round.scoring_profile_json)}catch{return 'unsupported';}}
- // The native first-court-to-target mode is exactly first to 11, win by one.
- if(p.mode==='first_court_to_target')return Number(p.target||11)===11&&!p.winByTwo&&!Number(p.cap||0)?'first_11_by1':'unsupported';
- if(p.mode!=='first_to'||Number(p.cap||0)>0)return 'unsupported';
- return rule(p.target,p.winByTwo?2:1);
+ try{
+  const p=kotcRoundProfile(session,round);
+  if(p.mode==='first_court_to_target'&&p.target===11&&!p.winByTwo&&p.cap===null)return 'first_11_by1';
+  if(p.mode!=='first_to'||Number(p.cap||0)>0)return 'unsupported';
+  return rule(p.target,p.winByTwo?2:1);
+ }catch{return 'unsupported';}
 }
 async function unpack(value:any){
  if(typeof value!=='string'||value.length>600000)fail(409,'Invalid competition state');
