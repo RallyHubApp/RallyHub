@@ -118,7 +118,7 @@ async function loadEvent(e:any,s:any){
  }
  return {event,participants,records,original};
 }
-async function resolve(e:any,s:any,participants:Record<string,any>){
+async function resolve(e:any,s:any,participants:Record<string,any>,config:any){
  const pairs=Object.entries(participants),pids=[...new Set(pairs.map(([,p])=>p.playerId).filter(key))];
  const players=pids.length?await rows(e.Player,{tenant_id:s.tenant_id,id:{$in:pids}}):[];
  const playerMap=new Map(players.map((p:any)=>[p.id,p]));
@@ -147,7 +147,7 @@ async function resolve(e:any,s:any,participants:Record<string,any>){
   if(own.length!==1||c.length!==1)continue;
   const l:any=own[0],consent=c[0];
   identities[id]={duprId:l.dupr_id,verified:true,consented:consent.accepted===true&&
-   consent.owner_user_id===uid&&consent.dupr_id===l.dupr_id&&consent.version==='dupr-uat-v1'};
+   consent.owner_user_id===uid&&consent.dupr_id===l.dupr_id&&!!config?.policy_version&&consent.version===config.policy_version};
  }
  return {owners,identities};
 }
@@ -156,7 +156,7 @@ async function digest(v:any){
  return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 }
 export async function buildFormatReview(e:any,s:any,loaded:any,config:any){
- const {owners,identities}=await resolve(e,s,loaded.participants);
+ const {owners,identities}=await resolve(e,s,loaded.participants,config);
  const ev=loaded.event;
  const completed=s.event_kind==='KOTC'?['completed','finalised'].includes(ev.status):
   s.event_kind==='INTERCLUB'?ev.completed===true:ev.status==='Completed';
@@ -187,7 +187,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
   const loaded=await loadEvent(e,s);
   const config=await one(e.DuprFormatUatConfig,s);
   if(action==='uat_format_consent'){
-   const {owners}=await resolve(e,s,loaded.participants);
+   const {owners}=await resolve(e,s,loaded.participants,config);
    const ids=Object.keys(owners).filter(id=>owners[id]===user.id);
    if(ids.length!==1)fail(403,'Verified event participant required');
    const id=ids[0],link=await one(e.DuprPlayerUatLink,{owner_user_id:user.id,status:'connected'});
@@ -196,7 +196,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
    const prev=await one(e.DuprFormatUatConsent,q);
    if(typeof body.accepted==='boolean'){
     if(!config?.enabled&&body.accepted)fail(409,'DUPR is not enabled for this event');
-    const data={...q,dupr_id:link.dupr_id,accepted:body.accepted,version:'dupr-uat-v1',updated_at:now()};
+    const data={...q,dupr_id:link.dupr_id,accepted:body.accepted,version:config?.policy_version||'withdrawn',updated_at:now()};
     if(prev)await e.DuprFormatUatConsent.update(prev.id,data);else await e.DuprFormatUatConsent.create(data);
    }
    return json({success:true,environment:'uat',enabled:config?.enabled===true,
@@ -208,7 +208,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
       !['PARTNER','CLUB'].includes(body.sourceKind)||s.event_kind==='TOURNIVAL'&&body.sourceKind!=='PARTNER')
     fail(400,'Explicit UAT configuration required');
    const data={...s,enabled:body.enabled,match_type:body.matchType,source_kind:body.sourceKind,
-    configured_by:user.id,configured_at:now()};
+    configured_by:user.id,configured_at:now(),policy_version:crypto.randomUUID()};
    if(config)await e.DuprFormatUatConfig.update(config.id,data);else await e.DuprFormatUatConfig.create(data);
    return json({success:true,environment:'uat',enabled:data.enabled});
   }
