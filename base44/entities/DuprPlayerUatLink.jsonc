@@ -45,6 +45,9 @@
     },
     "rating_event_id": {
       "type": "string"
+    },
+    "rating_snapshot_json": {
+      "type": "string"
     }
   },
   "required": [
