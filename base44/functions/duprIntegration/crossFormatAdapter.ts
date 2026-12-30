@@ -6,7 +6,8 @@
  */
 type Identity={duprId:string; verified:boolean; consented:boolean};
 type Event={id:string; name:string; date:string; location:string; format:string;
- completed:boolean; optedIn:boolean; rehearsal:boolean};
+ completed:boolean; optedIn:boolean; rehearsal:boolean; matchType:'SIDEOUT'|'RALLY';
+ source:{kind:'PARTNER'}|{kind:'CLUB';clubId:string;authorised:boolean}};
 type Match={id:string; status:string; rule:string; a:string[]; b:string[];
  scoreA:number; scoreB:number; method?:string; showcase?:boolean};
 const formats=new Set(['King of the Court','Interclub','Round Robin','Compass Draw']);
@@ -41,7 +42,10 @@ export function prepareCrossFormat(event:Event,records:Match[],identities:Record
  const excluded:{matchId:string;reason:string}[]=[],matches:any[]=[];
  const reject=(id:string,reason:string)=>excluded.push({matchId:id,reason});
  if(!formats.has(event.format)||!cleanId(event.id)||!validDate(event.date)||
-    !event.name?.trim()||!event.location?.trim()||event.rehearsal||!event.optedIn||!event.completed)
+    !event.name?.trim()||!event.location?.trim()||event.rehearsal||!event.optedIn||!event.completed||
+    !['SIDEOUT','RALLY'].includes(event.matchType)||!event.source||
+    (event.source.kind==='CLUB'&&(!/^\d+$/.test(event.source.clubId)||!event.source.authorised))||
+    !['PARTNER','CLUB'].includes(event.source.kind))
   return {matches,excluded:[{matchId:'*',reason:'event_not_eligible'}]};
  const counts=new Map<string,number>();
  for(const m of records)counts.set(m.id,(counts.get(m.id)||0)+1);
@@ -54,13 +58,15 @@ export function prepareCrossFormat(event:Event,records:Match[],identities:Record
   const linked=[...m.a,...m.b].map(id=>identities[id]);
   if(linked.some(x=>!x?.verified||!x?.consented||!/^\w{6,12}$/.test(x.duprId||''))||
      new Set(linked.map(x=>x?.duprId)).size!==linked.length){reject(m.id,'verified_consent_missing_or_duplicate');continue;}
-  const identifier='RH-X-'+event.id+'-'+m.id;
+  const identifier='RH-X-'+event.id.length+'_'+event.id+'_'+m.id;
   if(identifier.length>180){reject(m.id,'identifier_too_long');continue;}
   const side=(ids:string[],score:number)=>({player1:identities[ids[0]].duprId,
    ...(ids.length===2?{player2:identities[ids[1]].duprId}:{}),game1:score});
   matches.push({identifier,matchDate:event.date,event:event.name.trim().slice(0,180),
    location:event.location.trim().slice(0,180),bracket:event.format,format:m.a.length===2?'DOUBLES':'SINGLES',
-   matchType:'RALLY',matchSource:'PARTNER',matchPlayType:'TOURNAMENT',matchCompletionType:'COMPLETED',
+   matchType:event.matchType,matchSource:event.source.kind,
+   ...(event.source.kind==='CLUB'?{clubId:Number(event.source.clubId)}:{}),
+   matchPlayType:'TOURNAMENT',matchCompletionType:'COMPLETED',
    teamA:side(m.a,m.scoreA),teamB:side(m.b,m.scoreB)});
  }
  return {matches,excluded};
