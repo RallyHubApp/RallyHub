@@ -3,7 +3,7 @@ const slots=['brian','marie','roisin','rallyhub'];
 const reply=(body:unknown,status=200)=>Response.json(body,{status});
 const fail=(message:string,status=400)=>reply({success:false,error:message},status);
 const now=()=>new Date().toISOString();
-function tokenSecret(){
+export function tokenSecret(){
  const key=Deno.env.get('DUPR_CLIENT_SECRET')||'';
  if(!key)throw Error('Missing DUPR secret');
  return key;
@@ -36,7 +36,7 @@ async function refreshStored(b:any,record:any,force=false){
  }
  return pair.accessToken;
 }
-async function partnerToken(){
+export async function partnerToken(){
  const key=Deno.env.get('DUPR_CLIENT_KEY')||'',secret=Deno.env.get('DUPR_CLIENT_SECRET')||'';
  if(!key||!secret)throw Error('DUPR partner UAT credentials are not configured');
  const res=await fetch(UAT_PARTNER+'/auth/v1.0/token',{method:'POST',headers:{'x-authorization':btoa(key+':'+secret),Accept:'application/json'},signal:AbortSignal.timeout(10000)});
