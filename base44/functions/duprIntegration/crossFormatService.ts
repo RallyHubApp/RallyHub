@@ -49,6 +49,7 @@ const rule=(target:any,by:any)=>[11,15,21].includes(Number(target))&&[1,2].inclu
 function kotcRule(round:any,session:any){
  try{
   const p=kotcRoundProfile(session,round);
+  if(!p)return 'unsupported';
   if(p.mode==='first_court_to_target'&&p.target===11&&!p.winByTwo&&p.cap===null)return 'first_11_by1';
   if(p.mode!=='first_to'||Number(p.cap||0)>0)return 'unsupported';
   return rule(p.target,p.winByTwo?2:1);
