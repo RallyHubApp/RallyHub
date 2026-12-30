@@ -197,7 +197,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     const l=await one(e.DuprPlayerUatLink,{owner_user_id:user.id,status:'connected'});
     accepted=c?.accepted===true&&c.version===config.policy_version&&c.dupr_id===l?.dupr_id;
    }
-   return json({success:true,environment:'uat',manager,participant:ownIds.length===1,accepted,
+   return json({success:true,environment:'uat',manager,canSubmit:manager&&user.role==='admin',participant:ownIds.length===1,accepted,
     enabled:config?.enabled===true,matchType:config?.match_type||null,sourceKind:config?.source_kind||null});
   }
   if(action==='uat_format_consent'){
