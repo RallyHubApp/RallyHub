@@ -1,4 +1,5 @@
-import {assert,assertEquals} from 'jsr:@std/assert@1';
+import {strict as assert} from 'node:assert';
+const assertEquals=(a:unknown,b:unknown)=>assert.deepEqual(a,b);
 import {validPoints,nativeMatch,kotcMatch,interclubMatch,prepareCrossFormat} from './crossFormatAdapter.ts';
 const event={id:'event1',name:'Test club night',date:'2026-12-30',location:'Ennis',
  format:'Round Robin',completed:true,optedIn:true,rehearsal:false,matchType:'RALLY' as const,
