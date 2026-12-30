@@ -984,8 +984,8 @@ Deno.serve(async (req) => {
         if (personData.mobile) playerData.phone = personData.mobile;
         if (['Male','Female','Non-binary','Prefer not to say'].includes(personData.gender)) playerData.gender = personData.gender;
 
-        const duprId = trim(profile.dupr_id, 120);
-        if (duprId) playerData.dupr_id = duprId;
+        // Provider identity is never changed through self-service profile fields.
+        // Verified DUPR links are owned by the separate SSO service.
 
         const derivedAge = ageFromDob(personData.date_of_birth || snapshot.person?.date_of_birth);
         const derivedAgeGroup = ageGroupFromAge(derivedAge);
