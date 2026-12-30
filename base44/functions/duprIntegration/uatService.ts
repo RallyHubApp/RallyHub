@@ -343,7 +343,7 @@ export async function handleIndependentDuprUat(action:string,body:any,b:any,user
  * persistent TournivalSession by the server, never provided by a browser.
  * Uses the same DUPR transport and ledger as independent Stage 5 testing.
  */
-export async function submitTournivalUatBatch(b:any,user:any,matches:any[],selection:string[]|null){
+export async function submitTournivalUatBatch(b:any,user:any,matches:any[],selection:string[]|null,mode:'tournival'|'cross-format'='tournival'){
  const abort=(error:string,status=409)=>reply({success:false,error,environment:'uat'},status);
  if(user?.role!=='admin')return abort('Platform Super Admin required',403);
  const preflight=await handleIndependentDuprUat('uat_match_preflight',{},b,user);
@@ -358,11 +358,12 @@ export async function submitTournivalUatBatch(b:any,user:any,matches:any[],selec
  if(!requested.length)return abort('No eligible Tournival matches selected');
  if(requested.length>100)return abort('Select at most 100 matches');
  for(const m of requested){
-  if(!m.identifier.startsWith('RH-TRN-')||m.matchSource!=='PARTNER')
-   return abort('Only server-generated Tournival partner results are supported',403);
+  const validSource=mode==='tournival'?m.identifier.startsWith('RH-TRN-')&&m.matchSource==='PARTNER':
+   (m.identifier.startsWith('RH-X-')||m.identifier.startsWith('RH-TRN-'))&&['PARTNER','CLUB'].includes(m.matchSource);
+  if(!validSource)return abort('Only server-generated eligible UAT results are supported',403);
   const checked=validateMatch(m,true);
   if(!checked.ok)return abort('Invalid Tournival DUPR result: '+checked.reason);
-  if([m.teamA.player1,m.teamA.player2,m.teamB.player1,m.teamB.player2]
+  if([m.teamA.player1,m.teamA.player2,m.teamB.player1,m.teamB.player2].filter(Boolean)
      .some((id:string)=>!allowed.has(id)))
    return abort('Tournival UAT may contain only the four verified DUPR test identities; no live players submitted',403);
  }
