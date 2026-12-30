@@ -204,6 +204,14 @@ Court position, Court 1 appearances and other format-specific metadata may be re
 - UAT test accounts/data must not contaminate production leaderboards or club records.
 - Player consent/SSO linkage must be durable enough that normal use does not repeatedly force unnecessary re-verification, while respecting DUPR token/security requirements.
 
+### 5.4 Cross-format DUPR capability and acceptance (30 December 2026)
+
+- Every current and future sporting format must integrate through the same controlled DUPR service, not a separate provider implementation. This includes Tournival, Interclub, King of the Court, Round Robin, Compass Draw and future formats. A shared capability does not mean every match is eligible or automatically submitted.
+- DUPR is an explicit event-level opt-in, off by default. Allow the host to select it only where the scoring format, consented verified identities, entitlements and relevant club/organiser permissions meet DUPR requirements. Timed or otherwise unverified formats remain unrated; never convert their scores into points matches. Unrated social and rehearsal results must not reach the provider; an eligible club night can be explicitly opted in.
+- Keep sporting play and result saving independent of DUPR availability. After completion, show the authorised organiser a review of eligible and excluded matches with reasons, require approval before submission, and retain provider acknowledgements and audit references. Handle retries, corrections, deletions and Super Admin recovery without duplicate publication or cross-tenant access.
+- Use player-owned DUPR SSO rather than manually entered IDs for verified identity. Display authorised ratings and process verified rating webhooks; enforce entitlements and club roles server-side. Maintain a clear RallyHub support/dispute route and never expose provider secrets.
+- Acceptance is per format: test opt-in/out, consent and identity, eligible/ineligible scoring, host and club permissions, create/update/delete, duplicate protection, webhook updates and safe recovery. Document what passes in UAT versus what still needs production keys or provider approval. Do not treat a review-only panel or a rehearsal simulation as a live submission.
+
 ## 6. Membership / Member Portal — PROTECTED SHARED MODULE
 
 - Membership year for Clare currently runs September–September; displayed 2026–27 fee is €36. Tenant configuration must remain dynamic rather than hard-coded globally.
