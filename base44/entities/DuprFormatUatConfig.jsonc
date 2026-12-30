@@ -28,6 +28,9 @@
     },
     "configured_at": {
       "type": "string"
+    },
+    "policy_version": {
+      "type": "string"
     }
   },
   "required": [
