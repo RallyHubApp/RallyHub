@@ -173,7 +173,7 @@ export async function buildFormatReview(e:any,s:any,loaded:any,config:any){
    matchDate:date,location,players,consents:new Set(Object.keys(players)),scoringType:config.match_type});
   matches=batch.matches;excluded=batch.excluded;
  }else{
-  const batch=prepareCrossFormat({id:s.event_id,name,date,location,format:{KOTC:'King of the Court',INTERCLUB:'Interclub',ROUND_ROBIN:'Round Robin',COMPASS:'Compass Draw'}[s.event_kind] as string,
+  const batch=prepareCrossFormat({id:s.event_id,name,date,location,format:({KOTC:'King of the Court',INTERCLUB:'Interclub',ROUND_ROBIN:'Round Robin',COMPASS:'Compass Draw'} as Record<string,string>)[s.event_kind],
    completed,optedIn:true,rehearsal:false,matchType:config.match_type,source},loaded.records,identities);
   matches=batch.matches;excluded=batch.excluded;
  }
@@ -227,6 +227,6 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     fail(400,'Select reviewed results');
    return await submitTournivalUatBatch(b,user,review.matches,body.identifiers,'cross-format');
   }
-  fail(400,'Unsupported UAT action');
+  return fail(400,'Unsupported UAT action');
  }catch(err:any){return json({success:false,error:err?.known?err.message:'DUPR UAT review unavailable'},err?.known?err.status:502);}
 }
