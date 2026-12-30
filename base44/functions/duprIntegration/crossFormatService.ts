@@ -2,6 +2,7 @@ import {nativeMatch,kotcMatch,interclubMatch,prepareCrossFormat} from './crossFo
 import {prepareTournivalDuprBatch} from './tournivalMatchAdapter.ts';
 import {decodeSportState} from './sportStorage.ts';
 import {submitTournivalUatBatch} from './uatService.ts';
+import {manageCrossFormatUat} from './crossFormatLifecycle.ts';
 import {UAT_TEST_CLUB} from './uatCore.ts';
 import {kotcRoundProfile} from '../../shared/kotcRoundScoring.mjs';
 
@@ -157,6 +158,10 @@ async function digest(v:any){
  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))));
  return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 }
+async function managementDigest(s:any,row:any,operation:string,candidate:any){
+ return await digest({scope:s,id:row.id,identifier:row.identifier,code:row.match_code,status:row.status,
+  lastAction:row.last_action_at,operation,candidate:operation==='update'?candidate:null});
+}
 export async function buildFormatReview(e:any,s:any,loaded:any,config:any){
  const {owners,identities}=await resolve(e,s,loaded.participants,config);
  const ev=loaded.event;
@@ -236,7 +241,24 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
   const ledger=identifiers.length?await rows(e.DuprUatSubmission,{identifier:{$in:identifiers}}):[];
   const byIdentifier=new Map<string,any>();
   for(const row of ledger){if(byIdentifier.has(row.identifier))fail(409,'Duplicate submission ledger requires review');byIdentifier.set(row.identifier,row);}
+  if(action==='uat_format_manage'){
+   if(user.role!=='admin'||body.confirmUatTest!==true||!['update','delete'].includes(body.operation)||typeof body.identifier!=='string')
+    fail(403,'Explicit Super Admin UAT management approval required');
+   const row=await one(e.DuprUatSubmission,{...s,identifier:body.identifier});
+   const candidate=review.matches.find((m:any)=>m.identifier===body.identifier)||null;
+   if(!row||!['submitted','updated'].includes(row.status)||body.operation==='update'&&!candidate)
+    fail(409,'Exact acknowledged result or current eligible correction unavailable');
+   const hash=await managementDigest(s,row,body.operation,candidate);
+   if(body.managementDigest!==hash)fail(409,'Result changed; review again');
+   return await manageCrossFormatUat(b,user,candidate,row,body.operation);
+  }
   if(action==='uat_format_preview'){
+   const managed=user.role==='admin'?await rows(e.DuprUatSubmission,s):[];
+   const management=await Promise.all(managed.filter((r:any)=>['submitted','updated'].includes(r.status)&&r.match_code).map(async(r:any)=>{
+    const candidate=review.matches.find((m:any)=>m.identifier===r.identifier)||null;
+    return {identifier:r.identifier,status:r.status,updateDigest:candidate?await managementDigest(s,r,'update',candidate):null,
+     deleteDigest:await managementDigest(s,r,'delete',candidate)};
+   }));
    const labels=new Map<string,string>();
    for(const [id,identity] of Object.entries(review.identities) as [string,any][]){
     if(identity.verified)labels.set(identity.duprId,loaded.participants[id]?.name||'Player');
@@ -246,7 +268,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     matches:review.matches.map((m:any)=>({identifier:m.identifier,scoreA:m.teamA.game1,scoreB:m.teamB.game1,
      teamA:side(m.teamA),teamB:side(m.teamB),status:byIdentifier.get(m.identifier)?.status||'not_submitted',
      matchCode:byIdentifier.get(m.identifier)?.match_code||null})),
-    excluded:review.excluded,submissionPerformed:false});
+    excluded:review.excluded,management,submissionPerformed:false});
   }
   if(action==='uat_format_submit'){
    if(user.role!=='admin'||body.confirmUatTest!==true)fail(403,'Explicit Super Admin UAT approval required');
@@ -256,7 +278,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     fail(400,'Select reviewed results');
    if(body.identifiers.some((id:string)=>!identifiers.includes(id)||byIdentifier.has(id)))
     fail(409,'Selected result is already submitted or requires reconciliation');
-   return await submitTournivalUatBatch(b,user,review.matches,body.identifiers,'cross-format');
+   return await submitTournivalUatBatch(b,user,review.matches,body.identifiers,'cross-format',s);
   }
   return fail(400,'Unsupported UAT action');
  }catch(err:any){return json({success:false,error:err?.known?err.message:'DUPR UAT review unavailable'},err?.known?err.status:502);}
