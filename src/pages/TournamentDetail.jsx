@@ -20,6 +20,7 @@ import BracketView from '@/components/tournaments/BracketView';
 import InterClubUploadModal from '@/components/tournaments/InterClubUploadModal';
 import KotcView from '@/components/kotc/KotcView';
 import SharedCompetitionWorkspace from '@/components/sporting/SharedCompetitionWorkspace';
+import DuprFormatUatPanel from '@/components/profile/DuprFormatUatPanel';
 import TournivalView from '@/components/tournival/TournivalView';
 import CompetitionSafetyControl from '@/components/safety/CompetitionSafetyControl';
 import ClubChallengeView from '@/components/clubchallenge/ClubChallengeView';
@@ -160,7 +161,7 @@ export default function TournamentDetail() {
   });
 
   if(nativeRequested||!isLoading&&!tournament){
-    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournamentId} user={competitionUser}/></div>;
+    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournamentId} user={competitionUser}/>{tournament?.competition_engine==='shared_competition_v1'&&tournament?.host_club_id&&<DuprFormatUatPanel kind={tournament.format==='Compass Draw'?'COMPASS':'ROUND_ROBIN'} eventId={tournament.id} tenantId={tournament.tenant_id} clubId={tournament.host_club_id}/>}</div>;
   }
   if (isLoading || !tournament) {
     return (
@@ -171,7 +172,7 @@ export default function TournamentDetail() {
   }
 
   if(tournament.competition_engine==='shared_competition_v1'){
-    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournament.id} user={competitionUser}/></div>;
+    return <div className="space-y-3 sm:space-y-4 min-w-0"><Link to="/app/tournaments" className="inline-flex items-center gap-2 text-sm text-muted-foreground"><ArrowLeft className="w-4 h-4"/> Back to Tournaments</Link><SharedCompetitionWorkspace tournamentId={tournament.id} user={competitionUser}/>{tournament.host_club_id&&<DuprFormatUatPanel kind={tournament.format==='Compass Draw'?'COMPASS':'ROUND_ROBIN'} eventId={tournament.id} tenantId={tournament.tenant_id} clubId={tournament.host_club_id}/>}</div>;
   }
   const isKotc = tournament.format === 'King of the Court';
   const isTournival = tournament.format === 'Tournival';
@@ -328,6 +329,8 @@ export default function TournamentDetail() {
         <ArrowLeft className="w-4 h-4" /> Back to Tournaments
       </Link>
 
+      {tournament.host_club_id&&(isClubChallenge||isTournival&&!isAdmin)&&
+       <DuprFormatUatPanel kind={isClubChallenge?'INTERCLUB':'TOURNIVAL'} eventId={tournament.id} tenantId={tournament.tenant_id} clubId={tournament.host_club_id}/>}
       {/* Header */}
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="glass rounded-xl p-4 sm:p-6 glow-blue min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
