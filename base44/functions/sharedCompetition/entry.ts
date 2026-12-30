@@ -1191,7 +1191,7 @@ async function view(e, ctx, row, { rehearsal, unpacked = null, directory = null 
     if (ctx.role === "player") fail2(403, "Competition fixtures not available.");
     return { role: ctx.role, tournamentId: ctx.tournament.id, notPrepared: true, format: ctx.tournament.format, rehearsal };
   }
-  const p = unpacked ?? await unpack(row, ctx), base = { role: ctx.role, tournamentId: ctx.tournament.id, eventId: row.id, revision: row.revision, status: row.status, rehearsal, metadataPending: mirrorNeeded(ctx, row, p) };
+  const p = unpacked ?? await unpack(row, ctx), base = { role: ctx.role, tournamentId: ctx.tournament.id, format: ctx.tournament.format, eventId: row.id, revision: row.revision, status: row.status, rehearsal, metadataPending: mirrorNeeded(ctx, row, p) };
   if (ctx.role === "player") {
     if (!p.setup.playerIds.includes(ctx.playerId)) fail2(403, "This account is not part of this competition.");
     return { ...base, ...releaseProjection(p.state, "player", ctx.playerId), consent: p.consents[ctx.playerId]?.accepted === true, duprReviewRequested: p.setup.duprReviewRequested };
