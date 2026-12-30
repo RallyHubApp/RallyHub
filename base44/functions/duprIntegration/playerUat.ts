@@ -4,9 +4,11 @@ const json=(value:unknown,status=200)=>Response.json(value,{status});
 const stamp=()=>new Date().toISOString();
 const table=(b:any)=>b.asServiceRole.entities.DuprPlayerUatLink;
 export function publicPlayerLink(row:any){
- return row?.status==='connected'?{connected:true,duprId:row.dupr_id,verifiedAt:row.verified_at,
-  subscribed:row.webhook_subscribed===true,singles:row.singles??null,doubles:row.doubles??null,
-  ratingUpdatedAt:row.rating_observed_at??null}:{connected:false};
+ if(row?.status!=='connected')return {connected:false};
+ let rating:any={};try{rating=JSON.parse(row.rating_snapshot_json||'{}')}catch{}
+ return {connected:true,duprId:row.dupr_id,verifiedAt:row.verified_at,
+  subscribed:row.webhook_subscribed===true,singles:rating.singles??null,doubles:rating.doubles??null,
+  ratingUpdatedAt:row.rating_observed_at??null};
 }
 export function acceptsPlayerTokens(body:any){
  return typeof body?.accessToken==='string'&&typeof body?.refreshToken==='string'&&
