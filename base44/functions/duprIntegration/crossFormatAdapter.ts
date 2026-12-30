@@ -51,7 +51,7 @@ export function prepareCrossFormat(event:Event,records:Match[],identities:Record
  for(const m of records)counts.set(m.id,(counts.get(m.id)||0)+1);
  for(const m of records){
   if(!cleanId(m.id)||counts.get(m.id)!==1){reject(String(m.id||''),'invalid_or_duplicate_match_id');continue;}
-  if(String(m.status).toLowerCase()!=='completed'||m.showcase||(m.method&&m.method!=='normal')){reject(m.id,'not_normal_completed_match');continue;}
+  if(String(m.status).toLowerCase()!=='completed'||m.showcase||m.method!=='normal'){reject(m.id,'not_normal_completed_match');continue;}
   if(!validPoints(m.scoreA,m.scoreB,m.rule)){reject(m.id,'unsupported_or_invalid_score');continue;}
   if(!Array.isArray(m.a)||!Array.isArray(m.b)||![1,2].includes(m.a.length)||m.a.length!==m.b.length||
      ![...m.a,...m.b].every(cleanId)||
