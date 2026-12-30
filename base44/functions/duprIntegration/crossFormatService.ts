@@ -1,0 +1,232 @@
+import {nativeMatch,kotcMatch,interclubMatch,prepareCrossFormat} from './crossFormatAdapter.ts';
+import {prepareTournivalDuprBatch} from './tournivalMatchAdapter.ts';
+import {decodeSportState} from './sportStorage.ts';
+import {submitTournivalUatBatch} from './uatService.ts';
+import {UAT_TEST_CLUB} from './uatCore.ts';
+
+/** UAT-only, server-authoritative format review. No caller-supplied scores or IDs. */
+const KINDS=new Set(['KOTC','INTERCLUB','TOURNIVAL','ROUND_ROBIN','COMPASS']);
+const key=(x:any):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
+const json=(v:unknown,status=200)=>Response.json(v,{status});
+const fail=(status:number,error:string):never=>{throw Object.assign(Error(error),{status,known:true});};
+const now=()=>new Date().toISOString();
+const active=(r:any,t=Date.now())=>r?.status==='active'&&
+ (!r.starts_at||Number.isFinite(Date.parse(r.starts_at))&&Date.parse(r.starts_at)<=t)&&
+ (!r.ends_at||Number.isFinite(Date.parse(r.ends_at))&&Date.parse(r.ends_at)>t);
+async function rows(table:any,q:any,limit=500){
+ const a=await table.filter(q,'id',limit);
+ if(!Array.isArray(a)||a.length>=limit)fail(409,'Too many or invalid records; review required');
+ return a;
+}
+async function one(table:any,q:any){
+ const a=await table.filter(q,'id',3);
+ if(!Array.isArray(a)||a.length>1)fail(409,'Ambiguous record; review required');
+ return a[0]||null;
+}
+function scope(body:any,user:any){
+ if(!user?.id)fail(401,'Sign in first');
+ const tenant=body.tenantId||user.active_tenant_id,club=body.clubId||user.active_club_id;
+ if(!key(tenant)||!key(club)||!key(body.eventId)||!KINDS.has(body.kind)||user.active_tenant_id!==tenant)
+  fail(403,'Verified event scope required');
+ return {tenant_id:tenant,club_id:club,event_kind:body.kind,event_id:body.eventId};
+}
+async function canManage(e:any,s:any,user:any){
+ if(user.active_club_id!==s.club_id)return false;
+ const grants=await rows(e.ClubUserAccess,{tenant_id:s.tenant_id,club_id:s.club_id,user_id:user.id},51);
+ if(grants.some((g:any)=>['suspended','revoked'].includes(g.status)))return false;
+ if(grants.filter((g:any)=>active(g)&&g.permission_bundle==='club_admin').length===1)return true;
+ if(user.role==='admin')return true;
+ const access=s.event_kind==='KOTC'
+  ?await rows(e.KotcSessionAccess,{tenant_id:s.tenant_id,club_id:s.club_id,session_id:s.event_id,user_id:user.id},11)
+  :await rows(e.TournamentUserAccess,{tenant_id:s.tenant_id,tournament_id:s.event_id,tournament_club_id:s.club_id,user_id:user.id},11);
+ return !access.some((g:any)=>['suspended','revoked'].includes(g.status))&&
+  access.filter((g:any)=>active(g)&&(s.event_kind==='KOTC'?g.role==='session_host':['event_host','event_manager'].includes(g.role))).length===1;
+}
+const rule=(target:any,by:any)=>[11,15,21].includes(Number(target))&&[1,2].includes(Number(by))
+ ?'first_'+Number(target)+'_by'+Number(by):'unsupported';
+function kotcRule(round:any,session:any){
+ if(round?.preset_finish_index!=null)return 'unsupported';
+ let p:any={mode:session.scoring_mode,target:session.score_target,winByTwo:session.win_by_two,cap:session.score_cap};
+ if(round?.scoring_profile_json){try{p=JSON.parse(round.scoring_profile_json)}catch{return 'unsupported';}}
+ if(p.mode!=='first_to'||Number(p.cap||0)>0)return 'unsupported';
+ return rule(p.target,p.winByTwo?2:1);
+}
+async function unpack(value:any){
+ if(typeof value!=='string'||value.length>600000)fail(409,'Invalid competition state');
+ if(!value.startsWith('gz1:'))return JSON.parse(value);
+ const bytes=Uint8Array.from(atob(value.slice(4)),c=>c.charCodeAt(0));
+ const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+ const chunks:Uint8Array[]=[];let total=0;
+ try{for(;;){const {done,value:v}=await reader.read();if(done)break;total+=v.length;if(total>512000)fail(409,'Competition state too large');chunks.push(v);}}
+ finally{reader.releaseLock();}
+ const out=new Uint8Array(total);let n=0;for(const c of chunks){out.set(c,n);n+=c.length;}
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(out));
+}
+const dateOf=(v:any)=>String(v||'').slice(0,10);
+async function loadEvent(e:any,s:any){
+ const tenant=s.tenant_id,club=s.club_id,id=s.event_id,k=s.event_kind;
+ const base={tenant_id:tenant,club_id:club};
+ const participants:Record<string,{playerId?:string;personId?:string;name?:string}>={};
+ let event:any,records:any[]=[],tournament:any,original:any;
+ if(k==='KOTC'){
+  event=await one(e.KotcSession,{...base,id});
+  if(!event)fail(404,'Event unavailable');
+  const [people,rounds,matches]=await Promise.all([
+   rows(e.KotcSessionParticipant,{...base,session_id:id}),rows(e.KotcRound,{...base,session_id:id}),
+   rows(e.KotcMatch,{...base,session_id:id})]);
+  for(const p of people)participants[p.id]={playerId:p.player_id,name:p.display_name};
+  const byRound=new Map(rounds.filter((r:any)=>r.status==='completed'&&r.preset_finish_index==null).map((r:any)=>[r.id,r]));
+  records=matches.filter((m:any)=>byRound.has(m.round_id)).map((m:any)=>kotcMatch(m,kotcRule(byRound.get(m.round_id),event)));
+ }else{
+  tournament=await one(e.Tournament,{id,tenant_id:tenant,host_club_id:club});
+  const expected={INTERCLUB:'Club Challenge',TOURNIVAL:'Tournival',ROUND_ROBIN:'Round Robin',COMPASS:'Compass Draw'}[k as string];
+  if(!tournament||tournament.format!==expected)fail(404,'Event unavailable');
+  event=tournament;
+  if(k==='INTERCLUB'){
+   const challenge=await one(e.ClubChallengeEvent,{tenant_id:tenant,host_club_id:club,tournament_id:id});
+   if(!challenge||!Number.isInteger(challenge.draw_version))fail(409,'Interclub draw requires review');
+   const [people,matches]=await Promise.all([
+    rows(e.ClubChallengeParticipant,{tenant_id:tenant,challenge_event_id:challenge.id,tournament_id:id}),
+    rows(e.ClubChallengeMatch,{tenant_id:tenant,challenge_event_id:challenge.id,tournament_id:id,draw_version:challenge.draw_version})]);
+   for(const p of people)participants[p.id]={playerId:p.source_player_id,personId:p.source_person_id,name:p.display_name};
+   const scoring=challenge.normal_match_type==='points'?rule(challenge.normal_target_points,challenge.normal_win_by):'unsupported';
+   records=matches.map((m:any)=>interclubMatch(m,scoring));
+   event={...tournament,completed:challenge.status==='completed'&&tournament.status==='Completed'};
+  }else if(k==='TOURNIVAL'){
+   const session=await one(e.TournivalSession,{tenant_id:tenant,club_id:club,tournament_id:id});
+   if(!session)fail(409,'Tournival session requires review');
+   original=await decodeSportState(session.state_json);
+   const ids=[...new Set((tournament.player_ids||[]).filter(key))] as string[];
+   const people=ids.length?await rows(e.Player,{tenant_id:tenant,club_id:club,id:{$in:ids}}):[];
+   for(const p of people)participants[p.id]={playerId:p.id,personId:p.person_id,name:p.full_name};
+   event={...tournament,completed:tournament.status==='Completed'&&session.status?.toLowerCase()==='completed',
+    rehearsal:session.rehearsal===true||original?.rehearsal===true,originalEnabled:session.dupr_enabled===true&&original?.duprEnabled===true};
+  }else{
+   if(tournament.competition_engine!=='shared_competition_v1'||!key(tournament.competition_state_id))fail(409,'Competition state unavailable');
+   const session=await one(e.CompetitionSession,{id:tournament.competition_state_id,tenant_id:tenant,club_id:club,tournament_id:id});
+   if(!session||session.engine!=='shared_competition_v1'||session.init_lock!==tournament.competition_init_lock)
+    fail(409,'Competition state requires review');
+   const state=await unpack(session.state_json);
+   if(!state||state.id!==id||state.format!==expected)fail(409,'Competition state mismatch');
+   const ids=[...new Set((tournament.player_ids||[]).filter(key))] as string[];
+   const people=ids.length?await rows(e.Player,{tenant_id:tenant,club_id:club,id:{$in:ids}}):[];
+   for(const p of people)participants[p.id]={playerId:p.id,personId:p.person_id,name:p.full_name};
+   records=(state.matches||[]).map((m:any)=>nativeMatch(m,state.matchFormat));
+   event={...tournament,completed:tournament.status==='Completed'&&session.status==='Completed'&&state.status==='Completed',
+    rehearsal:state.sandbox===true};
+  }
+ }
+ return {event,participants,records,original};
+}
+async function resolve(e:any,s:any,participants:Record<string,any>){
+ const pairs=Object.entries(participants),pids=[...new Set(pairs.map(([,p])=>p.playerId).filter(key))];
+ const players=pids.length?await rows(e.Player,{tenant_id:s.tenant_id,id:{$in:pids}}):[];
+ const playerMap=new Map(players.map((p:any)=>[p.id,p]));
+ const personByParticipant=new Map<string,string>();
+ for(const [id,p] of pairs){
+  const player:any=playerMap.get(p.playerId);
+  if(p.personId&&player?.person_id&&p.personId!==player.person_id)continue;
+  if(s.event_kind!=='INTERCLUB'&&player&&player.club_id!==s.club_id)continue;
+  const person=p.personId||player?.person_id;
+  if(key(person))personByParticipant.set(id,person);
+ }
+ const personIds=[...new Set(personByParticipant.values())];
+ const people=personIds.length?await rows(e.Person,{tenant_id:s.tenant_id,id:{$in:personIds}}):[];
+ const personMap=new Map(people.map((p:any)=>[p.id,p]));
+ const userIds=[...new Set(people.map((p:any)=>p.linked_user_id).filter(key))];
+ const links=userIds.length?await rows(e.DuprPlayerUatLink,{owner_user_id:{$in:userIds},status:'connected'}):[];
+ const consents=await rows(e.DuprFormatUatConsent,s);
+ const owners:Record<string,string>={},identities:Record<string,any>={},consentById=new Map<string,any[]>();
+ for(const c of consents){const a=consentById.get(c.participant_id)||[];a.push(c);consentById.set(c.participant_id,a);}
+ for(const [id,personId] of personByParticipant){
+  const person:any=personMap.get(personId),uid=person?.linked_user_id;
+  if(!key(uid))continue;
+  owners[id]=uid;
+  const own=links.filter((l:any)=>l.owner_user_id===uid&&l.status==='connected'&&l.verified_at);
+  const c=consentById.get(id)||[];
+  if(own.length!==1||c.length!==1)continue;
+  const l:any=own[0],consent=c[0];
+  identities[id]={duprId:l.dupr_id,verified:true,consented:consent.accepted===true&&
+   consent.owner_user_id===uid&&consent.dupr_id===l.dupr_id&&consent.version==='dupr-uat-v1'};
+ }
+ return {owners,identities};
+}
+async function digest(v:any){
+ const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))));
+ return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+}
+export async function buildFormatReview(e:any,s:any,loaded:any,config:any){
+ const {owners,identities}=await resolve(e,s,loaded.participants);
+ const ev=loaded.event;
+ const completed=s.event_kind==='KOTC'?['completed','finalised'].includes(ev.status):
+  s.event_kind==='INTERCLUB'?ev.completed===true:ev.status==='Completed';
+ const rehearsal=ev.demo_mode===true||ev.rehearsal===true;
+ const date=dateOf(ev.scheduled_start||ev.start_date);
+ const name=String(ev.name||''),location=String(ev.custom_location||ev.location||'');
+ const source=config?.source_kind==='CLUB'?{kind:'CLUB' as const,clubId:UAT_TEST_CLUB,authorised:true}:{kind:'PARTNER' as const};
+ let matches:any[]=[],excluded:any[]=[];
+ if(!config?.enabled||!completed||rehearsal)return {owners,identities,matches,excluded:[{matchId:'*',reason:'event_not_eligible'}],digest:null};
+ if(s.event_kind==='TOURNIVAL'){
+  if(!ev.originalEnabled||config.source_kind!=='PARTNER')return {owners,identities,matches,excluded:[{matchId:'*',reason:'event_not_opted_in'}],digest:null};
+  const players=Object.fromEntries(Object.entries(identities).filter(([,v]:any)=>v.verified&&v.consented).map(([id,v]:any)=>[id,{duprId:v.duprId}]));
+  const batch=prepareTournivalDuprBatch({state:loaded.original,tournamentId:s.event_id,eventName:name,
+   matchDate:date,location,players,consents:new Set(Object.keys(players)),scoringType:config.match_type});
+  matches=batch.matches;excluded=batch.excluded;
+ }else{
+  const batch=prepareCrossFormat({id:s.event_id,name,date,location,format:{KOTC:'King of the Court',INTERCLUB:'Interclub',ROUND_ROBIN:'Round Robin',COMPASS:'Compass Draw'}[s.event_kind] as string,
+   completed,optedIn:true,rehearsal:false,matchType:config.match_type,source},loaded.records,identities);
+  matches=batch.matches;excluded=batch.excluded;
+ }
+ const hash=await digest({scope:s,configId:config.id,configUpdated:config.configured_at,matches});
+ return {owners,identities,matches,excluded,digest:hash};
+}
+export async function handleFormatUat(action:string,body:any,b:any,user:any):Promise<Response|null>{
+ if(!action.startsWith('uat_format_'))return null;
+ try{
+  const s=scope(body,user),e=b.asServiceRole.entities;
+  const loaded=await loadEvent(e,s);
+  const config=await one(e.DuprFormatUatConfig,s);
+  if(action==='uat_format_consent'){
+   const {owners}=await resolve(e,s,loaded.participants);
+   const ids=Object.keys(owners).filter(id=>owners[id]===user.id);
+   if(ids.length!==1)fail(403,'Verified event participant required');
+   const id=ids[0],link=await one(e.DuprPlayerUatLink,{owner_user_id:user.id,status:'connected'});
+   if(!link||!link.verified_at)fail(409,'Connect your own DUPR account first');
+   const q={...s,participant_id:id,owner_user_id:user.id};
+   const prev=await one(e.DuprFormatUatConsent,q);
+   if(typeof body.accepted==='boolean'){
+    if(!config?.enabled&&body.accepted)fail(409,'DUPR is not enabled for this event');
+    const data={...q,dupr_id:link.dupr_id,accepted:body.accepted,version:'dupr-uat-v1',updated_at:now()};
+    if(prev)await e.DuprFormatUatConsent.update(prev.id,data);else await e.DuprFormatUatConsent.create(data);
+   }
+   return json({success:true,environment:'uat',enabled:config?.enabled===true,
+    accepted:typeof body.accepted==='boolean'?body.accepted:prev?.accepted===true&&prev.dupr_id===link.dupr_id});
+  }
+  if(!await canManage(e,s,user))fail(403,'Authorised event organiser required');
+  if(action==='uat_format_config'){
+   if(body.confirmUatTest!==true||typeof body.enabled!=='boolean'||!['SIDEOUT','RALLY'].includes(body.matchType)||
+      !['PARTNER','CLUB'].includes(body.sourceKind)||s.event_kind==='TOURNIVAL'&&body.sourceKind!=='PARTNER')
+    fail(400,'Explicit UAT configuration required');
+   const data={...s,enabled:body.enabled,match_type:body.matchType,source_kind:body.sourceKind,
+    configured_by:user.id,configured_at:now()};
+   if(config)await e.DuprFormatUatConfig.update(config.id,data);else await e.DuprFormatUatConfig.create(data);
+   return json({success:true,environment:'uat',enabled:data.enabled});
+  }
+  if(!config)fail(409,'Configure this event for UAT first');
+  const review=await buildFormatReview(e,s,loaded,config);
+  if(action==='uat_format_preview'){
+   return json({success:true,environment:'uat',enabled:config.enabled,reviewDigest:review.digest,
+    matches:review.matches.map((m:any)=>({identifier:m.identifier,scoreA:m.teamA.game1,scoreB:m.teamB.game1})),
+    excluded:review.excluded,submissionPerformed:false});
+  }
+  if(action==='uat_format_submit'){
+   if(user.role!=='admin'||body.confirmUatTest!==true)fail(403,'Explicit Super Admin UAT approval required');
+   if(!review.digest||body.reviewDigest!==review.digest)fail(409,'Results changed; review again');
+   if(!Array.isArray(body.identifiers)||!body.identifiers.length||body.identifiers.length>100||
+      body.identifiers.some((id:any)=>typeof id!=='string')||new Set(body.identifiers).size!==body.identifiers.length)
+    fail(400,'Select reviewed results');
+   return await submitTournivalUatBatch(b,user,review.matches,body.identifiers,'cross-format');
+  }
+  fail(400,'Unsupported UAT action');
+ }catch(err:any){return json({success:false,error:err?.known?err.message:'DUPR UAT review unavailable'},err?.known?err.status:502);}
+}
