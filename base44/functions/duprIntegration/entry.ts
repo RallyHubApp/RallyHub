@@ -1,6 +1,6 @@
 import {decodeSportState,encodeSportState} from './sportStorage.ts';
 import { prepareTournivalDuprBatch } from './tournivalMatchAdapter.ts';
-import { handleIndependentDuprUat, submitTournivalUatBatch } from './uatService.ts';
+import { handleIndependentDuprUat } from './uatService.ts';
 import { handlePlayerUat } from './playerUat.ts';
 import { handleFormatUat } from './crossFormatService.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
@@ -42,8 +42,6 @@ Deno.serve(async (req) => {
     if (action === 'preview_tournival_uat') {
       const id=String(body.tournamentId||'').trim();
       if(!id)return Response.json({error:'Tournival ID required'},{status:400});
-      const submitting=action==='submit_tournival_uat';
-      if(submitting&&body.confirmUatTest!==true)return Response.json({error:'Explicit DUPR UAT confirmation required'},{status:400});
       const rows=await base44.asServiceRole.entities.Tournament.filter({id});
       const tournament=rows?.[0];
       if(!tournament||String(tournament.format).toLowerCase()!=='tournival')
@@ -54,7 +52,6 @@ Deno.serve(async (req) => {
       if(sessions?.length!==1)return Response.json({error:'Exactly one persistent Tournival session required'},{status:409});
       const session=sessions[0];
       if(session.rehearsal===true)return Response.json({error:'Rehearsal cannot be reported to DUPR'},{status:409});
-      if(submitting&&tournament.status!=='Completed')return Response.json({error:'Tournament must be completed before DUPR submission'},{status:409});
       let state:any;
       try{state=await decodeSportState(session.state_json||'{}')}catch{
         return Response.json({error:'Stored sporting state invalid'},{status:409});
@@ -75,13 +72,6 @@ Deno.serve(async (req) => {
       });
       const byReason:Record<string,number>={};
       for(const row of result.excluded)byReason[row.reason]=(byReason[row.reason]||0)+1;
-      if(submitting){
-        if(!result.matches.length)return Response.json({success:false,error:'No completed consented point-scored matches eligible for DUPR UAT'},{status:409});
-        const selected=body.identifiers==null?null:body.identifiers;
-        if(selected!==null&&(!Array.isArray(selected)||selected.some((x:any)=>typeof x!=='string')))
-          return Response.json({error:'Invalid stored-match selection'},{status:400});
-        return submitTournivalUatBatch(base44,user,result.matches,selected);
-      }
       // Preview and Super Admin recovery share the same server-generated eligible IDs.
       // Provider status is never inferred from a front-end result or tournament flag.
       const ledger=await base44.asServiceRole.entities.DuprUatSubmission.filter({},'-submitted_at',500);
