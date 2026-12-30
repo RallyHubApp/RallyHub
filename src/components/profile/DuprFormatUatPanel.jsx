@@ -1,0 +1,76 @@
+import React,{useRef,useState} from 'react';
+import {base44} from '@/api/base44Client';
+import {Button} from '@/components/ui/button';
+import {Link} from 'react-router-dom';
+/** Private UAT only. The server independently checks event scope, roles and consent. */
+export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
+ const [status,S]=useState(null),[review,R]=useState(null),[error,E]=useState(''),[notice,N]=useState('');
+ const [enabled,Enable]=useState(false),[matchType,Type]=useState('RALLY'),[sourceKind,Source]=useState('PARTNER');
+ const [confirmed,Confirm]=useState(false),[selected,Select]=useState([]),[busy,B]=useState(false);
+ const lock=useRef(false);
+ const ref={kind,eventId,tenantId,clubId};
+ async function call(action,extra={}){
+  const res=await base44.functions.invoke('duprIntegration',{action,...ref,...extra});
+  if(!res?.data?.success)throw Error(res?.data?.error||'DUPR UAT unavailable');
+  return res.data;
+ }
+ async function run(fn){
+  if(lock.current)return;lock.current=true;B(true);E('');N('');
+  try{await fn();}catch(e){E(e?.response?.data?.error||e.message||'DUPR UAT unavailable');}
+  finally{lock.current=false;B(false);}
+ }
+ async function load(){
+  const s=await call('uat_format_status');S(s);Enable(s.enabled);Type(s.matchType||'RALLY');Source(s.sourceKind||'PARTNER');
+ }
+ const opened=e=>{if(e.currentTarget.open&&!status&&!busy)run(load);};
+ const save=()=>run(async()=>{
+  await call('uat_format_config',{enabled,matchType,sourceKind,confirmUatTest:true});
+  R(null);Select([]);Confirm(false);await load();N('Private UAT settings saved. Previous consents must be renewed if settings changed.');
+ });
+ const consent=accepted=>run(async()=>{
+  await call('uat_format_consent',{accepted});R(null);Select([]);Confirm(false);await load();
+  N(accepted?'Your UAT consent was recorded.':'Your UAT consent was withdrawn.');
+ });
+ const preview=()=>run(async()=>{
+  const r=await call('uat_format_preview');R(r);Select([]);Confirm(false);
+ });
+ const submit=()=>run(async()=>{
+  const r=await call('uat_format_submit',{reviewDigest:review.reviewDigest,identifiers:selected,confirmUatTest:true});
+  N(r.acknowledged?'DUPR UAT acknowledged the selected results.':'Provider outcome needs review; do not retry automatically.');
+  R(null);Select([]);Confirm(false);
+ });
+ return <details className="rounded-xl border border-border p-3 space-y-3" onToggle={opened}>
+  <summary className="cursor-pointer font-semibold min-h-10">DUPR · private UAT</summary>
+  <p className="text-xs text-muted-foreground">Test environment only. Sporting scores are saved independently. No production rating is submitted here.</p>
+  {!status&&!busy&&<Button variant="outline" onClick={()=>run(load)}>Check access</Button>}
+  {status?.participant&&<div className="space-y-2 border-t pt-3">
+   <p className="font-medium">Your event consent</p>
+   <p className="text-xs">Connect your own DUPR account in <Link className="underline" to="/app/my-profile">your profile</Link>. If you agree, this event’s eligible scores and verified DUPR identity may be shared with DUPR UAT for rating testing.</p>
+   <p className="text-sm">{status.accepted?'Consent recorded':'Consent not recorded'}</p>
+   {status.enabled&&<Button variant="outline" disabled={busy} onClick={()=>consent(!status.accepted)}>{status.accepted?'Withdraw consent':'I consent to this UAT test'}</Button>}
+  </div>}
+  {status?.manager&&<div className="space-y-3 border-t pt-3">
+   <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={e=>{Enable(e.target.checked);Confirm(false);}}/> Enable DUPR UAT for this event</label>
+   <label className="block text-sm">Scoring method <select className="rounded border bg-background p-2" value={matchType} onChange={e=>Type(e.target.value)}>
+    <option value="RALLY">Rally</option><option value="SIDEOUT">Side-out</option></select></label>
+   {kind!=='TOURNIVAL'&&<label className="block text-sm">Submission source <select className="rounded border bg-background p-2" value={sourceKind} onChange={e=>Source(e.target.value)}>
+    <option value="PARTNER">Partner</option><option value="CLUB">Verified UAT club</option></select></label>}
+   <Button variant="outline" disabled={busy} onClick={save}>Save UAT settings</Button>
+   <Button variant="outline" disabled={busy||!status.enabled} onClick={preview}>Review saved eligible matches</Button>
+   {review&&<div className="space-y-2">
+    <p className="text-sm">{review.matches.length} eligible · {review.excluded.length} excluded</p>
+    {review.excluded.slice(0,30).map((m,i)=><p key={i} className="text-xs text-muted-foreground">{m.matchId}: {m.reason}</p>)}
+    {review.matches.map(m=><label key={m.identifier} className="flex gap-2 items-start text-sm">
+     <input type="checkbox" disabled={busy||m.status!=='not_submitted'} checked={selected.includes(m.identifier)}
+      onChange={e=>{Select(v=>e.target.checked?[...v,m.identifier]:v.filter(id=>id!==m.identifier));Confirm(false);}}/>
+     <span>{m.teamA.join(' / ')} {m.scoreA}–{m.scoreB} {m.teamB.join(' / ')} · {m.status}</span>
+    </label>)}
+    {status.canSubmit&&<><label className="flex gap-2 text-xs"><input type="checkbox" checked={confirmed} onChange={e=>Confirm(e.target.checked)}/> I approve these selected results for DUPR UAT only.</label>
+     <Button disabled={busy||!confirmed||!selected.length||!review.reviewDigest} onClick={submit}>Submit selected to DUPR UAT</Button></>}
+   </div>}
+  </div>}
+  {busy&&<p role="status" className="text-sm">Checking…</p>}
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {notice&&<p role="status" className="text-sm">{notice}</p>}
+ </details>;
+}
