@@ -19,6 +19,7 @@ function doPost(e) {
     const aliases = GmailApp.getAliases().map(x => String(x).toLowerCase());
     if (senderEmail !== PRIMARY && !aliases.includes(senderEmail))
       return jsonResponse({ok:false,error:'Sender alias is not verified'},409);
+    if (body.action === 'verify_sender') return jsonResponse({ok:true,verified:true,sender_email:senderEmail},200);
     if (!to || !subject || !textBody) return jsonResponse({ok:false,error:'Missing to, subject or textBody'},400);
     const options = {htmlBody:htmlBody || undefined, name:senderName, replyTo:replyTo || undefined};
     if (senderEmail !== PRIMARY) options.from = senderEmail;
