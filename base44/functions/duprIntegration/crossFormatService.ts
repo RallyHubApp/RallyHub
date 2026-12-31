@@ -3,11 +3,12 @@ import {prepareTournivalDuprBatch} from './tournivalMatchAdapter.ts';
 import {decodeSportState} from './sportStorage.ts';
 import {submitTournivalUatBatch} from './uatService.ts';
 import {manageCrossFormatUat} from './crossFormatLifecycle.ts';
+import {LEGACY_FORMATS,LEGACY_RULES,prepareLegacyFormat} from './legacyFormatAdapter.ts';
 import {UAT_TEST_CLUB} from './uatCore.ts';
 import {kotcRoundProfile} from '../../shared/kotcRoundScoring.mjs';
 
 /** UAT-only, server-authoritative format review. No caller-supplied scores or IDs. */
-const KINDS=new Set(['KOTC','INTERCLUB','TOURNIVAL','ROUND_ROBIN','COMPASS']);
+const KINDS=new Set(['KOTC','INTERCLUB','TOURNIVAL','ROUND_ROBIN','COMPASS','LEGACY']);
 const key=(x:any):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(x);
 const json=(v:unknown,status=200)=>Response.json(v,{status});
 const fail=(status:number,error:string):never=>{throw Object.assign(Error(error),{status,known:true});};
@@ -84,9 +85,16 @@ async function loadEvent(e:any,s:any){
  }else{
   tournament=await one(e.Tournament,{id,tenant_id:tenant,host_club_id:club});
   const expected={INTERCLUB:'Club Challenge',TOURNIVAL:'Tournival',ROUND_ROBIN:'Round Robin',COMPASS:'Compass Draw'}[k as string];
-  if(!tournament||tournament.format!==expected)fail(404,'Event unavailable');
+  if(!tournament||(k==='LEGACY'?!LEGACY_FORMATS.has(tournament.format):tournament.format!==expected))fail(404,'Event unavailable');
   event=tournament;
-  if(k==='INTERCLUB'){
+  if(k==='LEGACY'){
+   const ids=[...new Set((tournament.player_ids||[]).filter(key))] as string[];
+   const [people,matches]=await Promise.all([
+    ids.length?rows(e.Player,{tenant_id:tenant,club_id:club,id:{$in:ids}}):[],
+    rows(e.Match,{tenant_id:tenant,tournament_id:id})]);
+   for(const p of people)participants[p.id]={playerId:p.id,personId:p.person_id,name:p.full_name};
+   records=matches;
+  }else if(k==='INTERCLUB'){
    const challenge=await one(e.ClubChallengeEvent,{tenant_id:tenant,host_club_id:club,tournament_id:id});
    if(!challenge||!Number.isInteger(challenge.draw_version))fail(409,'Interclub draw requires review');
    const [people,matches]=await Promise.all([
@@ -182,7 +190,11 @@ export async function buildFormatReview(e:any,s:any,loaded:any,config:any){
  const source=config?.source_kind==='CLUB'?{kind:'CLUB' as const,clubId:UAT_TEST_CLUB,authorised:true}:{kind:'PARTNER' as const};
  let matches:any[]=[],excluded:any[]=[];
  if(!config?.enabled||!completed||rehearsal)return {owners,identities,matches,excluded:[{matchId:'*',reason:'event_not_eligible'}],digest:null};
- if(s.event_kind==='TOURNIVAL'){
+ if(s.event_kind==='LEGACY'){
+  const batch=prepareLegacyFormat({id:s.event_id,name,date,location,format:ev.format,completed,optedIn:true,rehearsal,matchType:config.match_type,source},
+   loaded.records,identities,config.legacy_score_rule,config.legacy_best_of);
+  matches=batch.matches;excluded=batch.excluded;
+ }else if(s.event_kind==='TOURNIVAL'){
   if(!ev.originalEnabled||config.source_kind!=='PARTNER')return {owners,identities,matches,excluded:[{matchId:'*',reason:'event_not_opted_in'}],digest:null};
   const players=Object.fromEntries(Object.entries(identities).filter(([,v]:any)=>v.verified&&v.consented).map(([id,v]:any)=>[id,{duprId:v.duprId}]));
   const batch=prepareTournivalDuprBatch({state:loaded.original,tournamentId:s.event_id,eventName:name,
@@ -215,6 +227,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
    }
    return json({success:true,environment:'uat',manager,canSubmit:manager&&user.role==='admin',participant:ownIds.length===1,accepted,
     enabled:config?.enabled===true,matchType:config?.match_type||null,sourceKind:config?.source_kind||null,
+    legacyRule:config?.legacy_score_rule||null,legacyBestOf:config?.legacy_best_of||null,
     locked:manager&&user.role==='admin'&&!!config?.submission_lock,lockAt:manager&&user.role==='admin'?config?.submission_lock_at||null:null});
   }
   if(action==='uat_format_consent'){
@@ -237,12 +250,15 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
   if(action==='uat_format_config'){
    if(config?.submission_lock)fail(409,'UAT action in progress; review before changing settings');
    if(body.confirmUatTest!==true||typeof body.enabled!=='boolean'||!['SIDEOUT','RALLY'].includes(body.matchType)||
-      !['PARTNER','CLUB'].includes(body.sourceKind)||s.event_kind==='TOURNIVAL'&&body.sourceKind!=='PARTNER')
+      !['PARTNER','CLUB'].includes(body.sourceKind)||s.event_kind==='TOURNIVAL'&&body.sourceKind!=='PARTNER'||
+      s.event_kind==='LEGACY'&&(!LEGACY_RULES.includes(body.legacyRule)||![1,3,5].includes(body.legacyBestOf)))
     fail(400,'Explicit UAT configuration required');
-   if(config&&config.enabled===body.enabled&&config.match_type===body.matchType&&config.source_kind===body.sourceKind)
+   if(config&&config.enabled===body.enabled&&config.match_type===body.matchType&&config.source_kind===body.sourceKind&&
+     (s.event_kind!=='LEGACY'||config.legacy_score_rule===body.legacyRule&&config.legacy_best_of===body.legacyBestOf))
     return json({success:true,environment:'uat',enabled:config.enabled});
    const data={...s,enabled:body.enabled,match_type:body.matchType,source_kind:body.sourceKind,
-    configured_by:user.id,configured_at:now(),policy_version:crypto.randomUUID()};
+    configured_by:user.id,configured_at:now(),policy_version:crypto.randomUUID(),
+    ...(s.event_kind==='LEGACY'?{legacy_score_rule:body.legacyRule,legacy_best_of:body.legacyBestOf}:{})};
    if(config)await e.DuprFormatUatConfig.update(config.id,data);else await e.DuprFormatUatConfig.create(data);
    return json({success:true,environment:'uat',enabled:data.enabled});
   }
