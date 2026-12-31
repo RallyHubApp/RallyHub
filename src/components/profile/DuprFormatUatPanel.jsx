@@ -40,6 +40,9 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
   N(r.acknowledged?'DUPR UAT acknowledged the selected results.':'Provider outcome needs review; do not retry automatically.');
   R(null);Select([]);Confirm(false);
  });
+ const unlock=()=>run(async()=>{
+  await call('uat_format_unlock',{confirmUatTest:true});await load();N('Aged UAT lock released. Review any uncertain provider records before retrying.');
+ });
  const manage=()=>run(async()=>{
   const {identifier,operation,digest}=managementChoice;
   const r=await call('uat_format_manage',{identifier,operation,managementDigest:digest,confirmUatTest:true});
@@ -57,6 +60,8 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
    {status.enabled&&<Button variant="outline" disabled={busy} onClick={()=>consent(!status.accepted)}>{status.accepted?'Withdraw consent':'I consent to this UAT test'}</Button>}
   </div>}
   {status?.manager&&<div className="space-y-3 border-t pt-3">
+   {status.locked&&<div className="space-y-2"><p role="status" className="text-sm">A UAT action is locked. Review provider records before retrying.</p>
+    {status.lockAt&&Date.now()-Date.parse(status.lockAt)>=300000&&<Button variant="outline" disabled={busy} onClick={unlock}>Release aged lock after review</Button>}</div>}
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={e=>{Enable(e.target.checked);Confirm(false);}}/> Enable DUPR UAT for this event</label>
    <label className="block text-sm">Scoring method <select className="rounded border bg-background p-2" value={matchType} onChange={e=>Type(e.target.value)}>
     <option value="RALLY">Rally</option><option value="SIDEOUT">Side-out</option></select></label>
