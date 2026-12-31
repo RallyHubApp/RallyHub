@@ -1,4 +1,24 @@
 import {UAT_PARTNER,UAT_PUBLIC,UAT_LOGIN,UAT_TEST_CLUB,duprRequest,basicDuprIdentity,entitled,canManageUatClub,validateMatch,sealTokens,unsealTokens} from './uatCore.ts';
+/** UAT-only mapping of independently authenticated pilot players. Never accepts caller-supplied DUPR IDs. */
+const PILOT = [
+ {slot:'brian',email:'brian.moore007@gmail.com'},
+ {slot:'marie',email:'marievcmoore@gmail.com'},
+ {slot:'roisin',email:'roisintennis@gmail.com'},
+ {slot:'rallyhub',email:'rallyhubapp@gmail.com'}
+] as const;
+async function loadPilotPlayerLinks(b:any,user:any) {
+ if(String(user?.email||'').toLowerCase()!==PILOT[0].email || !(user?.role==='admin'||user?.kotc_role==='super_admin')) return null;
+ const e=b.asServiceRole.entities;
+ const users=await e.User.filter({email:{$in:PILOT.map(x=>x.email)}},'id',10);
+ if(!Array.isArray(users)||users.length!==4)throw Error('DUPR UAT requires four distinct registered pilot users');
+ const ids=PILOT.map(p=>{const found=users.filter((u:any)=>String(u.email||'').toLowerCase()===p.email);if(found.length!==1||!found[0].id)throw Error('DUPR UAT pilot user is ambiguous');return found[0].id;});
+ if(new Set(ids).size!==4)throw Error('DUPR UAT pilot users are not distinct');
+ const links=await e.DuprPlayerUatLink.filter({owner_user_id:{$in:ids},status:'connected'},'id',10);
+ if(!Array.isArray(links)||links.length!==4)throw Error('DUPR UAT requires four independently connected player links');
+ const rows=ids.map((id:string,i:number)=>{const found=links.filter((l:any)=>l.owner_user_id===id&&l.status==='connected');if(found.length!==1||!found[0].dupr_id||!found[0].encrypted_token_pair)throw Error('DUPR UAT player link missing or ambiguous: '+PILOT[i].slot);return {slot:PILOT[i].slot,row:found[0]};});
+ if(new Set(rows.map((r:any)=>r.row.dupr_id)).size!==4)throw Error('DUPR UAT player identities are not distinct');
+ return rows;
+}
 const slots=['brian','marie','roisin','rallyhub'];
 const reply=(body:unknown,status=200)=>Response.json(body,{status});
 const fail=(message:string,status=400)=>reply({success:false,error:message},status);
@@ -17,7 +37,7 @@ async function recordFor(b:any,slot:string,userId:string){
 async function verify(bearer:string){
  return basicDuprIdentity(await duprRequest(UAT_PUBLIC+'/public/user/info',{token:bearer}));
 }
-async function refreshStored(b:any,record:any,force=false){
+async function refreshStored(b:any,record:any,force=false,tableName:'DuprUatConnection'|'DuprPlayerUatLink'='DuprUatConnection'){
  if(!record?.encrypted_token_pair||record.status!=='connected')throw Error('UAT SSO required');
  const pair=await unsealTokens(record.encrypted_token_pair,tokenSecret());
  const expiry=Date.parse(record.token_expires_at||'');
@@ -27,7 +47,7 @@ async function refreshStored(b:any,record:any,force=false){
   if(typeof next.accessToken!=='string'||typeof next.refreshToken!=='string')
    throw Error('DUPR refresh did not rotate both tokens');
   pair.accessToken=next.accessToken;pair.refreshToken=next.refreshToken;
-  await entities(b).DuprUatConnection.update(record.id,{
+  await entities(b)[tableName].update(record.id,{
    encrypted_token_pair:await sealTokens(pair,tokenSecret()),
    token_expires_at:new Date(Date.now()+7*86400_000).toISOString(),
    refresh_expires_at:new Date(Date.now()+30*86400_000).toISOString(),
@@ -204,10 +224,11 @@ export async function handleIndependentDuprUat(action:string,body:any,b:any,user
   }
   if(action==='uat_match_preflight'){
    const rows=[];
+   const pilot=await loadPilotPlayerLinks(b,user);
    for(const slot of slots){
-    const row=await recordFor(b,slot,user.id);
+    const row=pilot?pilot.find(p=>p.slot===slot)?.row:await recordFor(b,slot,user.id);
     if(!row||row.status!=='connected')return fail('All four UAT accounts must complete SSO first',409);
-    const token=await refreshStored(b,row);
+    const token=await refreshStored(b,row,false,pilot?'DuprPlayerUatLink':'DuprUatConnection');
     const profile=await verify(token);
     if(profile.duprId!==row.dupr_id)return fail('A test account identity has changed',409);
     const ent=await duprRequest(UAT_PUBLIC+'/subscription/active',{method:'POST',token});
