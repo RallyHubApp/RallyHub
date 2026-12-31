@@ -119,7 +119,7 @@ async function publicPlayerLinkWithAudit(row, b) {
       let rating;
       try { rating = JSON.parse(event.raw_json || "{}").rating; } catch { continue; }
       if (!rating || typeof rating !== "object") continue;
-      const read = v => v == null || v === "" ? null :
+      const read = v => v == null || (typeof v === "string" && ["", "null"].includes(v.trim().toLowerCase())) ? null :
         (typeof v === "number" || typeof v === "string") && Number.isFinite(Number(v)) &&
         Number(v) >= 1 && Number(v) <= 8 ? Number(v) : NaN;
       const singles = read(rating.singles), doubles = read(rating.doubles);
