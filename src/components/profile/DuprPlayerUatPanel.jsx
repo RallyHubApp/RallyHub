@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {base44} from '@/api/base44Client';
 import {Button} from '@/components/ui/button';
+import {Link} from 'react-router-dom';
 const origin='https://uat.dupr.gg';
 export default function DuprPlayerUatPanel(){
  const [link,setLink]=useState(null),[frame,setFrame]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -46,6 +47,7 @@ export default function DuprPlayerUatPanel(){
   {!frame&&<Button disabled={busy||!link} onClick={start}>{link?.connected?'Reconnect DUPR':'Connect DUPR'}</Button>}
   {link?.connected&&!link.subscribed&&<Button variant="outline" disabled={busy} onClick={subscribe}>Enable rating notifications</Button>}
   {frame&&<><iframe ref={iframe} title="DUPR UAT sign-in" src={frame} className="w-full h-[560px] bg-white rounded"/><Button variant="outline" disabled={busy} onClick={()=>{setFrame('');pending.current=false;}}>Close sign-in</Button></>}
-  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  <p className="text-xs text-muted-foreground"><Link className="underline" to="/contact">Contact RallyHub about a DUPR match dispute</Link></p>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>
  </section>;
 }
