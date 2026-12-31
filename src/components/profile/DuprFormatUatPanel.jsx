@@ -83,7 +83,7 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
     {review.matches.map(m=><label key={m.identifier} className="flex gap-2 items-start text-sm">
      <input type="checkbox" disabled={busy||m.status!=='not_submitted'} checked={selected.includes(m.identifier)}
       onChange={e=>{Select(v=>e.target.checked?[...v,m.identifier]:v.filter(id=>id!==m.identifier));Confirm(false);}}/>
-     <span>{m.teamA.join(' / ')} {m.scoreA}–{m.scoreB} {m.teamB.join(' / ')} · {m.status}</span>
+     <span>{m.teamA.join(' / ')} vs {m.teamB.join(' / ')} · {(m.games||[{a:m.scoreA,b:m.scoreB}]).map(g=>`${g.a}–${g.b}`).join(', ')} · {m.matchDate} · {m.matchType} · {m.matchSource} · {m.status}</span>
     </label>)}
     {status.canSubmit&&review.management?.length>0&&<div className="space-y-2 border-t pt-3">
      <p className="font-medium">Manage acknowledged UAT results</p>
