@@ -32,6 +32,7 @@ function fixture(kind:string){
   entities[name]={
    filter:async(q:any,_sort:string,limit:number)=>list.filter(row=>Object.entries(q).every(([k,v]:[string,any])=>v&&typeof v==='object'&&'$in' in v?v.$in.includes(row[k]):row[k]===v)).slice(0,limit),
    create:async(x:any)=>{const row={...x,id:'new'+(++n)};list.push(row);return row;},
+   updateMany:async(q:any,patch:any)=>{const matching=list.filter(row=>Object.entries(q).every(([k,v]:[string,any])=>v&&typeof v==='object'&&'$eq' in v?(row[k]??null)===v.$eq:row[k]===v));for(const row of matching)Object.assign(row,patch.$set);return {updated:matching.length};},
    update:async(id:string,x:any)=>{const row=list.find(r=>r.id===id);if(!row)throw Error('missing');Object.assign(row,x);return row;}
   };
  }
