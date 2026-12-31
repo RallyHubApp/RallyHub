@@ -98,6 +98,40 @@ function publicPlayerLink(row) {
     ratingUpdatedAt: row.rating_observed_at ?? null
   };
 }
+// Read only the latest authenticated UAT webhook audit for this verified player's identity.
+// No tokens, raw payloads or other players' ratings leave this function.
+async function publicPlayerLinkWithAudit(row, b) {
+  const view = publicPlayerLink(row);
+  if (!view.connected || !row.dupr_id) return view;
+  try {
+    const events = await b.asServiceRole.entities.DuprRatingUatAudit.filter(
+      { provider_id: row.dupr_id, topic: "RATING" }, "-observed_at", 20
+    );
+    const verified = Date.parse(row.verified_at || "");
+    const current = Date.parse(view.ratingUpdatedAt || "");
+    for (const event of events || []) {
+      const time = Date.parse(event.observed_at || "");
+      if (event.provider_id !== row.dupr_id || event.topic !== "RATING" ||
+          !/^[a-f0-9]{64}$/.test(event.event_id || "") ||
+          !Number.isFinite(time) || time > Date.now() + 300000 ||
+          (Number.isFinite(verified) && time < verified) ||
+          (Number.isFinite(current) && time <= current)) continue;
+      let rating;
+      try { rating = JSON.parse(event.raw_json || "{}").rating; } catch { continue; }
+      if (!rating || typeof rating !== "object") continue;
+      const read = v => v == null || v === "" ? null :
+        (typeof v === "number" || typeof v === "string") && Number.isFinite(Number(v)) &&
+        Number(v) >= 1 && Number(v) <= 8 ? Number(v) : NaN;
+      const singles = read(rating.singles), doubles = read(rating.doubles);
+      if (Number.isNaN(singles) || Number.isNaN(doubles) || (singles == null && doubles == null)) continue;
+      return { ...view, singles, doubles, ratingUpdatedAt: new Date(time).toISOString() };
+    }
+  } catch {
+    // The existing saved snapshot remains available if audit retrieval fails.
+  }
+  return view;
+}
+
 function acceptsPlayerTokens(body) {
   return typeof body?.accessToken === "string" && typeof body?.refreshToken === "string" && body.accessToken.length > 0 && body.accessToken.length <= 8e3 && body.refreshToken.length > 0 && body.refreshToken.length <= 8e3;
 }
@@ -115,7 +149,7 @@ async function handlePlayerUat(action, body, b, user, deps = { request: duprRequ
     const own = await t.filter({ owner_user_id: user.id }, "-created_date", 3);
     if (!Array.isArray(own) || own.length > 1) return json({ success: false, error: "Duplicate player links require review" }, 409);
     const row = own[0];
-    if (action === "uat_player_status") return json({ success: true, environment: "uat", ...publicPlayerLink(row) });
+    if (action === "uat_player_status") return json({ success: true, environment: "uat", ...await publicPlayerLinkWithAudit(row, b) });
     if (action === "uat_player_connect") {
       if (!acceptsPlayerTokens(body)) return json({ success: false, error: "DUPR sign-in tokens required" }, 400);
       stage = "identity_verification";
