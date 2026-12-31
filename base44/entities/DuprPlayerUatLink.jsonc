@@ -18,6 +18,13 @@
     "encrypted_token_pair": {
       "type": "string"
     },
+    "eligible": {
+      "type": "boolean"
+    },
+    "entitlement_verified_at": {
+      "type": "string",
+      "format": "date-time"
+    },
     "verified_at": {
       "type": "string",
       "format": "date-time"
