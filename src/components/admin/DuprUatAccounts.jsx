@@ -12,12 +12,14 @@ export default function DuprUatAccounts(){
  const waiting=useRef(false);
  const loginFrame=useRef(null);
  const call=useCallback(async(action,payload={})=>{
-  const res=await base44.functions.invoke('duprIntegration',{action,...payload});
-  if(!res?.data?.success)throw Error(res?.data?.error||'DUPR UAT request unsuccessful');
-  return res.data;
+  try {
+   const res=await base44.functions.invoke('duprIntegration',{action,...payload});
+   if(!res?.data?.success)throw Error(res?.data?.error||'DUPR UAT request unsuccessful');
+   return res.data;
+  } catch(e) { throw Error(action+': '+(e.response?.data?.error||e.message||'DUPR UAT request failed')); }
  },[]);
  const reload=useCallback(async()=>{
-  try{const r=await call('uat_accounts');setAccounts(r.accounts||[]);}catch(e){setError(e.message);}
+  try{const r=await call('uat_accounts');setAccounts(r.accounts||[]);setError('');}catch(e){setError(e.message);}
  },[call]);
  useEffect(()=>{reload();},[reload]);
  const execute=async(action,payload={})=>{
