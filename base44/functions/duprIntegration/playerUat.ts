@@ -14,7 +14,8 @@ export function acceptsPlayerTokens(body:any){
  return typeof body?.accessToken==='string'&&typeof body?.refreshToken==='string'&&
   body.accessToken.length>0&&body.accessToken.length<=8000&&body.refreshToken.length>0&&body.refreshToken.length<=8000;
 }
-export async function handlePlayerUat(action:string,body:any,b:any,user:any):Promise<Response|null>{
+export async function handlePlayerUat(action:string,body:any,b:any,user:any,
+ deps={request:duprRequest,secret:tokenSecret,partner:partnerToken}):Promise<Response|null>{
  if(!action.startsWith('uat_player_'))return null;
  if(!user?.id)return json({success:false,error:'Sign in to RallyHub first'},401);
  try{
@@ -30,8 +31,8 @@ export async function handlePlayerUat(action:string,body:any,b:any,user:any):Pro
   }
   if(action==='uat_player_connect'){
    if(!acceptsPlayerTokens(body))return json({success:false,error:'DUPR sign-in tokens required'},400);
-   const id=basicDuprIdentity(await duprRequest(UAT_PUBLIC+'/public/user/info',{token:body.accessToken})).duprId;
-   const entitlement=await duprRequest(UAT_PUBLIC+'/subscription/active',{method:'POST',token:body.accessToken});
+   const id=basicDuprIdentity(await deps.request(UAT_PUBLIC+'/public/user/info',{token:body.accessToken})).duprId;
+   const entitlement=await deps.request(UAT_PUBLIC+'/subscription/active',{method:'POST',token:body.accessToken});
    const eligible=entitled(entitlement);
    const conflicts=await t.filter({dupr_id:id,status:'connected'},'-verified_at',3);
    if(conflicts.some((r:any)=>r.owner_user_id!==user.id))
@@ -39,7 +40,7 @@ export async function handlePlayerUat(action:string,body:any,b:any,user:any):Pro
    if(row?.status==='connected'&&row.dupr_id!==id)
     return json({success:false,error:'A different DUPR account is already linked'},409);
    const update={owner_user_id:user.id,dupr_id:id,status:'connected',verified_at:stamp(),eligible,entitlement_verified_at:stamp(),
-    encrypted_token_pair:await sealTokens({accessToken:body.accessToken,refreshToken:body.refreshToken},tokenSecret()),
+    encrypted_token_pair:await sealTokens({accessToken:body.accessToken,refreshToken:body.refreshToken},deps.secret()),
     token_expires_at:new Date(Date.now()+7*86400000).toISOString(),
     refresh_expires_at:new Date(Date.now()+30*86400000).toISOString(),
     webhook_subscribed:row?.dupr_id===id&&row?.webhook_subscribed===true};
@@ -49,8 +50,8 @@ export async function handlePlayerUat(action:string,body:any,b:any,user:any):Pro
   if(action==='uat_player_subscribe'){
    if(row?.status!=='connected')return json({success:false,error:'Connect your DUPR account first'},409);
    if(!row.webhook_subscribed){
-    const token=await partnerToken();
-    await duprRequest(UAT_PARTNER+'/user/v1.0/subscribe/webhook-event',{method:'POST',token,
+    const token=await deps.partner();
+    await deps.request(UAT_PARTNER+'/user/v1.0/subscribe/webhook-event',{method:'POST',token,
      body:{duprIds:[row.dupr_id],topic:'RATING'}});
     await t.update(row.id,{webhook_subscribed:true});
    }
