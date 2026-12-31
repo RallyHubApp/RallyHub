@@ -48,6 +48,6 @@ export default function DuprPlayerUatPanel(){
   {link?.connected&&!link.subscribed&&<Button variant="outline" disabled={busy} onClick={subscribe}>Enable rating notifications</Button>}
   {frame&&<><iframe ref={iframe} title="DUPR UAT sign-in" src={frame} className="w-full h-[560px] bg-white rounded"/><Button variant="outline" disabled={busy} onClick={()=>{setFrame('');pending.current=false;}}>Close sign-in</Button></>}
   <p className="text-xs text-muted-foreground"><Link className="underline" to="/contact">Contact RallyHub about a DUPR match dispute</Link></p>
-  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </section>;
 }
