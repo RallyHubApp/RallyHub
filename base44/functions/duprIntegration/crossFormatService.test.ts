@@ -23,7 +23,7 @@ function fixture(kind:string){
   ClubChallengeMatch:[{id:'m1',tenant_id:tenant,challenge_event_id:'challenge1',tournament_id:'event1',draw_version:1,status:'completed',club_a_participant_ids:['a','b'],club_b_participant_ids:['c','d'],score_a:11,score_b:8}],
   Player:ids.map(id=>({...scope,id,person_id:'p'+id,full_name:id})),
   Person:ids.map(id=>({id:'p'+id,tenant_id:tenant,linked_user_id:'u'+id})),
-  DuprPlayerUatLink:ids.map((id,i)=>({id:'l'+id,owner_user_id:'u'+id,dupr_id:'ABC00'+i,status:'connected',verified_at:'2026-12-30T12:00:00Z'})),
+  DuprPlayerUatLink:ids.map((id,i)=>({id:'l'+id,owner_user_id:'u'+id,dupr_id:'ABC00'+i,status:'connected',eligible:true,entitlement_verified_at:'2026-12-30T12:00:00Z',verified_at:'2026-12-30T12:00:00Z'})),
   DuprFormatUatConfig:[],DuprFormatUatConsent:[],DuprUatSubmission:[],ClubUserAccess:[],TournamentUserAccess:[],KotcSessionAccess:[]
  };
  let n=0;
