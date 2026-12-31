@@ -77,3 +77,25 @@ Deno.test('scope, changed policy and timed rounds fail closed',async()=>{
  f.data.KotcRound[0].scoring_profile_json=JSON.stringify({version:1,mode:'timed',target:null,winByTwo:false,cap:null});
  assert.equal((await call(f,'KOTC','preview',admin)).body.matches.length,0);
 });
+Deno.test('active locks block submissions and configuration; old locks require explicit admin release',async()=>{
+ const f=fixture('ROUND_ROBIN');await enable(f,'ROUND_ROBIN');await consent(f,'ROUND_ROBIN');
+ const p=await call(f,'ROUND_ROBIN','preview',admin),id=p.body.matches[0].identifier;
+ const cfg=f.data.DuprFormatUatConfig[0];cfg.submission_lock='lock1';cfg.submission_lock_at=new Date().toISOString();
+ assert.equal((await call(f,'ROUND_ROBIN','submit',admin,{confirmUatTest:true,reviewDigest:p.body.reviewDigest,identifiers:[id]})).status,409);
+ assert.equal((await call(f,'ROUND_ROBIN','config',admin,{enabled:false,matchType:'RALLY',sourceKind:'PARTNER',confirmUatTest:true})).status,409);
+ assert.equal((await call(f,'ROUND_ROBIN','unlock',admin,{confirmUatTest:true})).status,409);
+ cfg.submission_lock_at='2020-01-01T00:00:00Z';
+ assert.equal((await call(f,'ROUND_ROBIN','unlock',person('a'),{confirmUatTest:true})).status,403);
+ assert.equal((await call(f,'ROUND_ROBIN','unlock',admin,{confirmUatTest:true})).status,200);
+ assert.equal(cfg.submission_lock,null);
+});
+Deno.test('management binds to exact event and rejects stale review before provider access',async()=>{
+ const f=fixture('COMPASS');await enable(f,'COMPASS');await consent(f,'COMPASS');
+ const p=await call(f,'COMPASS','preview',admin),id=p.body.matches[0].identifier;
+ f.data.DuprUatSubmission.push({id:'s1',tenant_id:tenant,club_id:club,event_kind:'COMPASS',event_id:'event1',identifier:id,status:'submitted',match_code:'1234567890',last_action_at:'2026-12-30T12:00:00Z'});
+ const review=await call(f,'COMPASS','preview',admin);assert.equal(review.body.management.length,1);
+ assert(review.body.management[0].updateDigest);assert(review.body.management[0].deleteDigest);
+ assert.equal((await call(f,'COMPASS','manage',admin,{identifier:id,operation:'delete',managementDigest:'stale',confirmUatTest:true})).status,409);
+ assert.equal((await call(f,'COMPASS','manage',person('a'),{identifier:id,operation:'delete',managementDigest:'stale',confirmUatTest:true})).status,403);
+ assert.equal(f.data.DuprUatSubmission[0].status,'submitted');
+});
