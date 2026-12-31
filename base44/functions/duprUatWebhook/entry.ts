@@ -11,7 +11,7 @@ function playerRatingSnapshot(message, previous, nowMs = Date.now()) {
   if (Number.isFinite(old) && time <= old) return null;
   const r = message?.rating;
   if (!r || typeof r !== "object" || !("singles" in r) && !("doubles" in r)) return null;
-  const read = (v) => v == null || v === "" ? null : (typeof v === "number" || typeof v === "string") && Number.isFinite(Number(v)) && Number(v) >= 1 && Number(v) <= 8 ? Number(v) : NaN;
+  const read = (v) => v == null || (typeof v === "string" && ["", "null"].includes(v.trim().toLowerCase())) ? null : (typeof v === "number" || typeof v === "string") && Number.isFinite(Number(v)) && Number(v) >= 1 && Number(v) <= 8 ? Number(v) : NaN;
   const singles = read(r.singles), doubles = read(r.doubles);
   if (Number.isNaN(singles) || Number.isNaN(doubles)) return null;
   return { singles, doubles, observedAt: new Date(time).toISOString() };
