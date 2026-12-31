@@ -3,6 +3,7 @@ import { authorisedDirectorySuperAdmin } from '../../shared/directorySuperAdmin.
 import { geocodeDirectoryVenues } from './geocode.ts';
 import { publicDirectoryFallbackSnapshot } from './publicFallbackSnapshot.ts';
 import { protectedDirectoryList, protectedDirectoryState } from './protectedContract.ts';
+import { publicDirectorySlugAllowed, publicDirectoryListingAllowed } from '../../shared/directoryPublicationPolicy.mjs';
 import { rallyHubEmailShellUsingTemplate } from '../../shared/rallyHubPlatformEmail.ts';
 import { sendWithConfiguredEmailTransport } from './emailRouter.ts';
 
@@ -179,7 +180,7 @@ async function buildPublicClub(base44:any, listingSlug:string) {
   ]);
   const row = rows?.[0] || null;
   const dynamic = dynamicRows?.[0] || null;
-  if (dynamic?.visibility === 'preview_only') {
+  if (!publicDirectorySlugAllowed(listingSlug) || dynamic && !publicDirectoryListingAllowed({slug:listingSlug,visibility:dynamic.visibility,status:dynamic.status})) {
     return { success:true, listingSlug, verificationStatus:'unclaimed', profile:null, base:null };
   }
   const profile = parseJson(row?.public_json);
@@ -239,11 +240,11 @@ async function buildPublicDirectoryList(base44:any) {
   const verified = new Set((accesses || []).filter((x:any) => !hidden.has(x.listing_slug)).map((x:any) => x.listing_slug));
   const result:any = {};
   for (const row of dynamicRows || []) {
-    if (!row.slug || row.visibility === 'preview_only' || result[row.slug]) continue;
+    if (!publicDirectoryListingAllowed(row) || result[row.slug]) continue;
     result[row.slug] = { base: parseJson(row.base_json), profile: null, verificationStatus: verified.has(row.slug) ? 'verified' : 'unclaimed' };
   }
   for (const row of rows || []) {
-    if (!row.listing_slug || hidden.has(row.listing_slug)) continue;
+    if (!publicDirectorySlugAllowed(row.listing_slug) || hidden.has(row.listing_slug)) continue;
     const current = result[row.listing_slug] || { base: null, profile: null, verificationStatus: verified.has(row.listing_slug) ? 'verified' : 'unclaimed' };
     if (!current.profile) current.profile = parseJson(row.public_json);
     current.verificationStatus = verified.has(row.listing_slug) ? 'verified' : 'unclaimed';
@@ -390,6 +391,7 @@ Deno.serve(async (req) => {
     if (action === 'public_get' || action === 'protected_public_get') {
       const listingSlug = clean(body.listingSlug, 180);
       if (!listingSlug) return Response.json({ error: 'listingSlug required' }, { status: 400 });
+      if (!publicDirectorySlugAllowed(listingSlug)) return Response.json({error:'Listing not found'},{status:404,headers:{'Cache-Control':'no-store'}});
       const data = await getPublicClub(base44, listingSlug);
       const payload = action === 'protected_public_get'
         ? { ...(await protectedStateWithPrivacy(base44, listingSlug, data)), contractVersion:'protected-v1' }
@@ -401,7 +403,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'public_list' || action === 'protected_public_list') {
-      const result = await getPublicDirectoryList(base44);
+      const raw = await getPublicDirectoryList(base44);
+      const result = Object.fromEntries(Object.entries(raw || {}).filter(([slug,state]:[string,any])=>publicDirectorySlugAllowed(slug)&&publicDirectoryListingAllowed({...state?.base,slug})));
       const listings = action === 'protected_public_list'
         ? await protectedListWithPrivacy(base44, result)
         : await publicListForRollout(base44, result);
