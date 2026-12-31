@@ -3,6 +3,7 @@ import { prepareTournivalDuprBatch } from './tournivalMatchAdapter.ts';
 import { handleIndependentDuprUat } from './uatService.ts';
 import { handlePlayerUat } from './playerUat.ts';
 import { handleFormatUat } from './crossFormatService.ts';
+import { runPrivateCompliance } from './privateComplianceRunner.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 
 const UAT_BASE = 'https://uat.mydupr.com/api';
@@ -25,6 +26,11 @@ Deno.serve(async (req) => {
     if (playerUat) return playerUat;
     if (!user || !(user.role === 'admin' || user.kotc_role === 'super_admin')) {
       return Response.json({ error: 'RallyHub Super Admin access required.' }, { status: 403 });
+    }
+    if(action==='uat_private_compliance_check'){
+      if(user.role!=='admin')return Response.json({success:false,error:'Super Admin required'},{status:403});
+      const result=await runPrivateCompliance();
+      return Response.json(result,{status:result.success?200:409,headers:{'Cache-Control':'no-store'}});
     }
     const clientId = Deno.env.get('DUPR_CLIENT_ID') || '';
     const clientKey = Deno.env.get('DUPR_CLIENT_KEY') || '';
