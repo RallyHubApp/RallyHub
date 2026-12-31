@@ -1,23 +1,28 @@
-# DUPR private cross-format candidate — 30 December 2026
+# DUPR cross-format private candidate — 30 December 2026
 
-**Private branch only. Not released or certified.** The independent historical Stage 5 UAT has already passed; this candidate does not repeat those provider writes.
+## Scope and status
 
-## Implemented in this branch
+Private branch only. No merge, production publication, real member changes or production ratings. Do not certify readiness or request production keys until the remaining hosted checks below are verified. The standalone Stage 5 UAT transport was previously tested with real provider responses for create, bulk create, correction, duplicate rejection, delete and rating webhooks. This does not prove the new format paths on a hosted authenticated device.
 
-- Player-owned UAT sign-in panel and server-only verified identity/token storage, scoped to the signed-in RallyHub user. Manual profile ID editing removed from the profile and self-service handler. The existing DUPR UAT transport is reused.
-- Player rating notification handling in the UAT webhook, with partner check, link uniqueness check, timestamp validation, stale/replay protection and conditional update. Only UAT; no production credentials.
-- Shared pure preparation adapters for KOTC, Interclub, Round Robin and Compass. They preserve scores and reject opt-outs, rehearsal, unsupported scoring, missing consent/verified identities, duplicate players and duplicate match IDs. Club submissions require an explicit authoritative club check supplied by the server.
+## Candidate implemented
 
-## Checks
+- Own-account SSO, verified provider identity, BASIC_L1 entitlement check, encrypted token storage, rating subscription and RATING/RATING_SEED handling. Manual member DUPR ID entry removed in candidate.
+- Server reconstructs recorded results for King of the Court, Interclub, Tournival, Round Robin and Compass Draw. Scope is tenant/club/event, with source checks, per-round scoring, completed results, event opt-in, participant consent and verified links. Timed, rehearsal, incomplete and invalid results are excluded.
+- Explicit review and confirmation, exact-result digest, Super Admin UAT-only submit, test-account allowlist and shared existing transport. Scoped submission ledger stores provider match codes. Update/delete require a scoped acknowledged record, fresh review and explicit confirmation. Unknown outcomes remain in reconciliation; no automatic retry.
+- Per-event compare-and-set lock protects concurrent UAT submissions and management. An aged lock requires explicit Super Admin review and release.
+- Private panels added to host and signed-in participant surfaces where the active club can be verified. No public anonymous player can submit or change provider records.
 
-- Deno: 15 tests passed, including 5 new cross-format preparation checks, 3 player-link tests, 2 rating snapshot tests and 5 existing Tournival adapter tests.
-- Existing UAT runner: 3 tests passed. Frontend build passed. Both modified DUPR function entry points passed Deno type checks.
-- No new real DUPR submission or SSO was performed by these tests.
+## Evidence
 
-## Still required before a compliance request
+- Deno type-check passed for integration and webhook entry points.
+- 38 Deno tests passed, including five format reconstruction/consent checks, role and tenant rejection, stale review, locking, update/delete recovery, mocked player SSO/entitlement/encryption/subscription, and webhook parsing. Provider calls in new tests were mocked.
+- Frontend production build passed. No provider match was created by these new tests.
 
-1. Wire each format to the preparation service using authoritative stored event/round data, exact participant-to-person mapping and verified player-owned links; never use manually typed IDs. Keep per-round scoring rules and club authority. The new adapters are not yet wired to actual event workflows.
-2. Add durable event consent for formats without it, explicit organiser review/approval and safe shared submission/reconciliation using the existing UAT transport and ledger. Do not enable production submission without provider credentials and release approval.
-3. Exercise real private UAT player SSO, subscription and webhook-to-profile update, plus actual stored-result submission, corrections, deletion and recovery for every enabled format. Four-account preflight alone does not prove these journeys.
-4. Review the existing Tournival automatic UAT submission against the required explicit organiser approval. Resolve the separate Tournival bundle parity failure before any release.
-5. Verify the support/dispute route and prepare the provider's platform link, secure reviewer access and step-by-step compliance evidence. Request production review only when the evidence is accurate; production keys are issued by DUPR after approval.
+## Remaining release gates
+
+1. Verify the private hosted UI and authenticated role journeys, including player-owned DUPR UAT SSO, eligible/ineligible state, event consent and current rating/webhook refresh. Verify actual links and access with the four designated test identities, not real members.
+2. Run an authorised isolated UAT create/review/update/delete and recovery through the new format paths, recording provider receipts and verifying no duplicate or unintended submissions. Check scoped organiser permissions and negative cases. Do not use a live tournament as a test fixture.
+3. Confirm provider classification and review instructions for each enabled format; prepare the accurate compliance summary, private platform URL and safe test access. Show Brian the actual email draft for approval before sending to tech@mydupr.com.
+4. Production credentials and production review are controlled by DUPR. Do not enable live submissions or merge without separate approval.
+
+Provider checklist: https://dupr.gitbook.io/dupr-raas
