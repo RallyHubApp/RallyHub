@@ -6,7 +6,9 @@ export default function DuprPlayerUatPanel(){
  const [link,setLink]=useState(null),[frame,setFrame]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const iframe=useRef(null),pending=useRef(false);
  const call=useCallback(async(action,data={})=>{
-  const r=await base44.functions.invoke('duprPlayerUatPrivate',{action,...data});
+  let r;
+  try { r=await base44.functions.invoke('duprPlayerUatPrivate',{action,...data}); }
+  catch(e) { throw Error(e.response?.data?.error || 'Private DUPR UAT request failed. Please report this message.'); }
   if(!r?.data?.success)throw Error(r?.data?.error||'DUPR test connection unavailable');
   return r.data;
  },[]);
