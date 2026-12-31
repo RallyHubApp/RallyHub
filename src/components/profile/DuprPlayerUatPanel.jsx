@@ -39,6 +39,7 @@ export default function DuprPlayerUatPanel(){
  return <section className="mt-4 rounded-lg border border-border p-3 space-y-3">
   <p className="text-xs font-semibold">DUPR connection · private UAT</p>
   <p className="text-sm">{link?.connected?'Verified DUPR '+link.duprId:'Connect your own DUPR account through DUPR sign-in.'}</p>
+  {link?.connected&&!link.eligible&&<p role="status" className="text-sm">DUPR basic entitlement was not verified. Check your DUPR account and reconnect before rated play.</p>}
   {link?.connected&&<p className="text-xs text-muted-foreground">Singles {link.singles??'NR'} · Doubles {link.doubles??'NR'} · {link.ratingUpdatedAt?'Updated '+link.ratingUpdatedAt:'Awaiting rating notification'}</p>}
   {!frame&&<Button disabled={busy||!link} onClick={start}>{link?.connected?'Reconnect DUPR':'Connect DUPR'}</Button>}
   {link?.connected&&!link.subscribed&&<Button variant="outline" disabled={busy} onClick={subscribe}>Enable rating notifications</Button>}
