@@ -32,6 +32,12 @@
     "policy_version": {
       "type": "string"
     },
+    "legacy_score_rule": {
+      "type": "string"
+    },
+    "legacy_best_of": {
+      "type": "number"
+    },
     "submission_lock": {
       "type": "string"
     },
