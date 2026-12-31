@@ -1,4 +1,5 @@
 import {UAT_PARTNER,UAT_PUBLIC,UAT_LOGIN,UAT_TEST_CLUB,duprRequest,basicDuprIdentity,entitled,canManageUatClub,validateMatch,sealTokens,unsealTokens} from './uatCore.ts';
+import {loadPilotPlayerLinks} from './playerPreflight.ts';
 const slots=['brian','marie','roisin','rallyhub'];
 const reply=(body:unknown,status=200)=>Response.json(body,{status});
 const fail=(message:string,status=400)=>reply({success:false,error:message},status);
@@ -17,7 +18,7 @@ async function recordFor(b:any,slot:string,userId:string){
 async function verify(bearer:string){
  return basicDuprIdentity(await duprRequest(UAT_PUBLIC+'/public/user/info',{token:bearer}));
 }
-async function refreshStored(b:any,record:any,force=false){
+async function refreshStored(b:any,record:any,force=false,tableName:'DuprUatConnection'|'DuprPlayerUatLink'='DuprUatConnection'){
  if(!record?.encrypted_token_pair||record.status!=='connected')throw Error('UAT SSO required');
  const pair=await unsealTokens(record.encrypted_token_pair,tokenSecret());
  const expiry=Date.parse(record.token_expires_at||'');
@@ -27,7 +28,7 @@ async function refreshStored(b:any,record:any,force=false){
   if(typeof next.accessToken!=='string'||typeof next.refreshToken!=='string')
    throw Error('DUPR refresh did not rotate both tokens');
   pair.accessToken=next.accessToken;pair.refreshToken=next.refreshToken;
-  await entities(b).DuprUatConnection.update(record.id,{
+  await entities(b)[tableName].update(record.id,{
    encrypted_token_pair:await sealTokens(pair,tokenSecret()),
    token_expires_at:new Date(Date.now()+7*86400_000).toISOString(),
    refresh_expires_at:new Date(Date.now()+30*86400_000).toISOString(),
@@ -204,10 +205,11 @@ export async function handleIndependentDuprUat(action:string,body:any,b:any,user
   }
   if(action==='uat_match_preflight'){
    const rows=[];
+   const pilot=await loadPilotPlayerLinks(b,user);
    for(const slot of slots){
-    const row=await recordFor(b,slot,user.id);
+    const row=pilot?pilot.find(p=>p.slot===slot)?.row:await recordFor(b,slot,user.id);
     if(!row||row.status!=='connected')return fail('All four UAT accounts must complete SSO first',409);
-    const token=await refreshStored(b,row);
+    const token=await refreshStored(b,row,false,pilot?'DuprPlayerUatLink':'DuprUatConnection');
     const profile=await verify(token);
     if(profile.duprId!==row.dupr_id)return fail('A test account identity has changed',409);
     const ent=await duprRequest(UAT_PUBLIC+'/subscription/active',{method:'POST',token});
