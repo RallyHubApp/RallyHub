@@ -92,6 +92,7 @@ export default function DuprUatAccounts(){
   </div>}
   <div className="flex flex-wrap gap-2">
    <Button disabled={true} title="Temporarily disabled: this legacy runner deletes matches before downstream rating checks can finish">Legacy instant UAT run (paused pending rating verification)</Button>
+   <Button variant="outline" disabled={!!busy} onClick={()=>execute('uat_private_compliance_check')}>Run private synthetic cross-format checks</Button>
    <Button variant="outline" disabled={!!busy} onClick={()=>execute('uat_match_preflight')}>Run 4-account club & rating preflight</Button>
    <Button variant="outline" disabled={!!busy} onClick={()=>execute('uat_register_webhook')}>Register rating webhook</Button>
    <Button variant="outline" disabled={!!busy} onClick={()=>execute('uat_rating_events')}>Review DUPR rating events</Button>
