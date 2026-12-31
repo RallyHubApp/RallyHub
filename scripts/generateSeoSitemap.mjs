@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createClient } from '@base44/sdk';
 import { DIRECTORY_CATEGORY_PATHS } from '../src/lib/directory-category-paths.js';
+import { publicDirectoryListingAllowed } from '../base44/shared/directoryPublicationPolicy.mjs';
 
 const root=process.cwd();
 const site='https://rallyhub.ie';
@@ -33,7 +34,7 @@ const dynamicClubs=Object.entries(publicState)
     ...state.base,...(state.profile||{}),slug,
     venues:Array.isArray(state.profile?.venues)?state.profile.venues:(state.base.venues||[]),
   }));
-const publicClubs=[...baseClubs,...dynamicClubs].filter(listing=>listing.status!=='archived'&&listing.status!=='rejected'&&listing.visibility!=='private');
+const publicClubs=[...baseClubs,...dynamicClubs].filter(publicDirectoryListingAllowed);
 const unique=values=>[...new Set(values.filter(Boolean))];
 const countySlug=county=>String(county||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const enc=value=>encodeURIComponent(String(value||''));
