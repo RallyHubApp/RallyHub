@@ -236,7 +236,7 @@ async function buildPublicDirectoryList(base44:any) {
     base44.asServiceRole.entities.DirectoryListingRecord.filter({ status: 'active' }, '-published_at', 500),
     base44.asServiceRole.entities.ClubWaitingListConfig.filter({ status:'active' }, '-updated_date', 500),
   ]);
-  const hidden = new Set((dynamicRows || []).filter((x:any) => x.visibility === 'preview_only').map((x:any) => x.slug));
+  const hidden = new Set((dynamicRows || []).filter((x:any) => !publicDirectoryListingAllowed(x)).map((x:any) => x.slug));
   const verified = new Set((accesses || []).filter((x:any) => !hidden.has(x.listing_slug)).map((x:any) => x.listing_slug));
   const result:any = {};
   for (const row of dynamicRows || []) {
