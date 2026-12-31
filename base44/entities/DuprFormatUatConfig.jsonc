@@ -1,0 +1,82 @@
+{
+  "name": "DuprFormatUatConfig",
+  "type": "object",
+  "properties": {
+    "tenant_id": {
+      "type": "string"
+    },
+    "club_id": {
+      "type": "string"
+    },
+    "event_kind": {
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "match_type": {
+      "type": "string"
+    },
+    "source_kind": {
+      "type": "string"
+    },
+    "configured_by": {
+      "type": "string"
+    },
+    "configured_at": {
+      "type": "string"
+    },
+    "policy_version": {
+      "type": "string"
+    },
+    "legacy_score_rule": {
+      "type": "string"
+    },
+    "legacy_best_of": {
+      "type": "number"
+    },
+    "submission_lock": {
+      "type": "string"
+    },
+    "submission_lock_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "tenant_id",
+    "club_id",
+    "event_kind",
+    "event_id",
+    "enabled",
+    "match_type",
+    "source_kind",
+    "configured_by",
+    "configured_at"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
