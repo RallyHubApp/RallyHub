@@ -1,4 +1,4 @@
-import {UAT_LOGIN,UAT_PUBLIC,UAT_PARTNER,duprRequest,basicDuprIdentity,sealTokens} from './uatCore.ts';
+import {UAT_LOGIN,UAT_PUBLIC,UAT_PARTNER,duprRequest,basicDuprIdentity,sealTokens,entitled} from './uatCore.ts';
 import {tokenSecret,partnerToken} from './uatService.ts';
 const json=(value:unknown,status=200)=>Response.json(value,{status});
 const stamp=()=>new Date().toISOString();
@@ -6,7 +6,7 @@ const table=(b:any)=>b.asServiceRole.entities.DuprPlayerUatLink;
 export function publicPlayerLink(row:any){
  if(row?.status!=='connected')return {connected:false};
  let rating:any={};try{rating=JSON.parse(row.rating_snapshot_json||'{}')}catch{}
- return {connected:true,duprId:row.dupr_id,verifiedAt:row.verified_at,
+ return {connected:true,duprId:row.dupr_id,verifiedAt:row.verified_at,eligible:row.eligible===true,
   subscribed:row.webhook_subscribed===true,singles:rating.singles??null,doubles:rating.doubles??null,
   ratingUpdatedAt:row.rating_observed_at??null};
 }
@@ -31,12 +31,14 @@ export async function handlePlayerUat(action:string,body:any,b:any,user:any):Pro
   if(action==='uat_player_connect'){
    if(!acceptsPlayerTokens(body))return json({success:false,error:'DUPR sign-in tokens required'},400);
    const id=basicDuprIdentity(await duprRequest(UAT_PUBLIC+'/public/user/info',{token:body.accessToken})).duprId;
+   const entitlement=await duprRequest(UAT_PUBLIC+'/subscription/active',{method:'POST',token:body.accessToken});
+   const eligible=entitled(entitlement);
    const conflicts=await t.filter({dupr_id:id,status:'connected'},'-verified_at',3);
    if(conflicts.some((r:any)=>r.owner_user_id!==user.id))
     return json({success:false,error:'This DUPR identity is already linked to another RallyHub account'},409);
    if(row?.status==='connected'&&row.dupr_id!==id)
     return json({success:false,error:'A different DUPR account is already linked'},409);
-   const update={owner_user_id:user.id,dupr_id:id,status:'connected',verified_at:stamp(),
+   const update={owner_user_id:user.id,dupr_id:id,status:'connected',verified_at:stamp(),eligible,entitlement_verified_at:stamp(),
     encrypted_token_pair:await sealTokens({accessToken:body.accessToken,refreshToken:body.refreshToken},tokenSecret()),
     token_expires_at:new Date(Date.now()+7*86400000).toISOString(),
     refresh_expires_at:new Date(Date.now()+30*86400000).toISOString(),
