@@ -329,6 +329,8 @@ export default function TournamentDetail() {
         <ArrowLeft className="w-4 h-4" /> Back to Tournaments
       </Link>
 
+      {tournament.host_club_id&&['Single Elimination','Double Elimination','Consolation (FRLC)','Ladder League','Mixed Doubles','Round Robin','Compass Draw'].includes(tournament.format)&&tournament.competition_engine!=='shared_competition_v1'&&
+       <DuprFormatUatPanel kind="LEGACY" eventId={tournament.id} tenantId={tournament.tenant_id} clubId={tournament.host_club_id}/>}
       {tournament.host_club_id&&(isClubChallenge||isTournival&&!isAdmin)&&
        <DuprFormatUatPanel kind={isClubChallenge?'INTERCLUB':'TOURNIVAL'} eventId={tournament.id} tenantId={tournament.tenant_id} clubId={tournament.host_club_id}/>}
       {/* Header */}
