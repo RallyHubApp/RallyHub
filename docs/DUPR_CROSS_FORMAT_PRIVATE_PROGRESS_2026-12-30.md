@@ -7,7 +7,7 @@ Private branch only. No merge, production publication, real member changes or pr
 ## Candidate implemented
 
 - Own-account SSO, verified provider identity, BASIC_L1 entitlement check, encrypted token storage, rating subscription and RATING/RATING_SEED handling. Manual member DUPR ID entry removed in candidate.
-- Server reconstructs recorded results for King of the Court, Interclub, Tournival, Round Robin and Compass Draw. Scope is tenant/club/event, with source checks, per-round scoring, completed results, event opt-in, participant consent and verified links. Timed, rehearsal, incomplete and invalid results are excluded.
+- Server reconstructs recorded results for King of the Court, Interclub, Tournival, Round Robin and Compass Draw. Legacy Single/Double Elimination, Consolation, Ladder League and Mixed Doubles (plus legacy Round Robin/Compass) use an explicit organiser-confirmed scoring rule and best-of setting, preserving individual games rather than guessing. Scope is tenant/club/event, with source checks, per-round scoring, completed results, event opt-in, participant consent and verified links. Timed, rehearsal, incomplete and invalid results are excluded.
 - Explicit review and confirmation, exact-result digest, Super Admin UAT-only submit, test-account allowlist and shared existing transport. Scoped submission ledger stores provider match codes. Update/delete require a scoped acknowledged record, fresh review and explicit confirmation. Unknown outcomes remain in reconciliation; no automatic retry.
 - Per-event compare-and-set lock protects concurrent UAT submissions and management. An aged lock requires explicit Super Admin review and release.
 - Private panels added to host and signed-in participant surfaces where the active club can be verified. No public anonymous player can submit or change provider records.
@@ -15,7 +15,7 @@ Private branch only. No merge, production publication, real member changes or pr
 ## Evidence
 
 - Deno type-check passed for integration and webhook entry points.
-- 38 Deno tests passed, including five format reconstruction/consent checks, role and tenant rejection, stale review, locking, update/delete recovery, mocked player SSO/entitlement/encryption/subscription, and webhook parsing. Provider calls in new tests were mocked.
+- 40 Deno tests passed, including five format reconstruction/consent checks and legacy format multi-game validation, role and tenant rejection, stale review, locking, update/delete recovery, mocked player SSO/entitlement/encryption/subscription, and webhook parsing. Provider calls in new tests were mocked.
 - Frontend production build passed. No provider match was created by these new tests.
 
 ## Remaining release gates
