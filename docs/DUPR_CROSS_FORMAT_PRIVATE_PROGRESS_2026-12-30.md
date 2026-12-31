@@ -15,7 +15,7 @@ Private branch only. No merge, production publication, real member changes or pr
 ## Evidence
 
 - Deno type-check passed for integration and webhook entry points.
-- 40 Deno tests passed, including five format reconstruction/consent checks and legacy format multi-game validation, role and tenant rejection, stale review, locking, update/delete recovery, mocked player SSO/entitlement/encryption/subscription, and webhook parsing. Provider calls in new tests were mocked.
+- 41 Deno tests passed, including five format reconstruction/consent checks and legacy format multi-game validation, role and tenant rejection, stale review, locking, update/delete recovery, mocked player SSO/entitlement/encryption/subscription, and webhook parsing. Provider calls in new tests were mocked.
 - Frontend production build passed. No provider match was created by these new tests.
 
 ## Remaining release gates
