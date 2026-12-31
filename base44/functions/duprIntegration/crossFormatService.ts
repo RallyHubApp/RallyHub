@@ -146,7 +146,7 @@ async function resolve(e:any,s:any,participants:Record<string,any>,config:any){
   const person:any=personMap.get(personId),uid=person?.linked_user_id;
   if(!key(uid))continue;
   owners[id]=uid;
-  const own=links.filter((l:any)=>l.owner_user_id===uid&&l.status==='connected'&&l.verified_at);
+  const own=links.filter((l:any)=>l.owner_user_id===uid&&l.status==='connected'&&l.verified_at&&l.eligible===true&&l.entitlement_verified_at);
   const c=consentById.get(id)||[];
   if(own.length!==1||c.length!==1)continue;
   const l:any=own[0],consent=c[0];
@@ -213,7 +213,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
    const ids=Object.keys(owners).filter(id=>owners[id]===user.id);
    if(ids.length!==1)fail(403,'Verified event participant required');
    const id=ids[0],link=await one(e.DuprPlayerUatLink,{owner_user_id:user.id,status:'connected'});
-   if(!link||!link.verified_at)fail(409,'Connect your own DUPR account first');
+   if(!link||!link.verified_at||!link.eligible||!link.entitlement_verified_at)fail(409,'Connect an eligible DUPR account first');
    const q={...s,participant_id:id,owner_user_id:user.id};
    const prev=await one(e.DuprFormatUatConsent,q);
    if(typeof body.accepted==='boolean'){
