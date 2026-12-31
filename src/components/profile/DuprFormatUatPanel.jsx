@@ -6,6 +6,7 @@ import {Link} from 'react-router-dom';
 export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
  const [status,S]=useState(null),[review,R]=useState(null),[error,E]=useState(''),[notice,N]=useState('');
  const [enabled,Enable]=useState(false),[matchType,Type]=useState('RALLY'),[sourceKind,Source]=useState('PARTNER');
+ const [legacyRule,LegacyRule]=useState(''),[legacyBestOf,LegacyBestOf]=useState(1);
  const [confirmed,Confirm]=useState(false),[selected,Select]=useState([]),[busy,B]=useState(false);
  const [managementChoice,Choose]=useState(null),[managementConfirm,ConfirmManagement]=useState(false);
  const lock=useRef(false);
@@ -21,11 +22,11 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
   finally{lock.current=false;B(false);}
  }
  async function load(){
-  const s=await call('uat_format_status');S(s);Enable(s.enabled);Type(s.matchType||'RALLY');Source(s.sourceKind||'PARTNER');
+  const s=await call('uat_format_status');S(s);Enable(s.enabled);Type(s.matchType||'RALLY');Source(s.sourceKind||'PARTNER');LegacyRule(s.legacyRule||'');LegacyBestOf(s.legacyBestOf||1);
  }
  const opened=e=>{if(e.currentTarget.open&&!status&&!busy)run(load);};
  const save=()=>run(async()=>{
-  await call('uat_format_config',{enabled,matchType,sourceKind,confirmUatTest:true});
+  await call('uat_format_config',{enabled,matchType,sourceKind,...(kind==='LEGACY'?{legacyRule,legacyBestOf}:{}),confirmUatTest:true});
   R(null);Select([]);Confirm(false);await load();N('Private UAT settings saved. Previous consents must be renewed if settings changed.');
  });
  const consent=accepted=>run(async()=>{
@@ -67,7 +68,14 @@ export default function DuprFormatUatPanel({kind,eventId,tenantId,clubId}){
     <option value="RALLY">Rally</option><option value="SIDEOUT">Side-out</option></select></label>
    {kind!=='TOURNIVAL'&&<label className="block text-sm">Submission source <select className="rounded border bg-background p-2" value={sourceKind} onChange={e=>Source(e.target.value)}>
     <option value="PARTNER">Partner</option><option value="CLUB">Verified UAT club</option></select></label>}
-   <Button variant="outline" disabled={busy} onClick={save}>Save UAT settings</Button>
+   {kind==='LEGACY'&&<>
+    <label className="block text-sm">Confirmed points rule <select className="rounded border bg-background p-2" value={legacyRule} onChange={e=>LegacyRule(e.target.value)}>
+     <option value="">Select the actual rule</option>{['first_11_by1','first_11_by2','first_15_by1','first_15_by2','first_21_by1','first_21_by2'].map(r=><option key={r} value={r}>{r.replaceAll('_',' ')}</option>)}</select></label>
+    <label className="block text-sm">Best of <select className="rounded border bg-background p-2" value={legacyBestOf} onChange={e=>LegacyBestOf(Number(e.target.value))}>
+     {[1,3,5].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+    <p className="text-xs text-muted-foreground">Legacy score records do not specify the scoring rule. Confirm the rule actually used; timed matches are not eligible.</p>
+   </>}
+   <Button variant="outline" disabled={busy||kind==='LEGACY'&&!legacyRule} onClick={save}>Save UAT settings</Button>
    <Button variant="outline" disabled={busy} onClick={preview}>Review saved eligible matches</Button>
    {review&&<div className="space-y-2">
     <p className="text-sm">{review.matches.length} eligible · {review.excluded.length} excluded</p>
