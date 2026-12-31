@@ -196,3 +196,5 @@ Deno.serve(async (req) => {
     return Response.json({ success: false, error: "Private UAT unavailable" }, { status: 503 });
   }
 });
+
+// Private branch diagnostic deployment, 31 December 2026.
