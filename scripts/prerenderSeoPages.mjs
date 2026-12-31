@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { createClient } from '@base44/sdk';
 import { rallyhubShareForPath } from '../src/lib/rallyhubShare.js';
 import { DIRECTORY_CATEGORY_PATHS } from '../src/lib/directory-category-paths.js';
+import { publicDirectoryListingAllowed } from '../base44/shared/directoryPublicationPolicy.mjs';
 
 const root=process.cwd();
 const dist=path.join(root,'dist');
@@ -36,7 +37,7 @@ const directoryClubs=[
       sessions:Array.isArray(state.profile?.sessions)?state.profile.sessions:(state.base.sessions||[]),
     })),
 ];
-const publicListings=directoryClubs.filter(listing=>listing.status!=='archived'&&listing.status!=='rejected'&&listing.visibility!=='private');
+const publicListings=directoryClubs.filter(publicDirectoryListingAllowed);
 const publicClubs=publicListings.filter(listing=>(listing.listingType||listing.listing_type||'club')==='club');
 const enc=value=>encodeURIComponent(String(value||''));
 const providerType=listing=>String(listing.listingType||listing.listing_type||'club').toLowerCase();
