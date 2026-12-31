@@ -6,13 +6,13 @@ const admin={id:'admin1',role:'admin',active_tenant_id:tenant,active_club_id:clu
 const person=(id:string)=>({id:'u'+id,role:'user',active_tenant_id:tenant,active_club_id:club});
 function fixture(kind:string){
  const scope={tenant_id:tenant,club_id:club};
- const format=({KOTC:'King of the Court',INTERCLUB:'Club Challenge',TOURNIVAL:'Tournival',ROUND_ROBIN:'Round Robin',COMPASS:'Compass Draw'} as Record<string,string>)[kind];
+ const format=({KOTC:'King of the Court',INTERCLUB:'Club Challenge',TOURNIVAL:'Tournival',ROUND_ROBIN:'Round Robin',COMPASS:'Compass Draw',LEGACY:'Single Elimination'} as Record<string,string>)[kind];
  const tournament={id:'event1',tenant_id:tenant,host_club_id:club,format,status:'Completed',name:'Test event',start_date:'2026-12-30',location:'Court',player_ids:ids,competition_engine:'shared_competition_v1',competition_state_id:'state1',competition_init_lock:'lock1'};
  const state={id:'event1',format,status:'Completed',matchFormat:'first_11_by1',sandbox:false,duprEnabled:true,
   matches:[{id:'m1',status:'Completed',team1_player_ids:['a','b'],team2_player_ids:['c','d'],scores:[{team1:11,team2:8}],finishMethod:'normal'}]};
  const ts={status:'Completed',duprEnabled:true,matchFormat:'first_11_by1',rounds:[{roundNumber:1,courts:[{courtNumber:1,teamA:['a','b'],teamB:['c','d']}]}],results:{1:{1:{scoreA:11,scoreB:8}}},knockoutState:{bracket:[{id:'f1',stage:'Final',result:{scoreA:11,scoreB:9},pair1:{player1:{id:'a'},player2:{id:'b'}},pair2:{player1:{id:'c'},player2:{id:'d'}}}]}};
  const data:any={
-  Tournament:[tournament],CompetitionSession:[{...scope,id:'state1',tournament_id:'event1',engine:'shared_competition_v1',init_lock:'lock1',status:'Completed',state_json:JSON.stringify(state)}],
+  Tournament:[tournament],Match:[{id:'m1',tenant_id:tenant,tournament_id:'event1',status:'Completed',team1_player_ids:['a','b'],team2_player_ids:['c','d'],winner_team:'team1',scheduled_time:'2026-12-30T12:00:00Z',scores:[{team1:11,team2:8}]}],CompetitionSession:[{...scope,id:'state1',tournament_id:'event1',engine:'shared_competition_v1',init_lock:'lock1',status:'Completed',state_json:JSON.stringify(state)}],
   TournivalSession:[{...scope,id:'ts1',tournament_id:'event1',status:'Completed',dupr_enabled:true,state_json:JSON.stringify(ts)}],
   KotcSession:[{...scope,id:'event1',name:'Test KOTC',custom_location:'Court',scheduled_start:'2026-12-30T12:00:00Z',status:'completed',scoring_mode:'first_court_to_target',score_target:11,win_by_two:false}],
   KotcRound:[{...scope,id:'r1',session_id:'event1',status:'completed',round_number:1,scoring_profile_json:JSON.stringify({version:1,mode:'first_court_to_target',target:11,winByTwo:false,cap:null})}],
@@ -98,4 +98,14 @@ Deno.test('management binds to exact event and rejects stale review before provi
  assert.equal((await call(f,'COMPASS','manage',admin,{identifier:id,operation:'delete',managementDigest:'stale',confirmUatTest:true})).status,409);
  assert.equal((await call(f,'COMPASS','manage',person('a'),{identifier:id,operation:'delete',managementDigest:'stale',confirmUatTest:true})).status,403);
  assert.equal(f.data.DuprUatSubmission[0].status,'submitted');
+});
+Deno.test('legacy scored matches use explicit rules and verified participants',async()=>{
+ const f=fixture('LEGACY');
+ assert.equal((await call(f,'LEGACY','config',admin,{enabled:true,matchType:'RALLY',sourceKind:'PARTNER',confirmUatTest:true})).status,400);
+ const saved=await call(f,'LEGACY','config',admin,{enabled:true,matchType:'RALLY',sourceKind:'PARTNER',legacyRule:'first_11_by1',legacyBestOf:1,confirmUatTest:true});
+ assert.equal(saved.status,200);await consent(f,'LEGACY');
+ const review=await call(f,'LEGACY','preview',admin);assert.equal(review.status,200);
+ assert.equal(review.body.matches.length,1);assert.equal(review.body.matches[0].scoreA,11);
+ f.data.Match[0].winner_team='team2';
+ assert.equal((await call(f,'LEGACY','preview',admin)).body.matches.length,0);
 });
