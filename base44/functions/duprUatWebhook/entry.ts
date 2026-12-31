@@ -3,7 +3,8 @@ import { createClientFromRequest } from "npm:@base44/sdk@0.8.48";
 
 // base44/functions/duprUatWebhook/ratingEnvelope.ts
 function playerRatingSnapshot(message, previous, nowMs = Date.now()) {
-  const raw = message?.timestamp;
+  const inputTime = message?.timestamp;
+  const raw = typeof inputTime === "string" && /^\d{10,13}$/.test(inputTime) ? Number(inputTime) : inputTime;
   let time = typeof raw === "number" ? raw < 1e12 ? raw * 1e3 : raw : typeof raw === "string" ? Date.parse(raw) : NaN;
   if (!Number.isFinite(time) || time <= 0 || time > nowMs + 3e5) return null;
   const old = previous ? Date.parse(previous) : NaN;
@@ -44,7 +45,8 @@ Deno.serve(async (req) => {
   }
   if (payload?.message?.duprId != null) payload.message.duprId = String(payload.message.duprId);
   if (!["RATING", "RATING_SEED"].includes(payload?.event)) return Response.json({ success: true, handshake: true });
-  const matchesPartner = payload?.clientId === clientId || !!clientKey && payload?.clientId === clientKey;
+  const suppliedClientId = typeof payload?.clientId === "string" || typeof payload?.clientId === "number" ? String(payload.clientId).trim() : "";
+  const matchesPartner = !!suppliedClientId && (suppliedClientId === clientId || !!clientKey && suppliedClientId === clientKey);
   if (!["RATING", "RATING_SEED"].includes(payload?.event) || typeof payload?.message?.duprId !== "string") {
     console.warn("DUPR UAT webhook skipped malformed rating envelope", JSON.stringify({ clientIdMatches: payload?.clientId === clientId, eventRecognised: ["RATING", "RATING_SEED"].includes(payload?.event), messageObject: !!payload?.message && typeof payload.message === "object", duprIdString: typeof payload?.message?.duprId === "string", topLevelKeys: Object.keys(payload || {}).filter((k) => ["clientId", "event", "message"].includes(k)), messageKeys: payload?.message && typeof payload.message === "object" ? Object.keys(payload.message).filter((k) => ["duprId", "rating", "metrics", "timestamp", "name"].includes(k)) : [] }));
     console.warn("DUPR_UAT_SAFE_DIAGNOSTIC " + JSON.stringify({ clientIdMatches: payload?.clientId === clientId, duprIdType: typeof payload?.message?.duprId, clientIdType: typeof payload?.clientId }));
@@ -64,20 +66,33 @@ Deno.serve(async (req) => {
   const base44 = createClientFromRequest(req);
   const matched = await base44.asServiceRole.entities.DuprUatConnection.filter({ dupr_id: msg.duprId, status: "connected" }, "-verified_at", 10);
   const playerLinks = matchesPartner ? await base44.asServiceRole.entities.DuprPlayerUatLink.filter({ dupr_id: msg.duprId, status: "connected" }, "-verified_at", 3) : [];
+  if (!matchesPartner) console.warn("DUPR_UAT_PLAYER_PARTNER_MISMATCH");
+  if (matchesPartner && playerLinks.length !== 1) console.warn("DUPR_UAT_PLAYER_LINK_COUNT", playerLinks.length);
   if (!matched?.length && playerLinks.length !== 1) return Response.json({ success: true, ignored: true });
   const raw = JSON.stringify({ clientId: payload.clientId, event: payload.event, message: msg });
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(raw)));
   const digest = Array.from(bytes).map((x) => x.toString(16).padStart(2, "0")).join("");
   if (matchesPartner && playerLinks.length === 1) {
     const link = playerLinks[0], snapshot2 = playerRatingSnapshot(msg, link.rating_observed_at);
-    if (snapshot2) await base44.asServiceRole.entities.DuprPlayerUatLink.updateMany(
-      { id: link.id, status: "connected", rating_observed_at: link.rating_observed_at || null },
-      { $set: {
-        rating_snapshot_json: JSON.stringify({ singles: snapshot2.singles, doubles: snapshot2.doubles }),
-        rating_observed_at: snapshot2.observedAt,
-        rating_event_id: digest
-      } }
-    );
+    if (snapshot2) {
+      const updated = await base44.asServiceRole.entities.DuprPlayerUatLink.updateMany(
+        { id: link.id, status: "connected", rating_observed_at: { $eq: link.rating_observed_at || null } },
+        { $set: {
+          rating_snapshot_json: JSON.stringify({ singles: snapshot2.singles, doubles: snapshot2.doubles }),
+          rating_observed_at: snapshot2.observedAt,
+          rating_event_id: digest
+        } }
+      );
+      if (updated?.updated !== 1) {
+        const current = await base44.asServiceRole.entities.DuprPlayerUatLink.filter({id: link.id, status:"connected"}, "id", 2);
+        if (current.length !== 1 || !(Date.parse(current[0].rating_observed_at || "") >= Date.parse(snapshot2.observedAt))) {
+          console.warn("DUPR_UAT_PLAYER_SNAPSHOT_WRITE_RETRY");
+          return Response.json({success:false,error:"Rating update requires retry"},{status:503});
+        }
+      }
+    } else {
+      console.warn("DUPR_UAT_PLAYER_SNAPSHOT_INVALID_OR_OLD");
+    }
   }
   const existing = await base44.asServiceRole.entities.DuprRatingUatAudit.filter({ event_id: digest }, "-created_date", 1);
   if (existing?.length) return Response.json({ success: true, duplicate: true });
