@@ -159,6 +159,14 @@ async function digest(v:any){
  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))));
  return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
 }
+async function withSubmissionLock(e:any,config:any,work:()=>Promise<Response>){
+ const lock=crypto.randomUUID(),table=e.DuprFormatUatConfig;
+ const got=await table.updateMany({id:config.id,policy_version:config.policy_version,submission_lock:{$eq:null}},
+  {$set:{submission_lock:lock,submission_lock_at:now()}});
+ if(got?.updated!==1)fail(409,'Another UAT action is in progress; review before retrying');
+ try{return await work();}
+ finally{await table.updateMany({id:config.id,submission_lock:lock},{$set:{submission_lock:null,submission_lock_at:null}});}
+}
 async function managementDigest(s:any,row:any,operation:string,candidate:any){
  return await digest({scope:s,id:row.id,identifier:row.identifier,code:row.match_code,status:row.status,
   lastAction:row.last_action_at,operation,candidate:operation==='update'?candidate:null});
@@ -206,7 +214,8 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     accepted=c?.accepted===true&&c.version===config.policy_version&&c.dupr_id===l?.dupr_id;
    }
    return json({success:true,environment:'uat',manager,canSubmit:manager&&user.role==='admin',participant:ownIds.length===1,accepted,
-    enabled:config?.enabled===true,matchType:config?.match_type||null,sourceKind:config?.source_kind||null});
+    enabled:config?.enabled===true,matchType:config?.match_type||null,sourceKind:config?.source_kind||null,
+    locked:manager&&user.role==='admin'&&!!config?.submission_lock,lockAt:manager&&user.role==='admin'?config?.submission_lock_at||null:null});
   }
   if(action==='uat_format_consent'){
    const {owners}=await resolve(e,s,loaded.participants,config);
@@ -226,6 +235,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
   }
   if(!await canManage(e,s,user))fail(403,'Authorised event organiser required');
   if(action==='uat_format_config'){
+   if(config?.submission_lock)fail(409,'UAT action in progress; review before changing settings');
    if(body.confirmUatTest!==true||typeof body.enabled!=='boolean'||!['SIDEOUT','RALLY'].includes(body.matchType)||
       !['PARTNER','CLUB'].includes(body.sourceKind)||s.event_kind==='TOURNIVAL'&&body.sourceKind!=='PARTNER')
     fail(400,'Explicit UAT configuration required');
@@ -237,6 +247,15 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
    return json({success:true,environment:'uat',enabled:data.enabled});
   }
   if(!config)fail(409,'Configure this event for UAT first');
+  if(action==='uat_format_unlock'){
+   if(user.role!=='admin'||body.confirmUatTest!==true||!config.submission_lock||
+      !Number.isFinite(Date.parse(config.submission_lock_at))||Date.now()-Date.parse(config.submission_lock_at)<300000)
+    fail(409,'Only an aged UAT lock may be released by Super Admin');
+   const out=await e.DuprFormatUatConfig.updateMany({id:config.id,submission_lock:config.submission_lock},
+    {$set:{submission_lock:null,submission_lock_at:null}});
+   if(out?.updated!==1)fail(409,'Lock changed; refresh');
+   return json({success:true,environment:'uat',released:true});
+  }
   const review=await buildFormatReview(e,s,loaded,config);
   const identifiers=review.matches.map((m:any)=>m.identifier);
   const ledger=identifiers.length?await rows(e.DuprUatSubmission,{identifier:{$in:identifiers}}):[];
@@ -251,7 +270,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     fail(409,'Exact acknowledged result or current eligible correction unavailable');
    const hash=await managementDigest(s,row,body.operation,candidate);
    if(body.managementDigest!==hash)fail(409,'Result changed; review again');
-   return await manageCrossFormatUat(b,user,candidate,row,body.operation);
+   return await withSubmissionLock(e,config,()=>manageCrossFormatUat(b,user,candidate,row,body.operation));
   }
   if(action==='uat_format_preview'){
    const managed=user.role==='admin'?await rows(e.DuprUatSubmission,s):[];
@@ -279,7 +298,7 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
     fail(400,'Select reviewed results');
    if(body.identifiers.some((id:string)=>!identifiers.includes(id)||byIdentifier.has(id)))
     fail(409,'Selected result is already submitted or requires reconciliation');
-   return await submitTournivalUatBatch(b,user,review.matches,body.identifiers,'cross-format',s);
+   return await withSubmissionLock(e,config,()=>submitTournivalUatBatch(b,user,review.matches,body.identifiers,'cross-format',s));
   }
   return fail(400,'Unsupported UAT action');
  }catch(err:any){return json({success:false,error:err?.known?err.message:'DUPR UAT review unavailable'},err?.known?err.status:502);}
