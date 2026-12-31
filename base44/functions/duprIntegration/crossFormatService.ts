@@ -302,6 +302,8 @@ export async function handleFormatUat(action:string,body:any,b:any,user:any):Pro
    const side=(t:any)=>[t.player1,t.player2].filter(Boolean).map(id=>labels.get(id)||'Player');
    return json({success:true,environment:'uat',enabled:config.enabled,reviewDigest:review.digest,
     matches:review.matches.map((m:any)=>({identifier:m.identifier,scoreA:m.teamA.game1,scoreB:m.teamB.game1,
+     games:Array.from({length:5},(_,i)=>({a:m.teamA['game'+(i+1)],b:m.teamB['game'+(i+1)]})).filter(g=>g.a!=null&&g.b!=null),
+     matchDate:m.matchDate,matchType:m.matchType,matchSource:m.matchSource,
      teamA:side(m.teamA),teamB:side(m.teamB),status:byIdentifier.get(m.identifier)?.status||'not_submitted',
      matchCode:byIdentifier.get(m.identifier)?.match_code||null})),
     excluded:review.excluded,management,submissionPerformed:false});
